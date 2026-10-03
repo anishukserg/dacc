@@ -1257,3 +1257,7 @@ work = "w-changelog-0-5-1"
 at = "2026-10-03T06:43:45Z"
 commit = "9939af942dd1672104606313c839b12867140107"
 tree = "d921f3a7519e1309275275f519cb4cbe911af4f2"
+[[events]]
+event = "started"
+work = "w-release-0-5-1"
+at = "2026-10-03T06:44:31Z"
