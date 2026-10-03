@@ -1,16 +1,15 @@
-//! Скан реестра решений и порождение модуля констант.
+//! The decision-registry scan and the generation of the constants module.
 //!
-//! Ключевой механизм методологии (решения 1 и 4):
-//! ссылка между документами — путь к константе, а не число. Константы
-//! порождаются здесь, из текста реестра, поэтому удаление документа делает
-//! ссылку на него не резолвящейся — обычной ошибкой компилятора.
+//! The key mechanism: a reference between documents is a path to a constant, not
+//! a number. The constants are generated here, from the registry text, so removing
+//! a document makes a reference to it fail to resolve — an ordinary compiler error.
 //!
-//! Работает с ТЕКСТОМ файлов, а не со скомпилированным крейтом: цикла
-//! «реестр порождает константы, которыми пользуется сам» не возникает.
-//! Цена текстового разбора — второй источник истины: скан классифицирует
-//! запись по токенам, компилятор вычисляет её значение. Поэтому порождённый
-//! код сверяет одно с другим константными утверждениями, и расхождение
-//! становится ошибкой компиляции, а не тихо неверным модулем констант.
+//! It works on file TEXT, not on the compiled crate, so there is no cycle of "the
+//! registry generates the constants it itself uses". The cost of parsing text is a
+//! second source of truth: the scan classifies a record by tokens, and the compiler
+//! computes its value. The generated code therefore checks one against the other
+//! with constant assertions, and a mismatch becomes a compile error instead of a
+//! silently wrong constants module.
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).

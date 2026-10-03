@@ -1,14 +1,25 @@
 # dacc-scan
 
-Скан реестра [DACC](https://github.com/anishukserg/dacc) для `build.rs` крейта документов: читает файлы документов и пишет в `OUT_DIR` код, который крейт включает через `include!`.
+The registry scan of [DACC](https://github.com/anishukserg/dacc) for the document
+crate's `build.rs`: it reads the document files and writes to `OUT_DIR` the code that
+the crate includes with `include!`.
 
-- **Решения и спецификации** — `scan_decisions`, `scan_specs`, `emit_refs`, `emit_spec_refs`: модули констант-ссылок, списки документов и константные сверки скана с компилятором.
-- **Разметка кода** — `scan_anchors` и `anchors::emit_anchor_refs`: константы для каждого `#[doc_anchor]` в исходниках продукта; удалили разметку — ссылки из решений не собираются.
-- **План** — `plan::scan_plan`, `plan::emit_plan`, `plan::emit_work_checks`: направления, срезы, единицы работы и проверка радиуса.
-- **Журнал** — `journal::scan_journal`: свёртка событий; нарушение автомата — ошибка компиляции с именем файла события.
+- **Decisions and specifications** — `scan_decisions`, `scan_specs`, `emit_refs`,
+  `emit_spec_refs`: the reference-constant modules, the document lists, and the
+  constant checks that compare the scan against the compiler.
+- **Code anchors** — `scan_anchors` and `anchors::emit_anchor_refs`: a constant for
+  every `#[doc_anchor]` in the product sources; remove an anchor and the references
+  from decisions stop compiling.
+- **The plan** — `plan::scan_plan`, `plan::emit_plan`, `plan::emit_work_checks`:
+  goals, slices, work items and the radius check.
+- **The journal** — `journal::scan_journal`: the fold of events; a broken transition
+  is a compile error naming the event file.
 
-Имя файла документа обязано совпадать с его идентификатором, а отсутствующий каталог — ошибка сборки, а не пустой реестр. Порождённый код документирован и проходит строгий профиль lints продукта (решение 16).
+A document's file name must match its identifier, and a missing directory is a build
+error rather than an empty registry. The generated code is documented and passes the
+product's strict lint profile.
 
-Пример `build.rs` — [examples/demo-doc/build.rs](https://github.com/anishukserg/dacc/blob/master/examples/demo-doc/build.rs).
+A sample `build.rs` —
+[examples/demo-doc/build.rs](https://github.com/anishukserg/dacc/blob/master/examples/demo-doc/build.rs).
 
-Лицензия — [Apache-2.0](https://github.com/anishukserg/dacc/blob/master/LICENSE).
+License — [Apache-2.0](https://github.com/anishukserg/dacc/blob/master/LICENSE).
