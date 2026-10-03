@@ -1,216 +1,215 @@
-# DACC — методология управления мега-проектами на Rust
+# DACC — a methodology for managing Rust mega-projects
 
-**Полное название:** *DACC — Architecture-Derived Delivery Methodology for Rust Mega-Projects*
-**Русское имя:** «Стапель»
-**Версия методологии:** 1.5 (нормативный текст переносится в реестр; markdown-спецификация удалена; методология ведёт собственную работу по своим правилам)
-**Статус:** черновик рабочего стандарта; продукто-независимое ядро
-**Требования:** Rust ≥ 1.83 для потребителей крейтов (const `Option::unwrap` и чтение статиков в константах; калитка собирает все цели и выполняет атаки на 1.83.0); разработка — stable с точной версией из `rust-toolchain.toml`, а коды ошибок в атакующих doctest калитка сверяет под `RUSTC_BOOTSTRAP=1` (решение 12); git обязателен с L2, где появляется журнал
-
----
-
-## Что это
-
-> **Docs as Compiled Code** — не «документация как код», а документация, которая компилируется. Разница в том, что первое даёт ей процесс кода, а второе — ответственность кода: она перестаёт собираться, когда исчезает то, на что она ссылается. Ломается ссылочный граф, а не ложь: безупречно оформленный неверный документ соберётся.
-
-DACC — методология и крейт для проектов, где определяющим ограничением является не скорость написания кода, а **удержание архитектурной целостности системы, которую одновременно изменяют десятки людей и ИИ-агентов**: СУБД, ERP-платформы, системное ПО на Rust.
-
-Отличие от Scrum и родственных фреймворков в одной фразе: Scrum моделирует людей и время, DACC моделирует систему, её границы и ёмкость её проверяющего контура. Отличие от «набора инструментов» — в том, что правила подкреплены крейтом: требования не рекомендуются, а держатся механизмом. Значительная часть держится тем, что нарушение **невыразимо** — реестры живут в Rust, ссылки между ними суть пути к константам, а взаимозависимые поля объединены так, что несогласованное состояние не записать. Остальное — бинарник-валидатор на паре «хук коммита плюс обязательный CI» (решения 3 и 4 в реестре).
-
-### Несущие тезисы
-
-1. **Работа выводится из архитектуры, а не из бэклога.** Граф: `RFC (что требуется) → ADR (как решено) → WorkItem (кто исполняет)`. Ссылка на решение — путь к константе, порождённой из реестра, поэтому работа без существующего решения **не компилируется**; требование, чтобы решение было ещё и действующим, проверяется на пути в основную ветку.
-2. **Оценивается обратимость, а не сложность.** Единственная ось риска — стоимость отмены изменения. Она же определяет строгость проверки и допуск агента.
-3. **Готовность имеет доказательство.** «Готово» — не мнение человека, а прохождение исполняемых гейтов с артефактом на конкретном коммите.
-4. **Состояние — история, а не статус.** Append-only журнал событий в git; текущее состояние — свёртка. Аудит того, кто и на каком основании что сделал, включая агентов.
-5. **Вход ограничен ёмкостью проверки, а не желанием.** Дефицитный ресурс — не производительность исполнителей, а пропускная способность ревью и гейтов.
-6. **Человек и агент — один интерфейс.** Различие только в профиле допуска и в том, какие гейты обязан закрыть человек.
-7. **Обязательного — минимум.** Всё, что можно сделать опциональным ускорением, им и делается. Каждое жёсткое требование — ещё один способ не взлететь: методология, требующая десяти условий, не будет внедрена ни в одном проекте, где выполнимы девять. Требование становится обязательным, только если без него ломается один из инвариантов.
-8. **Правило заменяется формой записи.** Правило можно попросить соблюдать, можно проверять, а можно устроить так, что нарушение не набирается. Первое держится памятью, второе — тем, что проверку не отключили, у третьего выключателя нет вовсе. Всюду, где возможно, выбирается третье: взаимозависимые поля объединяются в один вариант, непустота выражается типом, ссылка становится путём к константе. Это тот же приём, которым типизированные языки избавились от правила «всегда проверяй на пустоту» — не улучшив соблюдение, а сделав нарушение невыразимым (решение 4).
-
-   Граница приёма называется вместе с ним: типы ловят **рассогласование** — ссылку в никуда, забытый случай, противоречащие части записи. Они не ловят **неверное по существу**. Безупречно оформленное плохое решение соберётся.
+**Full name:** *DACC — Architecture-Derived Delivery Methodology for Rust Mega-Projects*
+**Russian name:** «Стапель» (slipway)
+**Methodology version:** 1.5 (the normative text is moving into the registry; the markdown specification is removed; the methodology runs its own work by its own rules)
+**Status:** a draft working standard; product-independent core
+**Requirements:** Rust ≥ 1.83 for crate consumers (const `Option::unwrap` and reading statics in constants; the gate builds all targets and runs the attacks on 1.83.0); development is on stable with the exact version from `rust-toolchain.toml`, and the gate checks the error codes of the adversarial doctests under `RUSTC_BOOTSTRAP=1` (decision 12); git is required from L2, where the journal appears
 
 ---
 
-## Три слоя
+## What it is
 
-| Слой | Отвечает на вопрос | Ключевые сущности | Спецификация |
+> **Docs as Compiled Code** — not "documentation as code", but documentation that compiles. The difference is that the first gives it the process of code, and the second gives it the responsibility of code: it stops building when what it references disappears. The reference graph breaks, not the lie: a perfectly formatted wrong document will still build.
+
+DACC is a methodology and a crate for projects where the binding constraint is not how fast code is written, but **holding the architectural integrity of a system that dozens of people and AI agents change at the same time**: databases, ERP platforms, systems software in Rust.
+
+The difference from Scrum and related frameworks, in one phrase: Scrum models people and time, DACC models the system, its boundaries, and the capacity of its checking loop. The difference from a "toolbox" is that the rules are backed by a crate: requirements are not recommended, they are held by a mechanism. A large part is held by making a violation **unrepresentable** — the registries live in Rust, references between them are paths to constants, and interdependent fields are combined so that an inconsistent state cannot be written. The rest is a validator binary on a pair of "commit hook plus mandatory CI" (decisions 3 and 4 in the registry).
+
+### The load-bearing theses
+
+1. **Work derives from architecture, not from a backlog.** The graph: `RFC (what is required) → ADR (how it was decided) → WorkItem (who does it)`. A reference to a decision is a path to a constant generated from the registry, so work without an existing decision **does not compile**; the requirement that the decision also be active is checked on the way into the main branch.
+2. **Reversibility is estimated, not complexity.** The single axis of risk is the cost of undoing a change. It also determines the strictness of the check and the agent's admission.
+3. **Readiness has proof.** "Done" is not a person's opinion, but passing executable gates with an artifact on a specific commit.
+4. **State is history, not a status.** An append-only journal of events in git; the current state is a fold. An audit of who did what and on what basis, including agents.
+5. **Entry is limited by checking capacity, not by desire.** The scarce resource is not executor productivity, but the throughput of review and gates.
+6. **Human and agent share one interface.** The only difference is the admission profile and which gates a human must close.
+7. **The mandatory is minimal.** Everything that can be made an optional acceleration is made optional. Every hard requirement is one more way not to get off the ground: a methodology demanding ten conditions will not be adopted in a project where nine are satisfiable. A requirement becomes mandatory only if one of the invariants breaks without it.
+8. **A rule is replaced by the form of the record.** A rule can be asked to be followed, it can be checked, or it can be arranged so that a violation cannot be typed. The first is held by memory, the second by the fact that the check was not turned off, the third has no switch at all. Wherever possible, the third is chosen: interdependent fields are combined into one variant, non-emptiness is expressed by a type, a reference becomes a path to a constant.
+
+   The boundary of acceptance is named together with it: types catch **inconsistency** — a reference to nowhere, a forgotten case, contradictory parts of a record. They do not catch **what is wrong in substance**. A perfectly formatted bad decision will build.
+
+---
+
+## Three layers
+
+| Layer | Answers | Key entities | Specification |
 |---|---|---|---|
-| **Знание** (Knowledge)<br>*Docs as Compiled Code* | что решено и почему | ADR, RFC, глоссарий, инварианты, code-anchors, `Baseline`, таксономия | RFC-0001 |
-| **Работа** (Work) | кто, в каком порядке и с какими доказательствами | Thrust, Slice, WorkItem, `WorkOrigin`, `BlastRadius`, Gate, журнал, входящий поток, долговая книга | RFC-0002 |
-| **Доступ** (Access) | как человек и агент это читают | карта, дескрипторы, обратный индекс, контекстные пакеты, схемы вывода | RFC-0003 |
+| **Knowledge**<br>*Docs as Compiled Code* | what is decided and why | ADR, RFC, glossary, invariants, code anchors, `Baseline`, taxonomy | RFC-0001 |
+| **Work** | who, in what order, with what proofs | Thrust, Slice, WorkItem, `WorkOrigin`, `BlastRadius`, Gate, journal, incoming flow, debt ledger | RFC-0002 |
+| **Access** | how a human and an agent read it | map, descriptors, reverse index, context packages, output schemas | RFC-0003 |
 
-Слои знания и работы **не зависят друг от друга** как библиотеки: тип ссылки объявлен в общем ядре, а не в чужом слое. Разрешение ссылки в конкретный документ происходит на уровне продуктовых реестров, где `build.rs` сканирует реестр решений и порождает константы. Это сохраняет возможность применять слой знания отдельно (уровень L1) и делает переход постепенным.
-
----
-
-## Вертикальный срез
-
-Работа в DACC организована **вертикальными срезами**, а не горизонтальными слоями: слой отвечает на один вопрос, а срез режет через все слои разом — от решения до кода с доказательством.
-
-- **Направление** (Thrust) — исход на месяцы, ради которого режутся срезы.
-- **Срез** (Slice) — вертикальное изменение на недели, закрываемое по исходу, а не по календарю.
-- **Единица работы** (WorkItem) — от половины дня до недели.
-
-Срез вертикален: он начинается с решения или спецификации в слое знания, проходит через единицы работы в слое работы и заканчивается проверяемым исходом. Готовность среза — не «сделаны все задачи», а достижение исхода, объявленного в срезе.
+The knowledge and work layers **do not depend on each other** as libraries: the reference type is declared in the shared core, not in another layer. Resolving a reference to a concrete document happens at the level of product registries, where `build.rs` scans the decision registry and generates constants. This keeps the knowledge layer usable alone (level L1) and makes the transition gradual.
 
 ---
 
-## Где что лежит
+## The vertical slice
 
-| Где | Что | Статус |
+Work in DACC is organized in **vertical slices**, not horizontal layers: a layer answers one question, and a slice cuts through all layers at once — from a decision to code with proof.
+
+- **Thrust** — an outcome for months, for which slices are cut.
+- **Slice** — a vertical change for weeks, closed on the outcome, not the calendar.
+- **WorkItem** — from half a day to a week.
+
+A slice is vertical: it starts with a decision or specification in the knowledge layer, passes through work items in the work layer, and ends with a verifiable outcome. A slice is ready not when "all tasks are done", but when the outcome declared in the slice is achieved.
+
+---
+
+## Where things live
+
+| Where | What | Status |
 |---|---|---|
-| [GUARANTEES.md](GUARANTEES.md) | **читать первым:** зачем это существует, что выбрано против чего, что гарантируется и чем, чего не гарантируется | ненормативный, для людей |
-| `DACC.md` (этот файл) | основания: назначение, тезисы, слои, инварианты, уровни | нормативный для инвариантов |
-| [doc](doc) | документы самого DACC одним крейтом (решение 11): решения (ADR) и спецификации (RFC); план работ — направления, срезы, единицы работы | решения и спецификации — нормативные, план — рабочий |
-| `crates/dacc-*` | библиотеки методологии — общие типы, слой знания, слой работы, скан, атрибут разметки — и инструмент `cargo dacc` для правил коммитов, калитки и хуков (решение 14) | — |
-| [examples](examples) | демо-реестр и размеченный код: механизм ссылок на примере | — |
+| [GUARANTEES.md](GUARANTEES.md) | **read first:** why this exists, what is chosen against what, what is guaranteed and how, what is not guaranteed | non-normative, for people |
+| `DACC.md` (this file) | the foundations: purpose, theses, layers, invariants, levels | normative for the invariants |
+| [doc](doc) | DACC's own documents as one crate (decision 11): decisions (ADR) and specifications (RFC); the work plan — thrusts, slices, work items | decisions and specifications are normative, the plan is working |
+| `crates/dacc-*` | the methodology libraries — shared types, the knowledge layer, the work layer, the scan, the marker attribute — and the `cargo dacc` tool for commit rules, the gate and hooks (decision 14) | — |
+| [examples](examples) | a demo registry and annotated code: the reference mechanism by example | — |
 
-Markdown-спецификация в восьми частях удалена (решение 9): нормативный текст переносится в реестр целиком (решение 6), и рендер в markdown — первый срез этого направления. До завершения переноса прежний текст хранится в локальной прежней истории репозитория, которая не публикуется.
-
----
-
-## Пять инвариантов, которые нельзя настроить
-
-Всё остальное — числа, ритм, роли, каталог гейтов, таксономия — настраивается продуктом. Неизменяемы только эти пять:
-
-0. **Обязательное имеет исполнителя.** Любой новый обязательный шаг требует блокирующей проверки; «обязательно» без механизма тихо пропускается. Норма, у которой исполнителя нет, записывается как норма без исполнителя — и попадает в план, а не создаёт ложную уверенность. Этот инвариант применяется и к самой методологии.
-
-1. **Работа имеет основание.** `WorkOrigin` с обязательной ссылкой на действующее решение или спецификацию. Исключение одно и явное: `Mandate` — внешнее предписание с указанием инстанции и даты.
-2. **Готовность имеет доказательство.** `Landed` требует успешного прохождения каждого обязательного гейта на том же дереве.
-3. **Состояние имеет историю.** Журнал append-only; мутируемых полей статуса не существует.
-4. **Обратимость определяет строгость.** Радиус задаёт обязательные гейты, требуемую независимость ревью и потолок допуска агента; понижение радиуса — только через доказательство изоляции.
+The eight-part markdown specification is removed (decision 9): the normative text moves into the registry in full (decision 6), and the markdown render is the first slice of that direction. Until the move is complete, the old text is kept in the local earlier history of the repository, which is not published.
 
 ---
 
-## Уровни соответствия
+## Five invariants that cannot be configured
 
-Уровень объявляется **на подсистему**, а не на проект: одна может работать на L3, другая оставаться на L0. Уровень может только расти; понижение требует ADR.
+Everything else — numbers, rhythm, roles, the gate catalog, the taxonomy — is configured by the product. Only these five are immutable:
 
-| | Обязательно | Даёт |
+0. **The mandatory has an executor.** Any new mandatory step requires a blocking check; "mandatory" without a mechanism is silently skipped. A norm with no executor is recorded as a norm without an executor — and goes into the plan instead of creating false confidence. This invariant applies to the methodology itself.
+1. **Work has an origin.** `WorkOrigin` with a required reference to an active decision or specification. The one explicit exception is `Mandate` — an external order naming the authority and the date.
+2. **Readiness has proof.** `Landed` requires the successful passing of every mandatory gate on the same tree.
+3. **State has history.** The journal is append-only; there are no mutable status fields.
+4. **Reversibility determines strictness.** The radius sets the mandatory gates, the required review independence and the agent's admission ceiling; lowering the radius is only through a proof of isolation.
+
+---
+
+## Conformance levels
+
+A level is declared **per subsystem**, not per project: one can work at L3, another stays at L0. A level can only grow; lowering requires an ADR.
+
+| | Mandatory | Gives |
 |---|---|---|
-| **L0** Наблюдение | подключены крейты, работает интроспекция | карта проекта, базовая линия |
-| **L1** Знание | таксономия, владельцы, `Baseline` на подсистему, ADR для новых решений | агент получает ограничения и инварианты; граф документов валиден |
-| **L2** Проверка | каталог гейтов, журнал, доказательства при `Landed` | «готово» перестаёт быть мнением; аудит |
-| **L3** Вывод | `WorkOrigin`, радиусы, долговая книга с ёмкостью, TTL входящего потока | работа без решения невозможна; долг ограничен |
-| **L4** Автономия | профили агентов, ёмкость верификации как лимит WIP, метрики | машинный допуск агентов; вход ограничен ёмкостью |
+| **L0** Observation | crates are wired in, introspection works | a project map, a baseline |
+| **L1** Knowledge | taxonomy, owners, a per-subsystem `Baseline`, ADRs for new decisions | the agent gets constraints and invariants; the document graph is valid |
+| **L2** Checking | a gate catalog, the journal, proofs on `Landed` | "done" stops being an opinion; an audit |
+| **L3** Derivation | `WorkOrigin`, radii, a debt ledger with capacity, a TTL on the incoming flow | work without a decision is impossible; debt is bounded |
+| **L4** Autonomy | agent profiles, verification capacity as a WIP limit, metrics | machine admission of agents; entry is bounded by capacity |
 
-Нормативное ядро — уровни L1 и L2; хореография исполнения, сосуществование сессий, прогноз и метрики — расширения до пилота, которому они понадобятся (решение 7).
+The normative core is levels L1 and L2; execution choreography, session coexistence, forecasting and metrics are extensions until a pilot needs them (decision 7).
 
 ---
 
-## Первое касание
+## First touch
 
-Команды ниже — контракт слоя доступа (RFC-0003), **и они ещё не реализованы**: сейчас работают слой знания, скан, атрибут разметки, план в реестре правила коммитов — `cargo dacc commit`, `msg-check`, `gate`, `hook`, `hooks install` (решение 14) — и журнал работы — `cargo dacc work`, `slice`, `journal` (решение 15).
+The commands below are the access-layer contract (RFC-0003), **and they are not yet implemented**: what works today is the knowledge layer, the scan, the marker attribute, the plan in the registry, the commit rules — `cargo dacc commit`, `msg-check`, `gate`, `hook`, `hooks install` (decision 14) — and the work journal — `cargo dacc work`, `slice`, `journal` (decision 15).
 
-### Агенту
+### For an agent
 
 ```bash
 cargo dacc map --format json
 ```
 
-Не используй `find`, `grep`, `ls` для поиска решений, спецификаций, терминов, инвариантов, разметки кода, задач, долга или владельцев — вся навигация через `cargo dacc`. Для текстового поиска по исходникам `ripgrep` допустим.
+Do not use `find`, `grep`, `ls` to look for decisions, specifications, terms, invariants, code anchors, tasks, debt or owners — all navigation goes through `cargo dacc`. `ripgrep` is allowed for text search over sources.
 
-Перед изменением любого файла:
-
-```bash
-cargo dacc where --file <путь> --format json
-```
-
-Ответ содержит подсистему, владельца, действующие решения и их ограничения, инварианты, активные задачи на этом месте, обязательные гейты и — прямо — разрешено ли тебе это трогать при твоём допуске.
-
-Директива записывается в файлы-директивы агентов командой `cargo dacc emit all`; её свежесть проверяется в CI. Полный контракт CLI — `cargo dacc help --format json`.
-
-### Человеку, впервые открывшему проект
+Before changing any file:
 
 ```bash
-cargo dacc map                      # что есть в проекте
-cargo dacc conformance              # уровень каждой подсистемы
-cargo dacc ls adr --status Active   # действующие решения
-cargo dacc where --file <файл>      # что известно об этом месте кода
-cargo dacc board                    # что в работе прямо сейчас
-cargo dacc drift                    # где документация расходится с кодом
+cargo dacc where --file <path> --format json
 ```
 
-### Человеку, внедряющему методологию в существующий проект
+The answer contains the subsystem, the owner, the active decisions and their constraints, the invariants, the active tasks at that place, the mandatory gates, and — directly — whether you are allowed to touch it under your admission.
+
+The directive is written to the agent-directive files by `cargo dacc emit all`; its freshness is checked in CI. The full CLI contract is `cargo dacc help --format json`.
+
+### For a person opening the project for the first time
+
+```bash
+cargo dacc map                      # what is in the project
+cargo dacc conformance              # the level of each subsystem
+cargo dacc ls adr --status Active   # the active decisions
+cargo dacc where --file <file>      # what is known about this place in the code
+cargo dacc board                    # what is in flight right now
+cargo dacc drift                    # where documentation drifts from code
+```
+
+### For a person adopting the methodology in an existing project
 
 ```bash
 cargo dacc survey --emit .dacc/survey.json
 ```
 
-Обследование ничего не меняет и работает на проекте, не знающем о методологии: структура крейтов, граф зависимостей, публичные API, покрытие тестами, кандидаты в необратимые изменения, bus factor, черновик таксономии.
+The survey changes nothing and works on a project that does not know about the methodology: crate structure, the dependency graph, public APIs, test coverage, candidates for irreversible changes, bus factor, a draft taxonomy.
 
 ---
 
-## Порог применимости
+## Applicability threshold
 
-Методология окупается, если выполнено **хотя бы два** условия (определяющее из них — не размер кодовой базы, а наличие необратимых изменений):
+The methodology pays off if **at least two** conditions hold (the defining one is not code-base size, but the presence of irreversible changes):
 
-- есть изменения класса `Persistent` или `Irreversible` — формат данных на диске, сетевой протокол, миграции;
-- ≥ 20 % изменений вносится ИИ-агентами;
-- стоимость исправления архитектурной ошибки на порядок превышает стоимость её предотвращения;
-- ≥ 15 крейтов или ≥ 3 команд с разными зонами владения.
+- there are changes of class `Persistent` or `Irreversible` — the data format on disk, a network protocol, migrations;
+- ≥ 20 % of changes are made by AI agents;
+- the cost of fixing an architectural error is an order of magnitude above the cost of preventing it;
+- ≥ 15 crates or ≥ 3 teams with different ownership zones.
 
-Ниже порога достаточно слоя знания на L1. Применение полной строгости к обратимой работе — задокументированная патология риск-градуированных процессов, а не осторожность.
-
----
-
-## Честные границы
-
-Методология не решает следующее, и это заявляется прямо, а не умалчивается:
-
-- **Не делает оценки точными** — заменяет оценку вероятностным прогнозом по истории, что требует накопленных данных.
-- **Не гарантирует ценности исхода** — проверяет измеримость, не полезность. Продуктовое исследование не заменяется.
-- **Не защищает от формально корректных, но пустых решений** — ADR, написанный ради права начать работу, проходит все проверки.
-- **Не даёт состояния в реальном времени** — журнал в git отстаёт на время до `git pull`.
-- **Не предотвращает деградацию через продление исключений** — автоистечение waiver'ов затрудняет тихое отключение гейтов, но систематическое продление обходит защиту законным путём.
-- **Не устраняет узкое место на владельцах подсистем** — делает его видимым и ограничивает вход, но не увеличивает число людей, способных ревьюить формат данных.
-- **Не внедрена нигде, кроме самого DACC.** Механизмы работают на собственном реестре и плане DACC и на демо-примере; ни в одном стороннем проекте они не работали. Сверх этого было две проверки: четырёхстороннее независимое ревью спецификации, нашедшее несколько несуществующих гарантий, и состязательная проверка кода, нашедшая шесть ложных обещаний, закрытых атакующими тестами.
-- **Пилот на собственном проекте (nerpa) прошёл слой знания.** Волна 3 перевела 62 инварианта и 3 RFC на typed-записи с code-anchors и зафиксировала, что проверка ловит, а что пропускает: компиляция ловит переименования, удаления, дубликаты ID и неверное размещение атрибута; независимое ревью нашло пять семантических расхождений, которые компилятор поймать не может, — `decided` перекрыл «Touches», неполный `decided_by`, пустые `related_rfcs`, сужение `specification` до провода и четыре proptest-теста за одним якорем.
-- **Пять механизмов не имеют прототипа нигде** и являются гипотезами: индекс дрейфа как управляющая метрика, вычисляемая ёмкость верификации, отказ в выдаче работы по допуску, долговая книга с ёмкостью и обязательным триггером, журнал как единственный носитель состояния работы. У каждой гипотезы должен быть критерий отказа, объявленный до проверки.
-- **Аудитор — тот же, кого проверяют.** Матрица «уровень риска определяет обязательную верификацию» заимствована у авиационного и автомобильного стандартов, но там за ней стоит внешний сертифицирующий орган. У нас его нет, и это объясняет, почему разметку риска можно занижать, ёмкость — завышать, а самотест гейта — делать формальным. Способы такого выхолащивания перечислены в [GUARANTEES.md](GUARANTEES.md).
-- **Идентичность исполнителя не удостоверяется.** Запись «это сделал агент» в журнале ставит сам исполнитель. Агент, работающий под учётной записью человека, неотличим от человека, и все агентские гарантии — «агент не подписант», требование разных моделей, проверка допуска — на таком акторе не срабатывают.
-
-Границы каждой части спецификации переносятся в реестр вместе с частью.
+Below the threshold, the knowledge layer at L1 is enough. Applying full strictness to reversible work is a documented pathology of risk-graded processes, not caution.
 
 ---
 
-## Архитектурный баланс
+## Honest boundaries
 
-Независимое ревью свело механики к таблице «сильная сторона → подтверждённый зазор → статус». Уточнение, которое ревью не провело явно: **зазор — не синоним дефекта**. Зазор бывает трёх родов — **реальный** (требует закрытия), **осознанный компромисс** (граница аудитории или механики) и **инвариант** (не зазор, а зафиксированное свойство).
+The methodology does not solve the following, and it says so directly rather than staying silent:
+
+- **It does not make estimates precise** — it replaces an estimate with a probabilistic forecast from history, which requires accumulated data.
+- **It does not guarantee the value of the outcome** — it checks measurability, not usefulness. Product research is not replaced.
+- **It does not protect against formally correct but empty decisions** — an ADR written for the right to start work passes all checks.
+- **It does not give real-time state** — the journal in git lags by the time until `git pull`.
+- **It does not prevent degradation through extending exceptions** — the auto-expiry of waivers makes silently disabling gates harder, but systematic extension bypasses the protection legally.
+- **It does not remove the bottleneck on subsystem owners** — it makes it visible and bounds entry, but does not increase the number of people able to review the data format.
+- **It is not adopted anywhere except DACC itself.** The mechanisms work on DACC's own registry and plan and on a demo example; they have not worked in any third-party project. Beyond that there were two checks: a four-party independent review of the specification, which found several non-existent guarantees, and an adversarial code check, which found six false promises, closed by attacking tests.
+- **The pilot on its own project (nerpa) passed the knowledge layer.** Wave 3 moved 62 invariants and 3 RFCs to typed records with code anchors and recorded what the check catches and what it misses: compilation catches renames, deletions, duplicate IDs and wrong attribute placement; independent review found five semantic drifts that the compiler cannot catch — `decided` overriding "Touches", an incomplete `decided_by`, empty `related_rfcs`, narrowing `specification` to a wire, and four proptest tests behind one anchor.
+- **Five mechanisms have no prototype anywhere** and are hypotheses: the drift index as a governing metric, the computed verification capacity, refusing to hand out work by admission, the debt ledger with capacity and a mandatory trigger, the journal as the only carrier of work state. Each hypothesis must have a failure criterion declared before the check.
+- **The auditor is the same as the audited.** The matrix "risk level determines mandatory verification" is borrowed from aviation and automotive standards, but there a certifying authority stands behind it. We have none, and that explains why risk marking can be understated, capacity overstated, and the gate self-test made formal. The ways of such hollowing-out are listed in [GUARANTEES.md](GUARANTEES.md).
+- **Executor identity is not attested.** The "an agent did this" record in the journal is written by the executor itself. An agent working under a human's account is indistinguishable from a human, and all agent guarantees — "an agent is not a signatory", the requirement of different models, the admission check — do not fire on such an actor.
+
+The boundaries of each part of the specification move into the registry together with the part.
+
+---
+
+## Architectural balance
+
+Independent review reduced the mechanics to a table of "strength → confirmed gap → status". A refinement the review did not make explicit: **a gap is not a synonym for a defect**. A gap is of three kinds — **real** (needs closing), **conscious compromise** (a boundary of the audience or the mechanics) and **invariant** (not a gap, but a fixed property).
 
 ```
-            dacc (фасад)   ←── макросы раскрывают $crate источника
+            dacc (facade)   ←── macros expand the $crate of the source
            /     |     \
     dacc-work  dacc-knowledge  dacc-journal
            \     |     /
-              dacc-core    (типы, таксономия, nonempty, radius)
+              dacc-core    (types, taxonomy, nonempty, radius)
              /          \
        dacc-scan      dacc-access
 ```
 
-| Механика | Сильная сторона | Подтверждённый зазор | Род |
+| Mechanism | Strength | Confirmed gap | Kind |
 |---|---|---|---|
-| Публичный фасад `dacc` | единая точка входа для потребителя | макросы раскрывают `$crate` крейта-источника: потребитель тянет L1-крейты, а не один `dacc` | **реальный** — в бэклоге (`s-facade-single-dependency`) |
-| Канал рутины `Toil` | лёгкий путь мелких правок без оверхеда | нет структурного предела радиуса: «рутина» может заявить `Crate` и тронуть публичный API | **реальный** — в бэклоге (`s-toil-radius`) |
-| Доказательство `Evidence` | точечная аттестация дерева (`content_hash` без журнала) | ссылка на коммит деградирует после агрессивного git GC | **осознанный** — эксплуатационное свойство git |
-| Шкала обратимости `BlastRadius` | контроль риска без привязки к путям | не ограничивает диффы физически | **осознанный** — ось обратимости, а не карта файлов |
-| Реестр документов `doc/` | изолированный leaf-crate, нулевое влияние на продуктовый билд | опечатка в макросе требует чтения Rust-диагностики | **осознанный** — компромисс аудитории (инженеры и агенты) |
-| Жизненный цикл `Obligation` | «забыть» открытый вопрос невыразимо — проверка калитки | строгая дисциплина закрытия приземлённой работой | **инвариант** — не зазор |
+| Public facade `dacc` | one entry point for the consumer | macros expand `$crate` of the source crate: the consumer pulls the L1 crates, not just `dacc` | **real** — in the backlog (`s-facade-single-dependency`) |
+| Toil channel | a light path for small edits without overhead | no structural radius limit: a "routine" edit can claim `Crate` and touch the public API | **real** — in the backlog (`s-toil-radius`) |
+| `Evidence` proof | point attestation of the tree (`content_hash` without the journal) | a commit reference degrades after aggressive git GC | **conscious** — a property of git |
+| `BlastRadius` scale | risk control without path binding | does not physically limit diffs | **conscious** — an axis of reversibility, not a map of files |
+| Registry `doc/` | an isolated leaf crate, zero impact on the product build | a typo in a macro requires reading Rust diagnostics | **conscious** — an audience compromise (engineers and agents) |
+| `Obligation` lifecycle | "forgetting" an open question is unrepresentable — a gate check | strict discipline of closing by a landed work | **invariant** — not a gap |
 
-Система не пытается быть «удобной для всех» — она последовательно строит доказуемый конвейер разработки. Два реальных зазора — `$crate` в фасаде и предел радиуса `Toil` — точечно закрывают последние бреши в изоляции публичного контура и в безопасности канала рутины; остальное — не дефекты, а объявленные границы.
+The system does not try to be "convenient for everyone" — it consistently builds a provable development pipeline. Two real gaps — `$crate` in the facade and the radius limit of `Toil` — close the last holes in the isolation of the public contour and in the safety of the routine channel; the rest are not defects, but declared boundaries.
 
 ---
 
-## История версий
+## Version history
 
-| Версия | Дата | Изменение |
+| Version | Date | Change |
 |---|---|---|
-| MRCD-RC 5.1 | 2026-09 | Слой знания как самостоятельный стандарт: документация как компилируемый Rust-код, двунаправленные code-anchors |
-| DACC 0.1 | 2026-09-09 | Слой работы: происхождение работы, обратимость, гейты, журнал событий, роли, ритм, метрики |
-| DACC 0.2 | 2026-09-10 | Полная расшифровка обратимости; входящий поток, долговая книга и ресерч; ограничение по ёмкости верификации; проверка жизнеспособности по референсам |
-| **DACC 1.0** | 2026-09-10 | Объединение в одну методологию: три слоя, единый валидатор, единое пространство крейтов `dacc-*`. Новое: слой доступа, уровни соответствия на подсистему, опорные записи `Baseline`, храповик нарушений, разделение настраиваемого и неизменяемого, путь миграции существующего проекта |
-| **DACC 1.1** | 2026-09-10 | Ревизия текста. **Опровергнуто и исправлено:** носитель реестра работы, права агента (единый потолок радиуса → три независимых права: авторство, приземление, необратимое исполнение), порог применимости. **Добавлено:** хореография исполнения с независимостью по модели и контрольными точками; анти-вакуумные виды доказательства (`RedBefore`, `MutationProof`, `AntiVacuum`); квоты моделей в ёмкости верификации; команда `state` для восстановления картины после сжатия контекста; запрет разделяемого изменяемого файла; бессрочный долг как переклассификация, а не запрет |
-| **DACC 1.2** | 2026-09-10 | Независимое ревью в четыре пары глаз: пересмотрены точки принуждения, реестр возвращён в Rust, правила переведены в систему типов |
-| **DACC 1.3** | 2026-09-10 | Состязательная проверка кода закрыла шесть ложных обещаний атакующими тестами; минимальный слой работы и план DACC в собственном реестре; расширения выведены из нормативного ядра (решение 7); markdown-спецификация удалена в пользу переноса в реестр (решения 6 и 9); правила коммитов (решение 8) |
-| **DACC 1.4** | 2026-09-28 | Пилот на собственном проекте (nerpa, волна 3): 62 инварианта и 3 RFC переведены на typed-записи с code-anchors; в «Честные границы» добавлен реестр «поймано / пропущено» |
-| **DACC 1.5** | 2026-09-29 | Независимое ревью архитектуры: реальные зазоры отделены от осознанных компромиссов; добавлен раздел «Архитектурный баланс» |
+| MRCD-RC 5.1 | 2026-09 | The knowledge layer as an independent standard: documentation as compilable Rust code, bidirectional code anchors |
+| DACC 0.1 | 2026-09-09 | The work layer: origin of work, reversibility, gates, event journal, roles, rhythm, metrics |
+| DACC 0.2 | 2026-09-10 | Full expansion of reversibility; incoming flow, debt ledger and research; verification-capacity limit; viability check against references |
+| **DACC 1.0** | 2026-09-10 | Merged into one methodology: three layers, one validator, one `dacc-*` crate namespace. New: the access layer, per-subsystem conformance levels, `Baseline` records, the violation ratchet, separation of configurable and immutable, a migration path for an existing project |
+| **DACC 1.1** | 2026-09-10 | Text revision. **Refuted and fixed:** the carrier of the work registry, agent rights (a single radius ceiling → three independent rights: authorship, landing, irreversible execution), the applicability threshold. **Added:** execution choreography with per-model independence and checkpoints; anti-vacuous proof kinds (`RedBefore`, `MutationProof`, `AntiVacuum`); model quotas in verification capacity; the `state` command to restore the picture after context compression; a ban on a shared mutable file; perpetual debt as a reclassification, not a ban |
+| **DACC 1.2** | 2026-09-10 | Independent review in four pairs of eyes: enforcement points reconsidered, the registry returned to Rust, the rules moved into the type system |
+| **DACC 1.3** | 2026-09-10 | Adversarial code checking closed six false promises with attacking tests; a minimal work layer and DACC's own plan in its own registry; extensions moved out of the normative core (decision 7); the markdown specification removed in favor of moving into the registry (decisions 6 and 9); commit rules (decision 8) |
+| **DACC 1.4** | 2026-09-28 | A pilot on its own project (nerpa, wave 3): 62 invariants and 3 RFCs moved to typed records with code anchors; the "caught / missed" registry added to "Honest boundaries" |
+| **DACC 1.5** | 2026-09-29 | Independent architecture review: real gaps separated from conscious compromises; the "Architectural balance" section added |
