@@ -1,10 +1,10 @@
-//! Фасадный крейт DACC (решение 7): публичная поверхность для потребителя —
-//! одна зависимость `dacc` вместо набора `dacc-core`, `dacc-knowledge`,
-//! `dacc-work`, `dacc-scan`, `dacc-access`, `dacc-journal`.
+//! The DACC facade crate: the public surface for a consumer — one `dacc`
+//! dependency instead of `dacc-core`, `dacc-knowledge`, `dacc-work`, `dacc-scan`,
+//! `dacc-access`, `dacc-journal`.
 //!
-//! Макросы реэкспортируются, но их `$crate` — крейт-источник, поэтому для
-//! разметки реестра потребителю нужны и конкретные крейты как зависимости.
-//! Фасад снимает налог на перечисление имён в `use`, а не на зависимости.
+//! The macros are re-exported, but their `$crate` is the source crate, so a
+//! consumer still needs the concrete crates as dependencies to write a registry.
+//! The facade removes the tax of listing names in `use`, not the dependencies.
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
