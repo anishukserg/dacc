@@ -1,305 +1,301 @@
-# DACC: что гарантируется и чем
+# DACC: what is guaranteed and by what
 
-*Зачем это существует и почему устроено именно так. Нормативные решения — в реестре [doc](doc), карта — в [DACC.md](DACC.md); здесь только смысл, обычными словами.*
-
----
-
-## Проблема
-
-Инженерные процессы обещают больше, чем обеспечивают.
-
-«Definition of Done» — текст на вики, который никто не исполняет. «Мы документируем архитектурные решения» — папка, последняя запись в которой сделана год назад. «Технический долг под контролем» — трекер с восемью тысячами открытых записей, которые никто не читает. «Код-ревью обязательно» — одобрение, поставленное через две минуты после запроса.
-
-Ни одно из этих утверждений не ложь. Каждое было правдой в момент, когда его записали. Все они перестали быть правдой **молча** — потому что между обещанием и механизмом, который его держит, не было связи.
-
-Вот как это выглядит вблизи. Инженер переименовал структуру `PlanStep` в `ExecStep`. Компилятор нашёл все двести мест в коде, где она упоминалась, и заставил их поправить. Но в документе, объясняющем, почему эта структура устроена именно так, по-прежнему написано `PlanStep`. Документ не сломался. Его никто не открыл. Через год человек прочитает его и потратит день, разыскивая структуру, которой нет.
-
-На проекте из десяти человек это терпимо — все помнят, как должно быть. На системе из двухсот модулей, которую пишут восемь команд и десяток ИИ-агентов, этого не помнит никто, и обнаруживается расхождение в тот момент, когда формат данных на диске уже изменился несовместимо, а решения об этом никто не принимал.
+*Why this exists and why it is arranged this way. The normative decisions are in the registry [doc](doc), the map is in [DACC.md](DACC.md); here is only the meaning, in ordinary words.*
 
 ---
 
-## Одна идея
+## The problem
 
-> **Правило заменяется формой записи, в которой нарушение не набирается.**
+Engineering processes promise more than they deliver.
 
-Всё остальное в DACC — следствия.
+"Definition of Done" is a wiki text that nobody executes. "We document architecture decisions" is a folder whose last entry is a year old. "Technical debt is under control" is a tracker with eight thousand open entries that nobody reads. "Code review is mandatory" is an approval given two minutes after the request.
 
-Обычно методология — это свод правил и надежда, что их будут соблюдать. Иногда рядом ставят проверку, и тогда надежда переезжает на то, что проверку не отключат. Мы стараемся не писать правило вовсе: устроить запись так, чтобы неправильное **было нечем выразить**.
+None of these statements is a lie. Each was true at the moment it was written. All of them stopped being true **silently** — because there was no link between the promise and the mechanism that holds it.
 
-У правила есть память, которая подводит. У проверки есть выключатель, который забывают вернуть. У формы записи нет ни того, ни другого: если нужного места в записи нет, его нет и в пятницу вечером перед релизом.
+Here is what it looks like up close. An engineer renames the `PlanStep` struct to `ExecStep`. The compiler finds all two hundred places in the code that mention it and forces them to be fixed. But the document explaining why this struct is arranged this way still says `PlanStep`. The document did not break. Nobody opened it. A year later a person reads it and spends a day looking for a struct that does not exist.
 
-Это не идеализм. Так уже сделано в языках, на которых мы пишем, — и ниже разобрано, как именно.
+On a ten-person project this is tolerable — everyone remembers how it should be. On a system of two hundred modules written by eight teams and a dozen AI agents, nobody remembers, and the divergence is discovered at the moment when the data format on disk has already changed incompatibly, and nobody made a decision about it.
 
 ---
 
-## Почему компилятор
+## One idea
 
-Это главный вопрос к методологии, и ответ на него простой.
+> **A rule is replaced by a form of record in which a violation cannot be typed.**
+
+Everything else in DACC is a consequence.
+
+Usually a methodology is a set of rules and a hope that they will be followed. Sometimes a check is added, and then the hope moves to the fact that the check will not be turned off. We try not to write the rule at all: to arrange the record so that the wrong thing **cannot be expressed**.
+
+A rule has memory, and memory fails. A check has a switch, and the switch is forgotten to be turned back on. A form of record has neither: if the needed place in the record does not exist, it does not exist on Friday evening before the release either.
+
+This is not idealism. It is already done in the languages we write in — and below we show exactly how.
+
+---
+
+## Why the compiler
+
+This is the main question about the methodology, and the answer is simple.
 
 ### Docs as Code → **Docs as Compiled Code**
 
-Движение «документация как код» уже случилось, и это был шаг вперёд: документация переехала в репозиторий, стала проходить ревью, собираться в CI, версионироваться вместе с кодом. Она получила **процесс** кода.
+The "documentation as code" movement already happened, and it was a step forward: documentation moved into the repository, started going through review, being built in CI, versioned together with the code. It got the **process** of code.
 
-Но главного свойства кода она так и не получила. Текст по-прежнему может разойтись с тем, что описывает, и никто не заметит — потому что текст ничего не ломает. Ревью его пропустит, CI соберёт, git сохранит неправду с той же готовностью, что и правду.
+But it never got the main property of code. The text can still drift from what it describes, and nobody notices — because the text breaks nothing. Review will pass it, CI will build it, git will store a lie with the same readiness as the truth.
 
-Мы делаем следующий шаг: документация не просто обрабатывается как код — она **является кодом и компилируется вместе с ним**.
+We take the next step: documentation is not just processed like code — it **is code and compiles together with it**.
 
-> **Docs as Code** даёт документации процесс кода.
-> **Docs as Compiled Code** даёт ей ответственность кода.
+> **Docs as Code** gives documentation the process of code.
+> **Docs as Compiled Code** gives it the responsibility of code.
 
-Отсюда свойство, которого нет у документации, живущей отдельно от кода: **она перестаёт собираться, когда исчезает то, на что она ссылается**. Ломается ссылочный граф, а не ложь. Удалили размеченную функцию — ссылка на неё не соберётся в ту же минуту. Переименовали её, сохранив разметку, — проза с прежним именем соберётся; безупречно оформленное неверное решение — тоже.
+Hence the property that documentation living apart from code does not have: **it stops building when what it references disappears**. The reference graph breaks, not the lie. You delete an annotated function — the reference to it stops building the same minute. You rename it, keeping the annotation — the prose with the old name will build; so will a perfectly formatted wrong decision.
 
-Всё остальное в этом разделе — объяснение, как именно это устроено.
+### Code has tests. Documentation does not
 
-### У кода есть тесты. У документации их нет
+Code is checked: the compiler, tests, linters, review. Documentation is not checked.
 
-Код проверяют: компилятор, тесты, линтеры, ревью. Документацию не проверяет никто. Она — единственная часть проекта, которая может стать неправдой, и никто об этом не узнает.
+The compiler is tests for documentation. There is nowhere else to take them from.
 
-Компилятор — это тесты для документации. Больше взять их неоткуда.
+### What it notices that a wiki does not
 
-### Что он замечает, чего не замечает вики
+You renamed a page in the wiki — the links to it became broken. But you learn about it when someone clicks, shrugs and moves on. Maybe in a month. Maybe never.
 
-Переименовали страницу в вики — ссылки на неё стали битыми. Но узнаете вы об этом, когда кто-то кликнет, пожмёт плечами и пойдёт дальше. Может, через месяц. Может, никогда.
+You renamed a function in code — the program does not build. **Everyone** learns about it at once, because nobody can continue working until it is fixed.
 
-Переименовали функцию в коде — программа не собирается. Узнают **все и сразу**, потому что никто не может продолжить работу, пока это не поправят.
+The difference is not strictness, but **the moment**. A broken link in a wiki is a quiet problem that accumulates. A broken link in code is a loud problem that is fixed the same minute.
 
-Разница не в строгости, а в **моменте**. Битая ссылка в вики — тихая проблема, которая копится. Битая ссылка в коде — громкая проблема, которая исправляется в ту же минуту.
+DACC makes references from documents into code real references. Not the text "see the PlanStep struct", but the same kind of reference that exists between functions. You delete what was referenced — it does not build. A document cannot survive the **deletion** of the code it references; it can survive a rename or a change of meaning, and that is the boundary of the mechanism.
 
-DACC делает ссылки из документов в код настоящими ссылками. Не текстом «см. структуру PlanStep», а такой же ссылкой, какие бывают между функциями. Удалили то, на что ссылались, — не собирается. Документ не может пережить **удаление** кода, на который ссылается; пережить переименование или изменение смысла — может, и это граница механизма.
+### Three things the compiler catches
 
-### Три вещи, которые ловит компилятор
+**A typo.** You wrote "decision № 21" meaning the twelfth. In an ordinary document it is just a number, and nobody notices. Here it is a build error with a hint: "no such thing, maybe you meant this?"
 
-**Опечатку.** Вы написали «решение № 21», имея в виду двенадцатое. В обычном документе это просто цифра, и никто не заметит. Здесь — ошибка сборки с подсказкой: «такого нет, может быть, вы имели в виду вот это?»
+**A deletion.** You deleted an obsolete decision. The compiler instantly shows the list of all tasks and documents that referenced it. Not "someday someone will notice", but right now, the whole list.
 
-**Удаление.** Вы удалили устаревшее решение. Компилятор мгновенно показывает список всех задач и документов, которые на него ссылались. Не «когда-нибудь кто-то заметит», а прямо сейчас, весь список.
+**The incompatible.** This is the most interesting one, and it is below.
 
-**Несочетаемое.** Вот это самое интересное, и об этом ниже.
+### Three ways to hold a rule
 
-### Три способа удержать правило
+A rule can be held in three ways, and they differ not in strictness, but in what must break for the rule to stop working.
 
-Правило можно держать тремя способами, и они отличаются не строгостью, а тем, что должно сломаться, чтобы правило перестало действовать.
+**Ask.** The rule is written in a document: "for a breaking change, attach migration steps". It is held by people's memory. It stops working when a person does not remember a document written a year ago by someone else. For an AI agent it does not work at all — it does not remember, it sees only what it was given.
 
-**Попросить.** Правило записано в документе: «при ломающем изменении приложи инструкцию по миграции». Держится памятью людей. Перестаёт действовать, когда человек не помнит про документ, написанный год назад кем-то другим. Для ИИ-агента не действует вообще — он не помнит, он видит только то, что ему дали.
+**Check.** The rule is written in a document, and next to it is a check that looks for violations. It is held by the fact that the check was not turned off. It stops working on Friday evening, when it is turned off "for just this once".
 
-**Проверить.** Правило записано в документе, а рядом стоит проверка, которая ищет нарушения. Держится тем, что проверку не отключили. Перестаёт действовать в пятницу вечером, когда её отключают «на один раз».
+**Make it impossible.** There is no rule at all — there is a form of record in which a violation cannot be typed. It is held by the fact that the text does not build. There is nothing to turn off.
 
-**Сделать невозможным.** Правила нет вовсе — есть форма записи, в которой нарушение не набирается. Держится тем, что текст не собирается. Отключить нечего.
+DACC chooses the third way wherever it can. Not because the first two are bad, but because the third has no failure mode: it has no switch that can be forgotten to be turned back on.
 
-DACC всюду, где может, выбирает третий способ. Не потому, что первые два плохи, а потому, что у третьего нет режима отказа: у него нет выключателя, который можно забыть включить обратно.
+Take the same rule about breaking changes. Instead of two separate fields — "breaking: yes" and "steps: …" — we have one construction, where the steps live **inside** the "breaking" mark. You cannot write "breaking" and not write the steps — not because it is forbidden, but because there is no such place in the record.
 
-Возьмём то же правило про ломающее изменение. Вместо двух отдельных полей — «ломающее: да» и «инструкции: …» — у нас одна конструкция, где инструкции живут **внутри** пометки «ломающее». Написать «ломающее» и не написать инструкции нельзя не потому, что запрещено, а потому, что такого места в записи нет.
+This is a plug and a socket. You do not need the rule "do not insert the plug the wrong way" and you do not need a controller watching. The form does not allow it.
 
-Это вилка и розетка. Не нужно правило «не вставляйте вилку не той стороной» и не нужен контролёр, который следит. Форма не даёт.
+### You have seen this trick in languages before
 
-### Тот же приём вы уже видели в языках
+The idea is not ours. It is one of the main tricks of typed programming, and it has a name: **make wrong states unrepresentable**.
 
-Идея не наша. Это один из главных приёмов типизированного программирования, и у него есть имя: **сделать неправильные состояния непредставимыми**.
-
-Двадцать лет назад код был полон проверок «а вдруг тут пусто»:
+Twenty years ago code was full of "what if this is empty" checks:
 
 ```
 if (user != null) { ... }
 ```
 
-Правило было простое: «всегда проверяй перед использованием». Оно держалось памятью и код-ревью. Одна забытая проверка — падение у клиента.
+The rule was simple: "always check before use". It was held by memory and code review. One forgotten check — a crash at the client.
 
-Потом появился другой подход. Тип, который либо содержит значение, либо честно объявляет, что пуст, и **не даёт добраться до содержимого, не разобрав оба случая**. Правило «всегда проверяй» исчезло — не потому что его стали соблюдать лучше, а потому что нарушить его стало невозможно: пустоту негде взять незаметно.
+Then another approach appeared. A type that either contains a value or honestly declares that it is empty, and **does not let you reach the contents without handling both cases**. The rule "always check" disappeared — not because people started following it better, but because violating it became impossible: there is nowhere to get emptiness unnoticed.
 
-Та же история с перечислениями вместо флагов. Вместо пары полей «произошла ошибка» и «текст ошибки», где можно выставить первое и забыть второе, — одна конструкция, где текст лежит внутри варианта «ошибка». Рассогласование не поймано проверкой; его негде выразить.
+The same story with enums instead of flags. Instead of a pair of fields "an error happened" and "the error text", where you can set the first and forget the second — one construction, where the text lives inside the "error" variant. The mismatch is not caught by a check; it has nowhere to be expressed.
 
-У этого есть и более общая формулировка — **разбирать, а не проверять**. Проверка отвечает «да» или «нет» и тут же забывает: результат нигде не остался, и следующий по коду снова не знает, проверяли или нет. Разбор превращает данные в тип, который **несёт доказательство** внутри себя: если у вас на руках `NonEmpty`, список непуст — не потому что кто-то проверил, а потому что иначе эта величина не появилась бы.
+There is a more general formulation — **parse, don't check**. A check answers "yes" or "no" and immediately forgets: the result stayed nowhere, and the next code along does not know again whether it was checked. Parsing turns data into a type that **carries the proof** inside itself: if you hold a `NonEmpty`, the list is non-empty — not because someone checked, but because this value could not have appeared otherwise.
 
-Наши записи устроены именно так. `Breaking::Yes { migration }` — это не проверенное состояние, это **разобранное** состояние: тот, кто его держит, уже имеет инструкции миграции, спрашивать не нужно.
+Our records are arranged exactly this way. `Breaking::Yes { migration }` is not a checked state, it is a **parsed** state: whoever holds it already has the migration steps, there is nothing to ask.
 
-Ещё примеры того же приёма у нас:
+More examples of the same trick with us:
 
-- Задача, помеченная как «исследование», не имеет поля, которым можно объявить, что она добавляет код в проект. Не «запрещено добавлять» — **негде написать**, что добавляешь.
-- Задача на удаление устаревшего кода принимает ссылку только из списка того, что действительно объявлено устаревшим. Сослаться на живое решение и назвать это уборкой нельзя: такой ссылки не существует.
-- У записи о техническом долге обязательно есть условие погашения. Варианта «когда-нибудь» в списке возможных условий просто нет.
-- Смягчение требований к риску несёт внутри себя ссылку на проверку, доказывающую изоляцию. Смягчить «просто потому что» — нечем.
+- A task marked as an "investigation" has no field to declare that it adds code to the project. Not "adding is forbidden" — there is **nowhere to write** that you add.
+- A task for removing obsolete code takes a reference only from the list of what is actually declared obsolete. You cannot reference a live decision and call it cleanup: such a reference does not exist.
+- A technical-debt record always has a discharge condition. There is simply no "someday" among the possible conditions.
+- A lowering of risk requirements carries inside it a reference to a check proving isolation. There is nothing to lower "just because".
 
-Есть и глубокая версия этой мысли, для тех, кому интересно: в типизированных языках тип — это утверждение, а программа, прошедшая проверку типов, — его доказательство. «Собралось» буквально означает «доказано». Мы пользуемся этим для документации: если реестр собрался, доказано, что все его ссылки ведут в существующие места.
+There is also a deep version of this thought, for those interested: in typed languages, a type is a statement, and a program that passes type-checking is its proof. "It built" literally means "it is proven". We use this for documentation: if the registry built, it is proven that all its references lead to existing places.
 
-### Чего типы не ловят
+### What types do not catch
 
-Здесь легко переусердствовать, поэтому граница называется сразу.
+It is easy to overdo this here, so the boundary is named immediately.
 
-Типы ловят **рассогласование**: ссылку в никуда, забытый случай, две части записи, противоречащие друг другу, перепутанные сущности. Это огромный класс ошибок, и именно он губит документацию — она разъезжается с кодом по кусочку.
+Types catch **inconsistency**: a reference to nowhere, a forgotten case, two parts of a record contradicting each other, mixed-up entities. This is a huge class of errors, and it is exactly the one that kills documentation — it drifts away from the code piece by piece.
 
-Типы не ловят **глупость**. Решение, оформленное безупречно и при этом неверное по существу, соберётся. Задача, честно сославшаяся на подходящее решение и делающая не то, соберётся. Тест, написанный ради галочки, соберётся.
+Types do not catch **stupidity**. A decision, perfectly formatted and wrong in substance, will build. A task that honestly references a suitable decision and does the wrong thing will build. A test written for show will build.
 
-Функциональный стиль не защищает от неправильного алгоритма — он защищает от того, чтобы забыть обработать случай. Так и здесь: компилятор не читает нашу документацию и не понимает её. Он проверяет, что она **согласована с кодом**. Это разные вещи, и вторая — единственная, которую вообще можно автоматизировать.
+A functional style does not protect against a wrong algorithm — it protects against forgetting to handle a case. So here too: the compiler does not read our documentation and does not understand it. It checks that it is **consistent with the code**. These are different things, and the second is the only one that can be automated at all.
 
-### Почему нельзя просто договориться
+### Why you cannot just agree
 
-Договорённость — это правило без исполнителя. Оно держится, пока все помнят и никто не спешит.
+An agreement is a rule without an executor. It holds while everyone remembers and nobody is in a hurry.
 
-В пятницу вечером перед релизом оно не держится. Причём нарушает его не злодей: человек просто не помнит про документ, написанный год назад кем-то другим. А ИИ-агент не «помнит» вообще — он видит только то, что ему дали. Правило, которое нигде не проверяется, для агента не существует.
+On Friday evening before the release it does not hold. And it is not a villain who breaks it: a person simply does not remember a document written a year ago by someone else. And an AI agent does not "remember" at all — it sees only what it was given. A rule that is not checked anywhere does not exist for an agent.
 
-Проверку можно отключить. Несуществующий синтаксис отключить нельзя.
+A check can be turned off. Nonexistent syntax cannot.
 
-### Мы не пишем документы на языке программирования
+### We do not write documents in a programming language
 
-Важная оговорка, потому что звучит страшнее, чем есть.
+An important caveat, because it sounds scarier than it is.
 
-Проза остаётся прозой. Обоснование решения — это обычный текст, написанный обычными словами, просто лежащий внутри файла с расширением `.rs`. Никто не заставляет описывать архитектуру циклами и условиями.
+Prose stays prose. The rationale of a decision is ordinary text written in ordinary words, just lying inside a file with the `.rs` extension. Nobody makes you describe architecture with loops and conditions.
 
-В код превращаются только **связи**: ссылка на другое решение, ссылка на фрагмента кода, ссылка на подсистему, ссылка на проверку. Ровно то, что ломается при изменениях и что обычная документация теряет молча.
+Only the **links** become code: a reference to another decision, a reference to a code fragment, a reference to a subsystem. A rename is done through the IDE, not by text search.
 
-Побочная выгода, которую замечаешь через неделю: работает всё, к чему инженер привык в коде. Клик по ссылке — переход в описанный кусок кода. Автодополнение — предлагает существующие решения, а не даёт выдумать номер. «Найти все ссылки» — показывает, какие задачи выведены из этого решения. Переименование — через IDE, а не поиском по тексту.
+### Where we stop
 
-### Где мы останавливаемся
+Not everything lives in Rust, and the boundary is drawn by a simple sign: **how often it changes and who writes it**.
 
-Не всё живёт в Rust, и граница проведена по простому признаку: **как часто это меняется и кто это пишет**.
+Decisions, specifications, tasks, debt records are written by a person when planning — units and tens of times a week. These are in Rust: a rebuild takes seconds, and in return we get everything described above.
 
-Решения, спецификации, задачи, записи о долге пишет человек, когда планирует, — единицы и десятки раз в неделю. Это в Rust: пересборка занимает секунды, а взамен получаем всё вышеописанное.
-
-Журнал событий — «взял задачу», «прогнал проверку», «сдал работу» — пишет машина, из хуков и из CI, тысячи раз. Это в обычных текстовых файлах: заставлять хук компилировать Rust было бы издевательством без всякой пользы, потому что связей в журнале почти нет.
+The event journal — "took a task", "ran a check", "finished the work" — is written by the machine, from hooks and CI, thousands of times. These are ordinary text files: making a hook compile Rust would be torture without any benefit, because the journal has almost no links.
 
 ---
 
-## Что мы выбираем
+## What we choose
 
-Восемь противопоставлений. Правое не бесполезно — левое важнее.
+Eight contrasts. The right one is not useless — the left one matters more.
 
-> **Невыразимое важнее запрещённого.**
-> Правило, которое можно нарушить, рано или поздно нарушат — не по злому умыслу, а потому что забыли. Там, где нарушение можно сделать ненабираемым, правила быть не должно.
+> **Unrepresentable matters more than forbidden.**
+> A rule that can be broken will be broken sooner or later — not out of malice, but because it was forgotten. Where a violation can be made untypeable, there should be no rule.
 
-> **Доказательство важнее заявления.**
-> «Готово» — не мнение человека, а прохождение проверки с сохранённым результатом на конкретной версии кода.
+> **Proof matters more than a claim.**
+> "Done" is not a person's opinion, but passing a check with a saved result on a specific version of the code.
 
-> **Обратимость важнее оценки.**
-> Мы не спрашиваем «сколько это займёт» — люди отвечают на этот вопрос плохо. Мы спрашиваем «что придётся чинить, если решение окажется неверным» — на этот вопрос отвечают надёжно.
+> **Reversibility matters more than an estimate.**
+> We do not ask "how long will it take" — people answer that question badly. We ask "what will have to be fixed if the decision turns out wrong" — that question is answered reliably.
 
-> **Основание важнее приоритета.**
-> Работа выводится из принятого решения, а не из списка пожеланий. Задача, не выводимая ни из чего, либо незаконна, либо честно названа рутиной с квотой.
+> **Origin matters more than priority.**
+> Work derives from an accepted decision, not from a wish list. A task derivable from nothing is either illegal, or honestly named routine with a quota.
 
-> **История важнее статуса.**
-> Состояние работы — не поле, которое перезаписывают, а журнал, который дописывают. Кто, когда и на каком основании — данные, а не воспоминания.
+> **History matters more than status.**
+> The state of work is not a field that gets overwritten, but a journal that gets appended to. Who, when and on what basis — data, not memories.
 
-> **Ёмкость проверки важнее скорости производства.**
-> Дефицитный ресурс — не написание кода, а его проверка. Процесс, принимающий больше работы, чем способен проверить, не ускоряется: очередь просто переезжает туда, где её не видно.
+> **Checking capacity matters more than production speed.**
+> The scarce resource is not writing code, but checking it. A process that accepts more work than it can check does not speed up: the queue just moves to where it is not visible.
 
-> **Названная цена важнее убедительности.**
-> Решение без явно названного минуса — не решение, а реклама. Механизм без названной границы — не гарантия, а обещание.
+> **A named price matters more than persuasiveness.**
+> A decision without an explicitly named downside is not a decision, but advertising. A mechanism without a named boundary is not a guarantee, but a promise.
 
-> **Названный охват важнее результата.**
-> Число без команды, которой оно получено, и без указания, чего измерение не видит, — не измерение. «Проверка прошла» на пустом множестве — не успех, а отсутствие предмета.
+> **Named coverage matters more than the result.**
+> A number without the command that produced it and without saying what the measurement does not see is not a measurement. "The check passed" on an empty set is not success, but the absence of a subject.
 
 ---
 
-## Гарантии
+## Guarantees
 
-Каждая строка — обещание и то, чем оно держится. Четыре степени, от сильной к слабой:
+Each line is a promise and what holds it. Four degrees, from strong to weak:
 
-- **невозможно** — нарушение нельзя записать, оно не соберётся;
-- **компилятор** — нарушение можно записать, но код не соберётся;
-- **хук + CI** — соберётся, но не попадёт в основную ветку (при защищённой ветке);
-- **по требованию** — можно обойти молча.
+- **impossible** — the violation cannot be written, it will not build;
+- **compiler** — the violation can be written, but the code will not build;
+- **hook + CI** — it will build, but it will not get into the main branch (with a protected branch);
+- **on demand** — it can be silently bypassed.
 
-| Обещание | Чем держится |
+| Promise | What holds it |
 |---|---|
-| Документ не расходится с кодом молча: удалили размеченный кусок кода — ссылки на него не собираются | компилятор |
-| Термин из словаря указывает на существующий тип | компилятор |
-| Задача ссылается на существующее решение | компилятор |
-| Реестр входит в продукт без исключений из его lints: порождённый код документирован и не глушит lints | хук + CI DACC — **только для профиля решения 16**; группа restriction clippy и собственные lints продукта не проверяются |
-| Ломающее изменение несёт инструкцию по миграции | **невозможно** иначе |
-| Уборка устаревшего кода ссылается только на то, что объявлено устаревшим | **невозможно** иначе |
-| Исследование не добавляет код в проект | **невозможно** иначе |
-| У долга есть условие погашения | **невозможно** иначе; *но «до 2099 года» — законное условие* |
-| Смягчение требований предъявляет доказательство | компилятор (что доказательство утвердил не автор — хук + CI) |
-| Решение, на которое ссылается задача, ещё действует | хук + CI |
-| «Готово» подтверждено: набор проверок вычисляется из риска, а не назначается автором | хук + CI |
-| Проверка нашла предмет: «ничего не найдено» — отдельный ответ, не засчитываемый как успех | хук + CI |
-| Результат измерения воспроизводим: указаны охват и команда | хук + CI |
-| Проверка содержательна: тест обязан падать до починки, проверка обязана ловить внесённые поломки | хук + CI, **и только для исправлений дефектов и необратимых изменений**; в остальных случаях пустой тест проходит |
-| Строгость соответствует риску | хук + CI; **риск размечает человек, занижение ловится частично** |
-| Ответственность на человеке: агент не ставит подпись за человека | хук + CI, **но кто агент, а кто человек — записывает сам исполнитель** |
-| Проверяющий независим от автора | **по требованию**: какой моделью работал агент — его собственные слова |
-| Агент не берётся за то, что ему не по допуску | хук + CI **на пути выдачи задачи**; править файлы мимо выдачи ничто не мешает |
-| Принятые исключения не копятся | хук + CI **для списка принятых нарушений**; временно отключённые проверки этим не покрыты |
-| Очередь не растёт бесконечно | хук + CI; **предел настраивает тот же, кого он ограничивает** |
-| Отключённая проверка включится обратно | **по требованию**: продлевать отключение можно бесконечно, и это законно |
-| Состояние восстановимо | хук + CI; переписывание истории git уничтожает журнал |
-| Навигация не требует поиска по файлам | **по требованию**: `grep` никто не запрещает, просто ответ будет хуже |
+| A document does not drift from the code silently: you delete an annotated piece of code — the references to it stop building | compiler |
+| A glossary term points at an existing type | compiler |
+| A task references an existing decision | compiler |
+| The registry enters the product without exceptions from its lints: the generated code is documented and does not suppress lints | hook + CI of DACC — **only for the decision-16 profile**; the clippy restriction group and the product's own lints are not checked |
+| A breaking change carries a migration step | **impossible** otherwise |
+| Obsolete-code cleanup references only what is declared obsolete | **impossible** otherwise |
+| An investigation does not add code to the project | **impossible** otherwise |
+| Debt has a discharge condition | **impossible** otherwise; *but "until 2099" is a legal condition* |
+| A lowering of requirements presents a proof | compiler (that the proof was not approved by the author — hook + CI) |
+| The decision a task references is still active | hook + CI |
+| "Done" is confirmed: the set of checks is computed from risk, not assigned by the author | hook + CI |
+| The check found a subject: "nothing found" is a separate answer, not counted as success | hook + CI |
+| A measurement result is reproducible: the coverage and the command are named | hook + CI |
+| A check is meaningful: the test must fail before the fix, the check must catch introduced breakage | hook + CI, **and only for defect fixes and irreversible changes**; otherwise an empty test passes |
+| Strictness matches risk | hook + CI; **risk is marked by a person, understatement is caught partially** |
+| Responsibility is on a human: an agent does not sign for a human | hook + CI, **but who is an agent and who is a human is written by the executor itself** |
+| The reviewer is independent of the author | **on demand**: which model the agent worked as is its own words |
+| An agent does not take what its admission forbids | hook + CI **on the way of handing out a task**; nothing prevents editing files past the handout |
+| Accepted exceptions do not accumulate | hook + CI **for the list of accepted violations**; temporarily disabled checks are not covered by this |
+| The queue does not grow without bound | hook + CI; **the limit is set by the very person it limits** |
+| A disabled check will turn back on | **on demand**: extending a disabling can be done endlessly, and it is legal |
+| State is recoverable | hook + CI; rewriting git history destroys the journal |
+| Navigation does not require file search | **on demand**: nobody forbids `grep`, the answer is just worse |
 
-Отсюда главное внешнее требование: **без защищённой ветки и обязательного CI методология не работает.** Локальная проверка обходится одним флагом. Само это требование DACC не обеспечивает — его обеспечиваете вы, настройками репозитория.
-
----
-
-## Чего мы не гарантируем
-
-- **Что цель осмысленна.** Мы проверяем, что она измерима, а не что она полезна. Продуктовое исследование это не заменяет.
-- **Что решение обосновано.** Формально правильная запись, написанная ради права начать работу, проходит все проверки.
-- **Что оценка верна.** Мы заменили оценку прогнозом по прошлым данным. На новом участке данных нет, и прогноз честно отказывается отвечать.
-- **Что дисциплина сохранится.** Мы делаем нарушения видимыми числом, а не предотвращаем их.
-- **Что узкое место исчезнет.** Мы показываем нехватку проверяющих. Мы не создаём людей, способных проверять формат данных.
-- **Что исполнитель — тот, кем назван.** Запись «это сделал агент» ставит сам исполнитель. Агент под учётной записью человека неотличим от человека, и все правила про агентов на нём не срабатывают.
-- **Что аудитор независим.** Схему «риск определяет объём проверок» мы взяли из авиации и автопрома, где за ней стоит внешний сертифицирующий орган. У нас проверяющий и проверяемый — одна компания. Отсюда следующий раздел.
-- **Что это подойдёт вам.** Ниже определённого масштаба издержки больше пользы.
-
-### Как формально соблюсти всё и выхолостить смысл
-
-Названо здесь потому, что неназванное не лечится. Все пять работают против текущей редакции.
-
-1. **Раздробить необратимое на цепочку обратимых.** Добавить поле под выключателем — мелочь. Включить выключатель — мелочь. Убрать старый код — мелочь. Каждый шаг честно проходит проверку на обратимость, а в сумме формат данных изменён без единого решения и без усиленных проверок.
-2. **Завысить ёмкость проверки.** Предел незавершённой работы считается из объявленной ёмкости, а объявляет её тот же, кого она ограничивает.
-3. **Объявлять всё внешним предписанием.** Проверяется лишь то, что поля не пустые. Любая работа становится законной без решения.
-4. **Сделать самопроверку формальной.** Тест, который падает по переменной окружения. Формально «проверка умеет находить ошибки».
-5. **Вывести рискованное из-под общих правил.** Исключения из минимального уровня законны и продлеваемы: срок у исключения есть, но продлить его можно сколько угодно раз.
-
-Общая черта: ни один способ не нарушает ни одного правила. Их ловит не механизм, а человек, читающий разметку, — то есть тот самый внешний аудитор, которого у нас нет.
+Hence the main external requirement: **without a protected branch and mandatory CI the methodology does not work.** A local check is bypassed with one flag. DACC does not provide this requirement itself — you provide it, with repository settings.
 
 ---
 
-## Как это выглядит в работе
+## What we do not guarantee
 
-ИИ-агент открывает незнакомый проект. Вместо того чтобы бродить по папкам:
+- **That the goal is meaningful.** We check that it is measurable, not that it is useful. Product research is not replaced.
+- **That the decision is justified.** A formally correct record written for the right to start work passes all checks.
+- **That the estimate is correct.** We replaced the estimate with a forecast from past data. On a new area there is no data, and the forecast honestly refuses to answer.
+- **That discipline will hold.** We make violations visible as a number, not prevented.
+- **That the bottleneck will disappear.** We show the shortage of reviewers. We do not create people capable of checking the data format.
+- **That the executor is who it is named.** The "an agent did this" record is written by the executor itself. An agent under a human's account is indistinguishable from a human, and all the agent rules do not fire on it.
+- **That the auditor is independent.** We took the "risk determines the volume of checks" scheme from aviation and the auto industry, where an external certifying authority stands behind it. With us, the checker and the checked are one company. Hence the next section.
+- **That this will fit you.** Below a certain scale the costs exceed the benefit.
+
+### How to formally comply with everything and hollow out the meaning
+
+Named here because the unnamed cannot be cured. All five work against the current edition.
+
+1. **Split the irreversible into a chain of reversible ones.** Add a field behind a switch — a trifle. Turn the switch on — a trifle. Remove the old code — a trifle. Each step honestly passes the reversibility check, and in total the data format is changed without a single decision and without strengthened checks.
+2. **Overstate the checking capacity.** The unfinished-work limit is computed from the declared capacity, and the capacity is declared by the very person it limits.
+3. **Declare everything an external order.** Only that the fields are non-empty is checked. Any work becomes legal without a decision.
+4. **Make the self-check formal.** A test that fails on an environment variable. Formally, "the check can find errors".
+5. **Take the risky out from under the general rules.** Exceptions from the minimal level are legal and extendable: an exception has a term, but it can be extended any number of times.
+
+The common trait: none of these ways violates any rule. They are caught not by a mechanism, but by a person reading the markup — that is, by the very external auditor we do not have.
+
+---
+
+## What it looks like in work
+
+An AI agent opens an unfamiliar project. Instead of wandering through folders:
 
 ```
 $ cargo dacc where --file crates/wal/src/record.rs
 ```
 
-Ответ: чей это модуль и кто владелец; какое решение регулирует этот файл и что оно прямо запрещает; какие утверждения здесь обязаны выполняться; кто уже работает над этим местом; какие проверки придётся пройти; и — прямо — что при его допуске эту работу вести нельзя, потому что изменение формата записи журнала необратимо.
+The answer: whose module this is and who owns it; which decision governs this file and what it directly forbids; which statements must hold here; who is already working on this place; which checks will have to be passed; and — directly — that under its admission this work cannot be done, because changing the journal record format is irreversible.
 
-Он узнаёт это **до первой правки**, а не после сломанной сборки.
+It learns this **before the first edit**, not after a broken build.
 
-Человек через неделю смотрит, что происходит:
+A person looks a week later at what is happening:
 
 ```
 $ dacc drift
 ```
 
-Ответ: двенадцать размеченных кусков кода, на которые не ссылается ни одно решение; три отменённых решения, старый код которых так и не убрали; одно временно отключённое требование к производительности, истекающее через пять дней. Не «всё хорошо» и не «всё плохо» — конкретные числа, каждое из которых можно уменьшить.
+The answer: twelve annotated pieces of code that no decision references; three cancelled decisions whose old code was never removed; one temporarily disabled performance requirement expiring in five days. Not "all good" and not "all bad" — concrete numbers, each of which can be reduced.
 
 ---
 
-## Откуда это взято
+## Where this came from
 
-Схема «уровень риска определяет объём обязательных проверок» — из авиационного стандарта DO-178C, где с ростом риска растёт прежде всего требование к **независимости** проверяющего. Правило «снизить уровень можно, только предъявив доказательство изоляции» — из автомобильного ISO 26262. Деление решений по обратимости — из практики Amazon и определения архитектуры у Фаулера. Владение подсистемой с правом вето — из модели мейнтейнеров ядра Linux. Обязательность удаления замещённого кода и правило «миграцию делает тот, кто объявил устаревшим» — из практики Google. Жёсткий предел числа открытых дефектов — из практики Microsoft. Ограниченный срок жизни необработанной заявки — из Shape Up. Ограничение незавершённой работы и прогноз вместо оценок — из Kanban-традиции.
+The "risk level determines the volume of mandatory checks" scheme is from the aviation standard DO-178C, where with growing risk the requirement grows first of all for the **independence** of the reviewer. The rule "a level can be lowered only by presenting a proof of isolation" is from the automotive ISO 26262. Dividing decisions by reversibility is from Amazon's practice and Fowler's definition of architecture. Subsystem ownership with a veto is from the Linux kernel maintainer model. The mandatory removal of replaced code and the rule "the migration is done by the one who declared it obsolete" are from Google's practice. A hard limit on the number of open defects is from Microsoft's practice. A bounded lifetime of an unprocessed request is from Shape Up. Limiting unfinished work and a forecast instead of estimates are from the Kanban tradition.
 
-У каждого из этих механизмов известен режим отказа, и он записан рядом с механизмом. Градация по риску приводит к занижению риска. Политики остановки не срабатывают, потому что принадлежат инженерам, а не организации. Метрики, ставшие целями, перестают быть измерениями. Мы не считаем, что у нас получится лучше; мы считаем, что об этом надо было сказать заранее.
+Each of these mechanisms has a known failure mode, and it is written next to the mechanism. Risk grading leads to understating risk. Stop policies do not work because they belong to engineers, not to the organization. Metrics that become targets stop being measurements. We do not think we will do it better; we think this had to be said in advance.
 
-Пять механизмов не имеют прототипа нигде и являются гипотезами: сводный показатель расхождения, вычисляемая ёмкость проверки, отказ в выдаче работы по допуску, реестр долга с пределом и обязательным условием погашения, журнал как единственное хранилище состояния работы.
+Five mechanisms have no prototype anywhere and are hypotheses: the drift index as a governing metric, the computed checking capacity, refusing to hand out work by admission, the debt ledger with a limit and a mandatory discharge condition, the journal as the only carrier of work state.
 
-Отдельно — что проверено и с какой силой. Спецификацию прочитали четыре независимых рецензента с разными заданиями: искать противоречия, проверять реализуемость, атаковать честность обещаний, оценивать применимость. Они нашли несколько гарантий, которых не существовало: центральный механизм связи документа с кодом был описан так, что не заработал бы вовсе; проверки, объявленные компиляторными, компилятором не выполнялись. Всё исправлено или переведено в раздел о непокрытом. Но важнее сам факт: **эти дефекты прожили в тексте несколько редакций и были найдены только тогда, когда читать позвали не автора.**
-
----
-
-## С чего начать
-
-Не с ролей и не с ритуалов. С одного вопроса о вашем проекте:
-
-**Есть ли в нём изменения, которые нельзя отменить следующим коммитом?**
-
-Формат данных на диске. Протокол, по которому говорит уже установленное у клиентов. Схема, в которой уже лежат чужие данные. Миграция, после которой прежнего состояния не существует.
-
-Если нет — DACC вам, скорее всего, не нужен, и это честный ответ. Если да, следующий шаг — не внедрение целиком, а обследование: команда `cargo dacc survey` показывает, что в проекте есть, чего нет и где эти необратимые места. Оно ничего не меняет.
-
-Дальше — уровнями, по одной подсистеме за раз. Уровень объявляется для подсистемы, а не для проекта: одна может работать по полной строгости, другая остаться под наблюдением бессрочно, если её всё равно скоро удалят. Единственное правило: уровень может только расти, а его понижение — решение, которое остаётся в реестре и всплывёт на ближайшем разборе.
-
-Подробно: [DACC.md](DACC.md) — карта методологии; решения и спецификации — реестр [doc](doc). Путь внедрения, источники и режимы отказа каждого механизма переносятся в реестр.
+Separately — what is checked and with what strength. The specification was read by four independent reviewers with different tasks: look for contradictions, check feasibility, attack the honesty of the promises, assess applicability. They found several guarantees that did not exist: the central mechanism linking a document to code was described so that it would not work at all; checks declared as compiler-level were not performed by the compiler. Everything is fixed or moved to the section about the uncovered. But the fact itself matters more: **these defects lived in the text for several edits and were found only when the reading was given to someone other than the author.**
 
 ---
 
-*DACC — рабочий черновик. Он не внедрён нигде и проверен только чтением: одним независимым ревью в четыре пары глаз. Если вы найдёте механизм, который у вас не работает, это ценнее, чем механизм, который работает: второе мы предполагали, первое — нет.*
+## Where to start
+
+Not with roles and not with rituals. With one question about your project:
+
+**Are there changes in it that cannot be undone by the next commit?**
+
+The data format on disk. The protocol spoken by what is already installed at clients. The schema in which someone else's data already lies. A migration after which the previous state does not exist.
+
+If not — you probably do not need DACC, and that is an honest answer. If yes, the next step is not full adoption, but a survey: the `cargo dacc survey` command shows what the project has, what it lacks, and where these irreversible places are. It changes nothing.
+
+Then — by levels, one subsystem at a time. A level is declared for a subsystem, not for a project: one can work at full strictness, another can stay under observation indefinitely if it will be deleted soon anyway. The only rule: a level can only grow, and lowering it is a decision that stays in the registry and will surface at the next review.
+
+In detail: [DACC.md](DACC.md) — the map of the methodology; decisions and specifications — the registry [doc](doc). The adoption path, the sources and the failure modes of each mechanism move into the registry.
+
+---
+
+*DACC is a working draft. It is not adopted anywhere and is checked only by reading: one independent review in four pairs of eyes. If you find a mechanism that does not work for you, that is more valuable than a mechanism that works: the second we assumed, the first we did not.*
