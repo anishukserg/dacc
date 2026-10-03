@@ -1,8 +1,8 @@
-//! Общие типы DACC: ссылочные newtype, непустые списки, обратимость.
+//! Shared DACC types: document references, non-empty values, reversibility.
 //!
-//! Крейт не содержит ни схемы документов, ни схемы работы — только то, что
-//! нужно обоим слоям. Зависимостей нет:
-//! крейт подключают и атрибут разметки, и скан, работающий в `build.rs`.
+//! The crate holds neither the document schema nor the work schema — only what
+//! both layers need. It has no dependencies: both the code-marker attribute and
+//! the registry scan (which runs in `build.rs`) depend on it.
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
