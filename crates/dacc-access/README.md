@@ -1,7 +1,10 @@
 # dacc-access
 
-Слой доступа DACC: экспорт скомпилированного реестра в JSON (весь граф для инструментов) и XML (срез по вопросу для контекста агента).
+The access layer of DACC: it exports the compiled registry to JSON (the whole graph
+for tools) and XML (a slice for one question, for agent context).
 
-Сериализаторы пишут строку вручную, без внешних зависимостей. Проекция берётся из констант, проверенных компилятором, а не из повторного разбора исходников.
+The serializers write the string by hand, with no external dependencies. The
+projection comes from the compiler-checked constants, not from parsing the sources
+again.
 
-Лицензия — [Apache-2.0](https://github.com/anishukserg/dacc/blob/master/LICENSE).
+License — [Apache-2.0](https://github.com/anishukserg/dacc/blob/master/LICENSE).
