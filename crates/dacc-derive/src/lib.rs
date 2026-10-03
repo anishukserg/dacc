@@ -1,20 +1,19 @@
-//! Атрибут-маркер разметки кода.
+//! A marker attribute for code anchors.
 //!
-//! **Возвращает аннотированный элемент без единого изменения.** Вся работа
-//! выполняется отдельным сканом исходников (`dacc-scan`), который читает
-//! текст файлов и порождает константы ссылок.
+//! **Returns the annotated item without any change.** All the work happens in a
+//! separate source scan (`dacc-scan`) that reads the file text and generates the
+//! reference constants.
 //!
-//! Это принципиально. Прежняя схема регистрировала разметку через `inventory`,
-//! то есть атрибут порождал дополнительный элемент верхнего уровня — из-за
-//! чего разметку нельзя было ставить на методы внутри `impl` и невозможно
-//! было проверить ссылки из `build.rs` (решение 1).
-//! Маркер, ничего не порождающий, свободен от обоих ограничений.
+//! This matters. The previous scheme registered anchors through `inventory`, so
+//! the attribute generated an extra top-level item — which made it impossible to
+//! anchor methods inside an `impl` and to check references from `build.rs`. A
+//! marker that generates nothing is free of both limits.
 //!
-//! Сам атрибут делает одно — проверяет свои аргументы по тем же правилам,
-//! что скан (`dacc_core::anchor_rules`). Иначе опечатка в ключе молча
-//! убирала бы разметку, а неизвестный режим молча становился бы `ref`.
-//! Разбор написан на `proc_macro` без `syn`: атрибут стоит в продуктовом
-//! коде, и его сборка не должна тянуть парсер.
+//! The attribute does one thing — it checks its arguments by the same rules as
+//! the scan (`dacc_core::anchor_rules`). Otherwise a typo in a key would silently
+//! drop the anchor, and an unknown mode would silently become `ref`. Parsing is
+//! written on `proc_macro` without `syn`: the attribute lives in product code,
+//! and its build must not pull in a parser.
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
