@@ -1303,3 +1303,7 @@ work = "w-pilot-verdict"
 at = "2026-10-03T07:07:37Z"
 commit = "6f95793e31052646a05867ccc593f1cd29937cde"
 tree = "4ff83e3cb026fadbd5e3b135bd3c008249d625d1"
+[[events]]
+event = "closed"
+slice = "s-pilot-verdict"
+at = "2026-10-03T07:08:09Z"
