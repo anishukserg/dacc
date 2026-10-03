@@ -1,14 +1,14 @@
-//! Слой работы: направления, срезы, единицы работы. Спецификация — RFC-0002 в документах DACC, `doc/rfc/r0002.rs`.
+//! The work layer: goals, slices, work items.
 //!
-//! Минимальный срез для самообкатки: только поля, без которых ломается
-//! инвариант «работа имеет основание». Статуса у записей нет — по инварианту 3
-//! состояние работы есть свёртка журнала: `WorkState` порождается при сборке
-//! реестра из событий (решение 15).
+//! The minimal slice for self-testing: only the fields without which the "work
+//! has an origin" invariant breaks. Records have no status field — the state of
+//! a work item is the fold of the journal: `WorkState` is generated when the
+//! registry is built from the events.
 //!
-//! Чего нет и почему: `severity`, `service_class`, `size`, `depends_on`,
-//! `touches`, ссылок на гейты. Они появятся вместе с механизмами, которые их
-//! потребляют: каталогом гейтов, потоком, границами задачи. Поле без
-//! потребителя — налог на заведение работы без выигрыша.
+//! What is deliberately absent: `severity`, `service_class`, `size`,
+//! `depends_on`, `touches`, gate references. They will appear together with the
+//! mechanisms that consume them — a gate catalog, a stream, task boundaries. A
+//! field without a consumer is a tax on creating work with no payoff.
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
