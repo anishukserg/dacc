@@ -1,6 +1,7 @@
 # dacc-cli
 
-Команда `cargo dacc` [DACC](https://github.com/anishukserg/dacc): правила коммитов, калитка, хуки git и журнал работы (решения 8, 14 и 15).
+The `cargo dacc` command of [DACC](https://github.com/anishukserg/dacc). It automates
+three parts of the daily workflow: commit messages, the check gate, and the work log.
 
 ```text
 cargo dacc commit -F <message> [--log <file>] [--timeout <seconds>] -- <paths…>
@@ -9,18 +10,26 @@ cargo dacc gate [--repo <directory>] [--journal-only] [<tree>]
 cargo dacc hook pre-commit | commit-msg <message> | pre-push <remote> <url>
 cargo dacc hooks install [--force]
 cargo dacc work start | land | drop | state …
-cargo dacc slice close <sNNNN>
-cargo dacc journal hash [<revision>] | import --work <wNNNN> [--close-finished-slices]
+cargo dacc slice close <s-slug>
+cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-slices]
 ```
 
-- **Калитка** проверяет дерево коммита, а не рабочую копию: форматирование, clippy, тесты, атакующие doctest со сверкой кодов ошибок, документацию, сборку на минимальной версии Rust и политику зависимостей. Если проект задал свою команду, она выполняется отдельным шагом, и её вердикт входит в вердикт калитки.
-- **Журнал**: команды `work` и `slice` пишут события и коммитят их; коммит, меняющий только журнал, переиспользует доказательство калитки для того же дерева.
-- **Без внешних зависимостей**: хук собирает инструмент, и сборка не тянет граф крейтов.
+- **The gate** checks the committed tree, not your working copy: formatting, clippy,
+  tests, adversarial doctests that verify expected compiler errors, documentation, a
+  build on the minimum supported Rust version, and the dependency policy. If your
+  project declared its own command, it runs as a separate step and its result counts
+  toward the gate's pass/fail.
+- **The work log**: the `work` and `slice` commands record events and commit them. A
+  commit that only changes the log reuses the gate result for the same tree.
+- **No external dependencies**: the git hook builds the tool, and the build does not
+  pull in a crate graph.
 
-Раскладку реестра, набор типов темы, её предел, ссылку на правила коммитов проекта, темы служебных коммитов, пол атакующих doctest и команды проекта — свою проверку сообщения и свой шаг калитки — задаёт `dacc.toml` в корне репозитория (решение 20). Без файла действуют соглашения DACC: `doc/` и `.githooks/`.
+The registry layout, the commit-message rules, and your project's own check commands
+are configured by a `dacc.toml` file at the repository root. Without it, DACC's
+defaults apply: `doc/` for the registry and `.githooks/` for the hooks.
 
 ```bash
 cargo install --locked --git https://github.com/anishukserg/dacc dacc-cli
 ```
 
-Лицензия — [Apache-2.0](https://github.com/anishukserg/dacc/blob/master/LICENSE).
+License — [Apache-2.0](https://github.com/anishukserg/dacc/blob/master/LICENSE).

@@ -1,5 +1,5 @@
-//! `cargo dacc` — правила коммитов, калитка, хуки и журнал DACC
-//! (решения 8, 14 и 15).
+//! `cargo dacc` — the commit-message rules, check gate, git hooks and work log
+//! of DACC.
 //!
 //! ```text
 //! cargo dacc commit -F <message> [--log <file>] [--timeout <seconds>] -- <paths…>
@@ -12,10 +12,10 @@
 //! cargo dacc journal hash [<revision>] | import --work <w-slug> [--land <w-slug>[=<commit>]]… [--close-finished-slices]
 //! ```
 //!
-//! Соглашения, которым подлежит настройка продукта, читает модуль `config` из
-//! `dacc.toml`; то, что настройке не подлежит, собрано в модуле `layout`.
-//! Без файла настройки поведение — прежнее (решение 20). Внешних зависимостей
-//! нет: хук собирает инструмент, и сборка не тянет граф крейтов.
+//! What a project may customize is read by the `config` module from
+//! `dacc.toml`; what is not customizable lives in the `layout` module. Without
+//! a config file the behavior is unchanged. There are no external dependencies:
+//! the hook builds the tool, and the build does not pull in a crate graph.
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
