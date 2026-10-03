@@ -1,9 +1,9 @@
-//! Журнал слоя работы (решение 15): формат событий, автомат переходов,
-//! свёртка в состояние.
+//! The work-layer journal: the event format, the transition rules, and the
+//! fold into a state.
 //!
-//! Событие — файл плоского подмножества TOML в каталоге журнала. Крейт без
-//! зависимостей: его подключают скан при сборке реестра и инструмент в хуке, и
-//! автомат переходов у них один.
+//! An event is a file of a flat TOML subset in the journal directory. The crate
+//! has no dependencies: both the registry scan (at build time) and the command
+//! tool (in the hook) use it, so they share one transition rule set.
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
