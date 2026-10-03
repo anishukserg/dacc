@@ -1,25 +1,34 @@
-# Безопасность
+# Security
 
-## Как сообщить об уязвимости
+## Reporting a vulnerability
 
-Не открывайте issue: оно публично. Сообщите приватно через GitHub — вкладка **Security** → **Report a vulnerability**, или сразу по адресу https://github.com/anishukserg/dacc/security/advisories/new.
+Do not open an issue: it is public. Report privately through GitHub — the **Security**
+tab → **Report a vulnerability**, or directly at
+https://github.com/anishukserg/dacc/security/advisories/new.
 
-Опишите:
+Describe:
 
-- какой крейт и какая версия или коммит;
-- что происходит и чем это опасно;
-- как воспроизвести — лучше минимальным примером;
-- известный вам обходной путь, если он есть.
+- which crate and which version or commit;
+- what happens and why it is dangerous;
+- how to reproduce it — a minimal example is best;
+- a workaround you know, if there is one.
 
-Сопровождающий подтверждает получение и ведёт обсуждение в том же приватном сообщении. Исправление выходит обычным коммитом через калитку, описание уязвимости публикуется после исправления.
+The maintainer confirms receipt and continues the discussion in the same private
+message. The fix ships as an ordinary commit through the gate; the vulnerability
+description is published after the fix.
 
-## Что входит
+## What is covered
 
-- Крейты `dacc-*` из этого репозитория: скан реестра и порождённый им код, макросы регистрации, атрибут разметки, журнал работы.
-- `cargo dacc`: хуки git и калитка, которые выполняют команды в репозитории разработчика.
+- The `dacc-*` crates in this repository: the registry scan and the code it generates,
+  the registration macros, the marker attribute, the work journal.
+- `cargo dacc`: the git hooks and the gate, which run commands in a developer's
+  repository.
 
-Уязвимости зависимостей проверяет `cargo deny` в калитке, в хуке pre-push и в CI (решение 13). Если исправление зависимости уже опубликовано, достаточно обычного issue.
+Dependency vulnerabilities are checked by `cargo deny` in the gate, in the pre-push
+hook and in CI (decision 13). If a dependency fix is already published, an ordinary
+issue is enough.
 
-## Поддерживаемые версии
+## Supported versions
 
-DACC — рабочий черновик. Исправления выходят только в ветке `master`, отдельно поддерживаемых версий нет.
+DACC is a working draft. Fixes ship only in `master`; there are no separately
+supported versions.
