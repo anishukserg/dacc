@@ -1,50 +1,74 @@
-# Участие
+# Contributing
 
-DACC ведёт собственную работу по своей методологии: у каждого коммита есть основание в плане, и каждый коммит проходит калитку. Отсюда порядок участия.
+DACC runs its own work by its own methodology: every commit has a basis in the plan,
+and every commit passes the gate. That is the order of participation.
 
-## Вопросы и проблемы
+## Questions and problems
 
-Открывайте [issue](https://github.com/anishukserg/dacc/issues): ошибка, неясное место в [DACC.md](DACC.md) или [GUARANTEES.md](GUARANTEES.md), механизм, который у вас не работает, — последнее ценнее всего. Об уязвимостях — не в issues, а приватно, как описано в [SECURITY.md](SECURITY.md).
+Open an [issue](https://github.com/anishukserg/dacc/issues): a bug, an unclear place in
+[DACC.md](DACC.md) or [GUARANTEES.md](GUARANTEES.md), or a mechanism that does not work
+for you — the last is the most valuable. For vulnerabilities — not in issues, but
+privately, as described in [SECURITY.md](SECURITY.md).
 
 ## Pull request
 
-Pull request — предложение, и кнопкой слияния он не сливается (решение 18):
+A pull request is a proposal, and it is not merged by the merge button (decision 18):
 
-- у коммита в `master` должен быть трейлер основания — работа из плана в [doc/work](doc/work), а план ведёт сопровождающий;
-- squash и rebase на GitHub дают коммитам новые хэши, а журнал работы ссылается на коммиты по хэшу.
+- a commit in `master` must carry a basis trailer — a work from the plan in
+  [doc/work](doc/work), and the plan is kept by the maintainer;
+- squash and rebase on GitHub give commits new hashes, while the work journal refers to
+  commits by hash.
 
-Сопровождающий переносит изменение коммитом по правилам, указывает вас в трейлере `Co-authored-by` и закрывает pull request ссылкой на этот коммит. CI проверяет pull request той же калиткой — её замечания лучше исправить до переноса.
+The maintainer moves the change in with a commit by the rules, names you in a
+`Co-authored-by` trailer, and closes the pull request with a link to that commit. CI
+checks the pull request with the same gate — its findings are better fixed before the
+move.
 
-## Защита ветки master
+## Branch protection
 
-`master` защищена правилами GitHub (решение 32): прямая запись без вердикта CiGate предотвращается, а не только обнаруживается после записи.
+`master` is protected by GitHub rules (decision 32): direct writes without a CiGate
+verdict are prevented, not just detected after the fact.
 
-- прямая запись в `master` запрещена — изменение входит только проверенным коммитом;
-- слияние требует прохождения калитки в CI (решение 18): статус-чек `gate` обязателен перед merge;
-- force-push и удаление ветки запрещены; ветки должны быть актуальны относительно `master`.
+- a direct write to `master` is forbidden — a change enters only as a checked commit;
+- merging requires the gate to pass in CI (decision 18): the `gate` status check is
+  required before merge;
+- force-push and branch deletion are forbidden; branches must be up to date with
+  `master`.
 
-Настраивает сопровождающий: GitHub → Settings → Branches → защита ветки `master` — require status checks (`gate`), require branches to be up to date, запрет force-push и прямой записи.
+The maintainer configures this: GitHub → Settings → Branches → branch protection for
+`master` — require status checks (`gate`), require branches to be up to date, forbid
+force-push and direct writes.
 
-## Сборка и проверка
+## Build and check
 
-Разработка идёт на тулчейне из [rust-toolchain.toml](rust-toolchain.toml). Калитке нужны ещё тулчейн минимальной версии из `rust-version` в [Cargo.toml](Cargo.toml) и [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) с загруженной базой уязвимостей.
+Development uses the toolchain from [rust-toolchain.toml](rust-toolchain.toml). The
+gate also needs the minimum-version toolchain from `rust-version` in
+[Cargo.toml](Cargo.toml) and [cargo-deny](https://github.com/EmbarkStudios/cargo-deny)
+with the vulnerability database downloaded.
 
 ```bash
 cargo test --workspace
 cargo run -p dacc-cli -- gate
 ```
 
-## Коммиты
+## Commits
 
-Правила — решение 8, [doc/adr/adr-2026-008.rs](doc/adr/adr-2026-008.rs):
+The rules are decision 8, [doc/adr/adr-2026-008.rs](doc/adr/adr-2026-008.rs):
 
-- тема — тип в квадратных скобках, сразу за ним область в круглых, затем двоеточие и суть; тип из набора `FEAT FIX REFACTOR TEST DOCS ADR PLAN CHORE`, область — подсистема из [doc/taxonomy.rs](doc/taxonomy.rs) в нижнем регистре; не длиннее 72 символов и без точки в конце. Примеры — в `git log` этого репозитория;
-- трейлер `Dacc-Work: wNNNN` — работа, которая есть в дереве коммита; коммит закрытия среза несёт `Dacc-Slice: sNNNN`;
-- коммит — через `cargo dacc commit -F <message> -- <paths>`: хук pre-commit выполняет калитку на дереве коммита, commit-msg проверяет сообщение;
-- хуки ставит `cargo run -p dacc-cli -- hooks install`.
+- the subject is a type in square brackets, then the scope in parentheses, then a colon
+  and the gist; the type is from `FEAT FIX REFACTOR TEST DOCS ADR PLAN CHORE`, the
+  scope is a subsystem from [doc/taxonomy.rs](doc/taxonomy.rs) in lowercase; at most 72
+  characters and no trailing period. Examples are in `git log` of this repository;
+- the trailer `Dacc-Work: wNNNN` names a work that exists in the commit tree; a
+  slice-closing commit carries `Dacc-Slice: sNNNN`;
+- a commit goes through `cargo dacc commit -F <message> -- <paths>`: the pre-commit
+  hook runs the gate on the commit tree, commit-msg checks the message;
+- hooks are installed by `cargo run -p dacc-cli -- hooks install`.
 
-Состояние работы — не поле записи, а журнал: `cargo dacc work start` и `land`, `cargo dacc slice close` (решение 15).
+A work's state is not a field but the journal: `cargo dacc work start` and `land`,
+`cargo dacc slice close` (decision 15).
 
-## Лицензия
+## License
 
-Присылая изменение, вы соглашаетесь распространять его на условиях [Apache License 2.0](LICENSE), как и весь проект.
+By sending a change, you agree to distribute it under [Apache License 2.0](LICENSE),
+like the rest of the project.
