@@ -2002,3 +2002,7 @@ work = "w-level-compiled"
 at = "2026-10-04T16:52:41Z"
 commit = "772a7f4a0ea19f981faa3be6180a333ba926fd0f"
 tree = "4ce7dc9427c8dccfa81bfaa2a0cef465c35bec8a"
+[[events]]
+event = "closed"
+slice = "s-level-compiled"
+at = "2026-10-04T16:53:06Z"
