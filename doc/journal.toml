@@ -2073,3 +2073,7 @@ work = "w-admission-in-where"
 at = "2026-10-04T17:47:49Z"
 commit = "52ececb50e3810865fad53c1df6f4a4e03828e6d"
 tree = "f9aebd0edd8b91d1d5658a73fd10769557d77279"
+[[events]]
+event = "closed"
+slice = "s-executor-admission"
+at = "2026-10-04T17:53:07Z"
