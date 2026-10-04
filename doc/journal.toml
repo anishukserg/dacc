@@ -1860,3 +1860,7 @@ work = "w-stale-gap-prose"
 at = "2026-10-04T14:18:32Z"
 commit = "e65b6fe242a62095bb517ea5ff3364440abf3250"
 tree = "398dc49d084e965d85d0d3b0c27963b4df990ece"
+[[events]]
+event = "closed"
+slice = "s-stale-gap-prose"
+at = "2026-10-04T14:18:58Z"
