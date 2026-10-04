@@ -1722,3 +1722,7 @@ work = "w-work-new-obligation"
 at = "2026-10-04T10:01:30Z"
 commit = "7293b05c984f5f2222d2bd8ac1ed8ddcc2c9353b"
 tree = "7532ea4cb32337c31dd33c11dd97b8dac2f1b082"
+[[events]]
+event = "closed"
+slice = "s-pilot-observations"
+at = "2026-10-04T10:01:44Z"
