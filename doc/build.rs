@@ -17,9 +17,20 @@ fn main() {
     // (работа w-declare-baseline).
     let tests = manifest.parent().unwrap().join("crates/dacc-cli/tests");
     let scan = manifest.parent().unwrap().join("crates/dacc-scan/src");
-    if let Err(error) =
-        dacc_scan::emit_anchors(&[sources.as_path(), tests.as_path(), scan.as_path()], &out)
-    {
+    let cli = manifest.parent().unwrap().join("crates/dacc-cli/src");
+    let core = manifest.parent().unwrap().join("crates/dacc-core/src");
+    let knowledge = manifest.parent().unwrap().join("crates/dacc-knowledge/src");
+    if let Err(error) = dacc_scan::emit_anchors(
+        &[
+            sources.as_path(),
+            tests.as_path(),
+            scan.as_path(),
+            cli.as_path(),
+            core.as_path(),
+            knowledge.as_path(),
+        ],
+        &out,
+    ) {
         println!("cargo::error=dacc: {error}");
         std::process::exit(1);
     }

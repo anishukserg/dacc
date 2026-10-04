@@ -121,6 +121,7 @@ fn peek_format(args: &[OsString]) -> Format {
 /// Завершение команды: в json законный отказ несёт поле legitimate и
 /// отличается от сбоя (RFC-0003). Общий контракт отказа для всех команд
 /// инструмента (работа w-machine-refusals).
+#[dacc_derive::doc_anchor(id = "legitimate-refusal")]
 pub(crate) fn finish_json(format: Format, outcome: Result<u8, Refusal>) -> u8 {
     match outcome {
         Ok(code) => code,
