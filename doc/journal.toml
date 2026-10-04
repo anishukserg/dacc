@@ -1977,3 +1977,7 @@ work = "w-tax-inventory"
 at = "2026-10-04T16:40:45Z"
 commit = "2fa2fd06ef4c2acf5350b38177e5a730bba2493c"
 tree = "0cfd4221052dc82f6fecd9a2f9cfd2bb10ecfa74"
+[[events]]
+event = "closed"
+slice = "s-tax-inventory"
+at = "2026-10-04T16:42:07Z"
