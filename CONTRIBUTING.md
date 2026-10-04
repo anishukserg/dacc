@@ -84,8 +84,10 @@ cargo sweep --dry-run     # show what would be removed without deleting
 ```
 
 Dependency debug info is reduced in dev builds (`[profile.dev.package."*"]`
-`debug = 1` in [Cargo.toml](Cargo.toml)); a rebuild after `cargo sweep --time 0`
-therefore produces a markedly smaller `target/`.
+`debug = 1` in [Cargo.toml](Cargo.toml)); a rebuild after `cargo clean` therefore
+produces a markedly smaller `target/`. `cargo-sweep` removes artifacts by age
+(`--time N` deletes only what is older than N days, so `--time 0` deletes
+nothing); to empty `target/` entirely use `cargo clean`.
 
 ## Commits
 
