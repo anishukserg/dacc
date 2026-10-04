@@ -1768,3 +1768,7 @@ work = "w-access-board"
 at = "2026-10-04T11:37:40Z"
 commit = "a489df4cbb134d19e90ac2b1ed62fafc9617343a"
 tree = "402632ccd0c365e2677b2084d01383a3fb0aa81f"
+[[events]]
+event = "closed"
+slice = "s-access-goal"
+at = "2026-10-04T11:38:00Z"
