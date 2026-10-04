@@ -266,9 +266,21 @@ pub(super) fn survey(args: &[OsString]) -> Result<u8, Refusal> {
         .collect();
     let works = context.works()?.len();
 
+    let graph = crate_deps(root);
     let text = format!(
-        "crates: {crates}\nsources: {sources}\nanchors: {}\nworks: {works}\nrecords:\n{}",
+        "crates: {crates}\nsources: {sources}\nanchors: {}\nworks: {works}\ndependencies:\n{}\nrecords:\n{}",
         anchors.len(),
+        graph
+            .iter()
+            .map(|(name, deps)| {
+                if deps.is_empty() {
+                    format!("  {name}: (none)")
+                } else {
+                    format!("  {name}: {}", deps.join(", "))
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
         counts
             .iter()
             .map(|(kind, n)| format!("  {kind}: {n}"))
@@ -334,4 +346,47 @@ fn collect_survey(dir: &Path, crates: &mut usize, sources: &mut usize, anchors: 
             }
         }
     }
+}
+
+/// Граф зависимостей крейтов: имя крейта и его dacc-* зависимости из Cargo.toml.
+fn crate_deps(root: &Path) -> Vec<(String, Vec<String>)> {
+    let mut out = Vec::new();
+    let Ok(entries) = fs::read_dir(root.join("crates")) else {
+        return out;
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    for name in names {
+        let toml = root.join("crates").join(&name).join("Cargo.toml");
+        if let Ok(text) = fs::read_to_string(&toml) {
+            out.push((name, deps_of(&text)));
+        }
+    }
+    out
+}
+
+/// Имена dacc-* зависимостей из секции `[dependencies]` манифеста.
+fn deps_of(toml: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some(section) = toml.split("[dependencies]").nth(1) else {
+        return out;
+    };
+    for line in section.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            break;
+        }
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(name) = line.split('=').next().map(str::trim) {
+            if name.starts_with("dacc-") {
+                out.push(name.to_owned());
+            }
+        }
+    }
+    out
 }
