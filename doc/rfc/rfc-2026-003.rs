@@ -4,7 +4,7 @@ use dacc_knowledge::DocStatus;
 
 dacc_knowledge::rfc!(
     title: "Слой доступа",
-    status: DocStatus::Draft,
+    status: DocStatus::Active,
     channel: channel::Public,
     target: &[taxon!(Subsystem, Access), taxon!(Subsystem, Cli)],
     goal: r"
