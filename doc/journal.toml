@@ -2027,3 +2027,7 @@ work = "w-survey-bus-factor"
 at = "2026-10-04T16:58:19Z"
 commit = "02c130677c979b22dfca229d8897ecdd0d5af1fc"
 tree = "c923038307ee13b8572c1df2c81362e2176f9109"
+[[events]]
+event = "closed"
+slice = "s-survey-bus-factor"
+at = "2026-10-04T16:58:47Z"
