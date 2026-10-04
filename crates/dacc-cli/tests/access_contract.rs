@@ -233,3 +233,33 @@ fn map_json_truncation_keeps_context_and_validity() {
     // Часть записей сохраняется — усечение не вырезает массив целиком.
     assert!(json.stdout.contains("\"id\": \"w-"), "{}", json.output());
 }
+
+/// survey считает bus-factor по авторам git-истории и называет концентрацию
+/// числом и именами; без истории отвечает честным отказом, а не нулём.
+#[test]
+fn survey_counts_bus_factor_by_authors() {
+    let repo = registry_repo("access-survey-bus-factor");
+    let survey = repo.tool(&["survey"]);
+    assert_eq!(survey.code, 0, "{}", survey.output());
+    assert!(
+        survey
+            .stdout
+            .contains("bus-factor: 1 of 1 authors hold 100%"),
+        "{}",
+        survey.output()
+    );
+
+    // Реестр без единого коммита: истории нет, и замер честно отказывает.
+    let fresh = TempRepo::new("access-survey-no-history");
+    fresh.write(
+        "doc/work/w-001.rs",
+        "dacc_work::work!(\"w-001\",\n    title: NonEmptyStr::new(\"Первая работа\"),\n    slice: crate::slice::s-001,\n    origin: WorkOrigin::Specification(crate::rfc::rfc-001),\n    taxon: taxon!(Subsystem, Cli),\n    radius: BlastRadius::Local,\n    outcome: NonEmptyStr::new(\"Исход первой работы.\"),\n);\n",
+    );
+    let empty = fresh.tool(&["survey"]);
+    assert_eq!(empty.code, 0, "{}", empty.output());
+    assert!(
+        empty.stdout.contains("bus-factor: n/a (no git history)"),
+        "{}",
+        empty.output()
+    );
+}

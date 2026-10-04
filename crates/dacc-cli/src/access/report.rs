@@ -237,7 +237,8 @@ pub(super) fn conformance(args: &[OsString]) -> Result<u8, Refusal> {
 }
 
 /// `cargo dacc survey [--emit <path>]` — обследование проекта: крейты,
-/// исходники, якоря и счётчики записей реестра. Ничего не меняет.
+/// исходники, якоря, bus-factor по вкладам и счётчики записей реестра.
+/// Ничего не меняет.
 pub(super) fn survey(args: &[OsString]) -> Result<u8, Refusal> {
     let scan = scan_args(args, "survey [--emit <path>]")?;
     if scan.status.is_some() || scan.file.is_some() || scan.check {
@@ -268,8 +269,9 @@ pub(super) fn survey(args: &[OsString]) -> Result<u8, Refusal> {
 
     let graph = crate_deps(root);
     let text = format!(
-        "crates: {crates}\nsources: {sources}\nanchors: {}\nworks: {works}\ndependencies:\n{}\nrecords:\n{}",
+        "crates: {crates}\nsources: {sources}\nanchors: {}\nbus-factor: {}\nworks: {works}\ndependencies:\n{}\nrecords:\n{}",
         anchors.len(),
+        bus_factor(root),
         graph
             .iter()
             .map(|(name, deps)| {
@@ -325,6 +327,49 @@ fn subsystems_in(value: &str) -> Vec<String> {
         rest = &after[end + 1..];
     }
     out
+}
+
+/// Bus-factor по git-истории: наименьшее число авторов, держащих больше
+/// половины коммитов, с именами. Без истории или без git — честный отказ,
+/// а не ноль.
+fn bus_factor(root: &Path) -> String {
+    let Some(log) = crate::git::read(root, &["log", "--format=%an"]) else {
+        return "n/a (no git history)".to_owned();
+    };
+    let mut counts = std::collections::BTreeMap::<String, usize>::new();
+    let mut total = 0usize;
+    for line in log.lines() {
+        let name = line.trim();
+        if name.is_empty() {
+            continue;
+        }
+        *counts.entry(name.to_owned()).or_default() += 1;
+        total += 1;
+    }
+    if total == 0 {
+        return "n/a (no git history)".to_owned();
+    }
+    let mut by_commits: Vec<(usize, String)> = counts
+        .into_iter()
+        .map(|(name, commits)| (commits, name))
+        .collect();
+    by_commits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let mut held = 0usize;
+    let mut names = Vec::new();
+    for (commits, name) in &by_commits {
+        held += commits;
+        names.push(name.clone());
+        if held * 2 > total {
+            break;
+        }
+    }
+    format!(
+        "{} of {} authors hold {}% ({})",
+        names.len(),
+        by_commits.len(),
+        held * 100 / total,
+        names.join(", ")
+    )
 }
 
 /// Считает крейты, исходники и якоря каталога.
