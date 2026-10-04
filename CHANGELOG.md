@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.2 — 2026-10-04
+
+### Upgrade notes
+
+The published API of the `dacc-*` crates is unchanged. The whole public surface —
+the crate descriptions, READMEs, crate docs, the changelog, and the GitHub docs
+(`README`, `CONTRIBUTING`, `SECURITY`, `DACC.md`, `GUARANTEES.md`) — is now in
+English, without internal jargon.
+
 ## 0.5.1 — 2026-10-03
 
 ### Upgrade notes
