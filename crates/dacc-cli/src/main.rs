@@ -56,6 +56,10 @@ const USAGE: &str = "cargo dacc — commit rules and the DACC journal (decisions
   cargo dacc find <text> [--format json]
   cargo dacc brief [--format json]
   cargo dacc state [--format json]
+  cargo dacc board [--format json]
+  cargo dacc drift [--format json]
+  cargo dacc conformance [--format json]
+  cargo dacc survey [--emit <path>]
   cargo dacc help [--format json]
   cargo dacc gate [--repo <directory>] [--journal-only] [<tree>]
   cargo dacc hook pre-commit | commit-msg <message> | pre-push <remote> <url>
@@ -93,6 +97,10 @@ fn main() -> ExitCode {
         "find" => access::run_find(rest),
         "brief" => access::run_brief(rest),
         "state" => access::run_state(rest),
+        "board" => access::run_board(rest),
+        "drift" => access::run_drift(rest),
+        "conformance" => access::run_conformance(rest),
+        "survey" => access::run_survey(rest),
         "msg-check" => message::run(rest),
         "gate" => gate::run(rest),
         "hook" => hooks::run(rest),

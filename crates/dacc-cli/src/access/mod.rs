@@ -13,6 +13,7 @@ mod help;
 mod map;
 mod place;
 mod registry;
+mod report;
 mod summary;
 
 use crate::code;
@@ -73,6 +74,26 @@ pub fn run_brief(args: &[OsString]) -> u8 {
 /// открытая работа. Потолок 2 КБ, усечение явное (RFC-0003).
 pub fn run_state(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), summary::state(args))
+}
+
+/// `cargo dacc board [--format json]` — что в работе прямо сейчас.
+pub fn run_board(args: &[OsString]) -> u8 {
+    finish_json(peek_format(args), report::board(args))
+}
+
+/// `cargo dacc drift [--format json]` — где документация расходится с кодом.
+pub fn run_drift(args: &[OsString]) -> u8 {
+    finish_json(peek_format(args), report::drift(args))
+}
+
+/// `cargo dacc conformance [--format json]` — счётчик по подсистемам.
+pub fn run_conformance(args: &[OsString]) -> u8 {
+    finish_json(peek_format(args), report::conformance(args))
+}
+
+/// `cargo dacc survey [--emit <path>]` — обследование проекта.
+pub fn run_survey(args: &[OsString]) -> u8 {
+    finish_json(peek_format(args), report::survey(args))
 }
 
 /// `cargo dacc help [--format json]` — машинный контракт слоя доступа:
