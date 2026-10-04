@@ -110,6 +110,68 @@ pub struct Conformance {
     pub level: Level,
 }
 
+/// Идентичность исполнителя (срез s-executor-admission): имя, род и, у
+/// агента, модель — одна конструкция. Агент без названной модели и человек с
+/// моделью невыразимы. Идентичность объявляет сам исполнитель: запись не
+/// аттестует, кто действительно исполнил, — это граница, а не обещание.
+///
+/// Атака: агент без модели не набирается.
+///
+/// ```compile_fail,E0063
+/// use dacc_core::NonEmptyStr;
+/// fn attack() -> dacc_work::Identity {
+///     dacc_work::Identity::Agent { name: NonEmptyStr::new("Зу") }
+/// }
+/// ```
+///
+/// Контроль: агент с моделью набирается, и род читается из конструкции.
+///
+/// ```
+/// use dacc_core::NonEmptyStr;
+/// fn control() -> dacc_work::Identity {
+///     dacc_work::Identity::Agent {
+///         name: NonEmptyStr::new("Зу"),
+///         model: NonEmptyStr::new("mimo-v2.6-pro"),
+///     }
+/// }
+/// assert!(matches!(control(), dacc_work::Identity::Agent { .. }));
+/// ```
+#[dacc_derive::doc_anchor(id = "admission-identity")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Identity {
+    /// Человек: модель не называется — называть нечего.
+    Human { name: NonEmptyStr },
+    /// Агент: имя и модель — его собственные слова.
+    Agent {
+        name: NonEmptyStr,
+        model: NonEmptyStr,
+    },
+}
+
+/// Три независимых права исполнителя (DACC 1.1): авторство, приземление и
+/// необратимое исполнение. Права независимы: агент может авторить, но не
+/// приземлять, и это два разных права, а не одна ступень потолка.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rights {
+    /// Право авторить изменения в пределах радиуса места.
+    pub authorship: bool,
+    /// Право приземлять работу с доказательством на своё имя.
+    pub landing: bool,
+    /// Право исполнять необратимое — радиус Persistent и выше.
+    pub irreversible: bool,
+}
+
+/// Профиль допуска исполнителя: идентичность и права одной записью (срез
+/// s-executor-admission). Профиль — запись реестра, а не поле ответа:
+/// допуск сверяется с записью, и прав, которых в записи нет, у исполнителя
+/// не появляется от формулировки ответа.
+#[derive(Debug)]
+pub struct AdmissionProfile {
+    pub id: &'static str,
+    pub identity: Identity,
+    pub rights: Rights,
+}
+
 /// Происхождение работы: тип задачи и её обоснование — одно поле.
 ///
 /// Перечисление неполное относительно части III: `Migration` появится вместе
@@ -307,136 +369,8 @@ const fn declared(slug: &str, work: &[&WorkItem]) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use dacc_core::{BlastRadius, NonEmptyStr, SliceRef, WorkRef};
-
-    dacc_core::declare_taxonomy! { Subsystem => [Core] }
-
-    /// Решение 35: обязательство — отдельная запись, погашение — происхождение
-    /// работы, которое приземляет код.
-    #[test]
-    fn obligation_record_and_origin() {
-        let obligation = Obligation {
-            id: "o-fix-x",
-            title: NonEmptyStr::new("Перейти на …"),
-            discharged_when: NonEmptyStr::new("когда …"),
-            criteria: dacc_core::nonempty_str!["названа мера решения"],
-        };
-        assert_eq!(obligation.id, "o-fix-x");
-        assert_eq!(obligation.discharged_when.as_str(), "когда …");
-        assert_eq!(
-            obligation
-                .criteria
-                .iter()
-                .map(NonEmptyStr::as_str)
-                .collect::<Vec<_>>(),
-            ["названа мера решения"]
-        );
-
-        let origin = WorkOrigin::Obligation(ObligationRef::__from_scan("o-fix-x"));
-        assert!(origin.lands_code());
-    }
-
-    /// Решение 35: обязательство погашено только приземлённой работой с
-    /// происхождением `WorkOrigin::Obligation`.
-    #[test]
-    fn obligations_are_redeemed_only_by_a_landed_work() {
-        let obligation = Obligation {
-            id: "o-fix-x",
-            title: NonEmptyStr::new("Перейти на …"),
-            discharged_when: NonEmptyStr::new("когда …"),
-            criteria: dacc_core::nonempty_str!["названа мера решения"],
-        };
-        let work = WorkItem {
-            id: "w-001",
-            title: NonEmptyStr::new("Погасить o-fix-x"),
-            slice: SliceRef::__from_scan("s-003"),
-            origin: WorkOrigin::Obligation(ObligationRef::__from_scan("o-fix-x")),
-            taxon: Subsystem::Core,
-            radius: BlastRadius::Local,
-            outcome: NonEmptyStr::new("готово"),
-        };
-
-        let obligations = [&obligation];
-        let work = [&work];
-
-        let landed = [(WorkRef::__from_scan("w-001"), WorkState::Landed)];
-        assert!(obligations_redeemed(&obligations, &work, &landed));
-
-        let planned = [(WorkRef::__from_scan("w-001"), WorkState::Planned)];
-        assert!(!obligations_redeemed(&obligations, &work, &planned));
-    }
-
-    /// Ограничение объявлено работой с происхождением Divergence, ссылающейся
-    /// на него путём; работа иного происхождения ограничение не объявляет.
-    #[test]
-    fn limitations_are_declared_by_a_divergence_work() {
-        let limitation = Limitation {
-            id: "l-fix-x",
-            title: NonEmptyStr::new("Ограничение"),
-            violated: NonEmptyStr::new("фактическое расходится с заявленным"),
-        };
-        let declaring = WorkItem {
-            id: "w-001",
-            title: NonEmptyStr::new("Объявить ограничение"),
-            slice: SliceRef::__from_scan("s-003"),
-            origin: WorkOrigin::Divergence {
-                specification: RfcRef::__from_scan("rfc-2026-002"),
-                limitation: LimitationRef::__from_scan("l-fix-x"),
-            },
-            taxon: Subsystem::Core,
-            radius: BlastRadius::Local,
-            outcome: NonEmptyStr::new("готово"),
-        };
-
-        let limitations = [&limitation];
-        assert!(limitations_declared(&limitations, &[&declaring]));
-
-        let other = WorkItem {
-            id: "w-002",
-            title: NonEmptyStr::new("Другая работа"),
-            slice: SliceRef::__from_scan("s-003"),
-            origin: WorkOrigin::Toil {
-                justification: NonEmptyStr::new("рутина"),
-            },
-            taxon: Subsystem::Core,
-            radius: BlastRadius::Local,
-            outcome: NonEmptyStr::new("готово"),
-        };
-        assert!(!limitations_declared(&limitations, &[&other]));
-    }
-
-    /// Рутина не может объявить радиус выше Local: правило выражает тип, а
-    /// проверяет его компилятор. Не-Toil происхождение радиус не ограничивает.
-    #[test]
-    fn toil_is_capped_at_local_radius() {
-        let toil = |radius| WorkItem {
-            id: "w-001",
-            title: NonEmptyStr::new("рутина"),
-            slice: SliceRef::__from_scan("s-003"),
-            origin: WorkOrigin::Toil {
-                justification: NonEmptyStr::new("рутина"),
-            },
-            taxon: Subsystem::Core,
-            radius,
-            outcome: NonEmptyStr::new("готово"),
-        };
-        assert!(toil_within_local_radius(&toil(BlastRadius::Local)));
-        assert!(!toil_within_local_radius(&toil(BlastRadius::Crate)));
-
-        let decision = WorkItem {
-            id: "w-002",
-            title: NonEmptyStr::new("решение"),
-            slice: SliceRef::__from_scan("s-003"),
-            origin: WorkOrigin::Decision(AdrRef::__from_scan("adr-2026-001")),
-            taxon: Subsystem::Core,
-            radius: BlastRadius::Crate,
-            outcome: NonEmptyStr::new("готово"),
-        };
-        assert!(toil_within_local_radius(&decision));
-    }
-}
+#[path = "schema_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 mod contract_anchors {
@@ -450,5 +384,28 @@ mod contract_anchors {
     fn work_origin_carries_a_reference_to_an_existing_decision() {
         let origin = WorkOrigin::Decision(dacc_core::AdrRef::__from_scan("adr-2026-001"));
         assert!(matches!(origin, WorkOrigin::Decision(_)));
+    }
+
+    /// Тестовый якорь контракта «идентичность несёт род и модель»: профиль
+    /// допуска собирается из идентичности и трёх независимых прав, и каждая
+    /// часть на месте — профиль не сводится к полю ответа.
+    #[dacc_derive::doc_anchor(id = "admission-identity-enforced")]
+    #[test]
+    fn admission_profile_carries_identity_and_rights() {
+        let agent = AdmissionProfile {
+            id: "a-agent",
+            identity: Identity::Agent {
+                name: NonEmptyStr::new("Зу"),
+                model: NonEmptyStr::new("mimo-v2.6-pro"),
+            },
+            rights: Rights {
+                authorship: true,
+                landing: true,
+                irreversible: false,
+            },
+        };
+        assert!(matches!(agent.identity, Identity::Agent { .. }));
+        assert!(agent.rights.authorship && agent.rights.landing);
+        assert!(!agent.rights.irreversible);
     }
 }

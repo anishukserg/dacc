@@ -172,6 +172,21 @@ pub const LEVELS: PlanKind = PlanKind {
     plural: "conformance declarations",
 };
 
+/// Реестр профилей допуска исполнителя (срез s-executor-admission):
+/// идентичность и три права одной записью.
+pub const ADMISSIONS: PlanKind = PlanKind {
+    macro_name: "admission",
+    module: "admission",
+    reference: "AdmissionRef",
+    record: "AdmissionProfile",
+    crate_name: "dacc_work",
+    item: "ADMISSION",
+    all: "ALL_ADMISSIONS",
+    noun: "Admission profile",
+    lower: "admission profile",
+    plural: "admission profiles",
+};
+
 /// Сканирует каталог реестра одного вида.
 pub fn scan_plan(dir: &Path, kind: &PlanKind) -> Result<Vec<ScannedSlug>, ScanError> {
     crate::scan_slug_dir(dir, kind.macro_name)

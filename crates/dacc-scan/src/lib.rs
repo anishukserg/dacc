@@ -749,6 +749,7 @@ pub fn emit_registry(
     let reviews = plan::scan_plan(&registry_dir.join("review"), &plan::REVIEWS)?;
     let guarantees = plan::scan_plan(&registry_dir.join("guarantee"), &plan::GUARANTEES)?;
     let levels = plan::scan_plan(&registry_dir.join("level"), &plan::LEVELS)?;
+    let admissions = plan::scan_plan(&registry_dir.join("admission"), &plan::ADMISSIONS)?;
     let mut code = plan::emit_plan(&thrusts, &plan::THRUSTS);
     code.push_str(&plan::emit_plan(&slices, &plan::SLICES));
     code.push_str(&plan::emit_plan(&work, &plan::WORK));
@@ -759,6 +760,7 @@ pub fn emit_registry(
     code.push_str(&plan::emit_plan(&reviews, &plan::REVIEWS));
     code.push_str(&plan::emit_plan(&guarantees, &plan::GUARANTEES));
     code.push_str(&plan::emit_plan(&levels, &plan::LEVELS));
+    code.push_str(&plan::emit_plan(&admissions, &plan::ADMISSIONS));
     code.push_str(&plan::emit_work_checks(&work));
     code.push_str(&plan::emit_toil_checks(&work));
     code.push_str(&plan::emit_obligation_checks(&obligations));
@@ -787,6 +789,7 @@ pub fn emit_registry(
         "review",
         "guarantee",
         "level",
+        "admission",
         "journal",
         "journal.toml",
     ] {

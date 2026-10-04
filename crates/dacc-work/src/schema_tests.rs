@@ -1,0 +1,132 @@
+//! Тесты схемы работы: записи, происхождения и const-правила.
+
+mod cases {
+    use super::super::*;
+    use dacc_core::{BlastRadius, NonEmptyStr, SliceRef, WorkRef};
+
+    dacc_core::declare_taxonomy! { Subsystem => [Core] }
+
+    /// Решение 35: обязательство — отдельная запись, погашение — происхождение
+    /// работы, которое приземляет код.
+    #[test]
+    fn obligation_record_and_origin() {
+        let obligation = Obligation {
+            id: "o-fix-x",
+            title: NonEmptyStr::new("Перейти на …"),
+            discharged_when: NonEmptyStr::new("когда …"),
+            criteria: dacc_core::nonempty_str!["названа мера решения"],
+        };
+        assert_eq!(obligation.id, "o-fix-x");
+        assert_eq!(obligation.discharged_when.as_str(), "когда …");
+        assert_eq!(
+            obligation
+                .criteria
+                .iter()
+                .map(NonEmptyStr::as_str)
+                .collect::<Vec<_>>(),
+            ["названа мера решения"]
+        );
+
+        let origin = WorkOrigin::Obligation(ObligationRef::__from_scan("o-fix-x"));
+        assert!(origin.lands_code());
+    }
+
+    /// Решение 35: обязательство погашено только приземлённой работой с
+    /// происхождением `WorkOrigin::Obligation`.
+    #[test]
+    fn obligations_are_redeemed_only_by_a_landed_work() {
+        let obligation = Obligation {
+            id: "o-fix-x",
+            title: NonEmptyStr::new("Перейти на …"),
+            discharged_when: NonEmptyStr::new("когда …"),
+            criteria: dacc_core::nonempty_str!["названа мера решения"],
+        };
+        let work = WorkItem {
+            id: "w-001",
+            title: NonEmptyStr::new("Погасить o-fix-x"),
+            slice: SliceRef::__from_scan("s-003"),
+            origin: WorkOrigin::Obligation(ObligationRef::__from_scan("o-fix-x")),
+            taxon: Subsystem::Core,
+            radius: BlastRadius::Local,
+            outcome: NonEmptyStr::new("готово"),
+        };
+
+        let obligations = [&obligation];
+        let work = [&work];
+
+        let landed = [(WorkRef::__from_scan("w-001"), WorkState::Landed)];
+        assert!(obligations_redeemed(&obligations, &work, &landed));
+
+        let planned = [(WorkRef::__from_scan("w-001"), WorkState::Planned)];
+        assert!(!obligations_redeemed(&obligations, &work, &planned));
+    }
+
+    /// Ограничение объявлено работой с происхождением Divergence, ссылающейся
+    /// на него путём; работа иного происхождения ограничение не объявляет.
+    #[test]
+    fn limitations_are_declared_by_a_divergence_work() {
+        let limitation = Limitation {
+            id: "l-fix-x",
+            title: NonEmptyStr::new("Ограничение"),
+            violated: NonEmptyStr::new("фактическое расходится с заявленным"),
+        };
+        let declaring = WorkItem {
+            id: "w-001",
+            title: NonEmptyStr::new("Объявить ограничение"),
+            slice: SliceRef::__from_scan("s-003"),
+            origin: WorkOrigin::Divergence {
+                specification: RfcRef::__from_scan("rfc-2026-002"),
+                limitation: LimitationRef::__from_scan("l-fix-x"),
+            },
+            taxon: Subsystem::Core,
+            radius: BlastRadius::Local,
+            outcome: NonEmptyStr::new("готово"),
+        };
+
+        let limitations = [&limitation];
+        assert!(limitations_declared(&limitations, &[&declaring]));
+
+        let other = WorkItem {
+            id: "w-002",
+            title: NonEmptyStr::new("Другая работа"),
+            slice: SliceRef::__from_scan("s-003"),
+            origin: WorkOrigin::Toil {
+                justification: NonEmptyStr::new("рутина"),
+            },
+            taxon: Subsystem::Core,
+            radius: BlastRadius::Local,
+            outcome: NonEmptyStr::new("готово"),
+        };
+        assert!(!limitations_declared(&limitations, &[&other]));
+    }
+
+    /// Рутина не может объявить радиус выше Local: правило выражает тип, а
+    /// проверяет его компилятор. Не-Toil происхождение радиус не ограничивает.
+    #[test]
+    fn toil_is_capped_at_local_radius() {
+        let toil = |radius| WorkItem {
+            id: "w-001",
+            title: NonEmptyStr::new("рутина"),
+            slice: SliceRef::__from_scan("s-003"),
+            origin: WorkOrigin::Toil {
+                justification: NonEmptyStr::new("рутина"),
+            },
+            taxon: Subsystem::Core,
+            radius,
+            outcome: NonEmptyStr::new("готово"),
+        };
+        assert!(toil_within_local_radius(&toil(BlastRadius::Local)));
+        assert!(!toil_within_local_radius(&toil(BlastRadius::Crate)));
+
+        let decision = WorkItem {
+            id: "w-002",
+            title: NonEmptyStr::new("решение"),
+            slice: SliceRef::__from_scan("s-003"),
+            origin: WorkOrigin::Decision(AdrRef::__from_scan("adr-2026-001")),
+            taxon: Subsystem::Core,
+            radius: BlastRadius::Crate,
+            outcome: NonEmptyStr::new("готово"),
+        };
+        assert!(toil_within_local_radius(&decision));
+    }
+}

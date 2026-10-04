@@ -217,6 +217,9 @@ pub(super) const KINDS: &[(&str, &str)] = &[
     ("upgrade", "upgrade"),
     ("invariant", "invariant"),
     ("review", "review"),
+    ("guarantee", "guarantee"),
+    ("level", "level"),
+    ("admission", "admission"),
     ("decision", "adr"),
     ("specification", "rfc"),
 ];

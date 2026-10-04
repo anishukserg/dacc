@@ -149,6 +149,12 @@ declare_ref! {
     LevelRef(&'static str), "\"level-cli\""
 }
 
+declare_ref! {
+    /// Ссылка на профиль допуска исполнителя (срез s-executor-admission).
+    /// Несёт slug из имени файла.
+    AdmissionRef(&'static str), "\"a-maintainer\""
+}
+
 macro_rules! numbered {
     ($($name:ident),*) => {$(
         impl $name {

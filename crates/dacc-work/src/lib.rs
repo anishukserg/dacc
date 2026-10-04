@@ -21,8 +21,8 @@ mod schema;
 
 pub use schema::{
     limitations_declared, obligations_redeemed, radius_within_slice, toil_within_local_radius,
-    Conformance, InquiryOutcome, Level, Limitation, Obligation, Slice, Thrust, Upgrade, WorkItem,
-    WorkOrigin, WorkState,
+    AdmissionProfile, Conformance, Identity, InquiryOutcome, Level, Limitation, Obligation, Rights,
+    Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
 };
 
 /// Регистрация направления. Файл обязан называться по slug-идентификатору
@@ -97,5 +97,16 @@ macro_rules! level {
     ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
         /// Запись объявления уровня этого файла.
         pub static LEVEL: $crate::Conformance = $crate::Conformance { id: $id, $($field: $value),* };
+    };
+}
+
+/// Регистрация профиля допуска исполнителя (срез s-executor-admission). Файл
+/// обязан называться по slug-идентификатору (`a-*.rs`), а slug — первый
+/// аргумент. Поля `identity` и `rights` обязательны.
+#[macro_export]
+macro_rules! admission {
+    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+        /// Запись профиля допуска этого файла.
+        pub static ADMISSION: $crate::AdmissionProfile = $crate::AdmissionProfile { id: $id, $($field: $value),* };
     };
 }
