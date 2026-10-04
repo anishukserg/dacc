@@ -27,6 +27,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     let anchors = anchors_in(&text);
     let mut documents = Vec::new();
     let mut subsystems: Vec<String> = Vec::new();
+    let mut owners: Vec<String> = Vec::new();
     for (kind, dir) in super::KINDS {
         // Инварианты отвечаются отдельным разделом, а не общим перечнем документов.
         if *kind == "invariant" {
@@ -60,6 +61,15 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
                         for sub in subsystems_in(&value) {
                             if !subsystems.contains(&sub) {
                                 subsystems.push(sub);
+                            }
+                        }
+                    }
+                }
+                if *kind == "decision" {
+                    if let Some(value) = record::field_text(&record, "authors") {
+                        for author in quoted_strings(&value) {
+                            if !owners.contains(&author) {
+                                owners.push(author);
                             }
                         }
                     }
@@ -114,6 +124,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
                 &file,
                 &anchors,
                 &subsystems,
+                &owners,
                 &documents,
                 &invariants,
                 &works
@@ -125,6 +136,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
                 &file,
                 &anchors,
                 &subsystems,
+                &owners,
                 &documents,
                 &invariants,
                 &works
@@ -136,6 +148,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
                 &file,
                 &anchors,
                 &subsystems,
+                &owners,
                 &documents,
                 &invariants,
                 &works
@@ -236,10 +249,13 @@ fn references(text: &str, documents: &[Document], anchors: &[String]) -> bool {
             .any(|anchor| clean.contains(&anchor_ident(anchor)))
 }
 
+const GATES: &[&str] = &["fmt", "clippy", "test", "doc", "msrv", "deny", "attacks"];
+
 fn where_text(
     file: &str,
     anchors: &[String],
     subsystems: &[String],
+    owners: &[String],
     documents: &[Document],
     invariants: &[Invariant],
     works: &[Work],
@@ -251,6 +267,10 @@ fn where_text(
     if !subsystems.is_empty() {
         out.push_str(&format!("subsystems: {}\n", subsystems.join(", ")));
     }
+    if !owners.is_empty() {
+        out.push_str(&format!("owners: {}\n", owners.join(", ")));
+    }
+    out.push_str(&format!("gates: {}\n", GATES.join(", ")));
     if !documents.is_empty() {
         out.push_str("documents:\n");
         for document in documents {
@@ -285,6 +305,7 @@ fn where_json(
     file: &str,
     anchors: &[String],
     subsystems: &[String],
+    owners: &[String],
     documents: &[Document],
     invariants: &[Invariant],
     works: &[Work],
@@ -305,6 +326,20 @@ fn where_json(
             out.push_str(", ");
         }
         out.push_str(&json_string(sub));
+    }
+    out.push_str("], \"owners\": [");
+    for (i, owner) in owners.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        out.push_str(&json_string(owner));
+    }
+    out.push_str("], \"gates\": [");
+    for (i, gate) in GATES.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        out.push_str(&json_string(gate));
     }
     out.push_str("], \"documents\": [");
     for (i, document) in documents.iter().enumerate() {
@@ -357,6 +392,7 @@ fn where_xml(
     file: &str,
     anchors: &[String],
     subsystems: &[String],
+    owners: &[String],
     documents: &[Document],
     invariants: &[Invariant],
     works: &[Work],
@@ -374,6 +410,12 @@ fn where_xml(
     }
     for sub in subsystems {
         out.push_str(&format!("  <subsystem name=\"{}\"/>\n", xml_string(sub)));
+    }
+    for owner in owners {
+        out.push_str(&format!("  <owner name=\"{}\"/>\n", xml_string(owner)));
+    }
+    for gate in GATES {
+        out.push_str(&format!("  <gate name=\"{}\"/>\n", xml_string(gate)));
     }
     for document in documents {
         out.push_str(&format!(
