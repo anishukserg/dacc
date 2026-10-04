@@ -143,6 +143,12 @@ declare_ref! {
     GuaranteeRef(&'static str), "\"g-document-drift\""
 }
 
+declare_ref! {
+    /// Ссылка на объявление уровня внедрения подсистемы. Несёт slug из имени
+    /// файла, а не порядковый номер.
+    LevelRef(&'static str), "\"level-cli\""
+}
+
 macro_rules! numbered {
     ($($name:ident),*) => {$(
         impl $name {

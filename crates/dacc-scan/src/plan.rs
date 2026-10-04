@@ -157,6 +157,21 @@ pub const GUARANTEES: PlanKind = PlanKind {
     plural: "guarantees",
 };
 
+/// Реестр объявлений уровня внедрения: запись level! наравне с прочими
+/// реестрами проходит полный скан, а не читается текстом.
+pub const LEVELS: PlanKind = PlanKind {
+    macro_name: "level",
+    module: "level",
+    reference: "LevelRef",
+    record: "Conformance",
+    crate_name: "dacc_work",
+    item: "LEVEL",
+    all: "ALL_LEVELS",
+    noun: "Conformance declaration",
+    lower: "conformance declaration",
+    plural: "conformance declarations",
+};
+
 /// Сканирует каталог реестра одного вида.
 pub fn scan_plan(dir: &Path, kind: &PlanKind) -> Result<Vec<ScannedSlug>, ScanError> {
     crate::scan_slug_dir(dir, kind.macro_name)

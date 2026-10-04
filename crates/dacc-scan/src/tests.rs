@@ -401,6 +401,7 @@ mod cases {
             "invariant",
             "review",
             "guarantee",
+            "level",
             "journal",
         ] {
             fs::create_dir_all(root.join(dir)).unwrap();
