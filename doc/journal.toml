@@ -1676,3 +1676,7 @@ work = "w-release-0-5-2"
 at = "2026-10-04T09:31:07Z"
 commit = "48abdde515249a60ca7d46ed9c6cfecb7ddc4ea1"
 tree = "799740bf63544247abb095c110a182ec1d63ff81"
+[[events]]
+event = "closed"
+slice = "s-release-0-5-2"
+at = "2026-10-04T09:33:28Z"
