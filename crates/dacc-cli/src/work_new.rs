@@ -36,6 +36,7 @@ enum Origin {
         timebox: u16,
     },
     Retirement(String),
+    Obligation(String),
     Toil(String),
 }
 
@@ -44,6 +45,7 @@ struct OriginArgs {
     adr: Option<String>,
     rfc: Option<String>,
     limitation: Option<String>,
+    obligation: Option<String>,
     question: Option<String>,
     produces: Option<String>,
     timebox: Option<String>,
@@ -147,6 +149,7 @@ impl WorkSpec {
         let mut adr = None;
         let mut rfc = None;
         let mut limitation = None;
+        let mut obligation = None;
         let mut question = None;
         let mut produces = None;
         let mut timebox = None;
@@ -170,6 +173,7 @@ impl WorkSpec {
                 "--adr" => adr = Some(value("--adr")?.clone()),
                 "--rfc" => rfc = Some(value("--rfc")?.clone()),
                 "--limitation" => limitation = Some(value("--limitation")?.clone()),
+                "--obligation" => obligation = Some(value("--obligation")?.clone()),
                 "--question" => question = Some(value("--question")?.clone()),
                 "--produces" => produces = Some(value("--produces")?.clone()),
                 "--timebox" => timebox = Some(value("--timebox")?.clone()),
@@ -218,6 +222,7 @@ impl WorkSpec {
                 adr,
                 rfc,
                 limitation,
+                obligation,
                 question,
                 produces,
                 timebox,
@@ -289,6 +294,10 @@ impl WorkSpec {
                 "WorkOrigin::Retirement(crate::superseded::{})",
                 ident(superseded)
             ),
+            Origin::Obligation(obligation) => format!(
+                "WorkOrigin::Obligation(crate::obligation::{})",
+                ident(obligation)
+            ),
             Origin::Toil(justification) => format!(
                 "WorkOrigin::Toil {{ justification: NonEmptyStr::new({}) }}",
                 rust_string(justification)
@@ -307,6 +316,9 @@ fn parse_origin(
         })?)),
         Some("specification") => Ok(Origin::Specification(args.rfc.clone().ok_or_else(|| {
             usage(code::USAGE, "--origin specification needs --rfc <rfc-slug>")
+        })?)),
+        Some("obligation") => Ok(Origin::Obligation(args.obligation.clone().ok_or_else(|| {
+            usage(code::USAGE, "--origin obligation needs --obligation <o-slug>")
         })?)),
         Some("divergence") => Ok(Origin::Divergence {
             rfc: args
@@ -351,7 +363,7 @@ fn parse_origin(
         Some(other) => Err(usage(
             code::USAGE,
             format!(
-                "--origin is decision, specification, divergence, inquiry, retirement or toil, not {other}"
+                "--origin is decision, specification, divergence, inquiry, retirement, obligation or toil, not {other}"
             ),
         )),
         None => Err(usage(code::USAGE, "--origin is required")),
@@ -470,6 +482,15 @@ mod tests {
     }
 
     #[test]
+    fn renders_an_obligation_work_file() {
+        let text = spec(Origin::Obligation("o-fix-x".to_owned())).render();
+        assert!(
+            text.contains("origin: WorkOrigin::Obligation(crate::obligation::o_fix_x),"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn escapes_quotes_backslashes_and_newlines() {
         assert_eq!(rust_string("a\"b"), "\"a\\\"b\"");
         assert_eq!(rust_string("a\\b"), "\"a\\\\b\"");
@@ -500,5 +521,53 @@ mod tests {
         assert_eq!(parsed.taxon, "Cli");
         assert_eq!(parsed.radius, "Local");
         assert!(matches!(parsed.origin, Origin::Decision(_)));
+    }
+
+    #[test]
+    fn parses_an_obligation_invocation() {
+        let words = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let parsed = WorkSpec::parse(&words(&[
+            "w-fix",
+            "--slice",
+            "s-minimal-work-layer",
+            "--title",
+            "Заголовок",
+            "--outcome",
+            "Исход",
+            "--taxon",
+            "cli",
+            "--radius",
+            "local",
+            "--origin",
+            "obligation",
+            "--obligation",
+            "o-fix-x",
+        ]))
+        .unwrap();
+        assert!(matches!(parsed.origin, Origin::Obligation(_)));
+    }
+
+    #[test]
+    fn obligation_origin_requires_the_obligation() {
+        let words = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let err = match WorkSpec::parse(&words(&[
+            "w-fix",
+            "--slice",
+            "s-minimal-work-layer",
+            "--title",
+            "Заголовок",
+            "--outcome",
+            "Исход",
+            "--taxon",
+            "cli",
+            "--radius",
+            "local",
+            "--origin",
+            "obligation",
+        ])) {
+            Err(err) => err,
+            Ok(_) => panic!("obligation origin without --obligation was accepted"),
+        };
+        assert!(err.reason().contains("--obligation"), "{}", err.reason());
     }
 }
