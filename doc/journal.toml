@@ -1952,3 +1952,7 @@ work = "w-guarantee-coverage"
 at = "2026-10-04T16:35:49Z"
 commit = "d43434ac524a48594fcbf74d137b8b34252beab7"
 tree = "ed148e7ec4aa08bf3c9d6579d8079a2b2fc72e77"
+[[events]]
+event = "closed"
+slice = "s-guarantee-coverage"
+at = "2026-10-04T16:36:37Z"
