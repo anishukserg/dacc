@@ -26,7 +26,12 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     // пустой успех (анти-вакуум).
     let anchors = anchors_in(&text);
     let mut documents = Vec::new();
+    let mut subsystems: Vec<String> = Vec::new();
     for (kind, dir) in super::KINDS {
+        // Инварианты отвечаются отдельным разделом, а не общим перечнем документов.
+        if *kind == "invariant" {
+            continue;
+        }
         for (id, record) in records(
             &context
                 .repo
@@ -38,12 +43,53 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
                 clean.contains(&format!("[{anchor}]")) || clean.contains(&anchor_ident(anchor))
             });
             if referenced {
+                let constraints = if *kind == "decision" {
+                    record::field_text(&record, "constraints")
+                        .map(|value| quoted_strings(&value))
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                let subsystem_field = match *kind {
+                    "decision" => Some("subsystems"),
+                    "specification" => Some("target"),
+                    _ => None,
+                };
+                if let Some(field) = subsystem_field {
+                    if let Some(value) = record::field_text(&record, field) {
+                        for sub in subsystems_in(&value) {
+                            if !subsystems.contains(&sub) {
+                                subsystems.push(sub);
+                            }
+                        }
+                    }
+                }
                 documents.push(Document {
                     title: record::title(&record),
                     kind: (*kind).to_owned(),
                     id,
+                    constraints,
                 });
             }
+        }
+    }
+    // Инварианты, которые держатся в этом месте: enforced_by называет якоря.
+    let mut invariants = Vec::new();
+    for (id, record) in records(
+        &context
+            .repo
+            .root
+            .join(format!("{}/invariant", context.repo.config.doc)),
+    ) {
+        let enforced = record::field_text(&record, "enforced_by").unwrap_or_default();
+        if anchors
+            .iter()
+            .any(|anchor| enforced.contains(&anchor_ident(anchor)))
+        {
+            invariants.push(Invariant {
+                id,
+                statement: record::title(&record),
+            });
         }
     }
     let mut works = Vec::new();
@@ -62,9 +108,39 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     }
 
     match scan.format {
-        Format::Json => println!("{}", where_json(&file, &anchors, &documents, &works)),
-        Format::Text => print!("{}", where_text(&file, &anchors, &documents, &works)),
-        Format::Xml => println!("{}", where_xml(&file, &anchors, &documents, &works)),
+        Format::Json => println!(
+            "{}",
+            where_json(
+                &file,
+                &anchors,
+                &subsystems,
+                &documents,
+                &invariants,
+                &works
+            )
+        ),
+        Format::Text => print!(
+            "{}",
+            where_text(
+                &file,
+                &anchors,
+                &subsystems,
+                &documents,
+                &invariants,
+                &works
+            )
+        ),
+        Format::Xml => println!(
+            "{}",
+            where_xml(
+                &file,
+                &anchors,
+                &subsystems,
+                &documents,
+                &invariants,
+                &works
+            )
+        ),
     }
     Ok(0)
 }
@@ -78,6 +154,14 @@ struct Document {
     id: String,
     kind: String,
     title: String,
+    /// Запреты решения (`constraints`), если документ — решение.
+    constraints: Vec<String>,
+}
+
+/// Инвариант, который держится в этом месте (`enforced_by`).
+struct Invariant {
+    id: String,
+    statement: String,
 }
 
 /// Идентификаторы `doc_anchor(id = "…")` файла. Комментарий разметки не
@@ -109,6 +193,36 @@ fn anchor_ident(anchor: &str) -> String {
     format!("anchor::{}", anchor.replace('-', "_"))
 }
 
+/// Имена подсистем из поля `subsystems: &[taxon!(Subsystem, X), …]`.
+fn subsystems_in(value: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = value;
+    let marker = "taxon!(Subsystem, ";
+    while let Some(at) = rest.find(marker) {
+        let after = &rest[at + marker.len()..];
+        let Some(end) = after.find(')') else { break };
+        let name = after[..end].trim().to_owned();
+        if !name.is_empty() && !out.contains(&name) {
+            out.push(name);
+        }
+        rest = &after[end + 1..];
+    }
+    out
+}
+
+/// Строковые литералы списка `&["…", "…"]` (без вложенных кавычек и escape).
+fn quoted_strings(value: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = value;
+    while let Some(start) = rest.find('"') {
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('"') else { break };
+        out.push(after[..end].to_owned());
+        rest = &after[end + 1..];
+    }
+    out
+}
+
 /// Связь записи работ с документами и якорями: ищется по тексту без
 /// комментариев — упоминание в комментарии не связывает записи (работа
 /// w-record-parsing-hardening).
@@ -122,11 +236,21 @@ fn references(text: &str, documents: &[Document], anchors: &[String]) -> bool {
             .any(|anchor| clean.contains(&anchor_ident(anchor)))
 }
 
-fn where_text(file: &str, anchors: &[String], documents: &[Document], works: &[Work]) -> String {
+fn where_text(
+    file: &str,
+    anchors: &[String],
+    subsystems: &[String],
+    documents: &[Document],
+    invariants: &[Invariant],
+    works: &[Work],
+) -> String {
     if anchors.is_empty() {
         return format!("no doc_anchor markup in {file}\n");
     }
     let mut out = format!("file {file}\nanchors: {}\n", anchors.join(", "));
+    if !subsystems.is_empty() {
+        out.push_str(&format!("subsystems: {}\n", subsystems.join(", ")));
+    }
     if !documents.is_empty() {
         out.push_str("documents:\n");
         for document in documents {
@@ -134,6 +258,15 @@ fn where_text(file: &str, anchors: &[String], documents: &[Document], works: &[W
                 "  {} {} — {}\n",
                 document.kind, document.id, document.title
             ));
+            for constraint in &document.constraints {
+                out.push_str(&format!("    - {constraint}\n"));
+            }
+        }
+    }
+    if !invariants.is_empty() {
+        out.push_str("invariants:\n");
+        for invariant in invariants {
+            out.push_str(&format!("  {} — {}\n", invariant.id, invariant.statement));
         }
     }
     if !works.is_empty() {
@@ -148,7 +281,14 @@ fn where_text(file: &str, anchors: &[String], documents: &[Document], works: &[W
     out
 }
 
-fn where_json(file: &str, anchors: &[String], documents: &[Document], works: &[Work]) -> String {
+fn where_json(
+    file: &str,
+    anchors: &[String],
+    subsystems: &[String],
+    documents: &[Document],
+    invariants: &[Invariant],
+    works: &[Work],
+) -> String {
     let mut out = format!(
         "{{\"schema\": \"dacc-where\", \"file\": {}, \"anchors\": [",
         json_string(file)
@@ -159,16 +299,41 @@ fn where_json(file: &str, anchors: &[String], documents: &[Document], works: &[W
         }
         out.push_str(&json_string(anchor));
     }
+    out.push_str("], \"subsystems\": [");
+    for (i, sub) in subsystems.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        out.push_str(&json_string(sub));
+    }
     out.push_str("], \"documents\": [");
     for (i, document) in documents.iter().enumerate() {
         if i > 0 {
             out.push_str(", ");
         }
         out.push_str(&format!(
-            "{{\"kind\": {}, \"id\": {}, \"title\": {}}}",
+            "{{\"kind\": {}, \"id\": {}, \"title\": {}, \"constraints\": [",
             json_string(&document.kind),
             json_string(&document.id),
             json_string(&document.title)
+        ));
+        for (j, constraint) in document.constraints.iter().enumerate() {
+            if j > 0 {
+                out.push_str(", ");
+            }
+            out.push_str(&json_string(constraint));
+        }
+        out.push_str("]}");
+    }
+    out.push_str("], \"invariants\": [");
+    for (i, invariant) in invariants.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        out.push_str(&format!(
+            "{{\"id\": {}, \"statement\": {}}}",
+            json_string(&invariant.id),
+            json_string(&invariant.statement)
         ));
     }
     out.push_str("], \"works\": [");
@@ -188,7 +353,14 @@ fn where_json(file: &str, anchors: &[String], documents: &[Document], works: &[W
 }
 
 /// Ответ where версионированным контрактом XML.
-fn where_xml(file: &str, anchors: &[String], documents: &[Document], works: &[Work]) -> String {
+fn where_xml(
+    file: &str,
+    anchors: &[String],
+    subsystems: &[String],
+    documents: &[Document],
+    invariants: &[Invariant],
+    works: &[Work],
+) -> String {
     let mut out = format!(
         "<where schema=\"dacc-where\" version=\"1\" file=\"{}\">\n",
         xml_string(file)
@@ -200,12 +372,29 @@ fn where_xml(file: &str, anchors: &[String], documents: &[Document], works: &[Wo
     for anchor in anchors {
         out.push_str(&format!("  <anchor id=\"{}\"/>\n", xml_string(anchor)));
     }
+    for sub in subsystems {
+        out.push_str(&format!("  <subsystem name=\"{}\"/>\n", xml_string(sub)));
+    }
     for document in documents {
         out.push_str(&format!(
-            "  <document kind=\"{}\" id=\"{}\" title=\"{}\"/>\n",
+            "  <document kind=\"{}\" id=\"{}\" title=\"{}\">\n",
             xml_string(&document.kind),
             xml_string(&document.id),
             xml_string(&document.title)
+        ));
+        for constraint in &document.constraints {
+            out.push_str(&format!(
+                "    <constraint text=\"{}\"/>\n",
+                xml_string(constraint)
+            ));
+        }
+        out.push_str("  </document>\n");
+    }
+    for invariant in invariants {
+        out.push_str(&format!(
+            "  <invariant id=\"{}\" statement=\"{}\"/>\n",
+            xml_string(&invariant.id),
+            xml_string(&invariant.statement)
         ));
     }
     for work in works {
@@ -239,10 +428,31 @@ mod tests {
             id: "s-001".to_owned(),
             kind: "slice".to_owned(),
             title: "Срез".to_owned(),
+            constraints: Vec::new(),
         }];
         let commented = "work!(\"w-001\",\n    // ссылка на crate::slice::s_001 в комментарии\n    title: NonEmptyStr::new(\"Работа\"),\n);";
         assert!(!references(commented, &documents, &[]));
         let linked = "work!(\"w-001\",\n    slice: crate::slice::s_001,\n);";
         assert!(references(linked, &documents, &[]));
+    }
+
+    /// Имена подсистем извлекаются из поля `subsystems` и не дублируются.
+    #[test]
+    fn reads_subsystems_without_duplicates() {
+        let value = "&[taxon!(Subsystem, Knowledge), taxon!(Subsystem, Work), taxon!(Subsystem, Knowledge)]";
+        assert_eq!(
+            subsystems_in(value),
+            vec!["Knowledge".to_owned(), "Work".to_owned()]
+        );
+    }
+
+    /// Строковые литералы списка читаются все, по порядку.
+    #[test]
+    fn reads_all_quoted_strings() {
+        let value = "&[\"первый\", \"второй\"]";
+        assert_eq!(
+            quoted_strings(value),
+            vec!["первый".to_owned(), "второй".to_owned()]
+        );
     }
 }
