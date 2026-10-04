@@ -51,6 +51,42 @@ cargo test --workspace
 cargo run -p dacc-cli -- gate
 ```
 
+## Fast builds and a small `target/`
+
+Builds are sped up by [sccache](https://github.com/mozilla/sccache) and stale
+artifacts are reclaimed by [cargo-sweep](https://github.com/holmgr/cargo-sweep).
+Both are local developer tools, not crate dependencies, so they are configured per
+machine — never in the repository. A committed `rustc-wrapper` would break CI,
+which has no sccache installed.
+
+`sccache` — a compiler cache that survives `cargo clean` and toolchain switches.
+Point it at a cache directory and let cargo wrap rustc with it
+(`~/.cargo/config.toml`):
+
+```toml
+[build]
+rustc-wrapper = "/usr/bin/sccache"
+
+[env]
+SCCACHE_DIR = "/path/to/sccache-cache"
+```
+
+Do not combine `-C target-cpu=native` in `rustflags` with sccache: the cache key
+then depends on the machine's CPU, and a cache written on one machine can be
+reused incorrectly on another.
+
+`cargo-sweep` — reclaims build artifacts by age or by toolchain:
+
+```bash
+cargo sweep --time 1      # remove artifacts not built in the last day
+cargo sweep --installed   # remove artifacts of toolchains no longer installed
+cargo sweep --dry-run     # show what would be removed without deleting
+```
+
+Dependency debug info is reduced in dev builds (`[profile.dev.package."*"]`
+`debug = 1` in [Cargo.toml](Cargo.toml)); a rebuild after `cargo sweep --time 0`
+therefore produces a markedly smaller `target/`.
+
 ## Commits
 
 The rules are decision 8, [doc/adr/adr-2026-008.rs](doc/adr/adr-2026-008.rs):
