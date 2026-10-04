@@ -45,6 +45,7 @@ fn attempt(repo: &TempRepo) -> String {
     )
 }
 
+#[dacc_derive::doc_anchor(id = "tree-hash-evidence")]
 #[test]
 fn tree_hash_ignores_only_the_journal() {
     let repo = TempRepo::new("journal-hash");
@@ -60,6 +61,7 @@ fn tree_hash_ignores_only_the_journal() {
     assert_ne!(hash(&repo, &with_event), hash(&repo, &changed));
 }
 
+#[dacc_derive::doc_anchor(id = "journal-append-only-enforced")]
 #[test]
 fn committed_event_file_cannot_change_or_disappear() {
     let repo = TempRepo::new("journal-append-only");

@@ -17,6 +17,7 @@ use std::process::Stdio;
 /// записи `journal.toml` (решение 43). `journal` — каталог журнала из настройки
 /// того дерева, о котором идёт речь (решение 20), `tree` — любой указатель на
 /// дерево: sha дерева, коммит, `HEAD`.
+#[dacc_derive::doc_anchor(id = "tree-hash-proof")]
 pub fn content_hash(root: &Path, journal: &str, tree: &str) -> Option<String> {
     let listing = git::read(root, &["ls-tree", "-r", "-z", "--full-tree", tree])?;
     let journal_dir = format!("{journal}/");
