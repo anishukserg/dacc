@@ -64,3 +64,59 @@ pub(crate) fn error_json(reason: &str) -> String {
         json_string(reason)
     )
 }
+
+/// Имена подсистем из поля `&[taxon!(Subsystem, X), …]`.
+pub(super) fn subsystems_in(value: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = value;
+    let marker = "taxon!(Subsystem, ";
+    while let Some(at) = rest.find(marker) {
+        let after = &rest[at + marker.len()..];
+        let Some(end) = after.find(')') else { break };
+        let name = after[..end].trim().to_owned();
+        if !name.is_empty() && !out.contains(&name) {
+            out.push(name);
+        }
+        rest = &after[end + 1..];
+    }
+    out
+}
+
+/// Строковые литералы списка `&["…", "…"]` (без вложенных кавычек и escape).
+pub(super) fn quoted_strings(value: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = value;
+    while let Some(start) = rest.find('"') {
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('"') else { break };
+        out.push(after[..end].to_owned());
+        rest = &after[end + 1..];
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Имена подсистем извлекаются из поля `subsystems` и не дублируются.
+    #[test]
+    fn reads_subsystems_without_duplicates() {
+        let value =
+            "&[taxon!(Subsystem, Knowledge), taxon!(Subsystem, Work), taxon!(Subsystem, Knowledge)]";
+        assert_eq!(
+            subsystems_in(value),
+            vec!["Knowledge".to_owned(), "Work".to_owned()]
+        );
+    }
+
+    /// Строковые литералы списка читаются все, по порядку.
+    #[test]
+    fn reads_all_quoted_strings() {
+        let value = "&[\"первый\", \"второй\"]";
+        assert_eq!(
+            quoted_strings(value),
+            vec!["первый".to_owned(), "второй".to_owned()]
+        );
+    }
+}

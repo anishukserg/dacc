@@ -2,7 +2,7 @@
 //! в коде: его разметка `#[doc_anchor]`, документы, ссылающиеся на неё, и
 //! связанные работы.
 
-use super::form::{json_string, xml_string};
+use super::form::{json_string, quoted_strings, subsystems_in, xml_string};
 use super::{records, scan_args, Work};
 use crate::format::Format;
 use crate::work::{stage_text, usage, Context, Record, Refusal};
@@ -117,6 +117,11 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         }
     }
 
+    // Допуск исполнителя (срез s-executor-admission): радиус места из
+    // активных работ сверяется с правами профиля из DACC_EXECUTOR.
+    let admission =
+        super::admission::verdict(&context.repo.root.join(&context.repo.config.doc), &works);
+
     match scan.format {
         Format::Json => println!(
             "{}",
@@ -127,7 +132,8 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
                 &owners,
                 &documents,
                 &invariants,
-                &works
+                &works,
+                &admission
             )
         ),
         Format::Text => print!(
@@ -139,7 +145,8 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
                 &owners,
                 &documents,
                 &invariants,
-                &works
+                &works,
+                &admission
             )
         ),
         Format::Xml => println!(
@@ -151,7 +158,8 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
                 &owners,
                 &documents,
                 &invariants,
-                &works
+                &works,
+                &admission
             )
         ),
     }
@@ -206,36 +214,6 @@ fn anchor_ident(anchor: &str) -> String {
     format!("anchor::{}", anchor.replace('-', "_"))
 }
 
-/// Имена подсистем из поля `subsystems: &[taxon!(Subsystem, X), …]`.
-fn subsystems_in(value: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut rest = value;
-    let marker = "taxon!(Subsystem, ";
-    while let Some(at) = rest.find(marker) {
-        let after = &rest[at + marker.len()..];
-        let Some(end) = after.find(')') else { break };
-        let name = after[..end].trim().to_owned();
-        if !name.is_empty() && !out.contains(&name) {
-            out.push(name);
-        }
-        rest = &after[end + 1..];
-    }
-    out
-}
-
-/// Строковые литералы списка `&["…", "…"]` (без вложенных кавычек и escape).
-fn quoted_strings(value: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut rest = value;
-    while let Some(start) = rest.find('"') {
-        let after = &rest[start + 1..];
-        let Some(end) = after.find('"') else { break };
-        out.push(after[..end].to_owned());
-        rest = &after[end + 1..];
-    }
-    out
-}
-
 /// Связь записи работ с документами и якорями: ищется по тексту без
 /// комментариев — упоминание в комментарии не связывает записи (работа
 /// w-record-parsing-hardening).
@@ -251,6 +229,10 @@ fn references(text: &str, documents: &[Document], anchors: &[String]) -> bool {
 
 const GATES: &[&str] = &["fmt", "clippy", "test", "doc", "msrv", "deny", "attacks"];
 
+/// Ответ where собирается из восьми частей одной структуры ответа: дробить
+/// снимок места ради линта числа аргументов — хуже читаемости (как
+/// `export_graph` в dacc-access).
+#[allow(clippy::too_many_arguments)]
 fn where_text(
     file: &str,
     anchors: &[String],
@@ -259,6 +241,7 @@ fn where_text(
     documents: &[Document],
     invariants: &[Invariant],
     works: &[Work],
+    admission: &super::admission::Admission,
 ) -> String {
     if anchors.is_empty() {
         return format!("no doc_anchor markup in {file}\n");
@@ -298,9 +281,11 @@ fn where_text(
             ));
         }
     }
+    out.push_str(&super::admission::text_line(admission));
     out
 }
 
+#[allow(clippy::too_many_arguments)]
 fn where_json(
     file: &str,
     anchors: &[String],
@@ -309,6 +294,7 @@ fn where_json(
     documents: &[Document],
     invariants: &[Invariant],
     works: &[Work],
+    admission: &super::admission::Admission,
 ) -> String {
     let mut out = format!(
         "{{\"schema\": \"dacc-where\", \"file\": {}, \"anchors\": [",
@@ -383,11 +369,15 @@ fn where_json(
             json_string(&work.title)
         ));
     }
-    out.push_str("]}\n");
+    out.push(']');
+    out.push_str(&super::admission::json_fragment(admission));
+    out.push('}');
+    out.push('\n');
     out
 }
 
 /// Ответ where версионированным контрактом XML.
+#[allow(clippy::too_many_arguments)]
 fn where_xml(
     file: &str,
     anchors: &[String],
@@ -396,6 +386,7 @@ fn where_xml(
     documents: &[Document],
     invariants: &[Invariant],
     works: &[Work],
+    admission: &super::admission::Admission,
 ) -> String {
     let mut out = format!(
         "<where schema=\"dacc-where\" version=\"1\" file=\"{}\">\n",
@@ -447,6 +438,7 @@ fn where_xml(
             xml_string(&work.title)
         ));
     }
+    out.push_str(&super::admission::xml_fragment(admission));
     out.push_str("</where>\n");
     out
 }
@@ -476,25 +468,5 @@ mod tests {
         assert!(!references(commented, &documents, &[]));
         let linked = "work!(\"w-001\",\n    slice: crate::slice::s_001,\n);";
         assert!(references(linked, &documents, &[]));
-    }
-
-    /// Имена подсистем извлекаются из поля `subsystems` и не дублируются.
-    #[test]
-    fn reads_subsystems_without_duplicates() {
-        let value = "&[taxon!(Subsystem, Knowledge), taxon!(Subsystem, Work), taxon!(Subsystem, Knowledge)]";
-        assert_eq!(
-            subsystems_in(value),
-            vec!["Knowledge".to_owned(), "Work".to_owned()]
-        );
-    }
-
-    /// Строковые литералы списка читаются все, по порядку.
-    #[test]
-    fn reads_all_quoted_strings() {
-        let value = "&[\"первый\", \"второй\"]";
-        assert_eq!(
-            quoted_strings(value),
-            vec!["первый".to_owned(), "второй".to_owned()]
-        );
     }
 }

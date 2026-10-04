@@ -263,3 +263,65 @@ fn survey_counts_bus_factor_by_authors() {
         empty.output()
     );
 }
+
+/// Допуск исполнителя: радиус места из активных работ сопоставляется с
+/// правами профиля, и попытка взять место выше прав отвергается с причиной.
+#[test]
+fn where_admission_matches_rights_against_the_place_radius() {
+    let repo = registry_repo("access-where-admission");
+    repo.write(
+        "src/lib.rs",
+        "#[doc_anchor(id = \"plan-ir\")]\npub struct PlanIr;\n",
+    );
+    repo.write(
+        "doc/adr/adr-001.rs",
+        "adr!(status: DocStatus::Active, code_refs: &[crate::anchor::plan_ir],);\n",
+    );
+    repo.write(
+        "doc/work/w-900.rs",
+        "dacc_work::work!(\"w-900\",\n    title: NonEmptyStr::new(\"Необратимая работа\"),\n    slice: crate::slice::s_001,\n    origin: WorkOrigin::Decision(crate::adr::adr_001),\n    taxon: taxon!(Subsystem, Cli),\n    radius: BlastRadius::Persistent,\n    outcome: NonEmptyStr::new(\"Готово.\"),\n);\n",
+    );
+    repo.write(
+        "doc/admission/a-limited.rs",
+        "dacc_work::admission!(\"a-limited\",\n    identity: Identity::Agent { name: NonEmptyStr::new(\"Ограниченный\"), model: NonEmptyStr::new(\"модель\") },\n    rights: Rights { authorship: true, landing: true, irreversible: false },\n);\n",
+    );
+    repo.write(
+        "doc/admission/a-full.rs",
+        "dacc_work::admission!(\"a-full\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"Полный\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
+    );
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "[CHORE](cli): профили допуска"]);
+
+    // Обход: место с радиусом Persistent берётся профилем без права
+    // необратимого исполнения — отказ с причиной.
+    std::env::set_var("DACC_EXECUTOR", "a-limited");
+    let refused = repo.tool(&["where", "--file", "src/lib.rs", "--format", "json"]);
+    std::env::remove_var("DACC_EXECUTOR");
+    assert_eq!(refused.code, 0, "{}", refused.output());
+    assert!(
+        refused.stdout.contains("\"allowed\": false")
+            && refused.stdout.contains("irreversible execution right"),
+        "{}",
+        refused.output()
+    );
+
+    // Контроль: тот же радиус места берётся профилем с правом.
+    std::env::set_var("DACC_EXECUTOR", "a-full");
+    let allowed = repo.tool(&["where", "--file", "src/lib.rs", "--format", "json"]);
+    std::env::remove_var("DACC_EXECUTOR");
+    assert_eq!(allowed.code, 0, "{}", allowed.output());
+    assert!(
+        allowed.stdout.contains("\"allowed\": true"),
+        "{}",
+        allowed.output()
+    );
+
+    // Без заявленного профиля допуск не выдаётся — и это видно в ответе.
+    let undeclared = repo.tool(&["where", "--file", "src/lib.rs", "--format", "json"]);
+    assert_eq!(undeclared.code, 0, "{}", undeclared.output());
+    assert!(
+        undeclared.stdout.contains("\"declared\": false"),
+        "{}",
+        undeclared.output()
+    );
+}
