@@ -25,6 +25,7 @@ pub enum DocStatus {
 /// варианта `Yes` и непусты по типу, поэтому отметить изменение ломающим
 /// и не приложить инструкции нельзя синтаксически. Каждый шаг тоже непуст:
 /// список пустых строк формально непуст, но ничего не предписывает.
+#[dacc_derive::doc_anchor(id = "breaking-migration")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Breaking {
     No,

@@ -15,4 +15,5 @@ workspace = true
 
 [dependencies]
 dacc-core = { workspace = true }
+dacc-derive = { workspace = true }
 chrono = { workspace = true }

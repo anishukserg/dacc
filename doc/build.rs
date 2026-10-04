@@ -17,6 +17,7 @@ fn main() {
     // (работа w-declare-baseline).
     let tests = manifest.parent().unwrap().join("crates/dacc-cli/tests");
     let scan = manifest.parent().unwrap().join("crates/dacc-scan/src");
+    let scan_tests = manifest.parent().unwrap().join("crates/dacc-scan/tests");
     let cli = manifest.parent().unwrap().join("crates/dacc-cli/src");
     let core = manifest.parent().unwrap().join("crates/dacc-core/src");
     let knowledge = manifest.parent().unwrap().join("crates/dacc-knowledge/src");
@@ -25,9 +26,11 @@ fn main() {
             sources.as_path(),
             tests.as_path(),
             scan.as_path(),
+            scan_tests.as_path(),
             cli.as_path(),
             core.as_path(),
             knowledge.as_path(),
+            manifest.as_path(),
         ],
         &out,
     ) {
