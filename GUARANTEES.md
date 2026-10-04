@@ -278,6 +278,8 @@ Each of these mechanisms has a known failure mode, and it is written next to the
 
 Five mechanisms have no prototype anywhere and are hypotheses: the drift index as a governing metric, the computed checking capacity, refusing to hand out work by admission, the debt ledger with a limit and a mandatory discharge condition, the journal as the only carrier of work state.
 
+An architecture review split the mechanics into confirmed gaps and declared boundaries (the table is in DACC.md, "Architectural balance"). Its two real gaps are closed: the facade expands the `$crate` of the facade, so a consumer pulls only `dacc` (`s-facade-single-dependency`), and a `Toil` work cannot declare a radius above `Local`, so a routine edit cannot touch the public API (`s-toil-radius`).
+
 Separately — what is checked and with what strength. The specification was read by four independent reviewers with different tasks: look for contradictions, check feasibility, attack the honesty of the promises, assess applicability. They found several guarantees that did not exist: the central mechanism linking a document to code was described so that it would not work at all; checks declared as compiler-level were not performed by the compiler. Everything is fixed or moved to the section about the uncovered. But the fact itself matters more: **these defects lived in the text for several edits and were found only when the reading was given to someone other than the author.**
 
 ---

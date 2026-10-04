@@ -189,14 +189,14 @@ Independent review reduced the mechanics to a table of "strength → confirmed g
 
 | Mechanism | Strength | Confirmed gap | Kind |
 |---|---|---|---|
-| Public facade `dacc` | one entry point for the consumer | macros expand `$crate` of the source crate: the consumer pulls the L1 crates, not just `dacc` | **real** — in the backlog (`s-facade-single-dependency`) |
-| Toil channel | a light path for small edits without overhead | no structural radius limit: a "routine" edit can claim `Crate` and touch the public API | **real** — in the backlog (`s-toil-radius`) |
+| Public facade `dacc` | one entry point for the consumer | was: macros expanded `$crate` of the source crate, so the consumer pulled the L1 crates — **closed** by `s-facade-single-dependency`: markup and macros reference the facade | **real** — closed 2026-09-29 |
+| Toil channel | a light path for small edits without overhead | was: no structural radius limit — a "routine" edit could claim `Crate` and touch the public API — **closed** by `s-toil-radius`: a Toil work cannot declare a radius above `Local` | **real** — closed 2026-09-29 |
 | `Evidence` proof | point attestation of the tree (`content_hash` without the journal) | a commit reference degrades after aggressive git GC | **conscious** — a property of git |
 | `BlastRadius` scale | risk control without path binding | does not physically limit diffs | **conscious** — an axis of reversibility, not a map of files |
 | Registry `doc/` | an isolated leaf crate, zero impact on the product build | a typo in a macro requires reading Rust diagnostics | **conscious** — an audience compromise (engineers and agents) |
 | `Obligation` lifecycle | "forgetting" an open question is unrepresentable — a gate check | strict discipline of closing by a landed work | **invariant** — not a gap |
 
-The system does not try to be "convenient for everyone" — it consistently builds a provable development pipeline. Two real gaps — `$crate` in the facade and the radius limit of `Toil` — close the last holes in the isolation of the public contour and in the safety of the routine channel; the rest are not defects, but declared boundaries.
+The system does not try to be "convenient for everyone" — it consistently builds a provable development pipeline. The two real gaps found by the review — `$crate` in the facade and the radius limit of `Toil` — are closed by their slices (`s-facade-single-dependency`, `s-toil-radius`); what remains in the table are not defects, but declared boundaries.
 
 ---
 
