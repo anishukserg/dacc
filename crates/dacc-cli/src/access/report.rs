@@ -184,6 +184,17 @@ pub(super) fn conformance(args: &[OsString]) -> Result<u8, Refusal> {
             *works.entry(area).or_default() += 1;
         }
     }
+    let mut levels = BTreeMap::<String, String>::new();
+    for (_, text) in records(&root.join(format!("{doc}/level"))) {
+        if let Some(subs) = record::field_text(&text, "subsystem") {
+            let level = record::field_text(&text, "level")
+                .and_then(|value| value.rsplit("::").next().map(str::to_owned))
+                .unwrap_or_else(|| "-".to_owned());
+            for sub in subsystems_in(&subs) {
+                levels.insert(sub.to_lowercase(), level.clone());
+            }
+        }
+    }
     let mut subsystems: Vec<String> = decisions.keys().chain(works.keys()).cloned().collect();
     subsystems.sort();
     subsystems.dedup();
@@ -200,8 +211,9 @@ pub(super) fn conformance(args: &[OsString]) -> Result<u8, Refusal> {
                     out.push_str(", ");
                 }
                 out.push_str(&format!(
-                    "{{\"name\": {}, \"decisions\": {}, \"works\": {}}}",
+                    "{{\"name\": {}, \"level\": {}, \"decisions\": {}, \"works\": {}}}",
                     json_string(sub),
+                    json_string(levels.get(sub).map(String::as_str).unwrap_or("-")),
                     decisions.get(sub).copied().unwrap_or(0),
                     works.get(sub).copied().unwrap_or(0)
                 ));
@@ -213,7 +225,8 @@ pub(super) fn conformance(args: &[OsString]) -> Result<u8, Refusal> {
         Format::Text => {
             for sub in &subsystems {
                 println!(
-                    "{sub}: {} decisions, {} works",
+                    "{sub} [{}]: {} decisions, {} works",
+                    levels.get(sub).map(String::as_str).unwrap_or("-"),
                     decisions.get(sub).copied().unwrap_or(0),
                     works.get(sub).copied().unwrap_or(0)
                 );

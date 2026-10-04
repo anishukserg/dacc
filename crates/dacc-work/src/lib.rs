@@ -20,8 +20,8 @@ mod schema;
 
 pub use schema::{
     limitations_declared, obligations_redeemed, radius_within_slice, toil_within_local_radius,
-    InquiryOutcome, Limitation, Obligation, Slice, Thrust, Upgrade, WorkItem, WorkOrigin,
-    WorkState,
+    Conformance, InquiryOutcome, Level, Limitation, Obligation, Slice, Thrust, Upgrade, WorkItem,
+    WorkOrigin, WorkState,
 };
 
 /// Регистрация направления. Файл обязан называться по slug-идентификатору
@@ -85,5 +85,16 @@ macro_rules! upgrade {
     ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
         /// Запись инструкции повышения версии этого файла.
         pub static UPGRADE: $crate::Upgrade = $crate::Upgrade { id: $id, $($field: $value),* };
+    };
+}
+
+/// Регистрация объявления уровня внедрения подсистемы. Файл обязан называться
+/// по slug-идентификатору (`level-cli.rs`), а slug — первый аргумент. Поля
+/// `subsystem` и `level` обязательны.
+#[macro_export]
+macro_rules! level {
+    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+        /// Запись объявления уровня этого файла.
+        pub static LEVEL: $crate::Conformance = $crate::Conformance { id: $id, $($field: $value),* };
     };
 }
