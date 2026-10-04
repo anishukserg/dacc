@@ -203,7 +203,7 @@ Each line is a promise and what holds it. Four degrees, from strong to weak:
 | Obsolete-code cleanup references only what is declared obsolete | **impossible** otherwise |
 | An investigation does not add code to the project | **impossible** otherwise |
 | Debt has a discharge condition | **impossible** otherwise; *but "until 2099" is a legal condition* |
-| A lowering of requirements presents a proof | compiler (that the proof was not approved by the author — hook + CI) |
+| A lowering of requirements presents a proof | **no mechanism in this edition** — the record carrying a proof of isolation is not built; the promise is named as a gap below |
 | The decision a task references is still active | hook + CI |
 | "Done" is confirmed: the set of checks is computed from risk, not assigned by the author | hook + CI |
 | The check found a subject: "nothing found" is a separate answer, not counted as success | hook + CI |
@@ -220,6 +220,12 @@ Each line is a promise and what holds it. Four degrees, from strong to weak:
 | Navigation does not require file search | **on demand**: nobody forbids `grep`, the answer is just worse |
 
 Hence the main external requirement: **without a protected branch and mandatory CI the methodology does not work.** A local check is bypassed with one flag. DACC does not provide this requirement itself — you provide it, with repository settings.
+
+### What is attacked, promise by promise
+
+The promises above with the strength "impossible" or "compiler" are registered in the `guarantee/` directory of the registry (decision 41): each record carries the promise text, a path to the attacking `compile_fail` test and a path to its positive control. Both are paths to generated constants — a dangling reference does not compile, so a promise without a living attack is unrepresentable in the registry.
+
+Seven of the eight such promises have a record. The eighth — **a lowering of requirements presents a proof** — is a named gap: no record in this edition carries a proof of isolation inside it, so there is nothing for an attack to try. It stands as a gap here rather than as a guarantee without an attack.
 
 ---
 

@@ -138,6 +138,11 @@ declare_ref! {
     ReviewRef(&'static str), "\"v0001\""
 }
 
+declare_ref! {
+    /// Ссылка на запись гарантии (решение 41). Несёт slug из имени файла.
+    GuaranteeRef(&'static str), "\"g-document-drift\""
+}
+
 macro_rules! numbered {
     ($($name:ident),*) => {$(
         impl $name {

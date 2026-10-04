@@ -142,6 +142,21 @@ pub const REVIEWS: PlanKind = PlanKind {
     plural: "reviews",
 };
 
+/// Реестр гарантий (решение 41): обещание, атакующий тест и позитивный
+/// контроль одной записью.
+pub const GUARANTEES: PlanKind = PlanKind {
+    macro_name: "guarantee",
+    module: "guarantee",
+    reference: "GuaranteeRef",
+    record: "Guarantee",
+    crate_name: "dacc_knowledge",
+    item: "GUARANTEE",
+    all: "ALL_GUARANTEES",
+    noun: "Guarantee",
+    lower: "guarantee",
+    plural: "guarantees",
+};
+
 /// Сканирует каталог реестра одного вида.
 pub fn scan_plan(dir: &Path, kind: &PlanKind) -> Result<Vec<ScannedSlug>, ScanError> {
     crate::scan_slug_dir(dir, kind.macro_name)

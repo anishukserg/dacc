@@ -8,7 +8,7 @@ pub mod attacks;
 pub mod guarantee_attacks;
 pub mod schema;
 pub use schema::{
-    ArchitectureDecision, Breaking, DocStatus, DomainSpecification, Enforced, Invariant,
+    ArchitectureDecision, Breaking, DocStatus, DomainSpecification, Enforced, Guarantee, Invariant,
     InvariantStatus, Review,
 };
 
@@ -55,5 +55,17 @@ macro_rules! review {
     ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
         /// Запись чтения этого файла.
         pub static REVIEW: $crate::Review = $crate::Review { id: $id, $($field: $value),* };
+    };
+}
+
+/// Регистрация гарантии (решение 41): обещание, атака и контроль. Файл
+/// обязан называться по slug-идентификатору (`g-*.rs`), а slug — первый
+/// аргумент. Атака и контроль — ссылки на разметку: запись без существующих
+/// тестов не компилируется.
+#[macro_export]
+macro_rules! guarantee {
+    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+        /// Запись гарантии этого файла.
+        pub static GUARANTEE: $crate::Guarantee = $crate::Guarantee { id: $id, $($field: $value),* };
     };
 }

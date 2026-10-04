@@ -747,6 +747,7 @@ pub fn emit_registry(
     let upgrades = plan::scan_plan(&registry_dir.join("upgrade"), &plan::UPGRADES)?;
     let invariants = plan::scan_plan(&registry_dir.join("invariant"), &plan::INVARIANTS)?;
     let reviews = plan::scan_plan(&registry_dir.join("review"), &plan::REVIEWS)?;
+    let guarantees = plan::scan_plan(&registry_dir.join("guarantee"), &plan::GUARANTEES)?;
     let mut code = plan::emit_plan(&thrusts, &plan::THRUSTS);
     code.push_str(&plan::emit_plan(&slices, &plan::SLICES));
     code.push_str(&plan::emit_plan(&work, &plan::WORK));
@@ -755,6 +756,7 @@ pub fn emit_registry(
     code.push_str(&plan::emit_plan(&upgrades, &plan::UPGRADES));
     code.push_str(&plan::emit_plan(&invariants, &plan::INVARIANTS));
     code.push_str(&plan::emit_plan(&reviews, &plan::REVIEWS));
+    code.push_str(&plan::emit_plan(&guarantees, &plan::GUARANTEES));
     code.push_str(&plan::emit_work_checks(&work));
     code.push_str(&plan::emit_toil_checks(&work));
     code.push_str(&plan::emit_obligation_checks(&obligations));
@@ -781,6 +783,7 @@ pub fn emit_registry(
         "upgrade",
         "invariant",
         "review",
+        "guarantee",
         "journal",
         "journal.toml",
     ] {
