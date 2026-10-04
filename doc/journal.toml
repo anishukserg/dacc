@@ -1835,3 +1835,7 @@ work = "w-access-survey-graph"
 at = "2026-10-04T12:29:38Z"
 commit = "01f1a68381f80685f8888b269666b0b00858a6c2"
 tree = "eddf41e139b3e0f4439f229a33e8f73cf7fec9b0"
+[[events]]
+event = "closed"
+slice = "s-access-owner-gates"
+at = "2026-10-04T12:30:44Z"
