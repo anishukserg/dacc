@@ -23,6 +23,10 @@ fn planned_repo(name: &str) -> TempRepo {
         "dacc_work::work!(1,\n    title: NonEmptyStr::new(\"Работа\"),\n    taxon: taxon!(Subsystem, Cli),\n);\n",
     );
     repo.write("doc/journal/README.md", "журнал\n");
+    repo.write(
+        "doc/admission/a-maintainer.rs",
+        "dacc_work::admission!(\"a-maintainer\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"сопровождающий\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
+    );
     for (path, text) in common::minimal_crate_files() {
         repo.write(path, text);
     }
@@ -35,6 +39,7 @@ fn planned_repo(name: &str) -> TempRepo {
         "-m",
         "Dacc-Work: w-001",
     ]);
+    std::env::set_var("DACC_EXECUTOR", "a-maintainer");
     repo
 }
 

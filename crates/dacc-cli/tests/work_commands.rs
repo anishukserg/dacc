@@ -31,6 +31,10 @@ fn planned_repo(name: &str) -> TempRepo {
             ),
         );
     }
+    repo.write(
+        "doc/admission/a-maintainer.rs",
+        "dacc_work::admission!(\"a-maintainer\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"сопровождающий\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
+    );
     repo.write("doc/journal/README.md", "журнал\n");
     repo.executable(
         "hooks/commit-msg",
@@ -46,6 +50,9 @@ fn planned_repo(name: &str) -> TempRepo {
         "-m",
         "Dacc-Work: w-001",
     ]);
+    // Приземление сверяется с правом landing профиля: сценарии приземляют
+    // работы под профилем с полным набором прав (работа w-landing-right-enforced).
+    std::env::set_var("DACC_EXECUTOR", "a-maintainer");
     repo
 }
 

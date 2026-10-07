@@ -66,6 +66,7 @@ pub const COMMIT_MESSAGE_NOT_WRITTEN: Code = "commit-message-not-written";
 pub const NOTHING_TO_IMPORT: Code = "nothing-to-import";
 pub const WIP_LIMIT: Code = "wip-limit";
 pub const ADMISSION_DENIED: Code = "admission-denied";
+pub const LANDING_DENIED: Code = "landing-denied";
 pub const NOTHING_TO_TAKE: Code = "nothing-to-take";
 pub const USAGE: Code = "usage";
 
@@ -197,6 +198,10 @@ pub const ALL: &[(&str, &str)] = &[
     (
         ADMISSION_DENIED,
         "work next: the admission forbids the handout",
+    ),
+    (
+        LANDING_DENIED,
+        "work land: the admission forbids the landing",
     ),
     (NOTHING_TO_TAKE, "work next: no admissible work"),
     (USAGE, "work: invalid arguments"),

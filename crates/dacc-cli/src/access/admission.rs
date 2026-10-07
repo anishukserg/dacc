@@ -47,6 +47,66 @@ fn required_right(radius: Option<&str>) -> &'static str {
     }
 }
 
+/// Допуск приземления (работа w-landing-right-enforced): право `landing`
+/// профиля исполнителя — отдельное право, не сводимое к авторству или
+/// необратимому исполнению. Незаявленный профиль приземлять не может.
+pub(crate) fn landing(doc: &Path) -> Admission {
+    let Some(profile) = std::env::var_os("DACC_EXECUTOR") else {
+        return Admission {
+            declared: false,
+            profile: String::new(),
+            identity: String::new(),
+            required: "landing",
+            allowed: false,
+            reason: "no executor profile declared: set DACC_EXECUTOR to an admission record"
+                .to_owned(),
+        };
+    };
+    let profile = profile.to_string_lossy().into_owned();
+    let mut record_text = None;
+    for (id, text) in records(&doc.join("admission")) {
+        if id == profile {
+            record_text = Some(text);
+        }
+    }
+    let Some(text) = record_text else {
+        let reason = format!("no admission record for the declared profile {profile}");
+        return Admission {
+            declared: false,
+            profile,
+            identity: String::new(),
+            required: "landing",
+            allowed: false,
+            reason,
+        };
+    };
+    let identity_text = record::field_text(&text, "identity").unwrap_or_default();
+    let names = quoted_strings(&identity_text);
+    let identity = if identity_text.contains("Identity::Agent") {
+        format!(
+            "agent {} ({})",
+            names.first().map(String::as_str).unwrap_or("?"),
+            names.get(1).map(String::as_str).unwrap_or("?")
+        )
+    } else {
+        format!("human {}", names.first().map(String::as_str).unwrap_or("?"))
+    };
+    let rights = record::field_text(&text, "rights").unwrap_or_default();
+    let landing = flag(&rights, "landing");
+    Admission {
+        declared: true,
+        profile,
+        identity,
+        required: "landing",
+        allowed: landing,
+        reason: if landing {
+            "the profile holds the landing right".to_owned()
+        } else {
+            "the profile does not hold the landing right".to_owned()
+        },
+    }
+}
+
 /// Допуск исполнителя к месту: радиус места — максимум радиуса активных
 /// работ, право берётся из профиля. Место без активных работ радиуса не
 /// требует; незаявленный профиль допуска не получает — допуск не берётся
