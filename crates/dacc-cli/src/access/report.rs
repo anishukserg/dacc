@@ -105,9 +105,10 @@ pub(super) fn drift(args: &[OsString]) -> Result<u8, Refusal> {
 /// `cargo dacc metrics`.
 pub(crate) fn orphaned_anchors(root: &Path, doc: &str) -> Vec<String> {
     let mut anchors = Vec::new();
-    for dir in ["crates", "examples"] {
-        collect_anchors(&root.join(dir), &mut anchors);
-    }
+    // Дрейф считает только код самого DACC (crates/), а не демо-пример
+    // examples/: у примера собственный реестр examples/demo-doc, который
+    // сверяется с ним при сборке (работа w-drift-scan-precision).
+    collect_anchors(&root.join("crates"), &mut anchors);
     anchors.sort();
     anchors.dedup();
 
@@ -143,6 +144,13 @@ fn collect_anchors(dir: &Path, out: &mut Vec<String>) {
         if path.is_dir() {
             collect_anchors(&path, out);
         } else if path.extension().is_some_and(|ext| ext == "rs") {
+            // Тестовые модули (*_tests.rs) не участвуют в drift-индексе: их
+            // якоря-фикстуры в строковых литералах — не дрейф кода (работа
+            // w-drift-scan-precision).
+            let stem = path.file_stem().and_then(|n| n.to_str()).unwrap_or("");
+            if stem.ends_with("_tests") {
+                continue;
+            }
             if let Ok(text) = fs::read_to_string(&path) {
                 anchors_in(&text, out);
             }
