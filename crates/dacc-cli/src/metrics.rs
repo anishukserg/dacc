@@ -1,0 +1,150 @@
+//! `cargo dacc metrics` (решение 44, работа w-drift-index): счётчики пилота
+//! одной командой — коммиты с основанием, записи журнала по видам, радиусы,
+//! стадии работ и drift-индекс гипотезы H1 (решение 52).
+
+use crate::code;
+use crate::work::{finish, usage, words, Context, Refusal};
+use dacc_journal::{Kind, Stage};
+use std::ffi::OsString;
+
+/// `cargo dacc metrics` — счётчики реестра и журнала одной командой.
+pub(crate) fn run(args: &[OsString]) -> u8 {
+    finish(words(args).and_then(|(words, _)| {
+        if !words.is_empty() {
+            return Err(usage(code::USAGE, "metrics"));
+        }
+        metrics()
+    }))
+}
+
+/// Считает счётчики из реестра и журнала и печатает их построчно.
+fn metrics() -> Result<u8, Refusal> {
+    let context = Context::open()?;
+    let root = &context.repo.root;
+
+    // Коммиты с основанием: трейлер Dacc-Work / Dacc-Slice в тексте коммита.
+    // Считаются коммиты, а не строки трейлеров: коммит с двумя трейлерами
+    // несёт одно основание (работа w-access-answers).
+    let total = crate::git::read(root, &["rev-list", "--count", "HEAD"])
+        .and_then(|out| out.trim().parse::<usize>().ok())
+        .unwrap_or(0);
+    let with_basis = crate::git::read(root, &["log", "--format=%x1e%H%n%B"])
+        .map(|log| basis_commits(&log))
+        .unwrap_or(0);
+
+    // Стадии работ и радиусы из плана.
+    let works = context.works()?;
+    let mut stages = [0usize; 5];
+    let mut radii = std::collections::BTreeMap::<String, usize>::new();
+    for (number, work) in &works {
+        stages[stage_index(context.journal.stage(number))] += 1;
+        if let Some(radius) = &work.radius {
+            *radii.entry(radius.clone()).or_default() += 1;
+        }
+    }
+
+    // Записи журнала по видам: одна запись и прежние файлы-события.
+    let file = root.join(context.repo.config.journal_file());
+    let dir = root.join(context.repo.config.journal_dir());
+    let (file_events, _) =
+        dacc_journal::read_file(&file).unwrap_or_else(|_| (Vec::new(), Vec::new()));
+    let (dir_events, _) = if dir.is_dir() {
+        dacc_journal::read_dir(&dir).unwrap_or_else(|_| (Vec::new(), Vec::new()))
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let mut kinds = [0usize; 5];
+    for event in file_events.iter().chain(&dir_events) {
+        kinds[kind_index(&event.kind)] += 1;
+    }
+
+    // Drift-индекс (гипотеза H1 решения 52): тот же счётчик, что и у команды
+    // drift, — осиротевшие якоря, на которые не ссылается ни одна запись.
+    let drift = crate::access::orphaned_anchors(root, &context.repo.config.doc).len();
+
+    println!("commits: {total} total, {with_basis} with basis");
+    println!(
+        "work states: {} planned, {} started, {} landed, {} from history, {} abandoned",
+        stages[0], stages[1], stages[2], stages[3], stages[4]
+    );
+    let radii_text = if radii.is_empty() {
+        "none".to_owned()
+    } else {
+        radii
+            .iter()
+            .map(|(radius, count)| format!("{radius} {count}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    println!("radii: {radii_text}");
+    println!(
+        "journal: {} started, {} gate, {} landed, {} abandoned, {} closed",
+        kinds[0], kinds[1], kinds[2], kinds[3], kinds[4]
+    );
+    println!("drift: {drift} orphaned anchors");
+    Ok(0)
+}
+
+/// Число коммитов, несущих основание: запись с трейлером Dacc-Work или
+/// Dacc-Slice. Коммит с двумя трейлерами считается один раз.
+fn basis_commits(log: &str) -> usize {
+    log.split('\x1e')
+        .filter(|record| {
+            record
+                .lines()
+                .any(|line| line.starts_with("Dacc-Work:") || line.starts_with("Dacc-Slice:"))
+        })
+        .count()
+}
+
+/// Индекс стадии в счётчике работ: planned, started, landed, from history,
+/// abandoned. Текст стадии в work использует тот же порядок.
+pub(crate) fn stage_index(stage: Stage) -> usize {
+    match stage {
+        Stage::Planned => 0,
+        Stage::Started => 1,
+        Stage::Landed => 2,
+        Stage::LandedFromHistory => 3,
+        Stage::Abandoned => 4,
+    }
+}
+
+/// Индекс вида в счётчике журнала: started, gate, landed, abandoned, closed.
+fn kind_index(kind: &Kind) -> usize {
+    match kind {
+        Kind::Started => 0,
+        Kind::Gate { .. } => 1,
+        Kind::Landed { .. } => 2,
+        Kind::Abandoned { .. } => 3,
+        Kind::Closed => 4,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Индексы стадий и видов ложатся на счётчики `metrics`.
+    #[test]
+    fn stage_and_kind_indexes() {
+        assert_eq!(stage_index(Stage::Planned), 0);
+        assert_eq!(stage_index(Stage::Started), 1);
+        assert_eq!(stage_index(Stage::Landed), 2);
+        assert_eq!(stage_index(Stage::LandedFromHistory), 3);
+        assert_eq!(stage_index(Stage::Abandoned), 4);
+        assert_eq!(kind_index(&Kind::Started), 0);
+        assert_eq!(kind_index(&Kind::Closed), 4);
+    }
+
+    /// Метрика считает коммиты с основанием, а не строки трейлеров: коммит с
+    /// двумя трейлерами несёт одно основание (работа w-access-answers).
+    #[test]
+    fn metrics_counts_commits_not_trailers() {
+        let log = concat!(
+            "\u{1e}abc\n[FEAT](cli): x\n\nDacc-Work: w-001\nDacc-Slice: s-001\n",
+            "\u{1e}def\n[FEAT](cli): y\n\nDacc-Work: w-002\n",
+            "\u{1e}ghi\n[FEAT](cli): z\n"
+        );
+        assert_eq!(basis_commits(log), 2);
+    }
+}

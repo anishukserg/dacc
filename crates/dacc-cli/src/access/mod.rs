@@ -24,6 +24,7 @@ use std::ffi::OsString;
 use std::fs;
 
 pub(crate) use form::error_json;
+pub(crate) use report::orphaned_anchors;
 
 /// `cargo dacc map [--format json]` — карта реестра одной командой.
 pub fn run_map(args: &[OsString]) -> u8 {

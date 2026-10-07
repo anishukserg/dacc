@@ -1,0 +1,68 @@
+//! Drift-индекс как управляющая метрика (гипотеза H1, решение 52): метрика
+//! `cargo dacc metrics` печатает число осиротевших якорей тем же счётчиком,
+//! что и `cargo dacc drift`. Порог H1: индекс растёт на введённом дрейфе и
+//! возвращается к нулю после устранения в том же дереве.
+
+mod common;
+
+use common::TempRepo;
+
+/// Репозиторий с размеченным якорем в crates и записью, на него не
+/// ссылающейся: дрейф введён.
+fn drift_repo(name: &str) -> TempRepo {
+    let repo = TempRepo::new(name);
+    repo.write(
+        "crates/probe/src/lib.rs",
+        "#[dacc_derive::doc_anchor(id = \"anchor-x\")]\npub struct X;\n",
+    );
+    repo.write(
+        "doc/adr/adr-0001.rs",
+        "adr!(\n    title: \"Решение\",\n);\n",
+    );
+    repo.write("doc/work/README.md", "работы\n");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "[CHORE](cli): база"]);
+    repo
+}
+
+/// Индекс растёт на введённом дрейфе: осиротевший якорь посчитан метрикой и
+/// назван командой drift — тем же счётчиком.
+#[test]
+fn the_drift_index_counts_an_orphaned_anchor() {
+    let repo = drift_repo("drift-counts");
+
+    let metrics = repo.tool(&["metrics"]);
+    assert_eq!(metrics.code, 0, "{}", metrics.output());
+    assert!(
+        metrics.stdout.contains("drift: 1 orphaned anchors"),
+        "{}",
+        metrics.output()
+    );
+
+    let drift = repo.tool(&["drift"]);
+    assert_eq!(drift.code, 0, "{}", drift.output());
+    assert!(drift.stdout.contains("anchor-x"), "{}", drift.output());
+}
+
+/// Индекс возвращается к нулю после устранения дрейфа: запись реестра
+/// начинает ссылаться на якорь, и тот же счётчик перестаёт его считать.
+#[test]
+fn the_drift_index_returns_to_zero_when_the_anchor_is_referenced() {
+    let repo = drift_repo("drift-drops");
+    repo.write(
+        "doc/adr/adr-0001.rs",
+        "adr!(\n    title: \"Решение\",\n    code_refs: &[anchor::anchor_x],\n);\n",
+    );
+
+    let metrics = repo.tool(&["metrics"]);
+    assert_eq!(metrics.code, 0, "{}", metrics.output());
+    assert!(
+        metrics.stdout.contains("drift: 0 orphaned anchors"),
+        "{}",
+        metrics.output()
+    );
+
+    let drift = repo.tool(&["drift"]);
+    assert_eq!(drift.code, 0, "{}", drift.output());
+    assert!(drift.stdout.contains("no drift"), "{}", drift.output());
+}

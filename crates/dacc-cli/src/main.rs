@@ -33,6 +33,7 @@ mod import;
 mod journal;
 mod layout;
 mod message;
+mod metrics;
 mod proof;
 mod record;
 mod version;
@@ -108,7 +109,7 @@ fn main() -> ExitCode {
         "work" => work::run_work(rest),
         "slice" => work::run_slice(rest),
         "journal" => journal::run(rest),
-        "metrics" => work::run_metrics(rest),
+        "metrics" => metrics::run(rest),
         "upgrade" => work::run_upgrade(rest),
         "help" => access::run_help(rest),
         "--help" | "-h" => {

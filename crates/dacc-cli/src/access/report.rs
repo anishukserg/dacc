@@ -66,36 +66,7 @@ pub(super) fn drift(args: &[OsString]) -> Result<u8, Refusal> {
     let scan = scan_args(args, "drift [--format json]")?;
     reject_extra(&scan, "drift [--format json]")?;
     let context = Context::open()?;
-    let root = &context.repo.root;
-    let doc = &context.repo.config.doc;
-
-    let mut anchors = Vec::new();
-    for dir in ["crates", "examples"] {
-        collect_anchors(&root.join(dir), &mut anchors);
-    }
-    anchors.sort();
-    anchors.dedup();
-
-    let mut referenced: Vec<String> = Vec::new();
-    for (_, dir) in super::KINDS {
-        for (_, text) in records(&root.join(format!("{doc}/{dir}"))) {
-            let clean = record::strip_comments(&text);
-            for anchor in &anchors {
-                let ident = anchor.replace('-', "_");
-                if clean.contains(&format!("[{anchor}]"))
-                    || clean.contains(&format!("anchor::{ident}"))
-                {
-                    referenced.push(anchor.clone());
-                }
-            }
-        }
-    }
-    referenced.sort();
-    referenced.dedup();
-    let orphaned: Vec<&String> = anchors
-        .iter()
-        .filter(|anchor| !referenced.contains(anchor))
-        .collect();
+    let orphaned = orphaned_anchors(&context.repo.root, &context.repo.config.doc);
 
     match scan.format {
         Format::Xml => Err(usage(
@@ -119,13 +90,47 @@ pub(super) fn drift(args: &[OsString]) -> Result<u8, Refusal> {
                 println!("no drift");
             } else {
                 println!("orphaned anchors (no document references them):");
-                for anchor in orphaned {
+                for anchor in &orphaned {
                     println!("  {anchor}");
                 }
             }
             Ok(0)
         }
     }
+}
+
+/// Счётчик drift-индекса (работа w-drift-index, гипотеза H1 решения 52):
+/// размеченные якоря `doc_anchor`, на которые не ссылается ни одна запись
+/// реестра. Тот же счётчик печатают `cargo dacc drift` и метрика
+/// `cargo dacc metrics`.
+pub(crate) fn orphaned_anchors(root: &Path, doc: &str) -> Vec<String> {
+    let mut anchors = Vec::new();
+    for dir in ["crates", "examples"] {
+        collect_anchors(&root.join(dir), &mut anchors);
+    }
+    anchors.sort();
+    anchors.dedup();
+
+    let mut referenced: Vec<String> = Vec::new();
+    for (_, dir) in super::KINDS {
+        for (_, text) in records(&root.join(format!("{doc}/{dir}"))) {
+            let clean = record::strip_comments(&text);
+            for anchor in &anchors {
+                let ident = anchor.replace('-', "_");
+                if clean.contains(&format!("[{anchor}]"))
+                    || clean.contains(&format!("anchor::{ident}"))
+                {
+                    referenced.push(anchor.clone());
+                }
+            }
+        }
+    }
+    referenced.sort();
+    referenced.dedup();
+    anchors
+        .into_iter()
+        .filter(|anchor| !referenced.contains(anchor))
+        .collect()
 }
 
 /// Собирает якоря `doc_anchor(id = "…")` из исходников каталога.
