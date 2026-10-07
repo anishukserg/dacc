@@ -4,7 +4,7 @@ use dacc_knowledge::DocStatus;
 
 dacc_knowledge::rfc!(
     title: "Слой работы",
-    status: DocStatus::Draft,
+    status: DocStatus::Active,
     channel: channel::Public,
     target: &[taxon!(Subsystem, Work)],
     goal: r"
