@@ -27,6 +27,11 @@ fn planned_repo(name: &str) -> TempRepo {
         );
     }
     repo.write("doc/journal/README.md", "журнал\n");
+    repo.write(
+        "doc/admission/a-agent.rs",
+        "dacc_work::admission!(\"a-agent\",\n    identity: Identity::Agent { name: NonEmptyStr::new(\"тест\"), model: NonEmptyStr::new(\"модель\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
+    );
+    std::env::set_var("DACC_EXECUTOR", "a-agent");
     repo.executable(
         "hooks/commit-msg",
         &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),

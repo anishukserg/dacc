@@ -10,13 +10,41 @@ use std::path::Path;
 
 /// Вердикт допуска: профиль, идентичность, требуемое право, разрешение и
 /// причина — с причиной и в отказе.
-pub(super) struct Admission {
-    pub(super) declared: bool,
-    pub(super) profile: String,
-    pub(super) identity: String,
-    pub(super) required: &'static str,
-    pub(super) allowed: bool,
-    pub(super) reason: String,
+pub(crate) struct Admission {
+    pub(crate) declared: bool,
+    pub(crate) profile: String,
+    pub(crate) identity: String,
+    pub(crate) required: &'static str,
+    pub(crate) allowed: bool,
+    pub(crate) reason: String,
+}
+
+/// Допуск выдачи работы (гипотеза H3, решение 52): радиус самой работы
+/// сверяется с правами профиля тем же вердиктом, что и место в where.
+/// Незаявленный профиль допуска не получает — допуск не берётся пожеланием.
+pub(crate) fn handout(doc: &Path, radius: Option<&str>) -> Admission {
+    let work = Work {
+        id: String::new(),
+        title: String::new(),
+        slice: None,
+        taxon: None,
+        radius: radius.map(str::to_owned),
+        state: "planned".to_owned(),
+    };
+    let mut admission = verdict(doc, &[work]);
+    if !admission.declared {
+        admission.required = required_right(radius);
+    }
+    admission
+}
+
+/// Право, которого требует радиус: постоянные и необратимые изменения —
+/// право необратимого исполнения.
+fn required_right(radius: Option<&str>) -> &'static str {
+    match radius {
+        Some("persistent" | "irreversible") => "irreversible execution",
+        _ => "authorship",
+    }
 }
 
 /// Допуск исполнителя к месту: радиус места — максимум радиуса активных

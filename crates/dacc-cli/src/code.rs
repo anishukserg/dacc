@@ -65,6 +65,7 @@ pub const EVENT_NOT_WRITTEN: Code = "event-not-written";
 pub const COMMIT_MESSAGE_NOT_WRITTEN: Code = "commit-message-not-written";
 pub const NOTHING_TO_IMPORT: Code = "nothing-to-import";
 pub const WIP_LIMIT: Code = "wip-limit";
+pub const ADMISSION_DENIED: Code = "admission-denied";
 pub const NOTHING_TO_TAKE: Code = "nothing-to-take";
 pub const USAGE: Code = "usage";
 
@@ -193,6 +194,10 @@ pub const ALL: &[(&str, &str)] = &[
     ),
     (NOTHING_TO_IMPORT, "journal import: nothing to import"),
     (WIP_LIMIT, "work next: the WIP limit is reached"),
+    (
+        ADMISSION_DENIED,
+        "work next: the admission forbids the handout",
+    ),
     (NOTHING_TO_TAKE, "work next: no admissible work"),
     (USAGE, "work: invalid arguments"),
     (

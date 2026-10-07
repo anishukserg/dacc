@@ -7,7 +7,7 @@
 //! строк JSON и XML и чтение записей реестра живут в одном экземпляре:
 //! [`scan_args`], [`crate::format::string`], [`crate::record`].
 
-mod admission;
+pub(crate) mod admission;
 mod emit;
 mod form;
 mod help;

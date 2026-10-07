@@ -63,6 +63,27 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
                 "no admissible work: every planned work is finished, belongs to a closed slice, or its record has no taxon subsystem",
             ));
         };
+        // Допуск выдачи (гипотеза H3, решение 52): радиус выдаваемой работы
+        // сверяется с правами профиля исполнителя — работа выше допуска не
+        // выдаётся, и отказ называет профиль и требуемое право.
+        let admission = crate::access::admission::handout(
+            &context.repo.root.join(&context.repo.config.doc),
+            work.radius.as_deref(),
+        );
+        if !admission.allowed {
+            let profile = if admission.profile.is_empty() {
+                "none".to_owned()
+            } else {
+                admission.profile
+            };
+            return Err(refused(
+                code::ADMISSION_DENIED,
+                format!(
+                    "work {number} is not handed out beyond the admission: profile {profile}, required right {}: {}",
+                    admission.required, admission.reason
+                ),
+            ));
+        }
         let id = number.clone();
         let area = work.area(&id)?.to_owned();
         let event = Event::new(Subject::Work(number.clone()), time::now(), Kind::Started);
