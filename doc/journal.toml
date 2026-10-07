@@ -2263,3 +2263,7 @@ at = "2026-10-07T08:23:30Z"
 commit = "6b7ac6d5ac830f9d22c2a9ece9faf4279cfd0acd"
 tree = "303b258fe177f033e76fa05ad470eb5ae5ea28e3"
 red_before = "the_drift_index_skips_test_fixtures"
+[[events]]
+event = "closed"
+slice = "s-supervision-findings"
+at = "2026-10-07T08:23:41Z"
