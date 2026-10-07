@@ -315,9 +315,9 @@ const fn slug_eq(a: &str, b: &str) -> bool {
     true
 }
 
-/// Каждое обязательство погашено приземлённой работой, происхождение которой
-/// называет [`Discharge`] (решение 35, работа w-discharge-predicate). Функция
-/// `const`: скан порождает утверждение, и нарушение — ошибка вычисления
+/// Каждое обязательство погашено работой, которая не брошена — приземлённой,
+/// начатой или запланированной (решение 35, работа w-land-atomic-discharge).
+/// Функция `const`: скан порождает утверждение, и нарушение — ошибка вычисления
 /// константы, а не находка валидатора. Так молчаливое забывание обязательства
 /// невыразимо.
 pub const fn obligations_redeemed(
@@ -343,7 +343,7 @@ const fn redeemed(
     let mut j = 0;
     while j < work.len() {
         if origin_discharges(obligation.discharge, obligation.id, work[j].origin)
-            && landed(work[j].id, states)
+            && not_abandoned(work[j].id, states)
         {
             return true;
         }
@@ -370,24 +370,25 @@ const fn origin_discharges(discharge: Discharge, id: &str, origin: WorkOrigin) -
     }
 }
 
-/// Приземлена ли работа (свёртка журнала).
-const fn landed(id: &str, states: &[(WorkRef, WorkState)]) -> bool {
+/// Работа не брошена: запланирована, начата или приземлена. Сверка обязательств
+/// не требует приземления заранее — иначе обязательство и его работу нельзя
+/// было бы закоммитить до приземления (курица и яйцо), — но требует, чтобы
+/// работа не была брошена: брошенная работа обязательство не погашает.
+const fn not_abandoned(id: &str, states: &[(WorkRef, WorkState)]) -> bool {
     let mut k = 0;
     while k < states.len() {
         if slug_eq(id, states[k].0.as_str()) {
-            return matches!(
-                states[k].1,
-                WorkState::Landed | WorkState::LandedFromHistory
-            );
+            return !matches!(states[k].1, WorkState::Abandoned);
         }
         k += 1;
     }
-    false
+    // Без событий работа запланирована.
+    true
 }
 
 /// Обратная сверка обязательств (работа w-obligation-gate-both-ways): каждое
 /// решение или спецификация с маркером нормы `introduces_norm: true` имеет
-/// исполнителя — приземлённую работу с происхождением Decision/Specification —
+/// исполнителя — не брошенную работу с происхождением Decision/Specification —
 /// или записанное обязательство с предикатом [`Discharge`], ссылающимся на
 /// него. Функция `const`: скан порождает утверждение, и норма без исполнителя
 /// не может быть молча пропущена.
@@ -430,7 +431,7 @@ const fn norm_has_executor(
         } else {
             matches!(work[i].origin, WorkOrigin::Decision(r) if slug_eq(slug, r.as_str()))
         };
-        if matches && landed(work[i].id, states) {
+        if matches && not_abandoned(work[i].id, states) {
             return true;
         }
         i += 1;

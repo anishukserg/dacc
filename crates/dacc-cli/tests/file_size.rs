@@ -24,7 +24,7 @@ const BASELINE: &[Entry] = dacc_scan::declare_baseline!(
     "crates/dacc-cli/tests/work_commands.rs" => 641,
     "crates/dacc-journal/src/event.rs" => 700,
     "crates/dacc-scan/src/lib.rs" => 843,
-    "crates/dacc-work/src/schema.rs" => 521,
+    "crates/dacc-work/src/schema.rs" => 522,
 );
 
 /// Файлы исходников под бюджетом: `crates/*/src` и `crates/*/tests`.

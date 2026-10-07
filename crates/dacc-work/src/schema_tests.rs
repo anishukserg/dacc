@@ -31,10 +31,11 @@ mod cases {
         assert!(origin.lands_code());
     }
 
-    /// Решение 35: обязательство погашено только приземлённой работой с
-    /// происхождением `WorkOrigin::Obligation`.
+    /// Решение 35, работа w-land-atomic-discharge: обязательство погашено
+    /// не брошенной работой — запланированной, начатой или приземлённой;
+    /// брошенная работа обязательство не погашает.
     #[test]
-    fn obligations_are_redeemed_only_by_a_landed_work() {
+    fn obligations_are_redeemed_by_a_not_abandoned_work() {
         let obligation = Obligation {
             id: "o-fix-x",
             title: NonEmptyStr::new("Перейти на …"),
@@ -58,7 +59,10 @@ mod cases {
         assert!(obligations_redeemed(&obligations, &work, &landed));
 
         let planned = [(WorkRef::__from_scan("w-001"), WorkState::Planned)];
-        assert!(!obligations_redeemed(&obligations, &work, &planned));
+        assert!(obligations_redeemed(&obligations, &work, &planned));
+
+        let abandoned = [(WorkRef::__from_scan("w-001"), WorkState::Abandoned)];
+        assert!(!obligations_redeemed(&obligations, &work, &abandoned));
     }
 
     /// Работа w-discharge-predicate: обязательство погашается не только работой
@@ -105,8 +109,11 @@ mod cases {
         ];
         assert!(obligations_redeemed(&obligations, &work, &landed));
 
-        let planned = [(WorkRef::__from_scan("w-001"), WorkState::Planned)];
-        assert!(!obligations_redeemed(&obligations, &work, &planned));
+        let abandoned = [
+            (WorkRef::__from_scan("w-001"), WorkState::Abandoned),
+            (WorkRef::__from_scan("w-002"), WorkState::Abandoned),
+        ];
+        assert!(!obligations_redeemed(&obligations, &work, &abandoned));
     }
 
     /// Обратная сверка (w-obligation-gate-both-ways): документ с
@@ -130,9 +137,13 @@ mod cases {
         let landed = [(WorkRef::__from_scan("w-001"), WorkState::Landed)];
         assert!(norms_reconciled(&adrs, &rfcs, &[], &work, &landed));
 
-        // Без исполнителя и без обязательства — норма не сверена.
+        // Запланированная работа — исполнитель есть (не брошена).
         let planned = [(WorkRef::__from_scan("w-001"), WorkState::Planned)];
-        assert!(!norms_reconciled(&adrs, &rfcs, &[], &work, &planned));
+        assert!(norms_reconciled(&adrs, &rfcs, &[], &work, &planned));
+
+        // Брошенная работа — исполнителя нет.
+        let abandoned = [(WorkRef::__from_scan("w-001"), WorkState::Abandoned)];
+        assert!(!norms_reconciled(&adrs, &rfcs, &[], &work, &abandoned));
 
         // Обязательство с Discharge::ByDecision — тоже исполнитель.
         let obligation = Obligation {
@@ -147,12 +158,12 @@ mod cases {
             &rfcs,
             &obligations,
             &work,
-            &planned
+            &abandoned
         ));
 
         // Норма без маркера (false) сверки не требует.
         let no_norm = [("adr-2026-001", false)];
-        assert!(norms_reconciled(&no_norm, &rfcs, &[], &work, &planned));
+        assert!(norms_reconciled(&no_norm, &rfcs, &[], &work, &abandoned));
     }
 
     /// Ограничение объявлено работой с происхождением Divergence, ссылающейся
