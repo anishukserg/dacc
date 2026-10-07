@@ -2333,3 +2333,7 @@ at = "2026-10-07T14:41:36Z"
 commit = "2627adff7151a7563afb234f22ca1762dcc61473"
 tree = "37ac1d13978570d10a54c0a374c0cc5b7a8bf309"
 red_before = "obligations_are_redeemed_by_a_not_abandoned_work"
+[[events]]
+event = "closed"
+slice = "s-obligation-reconciliation"
+at = "2026-10-07T14:41:44Z"
