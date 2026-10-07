@@ -2173,3 +2173,7 @@ work = "w-hypotheses-criteria"
 at = "2026-10-07T04:04:30Z"
 commit = "a7bbb797dfe9751f517a084a4294e34a5c0a2c0a"
 tree = "1f7b96ff43585077c0a6c03b359c4275bd1afa7a"
+[[events]]
+event = "closed"
+slice = "s-hypothesis-criteria"
+at = "2026-10-07T04:04:48Z"
