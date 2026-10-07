@@ -59,7 +59,7 @@ pub struct AttackInquiryLandsCode;
 pub struct ControlInquiryTimeboxed;
 
 /// Атака контракта «долг имеет условие погашения»: обязательство без
-/// `discharged_when` не набирается.
+/// `discharge` не набирается.
 ///
 /// ```compile_fail,E0063
 /// use dacc_core::{nonempty_str, NonEmptyStr};
@@ -77,14 +77,14 @@ pub struct AttackObligationWithoutDischarge;
 ///
 /// ```
 /// use dacc_core::{nonempty_str, NonEmptyStr};
-/// use dacc_work::Obligation;
+/// use dacc_work::{Discharge, Obligation};
 /// static OBLIGATION: Obligation = Obligation {
 ///     id: "o-fix-x",
 ///     title: NonEmptyStr::new("Перейти на …"),
-///     discharged_when: NonEmptyStr::new("когда …"),
+///     discharge: Discharge::ByObligation,
 ///     criteria: nonempty_str!["названа мера решения"],
 /// };
-/// assert!(!OBLIGATION.discharged_when.as_str().is_empty());
+/// assert!(matches!(OBLIGATION.discharge, Discharge::ByObligation));
 /// ```
 #[dacc_derive::doc_anchor(id = "control-obligation-with-discharge")]
 pub struct ControlObligationWithDischarge;

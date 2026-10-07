@@ -568,7 +568,7 @@ fn slice_close_refuses_an_unredeemed_obligation() {
     let repo = planned_repo("work-obligation-close");
     repo.write(
         "doc/obligation/o-001.rs",
-        "dacc_work::obligation!(\"o-001\",\n    title: NonEmptyStr::new(\"Погасить открытый вопрос\"),\n    discharged_when: NonEmptyStr::new(\"когда приземлена работа с WorkOrigin::Obligation\"),\n    criteria: nonempty_str![\"названа мера решения\"],\n);\n",
+        "dacc_work::obligation!(\"o-001\",\n    title: NonEmptyStr::new(\"Погасить открытый вопрос\"),\n    discharge: Discharge::ByObligation,\n    criteria: nonempty_str![\"названа мера решения\"],\n);\n",
     );
     repo.write(
         "doc/work/w-003.rs",

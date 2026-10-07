@@ -21,8 +21,8 @@ mod schema;
 
 pub use schema::{
     limitations_declared, obligations_redeemed, radius_within_slice, toil_within_local_radius,
-    AdmissionProfile, Conformance, Identity, InquiryOutcome, Level, Limitation, Obligation, Rights,
-    Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
+    AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome, Level, Limitation,
+    Obligation, Rights, Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
 };
 
 /// Регистрация направления. Файл обязан называться по slug-идентификатору
@@ -56,9 +56,10 @@ macro_rules! work {
 }
 
 /// Регистрация обязательства. Файл обязан называться по slug-идентификатору
-/// (`o-fix-x.rs`), а slug — первый аргумент. Условие погашения
-/// `discharged_when` и критерии решения `criteria` обязательны (решение 35):
-/// вопрос не погашается «когда-нибудь» без названной меры.
+/// (`o-fix-x.rs`), а slug — первый аргумент. Условие погашения `discharge` —
+/// типизированный предикат [`Discharge`] — и критерии решения `criteria`
+/// обязательны (решение 35): вопрос не погашается «когда-нибудь» без
+/// названной меры.
 #[macro_export]
 macro_rules! obligation {
     ($id:literal, $($field:ident : $value:expr),* $(,)?) => {

@@ -135,11 +135,11 @@
 //!
 //! ```compile_fail,E0063
 //! use dacc_core::NonEmptyStr;
-//! use dacc_work::Obligation;
+//! use dacc_work::{Discharge, Obligation};
 //! static OBLIGATION: Obligation = Obligation {
 //!     id: "o-fix-x",
 //!     title: NonEmptyStr::new("Перейти на …"),
-//!     discharged_when: NonEmptyStr::new("когда …"),
+//!     discharge: Discharge::ByObligation,
 //! };
 //! ```
 //!
@@ -147,11 +147,11 @@
 //!
 //! ```
 //! use dacc_core::{nonempty_str, NonEmptyStr};
-//! use dacc_work::Obligation;
+//! use dacc_work::{Discharge, Obligation};
 //! static OBLIGATION: Obligation = Obligation {
 //!     id: "o-fix-x",
 //!     title: NonEmptyStr::new("Перейти на …"),
-//!     discharged_when: NonEmptyStr::new("когда …"),
+//!     discharge: Discharge::ByObligation,
 //!     criteria: nonempty_str!["названа мера решения"],
 //! };
 //! ```

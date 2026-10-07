@@ -44,17 +44,34 @@ pub struct WorkItem {
     pub outcome: NonEmptyStr,
 }
 
+/// Условие погашения обязательства — типизированный предикат, а не свободный
+/// текст (работа w-discharge-predicate): свёртка журнала вычисляет, погашено
+/// ли обязательство, по этому варианту, а не читает прозу.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Discharge {
+    /// Погашается приземлённой работой, ссылающейся на само обязательство как
+    /// на основание ([`WorkOrigin::Obligation`]).
+    ByObligation,
+    /// Погашается любой приземлённой работой, реализующей это решение
+    /// ([`WorkOrigin::Decision`]).
+    ByDecision(AdrRef),
+    /// Погашается любой приземлённой работой, реализующей эту спецификацию
+    /// ([`WorkOrigin::Specification`]).
+    BySpecification(RfcRef),
+}
+
 /// Обязательство: норма без исполнителя или открытый вопрос (решение 35).
 ///
 /// Отдельная запись, а не поле существующей: живёт своим циклом «создано →
 /// погашено», не совпадающим с циклом работы. Погашение — приземлённая работа
-/// с происхождением [`WorkOrigin::Obligation`].
+/// с происхождением, которое называет [`Discharge`].
 #[derive(Debug)]
 pub struct Obligation {
     pub id: &'static str,
     pub title: NonEmptyStr,
-    /// Условие погашения — обязательное: без него запись не компилируется.
-    pub discharged_when: NonEmptyStr,
+    /// Условие погашения — типизированный предикат, а не свободный текст:
+    /// без него запись не компилируется, и свёртка журнала вычисляет его.
+    pub discharge: Discharge,
     /// Критерии решения — обязательные и непустые по типу: вопрос не погашается
     /// «когда-нибудь» без названной меры, по которой он считается решённым.
     pub criteria: NonEmpty<NonEmptyStr>,
@@ -298,10 +315,11 @@ const fn slug_eq(a: &str, b: &str) -> bool {
     true
 }
 
-/// Каждое обязательство погашено приземлённой работой с происхождением
-/// [`WorkOrigin::Obligation`] (решение 35). Функция `const`: скан порождает
-/// утверждение, и нарушение — ошибка вычисления константы, а не находка
-/// валидатора. Так молчаливое забывание обязательства невыразимо.
+/// Каждое обязательство погашено приземлённой работой, происхождение которой
+/// называет [`Discharge`] (решение 35, работа w-discharge-predicate). Функция
+/// `const`: скан порождает утверждение, и нарушение — ошибка вычисления
+/// константы, а не находка валидатора. Так молчаливое забывание обязательства
+/// невыразимо.
 pub const fn obligations_redeemed(
     obligations: &[&Obligation],
     work: &[&WorkItem],
@@ -309,7 +327,7 @@ pub const fn obligations_redeemed(
 ) -> bool {
     let mut i = 0;
     while i < obligations.len() {
-        if !redeemed(obligations[i].id, work, states) {
+        if !redeemed(obligations[i], work, states) {
             return false;
         }
         i += 1;
@@ -317,25 +335,52 @@ pub const fn obligations_redeemed(
     true
 }
 
-const fn redeemed(slug: &str, work: &[&WorkItem], states: &[(WorkRef, WorkState)]) -> bool {
+const fn redeemed(
+    obligation: &Obligation,
+    work: &[&WorkItem],
+    states: &[(WorkRef, WorkState)],
+) -> bool {
     let mut j = 0;
     while j < work.len() {
-        if let WorkOrigin::Obligation(reference) = work[j].origin {
-            if slug_eq(slug, reference.as_str()) {
-                let mut k = 0;
-                while k < states.len() {
-                    if slug_eq(work[j].id, states[k].0.as_str()) {
-                        return matches!(
-                            states[k].1,
-                            WorkState::Landed | WorkState::LandedFromHistory
-                        );
-                    }
-                    k += 1;
-                }
-                return false;
-            }
+        if origin_discharges(obligation.discharge, obligation.id, work[j].origin)
+            && landed(work[j].id, states)
+        {
+            return true;
         }
         j += 1;
+    }
+    false
+}
+
+/// Совпадает ли происхождение работы с условием погашения обязательства.
+const fn origin_discharges(discharge: Discharge, id: &str, origin: WorkOrigin) -> bool {
+    match discharge {
+        Discharge::ByObligation => matches!(
+            origin,
+            WorkOrigin::Obligation(reference) if slug_eq(id, reference.as_str())
+        ),
+        Discharge::ByDecision(adr) => matches!(
+            origin,
+            WorkOrigin::Decision(reference) if slug_eq(adr.as_str(), reference.as_str())
+        ),
+        Discharge::BySpecification(rfc) => matches!(
+            origin,
+            WorkOrigin::Specification(reference) if slug_eq(rfc.as_str(), reference.as_str())
+        ),
+    }
+}
+
+/// Приземлена ли работа (свёртка журнала).
+const fn landed(id: &str, states: &[(WorkRef, WorkState)]) -> bool {
+    let mut k = 0;
+    while k < states.len() {
+        if slug_eq(id, states[k].0.as_str()) {
+            return matches!(
+                states[k].1,
+                WorkState::Landed | WorkState::LandedFromHistory
+            );
+        }
+        k += 1;
     }
     false
 }

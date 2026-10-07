@@ -13,11 +13,11 @@ mod cases {
         let obligation = Obligation {
             id: "o-fix-x",
             title: NonEmptyStr::new("Перейти на …"),
-            discharged_when: NonEmptyStr::new("когда …"),
+            discharge: Discharge::ByObligation,
             criteria: dacc_core::nonempty_str!["названа мера решения"],
         };
         assert_eq!(obligation.id, "o-fix-x");
-        assert_eq!(obligation.discharged_when.as_str(), "когда …");
+        assert!(matches!(obligation.discharge, Discharge::ByObligation));
         assert_eq!(
             obligation
                 .criteria
@@ -38,7 +38,7 @@ mod cases {
         let obligation = Obligation {
             id: "o-fix-x",
             title: NonEmptyStr::new("Перейти на …"),
-            discharged_when: NonEmptyStr::new("когда …"),
+            discharge: Discharge::ByObligation,
             criteria: dacc_core::nonempty_str!["названа мера решения"],
         };
         let work = WorkItem {
@@ -55,6 +55,54 @@ mod cases {
         let work = [&work];
 
         let landed = [(WorkRef::__from_scan("w-001"), WorkState::Landed)];
+        assert!(obligations_redeemed(&obligations, &work, &landed));
+
+        let planned = [(WorkRef::__from_scan("w-001"), WorkState::Planned)];
+        assert!(!obligations_redeemed(&obligations, &work, &planned));
+    }
+
+    /// Работа w-discharge-predicate: обязательство погашается не только работой
+    /// WorkOrigin::Obligation, но и приземлённой работой, реализующей решение
+    /// или спецификацию, которую называет предикат Discharge.
+    #[test]
+    fn obligations_are_redeemed_by_decision_and_specification() {
+        let by_decision = Obligation {
+            id: "o-fix-x",
+            title: NonEmptyStr::new("Перейти на …"),
+            discharge: Discharge::ByDecision(AdrRef::__from_scan("adr-2026-001")),
+            criteria: dacc_core::nonempty_str!["названа мера решения"],
+        };
+        let by_specification = Obligation {
+            id: "o-fix-y",
+            title: NonEmptyStr::new("Другая норма"),
+            discharge: Discharge::BySpecification(RfcRef::__from_scan("rfc-2026-002")),
+            criteria: dacc_core::nonempty_str!["названа мера решения"],
+        };
+        let decision_work = WorkItem {
+            id: "w-001",
+            title: NonEmptyStr::new("Реализовать решение"),
+            slice: SliceRef::__from_scan("s-003"),
+            origin: WorkOrigin::Decision(AdrRef::__from_scan("adr-2026-001")),
+            taxon: Subsystem::Core,
+            radius: BlastRadius::Local,
+            outcome: NonEmptyStr::new("готово"),
+        };
+        let specification_work = WorkItem {
+            id: "w-002",
+            title: NonEmptyStr::new("Реализовать спецификацию"),
+            slice: SliceRef::__from_scan("s-003"),
+            origin: WorkOrigin::Specification(RfcRef::__from_scan("rfc-2026-002")),
+            taxon: Subsystem::Core,
+            radius: BlastRadius::Local,
+            outcome: NonEmptyStr::new("готово"),
+        };
+
+        let obligations = [&by_decision, &by_specification];
+        let work = [&decision_work, &specification_work];
+        let landed = [
+            (WorkRef::__from_scan("w-001"), WorkState::Landed),
+            (WorkRef::__from_scan("w-002"), WorkState::Landed),
+        ];
         assert!(obligations_redeemed(&obligations, &work, &landed));
 
         let planned = [(WorkRef::__from_scan("w-001"), WorkState::Planned)];
