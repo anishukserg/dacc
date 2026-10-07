@@ -109,6 +109,52 @@ mod cases {
         assert!(!obligations_redeemed(&obligations, &work, &planned));
     }
 
+    /// Обратная сверка (w-obligation-gate-both-ways): документ с
+    /// introduces_norm: true обязан иметь исполнителя или обязательство.
+    #[test]
+    fn norms_are_reconciled_by_an_executor_or_an_obligation() {
+        let adrs = [("adr-2026-001", true)];
+        let rfcs: [(&str, bool); 0] = [];
+        let work = WorkItem {
+            id: "w-001",
+            title: NonEmptyStr::new("Реализовать решение"),
+            slice: SliceRef::__from_scan("s-003"),
+            origin: WorkOrigin::Decision(AdrRef::__from_scan("adr-2026-001")),
+            taxon: Subsystem::Core,
+            radius: BlastRadius::Local,
+            outcome: NonEmptyStr::new("готово"),
+        };
+        let work = [&work];
+
+        // Приземлённая работа Decision — исполнитель есть.
+        let landed = [(WorkRef::__from_scan("w-001"), WorkState::Landed)];
+        assert!(norms_reconciled(&adrs, &rfcs, &[], &work, &landed));
+
+        // Без исполнителя и без обязательства — норма не сверена.
+        let planned = [(WorkRef::__from_scan("w-001"), WorkState::Planned)];
+        assert!(!norms_reconciled(&adrs, &rfcs, &[], &work, &planned));
+
+        // Обязательство с Discharge::ByDecision — тоже исполнитель.
+        let obligation = Obligation {
+            id: "o-fix-x",
+            title: NonEmptyStr::new("Норма без исполнителя"),
+            discharge: Discharge::ByDecision(AdrRef::__from_scan("adr-2026-001")),
+            criteria: dacc_core::nonempty_str!["названа мера решения"],
+        };
+        let obligations = [&obligation];
+        assert!(norms_reconciled(
+            &adrs,
+            &rfcs,
+            &obligations,
+            &work,
+            &planned
+        ));
+
+        // Норма без маркера (false) сверки не требует.
+        let no_norm = [("adr-2026-001", false)];
+        assert!(norms_reconciled(&no_norm, &rfcs, &[], &work, &planned));
+    }
+
     /// Ограничение объявлено работой с происхождением Divergence, ссылающейся
     /// на него путём; работа иного происхождения ограничение не объявляет.
     #[test]

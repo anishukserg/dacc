@@ -385,6 +385,71 @@ const fn landed(id: &str, states: &[(WorkRef, WorkState)]) -> bool {
     false
 }
 
+/// Обратная сверка обязательств (работа w-obligation-gate-both-ways): каждое
+/// решение или спецификация с маркером нормы `introduces_norm: true` имеет
+/// исполнителя — приземлённую работу с происхождением Decision/Specification —
+/// или записанное обязательство с предикатом [`Discharge`], ссылающимся на
+/// него. Функция `const`: скан порождает утверждение, и норма без исполнителя
+/// не может быть молча пропущена.
+pub const fn norms_reconciled(
+    adrs: &[(&str, bool)],
+    rfcs: &[(&str, bool)],
+    obligations: &[&Obligation],
+    work: &[&WorkItem],
+    states: &[(WorkRef, WorkState)],
+) -> bool {
+    let mut i = 0;
+    while i < adrs.len() {
+        if adrs[i].1 && !norm_has_executor(adrs[i].0, false, obligations, work, states) {
+            return false;
+        }
+        i += 1;
+    }
+    let mut j = 0;
+    while j < rfcs.len() {
+        if rfcs[j].1 && !norm_has_executor(rfcs[j].0, true, obligations, work, states) {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+
+/// Есть ли у нормы исполнитель: приземлённая работа или записанное обязательство.
+const fn norm_has_executor(
+    slug: &str,
+    is_spec: bool,
+    obligations: &[&Obligation],
+    work: &[&WorkItem],
+    states: &[(WorkRef, WorkState)],
+) -> bool {
+    let mut i = 0;
+    while i < work.len() {
+        let matches = if is_spec {
+            matches!(work[i].origin, WorkOrigin::Specification(r) if slug_eq(slug, r.as_str()))
+        } else {
+            matches!(work[i].origin, WorkOrigin::Decision(r) if slug_eq(slug, r.as_str()))
+        };
+        if matches && landed(work[i].id, states) {
+            return true;
+        }
+        i += 1;
+    }
+    let mut k = 0;
+    while k < obligations.len() {
+        let matches = if is_spec {
+            matches!(obligations[k].discharge, Discharge::BySpecification(r) if slug_eq(slug, r.as_str()))
+        } else {
+            matches!(obligations[k].discharge, Discharge::ByDecision(r) if slug_eq(slug, r.as_str()))
+        };
+        if matches {
+            return true;
+        }
+        k += 1;
+    }
+    false
+}
+
 /// Каждое ограничение объявлено работой с происхождением
 /// [`WorkOrigin::Divergence`], ссылающейся на него путём. Функция `const`: скан
 /// порождает утверждение, и необъявленное ограничение — ошибка вычисления

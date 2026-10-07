@@ -444,6 +444,16 @@ pub fn emit_refs(decisions: &[ScannedSlug]) -> String {
         let _ = writeln!(out, "    ({slug:?}, &{ident}::DECISION),");
     }
     out.push_str("];\n");
+
+    out.push_str(
+        "\n/// Decisions and their norm marker: the slug and `introduces_norm`.\npub static NORM_ADRS: &[(&str, bool)] = &[\n",
+    );
+    for d in decisions {
+        let ident = slug_ident(&d.slug);
+        let slug = d.slug.as_str();
+        let _ = writeln!(out, "    ({slug:?}, {ident}::DECISION.introduces_norm),");
+    }
+    out.push_str("];\n");
     out
 }
 
@@ -476,6 +486,16 @@ pub fn emit_spec_refs(specs: &[ScannedSlug]) -> String {
         let ident = slug_ident(&s.slug);
         let slug = s.slug.as_str();
         let _ = writeln!(out, "    ({slug:?}, &{ident}::SPEC),");
+    }
+    out.push_str("];\n");
+
+    out.push_str(
+        "\n/// Specifications and their norm marker: the slug and `introduces_norm`.\npub static NORM_RFCS: &[(&str, bool)] = &[\n",
+    );
+    for s in specs {
+        let ident = slug_ident(&s.slug);
+        let slug = s.slug.as_str();
+        let _ = writeln!(out, "    ({slug:?}, {ident}::SPEC.introduces_norm),");
     }
     out.push_str("];\n");
     out
@@ -765,6 +785,9 @@ pub fn emit_registry(
     code.push_str(&plan::emit_toil_checks(&work));
     code.push_str(&plan::emit_obligation_checks(&obligations));
     code.push_str(&plan::emit_limitation_checks(&limitations));
+    code.push_str(&plan::emit_norm_checks(
+        !work.is_empty() || !obligations.is_empty(),
+    ));
     write_file(out_dir, "plan.rs", &code)?;
 
     let journal = journal::scan_journal(

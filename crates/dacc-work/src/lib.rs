@@ -20,9 +20,9 @@ pub mod roadmap;
 mod schema;
 
 pub use schema::{
-    limitations_declared, obligations_redeemed, radius_within_slice, toil_within_local_radius,
-    AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome, Level, Limitation,
-    Obligation, Rights, Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
+    limitations_declared, norms_reconciled, obligations_redeemed, radius_within_slice,
+    toil_within_local_radius, AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome,
+    Level, Limitation, Obligation, Rights, Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
 };
 
 /// Регистрация направления. Файл обязан называться по slug-идентификатору

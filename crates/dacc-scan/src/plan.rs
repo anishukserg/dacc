@@ -285,6 +285,20 @@ pub fn emit_obligation_checks(obligations: &[ScannedSlug]) -> String {
     )
 }
 
+/// Утверждение «каждое решение или спецификация с introduces_norm: true имеет
+/// исполнителя или обязательство» (работа w-obligation-gate-both-ways).
+/// Порождается только при наличии слоя работы — у knowledge-only реестра
+/// (демо) нет ни исполнителей, ни обязательств. Скан не разбирает поле
+/// introduces_norm, его значение вычисляет компилятор по константам.
+pub fn emit_norm_checks(has_work_layer: bool) -> String {
+    if !has_work_layer {
+        return String::new();
+    }
+    String::from(
+        "// Every norm-bearing decision or specification has an executor or an obligation — the compiler evaluates it (w-obligation-gate-both-ways).\nconst _: () = assert!(dacc_work::norms_reconciled(NORM_ADRS, NORM_RFCS, ALL_OBLIGATIONS, ALL_WORK, WORK_STATES), \"dacc: a norm introduced by a decision or specification has no executor and no obligation\");\n",
+    )
+}
+
 /// Утверждение «каждое ограничение объявлено работой с происхождением
 /// `WorkOrigin::Divergence`, ссылающейся на него путём».
 /// Порождается, когда в реестре есть ограничения.
