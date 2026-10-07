@@ -53,6 +53,7 @@
   - [adr-2026-049 — Публичная поверхность — английский, проза без жаргона](decisions/adr-2026-049.md)
   - [adr-2026-050 — Нормативный текст DACC.md и GUARANTEES.md — английский](decisions/adr-2026-050.md)
   - [adr-2026-051 — gate_command остаётся заменой, а не дополнением](decisions/adr-2026-051.md)
+  - [adr-2026-052 — Пять гипотез DACC: критерии провала до проверки](decisions/adr-2026-052.md)
 - [Specifications](specifications/README.md)
   - [rfc-2026-001 — Слой знания](specifications/rfc-2026-001.md)
   - [rfc-2026-002 — Слой работы](specifications/rfc-2026-002.md)

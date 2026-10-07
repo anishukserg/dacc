@@ -282,7 +282,7 @@ The "risk level determines the volume of mandatory checks" scheme is from the av
 
 Each of these mechanisms has a known failure mode, and it is written next to the mechanism. Risk grading leads to understating risk. Stop policies do not work because they belong to engineers, not to the organization. Metrics that become targets stop being measurements. We do not think we will do it better; we think this had to be said in advance.
 
-Five mechanisms have no prototype anywhere and are hypotheses: the drift index as a governing metric, the computed checking capacity, refusing to hand out work by admission, the debt ledger with a limit and a mandatory discharge condition, the journal as the only carrier of work state.
+Five mechanisms are hypotheses: the drift index as a governing metric, the computed checking capacity, refusing to hand out work by admission, the debt ledger with a limit and a mandatory discharge condition, the journal as the only carrier of work state. Each carries a failure criterion declared in decision 52 before any check; a prototype is not a check.
 
 An architecture review split the mechanics into confirmed gaps and declared boundaries (the table is in DACC.md, "Architectural balance"). Its two real gaps are closed: the facade expands the `$crate` of the facade, so a consumer pulls only `dacc` (`s-facade-single-dependency`), and a `Toil` work cannot declare a radius above `Local`, so a routine edit cannot touch the public API (`s-toil-radius`).
 
