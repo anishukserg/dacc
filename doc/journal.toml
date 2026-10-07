@@ -2148,3 +2148,7 @@ work = "w-rfc-work-active"
 at = "2026-10-07T03:47:04Z"
 commit = "b705366b782b99254b0257ed7067893f75fd52df"
 tree = "9fa288390469a77af360951ce9b17b88a5c93f97"
+[[events]]
+event = "closed"
+slice = "s-work-layer-active"
+at = "2026-10-07T03:47:27Z"
