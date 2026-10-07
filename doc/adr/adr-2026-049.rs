@@ -5,6 +5,7 @@ use dacc_knowledge::{Breaking, DocStatus};
 dacc_knowledge::adr!(
     title: "Публичная поверхность — английский, проза без жаргона",
     status: DocStatus::Active,
+    introduces_norm: false,
     channel: channel::Public,
     subsystems: &[taxon!(Subsystem, Methodology), taxon!(Subsystem, Cli)],
     context: r"

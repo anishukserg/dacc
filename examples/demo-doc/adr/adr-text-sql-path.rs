@@ -6,6 +6,7 @@ use dacc_knowledge::{Breaking, DocStatus};
 dacc_knowledge::adr!(
     title: "Текстовый SQL как единственный путь исполнения",
     status: DocStatus::SupersededBy(crate::adr::adr_direct_plan),
+    introduces_norm: false,
     channel: channel::Public,
     subsystems: &[taxon!(Subsystem, Executor)],
     context: r"

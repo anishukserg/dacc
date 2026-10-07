@@ -5,6 +5,7 @@ use dacc_knowledge::{Breaking, DocStatus};
 dacc_knowledge::adr!(
     title: "Нормативный текст DACC.md и GUARANTEES.md — английский",
     status: DocStatus::Active,
+    introduces_norm: false,
     channel: channel::Public,
     subsystems: &[taxon!(Subsystem, Methodology)],
     context: r"

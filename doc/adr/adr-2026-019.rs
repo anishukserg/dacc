@@ -5,6 +5,7 @@ use dacc_knowledge::{Breaking, DocStatus};
 dacc_knowledge::adr!(
     title: "Текст инструмента — английский",
     status: DocStatus::SupersededBy(crate::adr::adr_2026_022),
+    introduces_norm: false,
     channel: channel::Public,
     subsystems: &[taxon!(Subsystem, Cli)],
     context: r"

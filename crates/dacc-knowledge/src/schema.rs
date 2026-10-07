@@ -55,6 +55,10 @@ pub struct ArchitectureDecision {
     pub authors: NonEmpty<NonEmptyStr>,
     pub decided_at: NaiveDate,
     pub breaking: Breaking,
+    /// Объявляет ли решение норму — связывающее обещание, требующее
+    /// исполнителя: приземлённой работы с происхождением Decision или
+    /// записанного обязательства (работа w-obligation-gate-both-ways).
+    pub introduces_norm: bool,
     /// Ссылки на разметку кода. Каждая — путь к константе, порождённой
     /// сканом исходников: удалили разметку, ссылка не собирается.
     pub code_refs: &'static [AnchorId],
@@ -110,6 +114,10 @@ pub struct DomainSpecification {
     pub decided_at: NaiveDate,
     /// Решения, реализующие эту спецификацию.
     pub decided_by: &'static [AdrRef],
+    /// Объявляет ли спецификация норму — связывающее обещание, требующее
+    /// исполнителя: приземлённой работы с происхождением Specification или
+    /// записанного обязательства (работа w-obligation-gate-both-ways).
+    pub introduces_norm: bool,
 }
 
 /// Инвариант: гарантия, которая обязана держаться (решение 45). Статус —

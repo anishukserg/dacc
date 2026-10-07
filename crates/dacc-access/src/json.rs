@@ -229,6 +229,7 @@ mod tests {
             authors: nonempty_str!["Анищук Сергей"],
             decided_at: chrono::NaiveDate::from_ymd_opt(2026, 9, 21).unwrap(),
             breaking: Breaking::No,
+            introduces_norm: false,
             code_refs: &[],
             related_rfcs: RELATED_RFCS,
         };
@@ -244,6 +245,7 @@ mod tests {
             authors: nonempty_str!["Анищук Сергей"],
             decided_at: chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
             decided_by: DECIDED_BY,
+            introduces_norm: false,
         };
         let thrust = Thrust {
             id: "t-003",

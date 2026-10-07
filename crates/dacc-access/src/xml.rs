@@ -131,6 +131,7 @@ mod tests {
             authors: nonempty_str!["Анищук Сергей"],
             decided_at: chrono::NaiveDate::from_ymd_opt(2026, 9, 21).unwrap(),
             breaking: Breaking::No,
+            introduces_norm: false,
             code_refs: &[],
             related_rfcs: &[],
         };
@@ -146,6 +147,7 @@ mod tests {
             authors: nonempty_str!["Анищук Сергей"],
             decided_at: chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
             decided_by: &[],
+            introduces_norm: false,
         };
 
         let out = export_slice(

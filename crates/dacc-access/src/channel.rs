@@ -85,6 +85,7 @@ mod tests {
             authors: nonempty_str!["Автор"],
             decided_at: chrono::NaiveDate::from_ymd_opt(2026, 9, 29).unwrap(),
             breaking: Breaking::No,
+            introduces_norm: false,
             code_refs: &[],
             related_rfcs: rfc,
         }
@@ -103,6 +104,7 @@ mod tests {
             authors: nonempty_str!["Автор"],
             decided_at: chrono::NaiveDate::from_ymd_opt(2026, 9, 29).unwrap(),
             decided_by,
+            introduces_norm: false,
         }
     }
 

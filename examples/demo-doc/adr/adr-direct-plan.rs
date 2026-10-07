@@ -6,6 +6,7 @@ use dacc_knowledge::{Breaking, DocStatus};
 dacc_knowledge::adr!(
     title: "Прямая передача плана из ORM в исполнитель",
     status: DocStatus::Active,
+    introduces_norm: false,
     channel: channel::Public,
     subsystems: &[taxon!(Subsystem, Executor), taxon!(Subsystem, Storage)],
     context: r"
