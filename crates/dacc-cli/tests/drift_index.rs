@@ -66,3 +66,24 @@ fn the_drift_index_returns_to_zero_when_the_anchor_is_referenced() {
     assert_eq!(drift.code, 0, "{}", drift.output());
     assert!(drift.stdout.contains("no drift"), "{}", drift.output());
 }
+
+/// Тестовый модуль (*_tests.rs) не участвует в drift-индексе: его якоря —
+/// фикстуры, а не дрейф кода (работа w-drift-scan-precision). Реальный якорь
+/// в обычном исходнике остаётся осиротевшим и называется.
+#[test]
+fn the_drift_index_skips_test_fixtures() {
+    let repo = drift_repo("drift-fixtures");
+    repo.write(
+        "crates/probe/src/probe_tests.rs",
+        "#[dacc_derive::doc_anchor(id = \"fixture-x\")]\npub struct Fixture;\n",
+    );
+
+    let drift = repo.tool(&["drift"]);
+    assert_eq!(drift.code, 0, "{}", drift.output());
+    assert!(
+        !drift.stdout.contains("fixture-x"),
+        "фикстура *_tests.rs не считается дрейфом: {}",
+        drift.output()
+    );
+    assert!(drift.stdout.contains("anchor-x"), "{}", drift.output());
+}
