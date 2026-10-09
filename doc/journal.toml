@@ -3023,3 +3023,7 @@ at = "2026-10-09T11:51:24Z"
 commit = "b2579bb597f196f408b01d19372245f45a00e390"
 tree = "3b6035bf799dde0c0f75d9dece26eb14c831173a"
 red_before = "access_contract::survey_writes_the_report_with_emit"
+[[events]]
+event = "closed"
+slice = "s-honest-proofs"
+at = "2026-10-09T11:51:33Z"
