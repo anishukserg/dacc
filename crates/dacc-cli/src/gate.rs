@@ -66,13 +66,13 @@
 //! `--format json` — объект с полями `ok`, `passed`, `total`, `attacks`, `msrv`,
 //! `msrv_attacks`, `skipped`, либо `step` и `code` при отказе.
 
+mod journal;
 mod markdown;
 
 use crate::code::{self, Code};
 use crate::config::Config;
 use crate::format::{self, Format};
-use crate::{git, layout, proof};
-use dacc_journal::Kind;
+use crate::{git, layout};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
@@ -146,6 +146,20 @@ pub fn run_with_verdict(args: &[OsString]) -> (u8, String) {
     };
     println!("{verdict}");
     (code, verdict)
+}
+
+/// Аргументы полного яруса для приземления коммита `commit`, выгруженного в
+/// `tree`: опора сверки журнала — родитель коммита, потому что журнал мог быть
+/// дописан после него (работа w-land-older-commit).
+pub(crate) fn land_args(root: &Path, commit: &str, tree: &Path) -> Vec<OsString> {
+    vec![
+        OsString::from("--repo"),
+        root.as_os_str().to_owned(),
+        OsString::from("--full"),
+        OsString::from("--base"),
+        OsString::from(format!("{commit}^")),
+        tree.as_os_str().to_owned(),
+    ]
 }
 
 /// Калитка для доказательства: код возврата, человекочитаемый вердикт и
@@ -393,6 +407,7 @@ fn start_fail(step: impl Into<String>) -> Fail {
 struct Args {
     repo: Option<PathBuf>,
     tree: Option<PathBuf>,
+    base: Option<String>,
     journal_only: bool,
     full: bool,
 }
@@ -402,6 +417,7 @@ impl Args {
         let mut parsed = Args {
             repo: None,
             tree: None,
+            base: None,
             journal_only: false,
             full: false,
         };
@@ -413,6 +429,13 @@ impl Args {
                         .split_first()
                         .ok_or_else(|| start_fail("--repo needs a directory"))?;
                     parsed.repo = Some(PathBuf::from(dir));
+                    rest = tail;
+                }
+                Some("--base") => {
+                    let (rev, tail) = tail
+                        .split_first()
+                        .ok_or_else(|| start_fail("--base needs a revision"))?;
+                    parsed.base = Some(rev.to_string_lossy().into_owned());
                     rest = tail;
                 }
                 Some("--journal-only") => {
@@ -452,6 +475,8 @@ impl Args {
 struct Gate {
     root: PathBuf,
     tree: PathBuf,
+    /// Опора сверки дописывания журнала: HEAD или `--base`.
+    base: String,
     common_dir: PathBuf,
     target: PathBuf,
     config: Config,
@@ -487,6 +512,7 @@ impl Gate {
         Ok(Gate {
             root: repo.root,
             tree,
+            base: args.base.clone().unwrap_or_else(|| "HEAD".to_owned()),
             common_dir: repo.common_dir,
             target,
             config,
@@ -770,59 +796,6 @@ impl Gate {
         Ok(())
     }
 
-    /// Шаг 3: файлы событий из HEAD не изменены и не удалены, а каждое
-    /// приземление ссылается на существующий коммит, дерево которого без
-    /// журнала совпадает с деревом события. Законность переходов проверяет
-    /// сборка крейта документов.
-    fn journal(&mut self) -> Result<(), Fail> {
-        let dir = self.tree.join(self.config.journal_dir());
-        let file = self.tree.join(self.config.journal_file());
-        if !dir.is_dir() && !file.is_file() {
-            self.skipped.push("journal");
-            return Ok(());
-        }
-        let mut problems = self.changed_event_files();
-        problems.extend(self.changed_journal_file());
-        // Одна запись и прежний каталог читаются вместе (решение 43).
-        let (file_events, _) = dacc_journal::read_file(&file)
-            .map_err(|error| start_fail(format!("journal not read: {error}")))?;
-        let (dir_events, _) = if dir.is_dir() {
-            dacc_journal::read_dir(&dir)
-                .map_err(|error| start_fail(format!("journal not read: {error}")))?
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        let mut events = file_events;
-        events.extend(dir_events);
-        for event in &events {
-            let Kind::Landed { commit, tree, .. } = &event.kind else {
-                continue;
-            };
-            let object = format!("{commit}^{{commit}}");
-            if !git::succeeds(&self.root, &["cat-file", "-e", &object]) {
-                problems.push(format!(
-                    "{}: commit {commit} is not in the repository",
-                    event.file
-                ));
-            } else if proof::content_hash(&self.root, &self.config.journal_dir(), commit).as_deref()
-                != Some(tree.as_str())
-            {
-                problems.push(format!(
-                    "{}: the tree of commit {commit} without the journal differs from the event tree",
-                    event.file
-                ));
-            }
-        }
-        if !problems.is_empty() {
-            for problem in &problems {
-                println!("  journal: {problem}");
-            }
-            return Err(fail("journal differs from history (decision 15)"));
-        }
-        self.passed += 1;
-        Ok(())
-    }
-
     /// Шаг 4: `AGENTS.md` дерева совпадает с выводом генератора `emit all` —
     /// та же сверка, что в `emit all --check`, но генератор зовётся в процессе
     /// и берёт настройку проверяемого дерева. Нет файла — у шага нет предмета:
@@ -844,60 +817,6 @@ impl Gate {
         }
         self.passed += 1;
         Ok(())
-    }
-
-    /// Файлы событий из HEAD, изменённые или удалённые в дереве. Без HEAD —
-    /// первый коммит — сравнивать не с чем.
-    fn changed_event_files(&self) -> Vec<String> {
-        let journal = self.config.journal_dir();
-        let Some(listing) = git::read(&self.root, &["ls-tree", "-r", "-z", "HEAD", "--", &journal])
-        else {
-            return Vec::new();
-        };
-        let mut problems = Vec::new();
-        let mut present = Vec::new();
-        for entry in listing.split('\0') {
-            let Some((meta, path)) = entry.split_once('\t') else {
-                continue;
-            };
-            let Some(sha) = meta.split_whitespace().nth(2) else {
-                continue;
-            };
-            if !path.ends_with(".toml") {
-                continue;
-            }
-            let file = self.tree.join(path);
-            if file.is_file() {
-                present.push((sha.to_owned(), path.to_owned(), file));
-            } else {
-                problems.push(format!("{path}: event file deleted"));
-            }
-        }
-        let files: Vec<PathBuf> = present.iter().map(|(_, _, file)| file.clone()).collect();
-        let hashes = proof::file_hashes(&self.root, &files);
-        for ((sha, path, _), hash) in present.iter().zip(hashes) {
-            if hash.as_deref() != Some(sha.as_str()) {
-                problems.push(format!("{path}: event file changed"));
-            }
-        }
-        problems
-    }
-
-    /// Одна запись журнала из HEAD (решение 43): прежняя версия — префикс новой,
-    /// поэтому событие не переписывается, а только дописывается. Нет файла в
-    /// HEAD — первый коммит — сравнивать не с чем.
-    fn changed_journal_file(&self) -> Vec<String> {
-        let journal = self.config.journal_file();
-        let Some(head) = git::read(&self.root, &["show", &format!("HEAD:{journal}")]) else {
-            return Vec::new();
-        };
-        let text = fs::read_to_string(self.tree.join(&journal)).unwrap_or_default();
-        if !text.starts_with(&head) {
-            return vec![format!(
-                "{journal}: the journal file is not append-only (the committed version is not a prefix)"
-            )];
-        }
-        Vec::new()
     }
 
     /// cargo из дерева с каталогом сборки `build`.

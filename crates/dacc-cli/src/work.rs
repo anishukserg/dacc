@@ -946,12 +946,7 @@ pub(crate) fn short(hash: &str) -> &str {
 fn full_gate_verdict(repo: &git::Repo, commit: &str) -> Result<GateVerdict, String> {
     let tree = repo.git_dir.join(layout::COMMIT_TREE_DIR).join("land");
     hooks::export_commit(repo, commit, &tree)?;
-    let args = vec![
-        OsString::from("--repo"),
-        repo.root.clone().into_os_string(),
-        OsString::from("--full"),
-        tree.as_os_str().to_owned(),
-    ];
+    let args = gate::land_args(&repo.root, commit, &tree);
     let (code, prose, structured) = gate::run_for_proof(&args);
     if code != 0 {
         return Err(prose);
