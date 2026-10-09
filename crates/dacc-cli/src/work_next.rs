@@ -26,7 +26,7 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
     }
     // Ранний отказ вне лока: журнал, который не сворачивается, не
     // допускает задач.
-    let context = Context::open()?;
+    let context = Context::open_for_write()?;
     let taken: Cell<Option<(String, String, usize, usize)>> = Cell::new(None);
     let code = record_and_commit_under_lock(&context.repo, || {
         let context = Context::open()?;

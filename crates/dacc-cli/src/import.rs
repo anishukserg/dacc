@@ -73,7 +73,7 @@ fn import(
     attestations: &[String],
     trailers: &[String],
 ) -> Result<u8, Refusal> {
-    let context = Context::open()?;
+    let context = Context::open_for_write()?;
     let basis_number = work_number(basis)?;
     let area = context.work(basis)?.area(basis)?.to_owned();
     let root = &context.repo.root;

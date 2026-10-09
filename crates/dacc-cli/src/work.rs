@@ -291,7 +291,7 @@ fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, Refusal> {
             }
         }
     }
-    let context = Context::open()?;
+    let context = Context::open_for_write()?;
     let number = work_number(id)?;
     let work = context.work(id)?;
     let stage = context.journal.stage(&number);
@@ -445,7 +445,7 @@ fn abandon(id: &str, reason: &str, trailers: &[String]) -> Result<u8, Refusal> {
             "a non-empty reason is required: --reason <reason>",
         ));
     }
-    let context = Context::open()?;
+    let context = Context::open_for_write()?;
     let number = work_number(id)?;
     let work = context.work(id)?;
     let stage = context.journal.stage(&number);
@@ -473,7 +473,7 @@ fn abandon(id: &str, reason: &str, trailers: &[String]) -> Result<u8, Refusal> {
 }
 
 fn state(id: Option<&str>, format: Format) -> Result<u8, Refusal> {
-    let context = Context::open()?;
+    let context = Context::open_reading()?;
     let selected = id.map(work_number).transpose()?;
     let works = context.works()?;
     if let (Some(id), Some(number)) = (id, selected.as_ref()) {
@@ -560,7 +560,7 @@ fn close(id: &str, trailers: &[String]) -> Result<u8, Refusal> {
             ))
         }
     };
-    let context = Context::open()?;
+    let context = Context::open_for_write()?;
     let slice = context.slice(id)?;
     if let Some(file) = context.journal.closed_slices.get(&number) {
         return Err(refused(
@@ -977,7 +977,7 @@ pub(crate) fn record_and_commit_under_lock(
                 format!("journal write is locked: {problem}"),
             )
         })?;
-    let (events, message) = decide()?;
+    let (events, message) = crate::journal_tx::ensure_clean(repo).and_then(|()| decide())?;
     let file = repo.root.join(repo.config.journal_file());
     // Событие сверяется со свёрткой под локом: переход поверх нарушения или
     // гонки двух процессов отвергается до записи.
@@ -1002,7 +1002,7 @@ pub(crate) fn record_and_commit_under_lock(
     for event in &all[start..] {
         text.push_str(&event.to_table());
     }
-    if let Err(error) = fs::write(&file, &text) {
+    if let Err(error) = crate::journal_tx::write_atomic(&file, &text) {
         return Err(usage(
             code::EVENT_NOT_WRITTEN,
             format!("{} not written: {error}", file.display()),
@@ -1037,7 +1037,7 @@ pub(crate) fn record_and_commit_under_lock(
 /// вычищается из индекса git, чтобы сбой не оставлял следа в репозитории.
 fn rollback(repo: &git::Repo, file: &Path, previous: &str, existed: bool) {
     if existed {
-        let _ = fs::write(file, previous);
+        let _ = crate::journal_tx::write_atomic(file, previous);
     } else {
         let _ = fs::remove_file(file);
     }

@@ -65,6 +65,7 @@ pub const SLICE_UNFINISHED: Code = "slice-unfinished";
 pub const OBLIGATION_NOT_REDEEMED: Code = "obligation-not-redeemed";
 pub const JOURNAL_NOT_READ: Code = "journal-not-read";
 pub const JOURNAL_NOT_FOLD: Code = "journal-not-folding";
+pub const JOURNAL_DIRTY: Code = "journal-dirty";
 pub const PLAN_NOT_READ: Code = "plan-not-read";
 pub const SUBSYSTEM_NOT_READ: Code = "subsystem-not-read";
 pub const NOT_WORK_ID: Code = "not-work-id";
@@ -199,6 +200,10 @@ pub const ALL: &[(&str, &str)] = &[
     ),
     (JOURNAL_NOT_READ, "work: the journal cannot be read"),
     (JOURNAL_NOT_FOLD, "work: the journal does not fold"),
+    (
+        JOURNAL_DIRTY,
+        "work: the journal has uncommitted changes in the working tree",
+    ),
     (PLAN_NOT_READ, "work: the plan cannot be read"),
     (
         SUBSYSTEM_NOT_READ,

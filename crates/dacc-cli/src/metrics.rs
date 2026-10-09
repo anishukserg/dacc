@@ -19,7 +19,7 @@ pub(crate) fn run(args: &[OsString]) -> u8 {
 
 /// Считает счётчики из реестра и журнала и печатает их построчно.
 fn metrics() -> Result<u8, Refusal> {
-    let context = Context::open()?;
+    let context = Context::open_reading()?;
     let root = &context.repo.root;
 
     // Коммиты с основанием: трейлер Dacc-Work / Dacc-Slice в тексте коммита.

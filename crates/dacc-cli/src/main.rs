@@ -34,6 +34,7 @@ mod import;
 mod inquiry;
 mod journal;
 mod journal_merge;
+mod journal_tx;
 mod layout;
 mod message;
 mod metrics;
