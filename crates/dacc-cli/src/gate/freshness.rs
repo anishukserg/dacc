@@ -1,11 +1,11 @@
-//! Шаги 4 и 5 калитки: свежесть порождаемых файлов. Оба сверяют закоммиченный
+//! Шаги 4, 5 и 6 калитки: свежесть порождаемых файлов. Все сверяют закоммиченный
 //! файл дерева с выводом генератора в самом процессе — та же сверка, что в
-//! `emit all --check` и `emit workspace --check`. Нет файла — у шага нет
+//! `emit all --check`, `emit workspace --check` и `emit rules --check`. Нет файла — у шага нет
 //! предмета: он называется невыполненным, чтобы проект, не заводивший файл, не
 //! отказывал калитке.
 
 use super::{fail, Fail, Gate};
-use crate::code;
+use crate::{code, rules_emit};
 use std::fs;
 
 impl Gate {
@@ -49,6 +49,39 @@ impl Gate {
             return Err(Fail {
                 step: format!("workspace: {shown} is stale — run cargo dacc emit workspace"),
                 refusal: code::WORKSPACE_STALE,
+                exit_code: 1,
+            });
+        }
+        self.passed += 1;
+        Ok(())
+    }
+
+    /// Шаг 6: проекции правил о форме дерева — `dacc.rules` в корне и
+    /// `dacc.allow` в каждом члене — совпадают со свежим порождением
+    /// `emit rules`. Нет ни `dacc.rules`, ни записей правил — у шага нет
+    /// предмета; записи без проекции — устаревшие проекции.
+    pub(super) fn rules_projections(&mut self) -> Result<(), Fail> {
+        const STEP: &str = "rules projections";
+        let has_file = self.tree.join(rules_emit::RULES_FILE).is_file();
+        let has_records = fs::read_dir(self.tree.join(&self.config.doc).join("rule"))
+            .is_ok_and(|mut records| records.next().is_some());
+        if !has_file && !has_records {
+            println!("{STEP}: no dacc.rules and no rule records in the tree — step not run");
+            self.skipped.push(STEP);
+            return Ok(());
+        }
+        let step = |text: String| format!("{STEP}: {text}");
+        let fresh =
+            rules_emit::render(&self.tree, &self.config).map_err(|(refusal, text)| Fail {
+                step: step(text),
+                refusal,
+                exit_code: 1,
+            })?;
+        let stale = rules_emit::stale(&self.tree, &fresh);
+        if !stale.is_empty() {
+            return Err(Fail {
+                step: step(rules_emit::stale_message(&stale)),
+                refusal: code::RULES_STALE,
                 exit_code: 1,
             });
         }

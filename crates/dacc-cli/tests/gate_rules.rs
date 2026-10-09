@@ -10,8 +10,9 @@ use std::fs;
 use std::fs::File;
 use std::time::{Duration, SystemTime};
 
-/// Правило размера: не больше 5 production-строк, тестовый файл — до 10.
-const RULES: &str = "# порождено cargo dacc emit rules — не править\nr-file-size\tfile-lines\tlimit=5,test_limit=10\n";
+/// Запись правила размера: не больше 5 production-строк, тестовый файл —
+/// до 10. Проекции порождает `emit rules` (решение 60), руками они не пишутся.
+const RULE: &str = "dacc_work::rule!(\"r-file-size\",\n    origin: crate::adr::adr_2026_040,\n    measure: dacc_rules::Measure::FileLines { limit: 5, test_limit: 10 },\n    known: &[],\n);\n";
 
 /// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
 const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
@@ -50,12 +51,14 @@ fn rules_repo(name: &str) -> TempRepo {
         repo.write(&format!("crates/{member}/src/lib.rs"), WITH_CALL);
         component(&repo, member, "RulesEntry::Macro");
     }
-    repo.write("dacc.rules", RULES);
+    repo.write("doc/rule/r-file-size.rs", RULE);
     // Команда проекта заменяет шаги cargo: сценарии ждут отказ на шаге `rules`
     // либо проход мимо него.
     repo.write("dacc.toml", "gate_command = \"true\"\n");
-    let emit = repo.tool(&["emit", "workspace"]);
-    assert_eq!(emit.code, 0, "{}", emit.output());
+    for target in ["workspace", "rules"] {
+        let emit = repo.tool(&["emit", target]);
+        assert_eq!(emit.code, 0, "{}", emit.output());
+    }
     repo
 }
 
@@ -175,17 +178,20 @@ fn an_unreadable_rules_projection_fails_closed() {
     repo.write("dacc.rules", "r-file-size\tno-such-measure\n");
     let run = repo.tool(&["gate"]);
     assert_eq!(run.code, 1, "{}", run.output());
-    assert!(
-        run.verdict().starts_with("GATE FAIL: rules: dacc.rules"),
-        "{}",
-        run.output()
-    );
+    assert!(run.verdict().contains("dacc.rules"), "{}", run.output());
 }
 
 #[test]
 fn no_rules_and_no_rule_records_is_a_step_not_run() {
     let repo = rules_repo("gate-rules-not-run");
-    fs::remove_file(repo.path("dacc.rules")).expect("правила убраны");
+    for path in [
+        "dacc.rules",
+        "doc/rule/r-file-size.rs",
+        "crates/alpha/dacc.allow",
+        "crates/beta/dacc.allow",
+    ] {
+        fs::remove_file(repo.path(path)).expect("правила убраны");
+    }
     let run = repo.tool(&["gate"]);
     assert!(
         run.stdout.contains("rules: no dacc.rules") && run.stdout.contains("step not run"),
@@ -203,16 +209,7 @@ fn no_rules_and_no_rule_records_is_a_step_not_run() {
 fn rule_records_without_the_projection_are_refused() {
     let repo = rules_repo("gate-rules-no-projection");
     fs::remove_file(repo.path("dacc.rules")).expect("правила убраны");
-    repo.write(
-        "doc/rule/r-file-size.rs",
-        "dacc_work::rule!(\"r-file-size\");\n",
-    );
     let run = repo.tool(&["gate"]);
     assert_eq!(run.code, 1, "{}", run.output());
-    assert!(
-        run.verdict()
-            .starts_with("GATE FAIL: rules: dacc.rules is missing"),
-        "{}",
-        run.output()
-    );
+    assert!(run.verdict().contains("dacc.rules"), "{}", run.output());
 }

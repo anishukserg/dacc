@@ -47,6 +47,9 @@ pub const FILE_NOT_READ: Code = "file-not-read";
 pub const DIRECTIVES_STALE: Code = "directives-stale";
 pub const WORKSPACE_STALE: Code = "workspace-stale";
 pub const WORKSPACE_NOT_READ: Code = "workspace-not-read";
+pub const RULES_STALE: Code = "rules-stale";
+pub const RULES_NOT_READ: Code = "rules-not-read";
+pub const RULE_PATH_NO_MEMBER: Code = "rule-path-no-member";
 pub const KIND_UNKNOWN: Code = "kind-unknown";
 pub const CONTRACT_UNENFORCED: Code = "contract-unenforced";
 pub const RECORD_NOT_FOUND: Code = "record-not-found";
@@ -169,6 +172,15 @@ pub const ALL: &[(&str, &str)] = &[
     (
         WORKSPACE_NOT_READ,
         "emit: the workspace cannot be read by cargo metadata",
+    ),
+    (RULES_STALE, "emit: the rule projections are stale"),
+    (
+        RULES_NOT_READ,
+        "emit: the rule records cannot be read for the projections",
+    ),
+    (
+        RULE_PATH_NO_MEMBER,
+        "emit: a known debt path lies in no workspace member",
     ),
     (KIND_UNKNOWN, "ls: the registry kind is unknown"),
     (

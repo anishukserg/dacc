@@ -30,10 +30,13 @@ dacc-journal = { workspace = true }
 # (сборка инструмента не тянет граф крейтов) держится.
 dacc-derive = { workspace = true }
 # Тот же код вердикта, что у макроса check_crate!(): шаг калитки rules судит
-# дерево им (решение 60). Крейт только на std — граф не растёт.
+# дерево им, а проекции правил строятся из записей, которые читает скан
+# реестра (решение 60). Скан несёт разбор синтаксического дерева.
 dacc-rules = { workspace = true }
+dacc-scan = { workspace = true }
 
 # Ратчет baseline только в тестах (решение 40): механизм declare_baseline!
 # проходит через dev-зависимости сценариев.
 [dev-dependencies]
-dacc-scan = { workspace = true }
+# Ратчет baseline в сценариях (решение 40): declare_baseline! берётся из той же
+# зависимости dacc-scan.

@@ -45,7 +45,14 @@ impl Gate {
         let rules_path = self.tree.join(RULES_FILE);
         let records = self.tree.join(&self.config.doc).join("rule");
         if !rules_path.is_file() {
-            if records.is_dir() {
+            // Записи правил — файлы `.rs` каталога, а не сам каталог: пустой
+            // каталог правил не объявляет.
+            let declared = std::fs::read_dir(&records).is_ok_and(|entries| {
+                entries
+                    .flatten()
+                    .any(|entry| entry.path().extension().is_some_and(|ext| ext == "rs"))
+            });
+            if declared {
                 return Err(fail(format!(
                     "rules: {RULES_FILE} is missing — run cargo dacc emit rules"
                 )));

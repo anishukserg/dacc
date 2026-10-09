@@ -36,7 +36,7 @@
 //!    Нет файла — шаг называется невыполненным;
 //! 5. снимок рабочего пространства: `doc/workspace.tsv` совпадает со свежим
 //!    порождением `emit workspace` (решение 56) — `cargo metadata` без сети из
-//!    самого дерева. Нет файла — шаг называется невыполненным;
+//!    дерева, проекции `dacc.rules` и `dacc.allow` — с `emit rules`; нет файла — не выполнен;
 //! 6. правила о форме дерева (решение 60): члены снимка проходят `dacc-rules`
 //!    безусловно, а в корне не освобождённого члена стоит вызов `check_crate!(`.
 //!    Нет `dacc.rules` или снимка — шаг называется невыполненным;
@@ -98,7 +98,7 @@ use std::process::{Command, ExitStatus, Stdio};
 
 /// Число собственных шагов полной калитки. Команда проекта заменяет шесть
 /// стандартных шагов cargo и добавляет себя (решение 28).
-const DACC_TOTAL: usize = 15;
+const DACC_TOTAL: usize = 16;
 
 /// Сколько стандартных шагов cargo заменяет команда проекта: форматирование,
 /// clippy, тесты, документация, проверка MSRV, зависимости (решение 28).
@@ -490,9 +490,9 @@ impl Gate {
         }
         self.directives()?;
         self.workspace()?;
+        self.rules_projections()?;
         self.rules()?;
-        // Команда проекта — до шагов cargo и вместо шести из них (решение 28);
-        // признак делегирования вычисляется один раз.
+        // Команда проекта — до шагов cargo и вместо шести из них (решение 28).
         let delegated = self.config.gate_command.is_some();
         self.project_command()?;
 
@@ -1056,11 +1056,11 @@ mod tests {
         };
         assert_eq!(
             verdict.text(),
-            "GATE OK (11 of 15, 2 not run; attacks 20, on 1.83.0 — 20; not run: external names, markdown links)"
+            "GATE OK (11 of 16, 2 not run; attacks 20, on 1.83.0 — 20; not run: external names, markdown links)"
         );
         assert_eq!(
             verdict.json(),
-            "{\"ok\":true,\"passed\":11,\"total\":15,\"attacks\":20,\"msrv\":\"1.83.0\",\"msrv_attacks\":20,\"skipped\":[\"external names\",\"markdown links\"]}"
+            "{\"ok\":true,\"passed\":11,\"total\":16,\"attacks\":20,\"msrv\":\"1.83.0\",\"msrv_attacks\":20,\"skipped\":[\"external names\",\"markdown links\"]}"
         );
     }
 
@@ -1079,11 +1079,11 @@ mod tests {
         };
         assert_eq!(
             verdict.text(),
-            "GATE OK (8 of 12, 1 not run; attacks 20; not run: external names)"
+            "GATE OK (8 of 13, 1 not run; attacks 20; not run: external names)"
         );
         assert_eq!(
             verdict.json(),
-            "{\"ok\":true,\"passed\":8,\"total\":12,\"attacks\":20,\"skipped\":[\"external names\"]}"
+            "{\"ok\":true,\"passed\":8,\"total\":13,\"attacks\":20,\"skipped\":[\"external names\"]}"
         );
     }
 

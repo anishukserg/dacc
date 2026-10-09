@@ -25,8 +25,8 @@ const CONTRACT: &[(&str, &str, &str, bool)] = &[
     ),
     (
         "emit",
-        "emit all|workspace [--check]",
-        "writes AGENTS.md or doc/workspace.tsv; --check is read-only",
+        "emit all|workspace|rules [--check]",
+        "writes AGENTS.md, doc/workspace.tsv or the rule projections; --check is read-only",
         true,
     ),
     (

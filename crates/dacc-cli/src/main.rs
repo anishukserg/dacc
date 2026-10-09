@@ -46,6 +46,7 @@ mod metrics;
 mod platform;
 mod proof;
 mod record;
+mod rules_emit;
 mod version;
 mod work;
 mod work_args;
@@ -62,7 +63,7 @@ const USAGE: &str = "cargo dacc — commit rules and the DACC journal (decisions
   cargo dacc msg-check [--form-only] <message> | --range <range>
   cargo dacc map [--format json|xml]
   cargo dacc where --file <path> [--format json|xml]
-  cargo dacc emit all|workspace [--check]
+  cargo dacc emit all|workspace|rules [--check]
   cargo dacc ls <kind> [--status <status>] [--format json]
   cargo dacc show <id> [--format json]
   cargo dacc refs <id> [--format json]

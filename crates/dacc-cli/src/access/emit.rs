@@ -1,5 +1,5 @@
-//! `cargo dacc emit all|workspace [--check]` — порождаемые файлы: директивы
-//! агентов и снимок рабочего пространства. Записанный файл коммитится обычным
+//! `cargo dacc emit all|workspace|rules [--check]` — порождаемые файлы: директивы
+//! агентов, снимок рабочего пространства и проекции правил о форме дерева. Записанный файл коммитится обычным
 //! ритуалом; `--check` сверяет свежесть без записи.
 
 use super::scan_args;
@@ -9,7 +9,7 @@ use std::ffi::OsString;
 use std::fs;
 
 pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
-    const FORM: &str = "emit all|workspace [--check]";
+    const FORM: &str = "emit all|workspace|rules [--check]";
     let scan = scan_args(args, FORM)?;
     if scan.status.is_some() || scan.file.is_some() {
         return Err(usage(code::USAGE, FORM));
@@ -17,6 +17,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     match scan.position.as_deref() {
         Some("all") => {}
         Some("workspace") => return workspace(scan.check),
+        Some("rules") => return crate::rules_emit::run(scan.check),
         _ => return Err(usage(code::USAGE, FORM)),
     }
     let context = Context::open()?;
