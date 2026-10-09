@@ -356,6 +356,7 @@ pub fn emit_anchor_refs(anchors: &[ScannedAnchor]) -> String {
 /// запись констант-ссылок в `anchors.rs`. Сама же объявляет Cargo перезапуск
 /// build.rs по изменению каждого сканируемого каталога: без этого удалённая
 /// разметка оставила бы в сборке устаревшую константу до чистой сборки.
+#[dacc_derive::doc_anchor(id = "anchor-rerun-declared")]
 pub fn emit_anchors(src_dirs: &[&Path], out_dir: &Path) -> Result<(), super::ScanError> {
     let anchors = scan_anchors(src_dirs)?;
     fs::write(out_dir.join("anchors.rs"), emit_anchor_refs(&anchors))
