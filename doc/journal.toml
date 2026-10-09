@@ -3027,3 +3027,7 @@ red_before = "access_contract::survey_writes_the_report_with_emit"
 event = "closed"
 slice = "s-honest-proofs"
 at = "2026-10-09T11:51:33Z"
+[[events]]
+event = "closed"
+slice = "s-registry-integrity"
+at = "2026-10-09T11:51:35Z"
