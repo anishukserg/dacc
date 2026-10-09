@@ -327,3 +327,27 @@ fn where_admission_matches_rights_against_the_place_radius() {
         undeclared.output()
     );
 }
+
+/// survey принимает объявленный справкой флаг (работа w-survey-emit-flag):
+/// `--emit <путь>` записывает отчёт в файл, а без значения — отказ с кодом.
+#[test]
+fn survey_writes_the_report_with_emit() {
+    let repo = registry_repo("access-survey-emit");
+    let survey = repo.tool(&["survey", "--emit", "survey.txt"]);
+    assert_eq!(survey.code, 0, "{}", survey.output());
+    assert!(
+        survey.stdout.contains("SURVEY survey.txt"),
+        "{}",
+        survey.output()
+    );
+    let report = std::fs::read_to_string(repo.path("survey.txt")).expect("отчёт записан");
+    assert!(report.contains("bus-factor:"), "{report}");
+
+    let bare = repo.tool(&["survey", "--emit"]);
+    assert_eq!(bare.code, 2, "{}", bare.output());
+    assert!(
+        bare.output().contains("flag-needs-value"),
+        "{}",
+        bare.output()
+    );
+}

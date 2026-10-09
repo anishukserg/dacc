@@ -253,7 +253,21 @@ pub(super) fn conformance(args: &[OsString]) -> Result<u8, Refusal> {
 /// исходники, якоря, bus-factor по вкладам и счётчики записей реестра.
 /// Ничего не меняет.
 pub(super) fn survey(args: &[OsString]) -> Result<u8, Refusal> {
-    let scan = scan_args(args, "survey [--emit <path>]")?;
+    // `--emit <путь>` — объявленная справкой форма; позиционный путь остаётся
+    // для совместимости (работа w-survey-emit-flag).
+    let mut rest: Vec<OsString> = Vec::new();
+    let mut words = args.iter();
+    while let Some(word) = words.next() {
+        if word == "--emit" {
+            let path = words
+                .next()
+                .ok_or_else(|| usage(code::FLAG_NEEDS_VALUE, "--emit needs a path"))?;
+            rest.push(path.clone());
+        } else {
+            rest.push(word.clone());
+        }
+    }
+    let scan = scan_args(&rest, "survey [--emit <path>]")?;
     if scan.status.is_some() || scan.file.is_some() || scan.check {
         return Err(usage(code::USAGE, "survey [--emit <path>]"));
     }
