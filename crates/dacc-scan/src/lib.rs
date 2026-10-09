@@ -25,6 +25,7 @@ mod inline_links;
 pub mod journal;
 pub mod plan;
 mod rerun;
+pub mod rules;
 mod workspace;
 pub use anchors::{emit_anchor_refs, emit_anchors, scan_anchors, AnchorMode, ScannedAnchor};
 pub use error::{Position, ScanError};
@@ -587,8 +588,7 @@ pub fn emit_registry(
     let specs = scan_specs(&registry_dir.join("rfc"))?;
     write_file(out_dir, "rfc.rs", &emit_spec_refs(&specs))?;
 
-    // Выводимое: номера, статусы и счётчики порождаются, а не пишутся руками
-    // (работа w-derived-prose).
+    // Выводимое порождается, а не пишется руками (работа w-derived-prose).
     write_file(out_dir, "derived.rs", &emit_derived(&decisions, &specs))?;
 
     let thrusts = plan::scan_plan(&registry_dir.join("thrust"), &plan::THRUSTS)?;
@@ -622,6 +622,7 @@ pub fn emit_registry(
     code.push_str(&plan::emit_norm_checks(
         !work.is_empty() || !obligations.is_empty(),
     ));
+    code.push_str(&rules::emit(registry_dir)?);
     write_file(out_dir, "plan.rs", &code)?;
 
     let journal = journal::scan_journal(
@@ -633,9 +634,8 @@ pub fn emit_registry(
 
     write_file(out_dir, "commit.rs", &rerun::commit_constant(registry_dir))?;
     write_file(out_dir, "workspace.rs", &workspace::emit(registry_dir)?)?;
-
-    debt::emit(registry_dir, out_dir)?; // долг продукта (решение 62)
-                                        // Объявлено должно быть всё, от чего зависит порождение (см. `rerun`).
+    // Долг продукта (решение 62); объявлено должно быть всё, от чего зависит порождение (см. `rerun`).
+    debt::emit(registry_dir, out_dir)?;
     for path in rerun::registry_rerun_paths(registry_dir, src_dirs) {
         rerun::declare_rerun(&path);
     }

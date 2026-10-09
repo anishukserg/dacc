@@ -104,6 +104,20 @@ pub const LIMITATIONS: PlanKind = PlanKind {
     plural: "limitations",
 };
 
+/// Реестр правил о форме дерева (срез s-rules-entry): мера и известный долг.
+pub const RULES: PlanKind = PlanKind {
+    macro_name: "rule",
+    module: "rule",
+    reference: "RuleRef",
+    record: "Rule",
+    crate_name: "dacc_work",
+    item: "RULE",
+    all: "ALL_RULES",
+    noun: "Rule",
+    lower: "rule",
+    plural: "rules",
+};
+
 /// Реестр инструкций повышения версии (решение 44).
 pub const UPGRADES: PlanKind = PlanKind {
     macro_name: "upgrade",

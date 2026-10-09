@@ -107,6 +107,7 @@ dependencies = [
  "dacc-core",
  "dacc-derive",
  "dacc-journal",
+ "dacc-rules",
  "proc-macro2",
  "quote",
  "syn",
@@ -118,6 +119,7 @@ version = "0.6.0"
 dependencies = [
  "dacc-core",
  "dacc-derive",
+ "dacc-rules",
 ]
 
 [[package]]

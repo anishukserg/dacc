@@ -374,7 +374,7 @@ const fn origin_discharges(discharge: Discharge, id: &str, origin: WorkOrigin) -
 /// требуется заранее (курица и яйцо), но брошенная работа обязательство не
 /// погашает. Поиск закрыт: свёртка даёт состояние каждой работы плана (и
 /// `Planned`), а неизвестный идентификатор — расхождение с файлом — не исполнитель.
-const fn not_abandoned(id: &str, states: &[(WorkRef, WorkState)]) -> bool {
+pub(crate) const fn not_abandoned(id: &str, states: &[(WorkRef, WorkState)]) -> bool {
     let mut k = 0;
     while k < states.len() {
         if slug_eq(id, states[k].0.as_str()) {

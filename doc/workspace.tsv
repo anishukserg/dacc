@@ -8,8 +8,8 @@ dacc-journal	crates/dacc-journal	src/lib.rs	lints=workspace	build=no	deps=dacc-c
 dacc-knowledge	crates/dacc-knowledge	src/lib.rs	lints=workspace	build=no	deps=dacc-core,dacc-derive
 dacc-rules	crates/dacc-rules	src/lib.rs	lints=workspace	build=no	deps=
 dacc-rules-macro	crates/dacc-rules-macro	src/lib.rs	lints=workspace	build=no	deps=dacc-rules
-dacc-scan	crates/dacc-scan	src/lib.rs	lints=workspace	build=no	deps=dacc-core,dacc-derive,dacc-journal
-dacc-work	crates/dacc-work	src/lib.rs	lints=workspace	build=no	deps=dacc-core,dacc-derive
+dacc-scan	crates/dacc-scan	src/lib.rs	lints=workspace	build=no	deps=dacc-core,dacc-derive,dacc-journal,dacc-rules
+dacc-work	crates/dacc-work	src/lib.rs	lints=workspace	build=no	deps=dacc-core,dacc-derive,dacc-rules
 dacc-doc	doc	lib.rs	lints=own	build=yes	deps=dacc-access,dacc-core,dacc-derive,dacc-knowledge,dacc-scan,dacc-work
 demo-doc	examples/demo-doc	lib.rs	lints=own	build=yes	deps=dacc-core,dacc-knowledge,dacc-scan
 demo-product	examples/demo-product	src/lib.rs	lints=workspace	build=no	deps=dacc-derive

@@ -23,7 +23,7 @@ pub use dacc_core::{
     assure, axis, date, declare_channels, declare_taxonomy, nonempty, nonempty_str, taxon,
     AdmissionRef, AdrRef, AnchorId, BlastRadius, Channel, ComponentRef, DebtRef, DebtStatus,
     GuaranteeRef, InvariantRef, LevelRef, LimitationRef, MemberRef, NonEmpty, NonEmptyStr,
-    ObligationRef, ReviewRef, RfcRef, Severity, SliceRef, SupersededRef, Taxon, ThrustRef,
+    ObligationRef, ReviewRef, RfcRef, RuleRef, Severity, SliceRef, SupersededRef, Taxon, ThrustRef,
     UpgradeRef, WorkRef,
 };
 pub use dacc_journal::{
@@ -42,10 +42,10 @@ pub use dacc_scan::{
 };
 pub use dacc_work::{
     admission, component, level, limitation, limitations_declared, norms_reconciled, obligation,
-    obligations_redeemed, radius_within_slice, slice, thrust, toil_within_local_radius, upgrade,
-    work, AdmissionProfile, Component, Conformance, Discharge, Identity, InquiryOutcome, Level,
-    Limitation, Obligation, Rights, RulesEntry, Slice, Thrust, Upgrade, WorkItem, WorkOrigin,
-    WorkState,
+    obligations_redeemed, radius_within_slice, rule, rule_discharges_live, slice, thrust,
+    toil_within_local_radius, upgrade, work, AdmissionProfile, Component, Conformance,
+    DebtDischarge, Discharge, Identity, InquiryOutcome, Known, Level, Limitation, Obligation,
+    Rights, Rule, RulesEntry, Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
 };
 
 #[cfg(test)]

@@ -16,3 +16,4 @@ workspace = true
 [dependencies]
 dacc-derive = { workspace = true }
 dacc-core = { workspace = true }
+dacc-rules = { workspace = true }

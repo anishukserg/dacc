@@ -22,8 +22,8 @@ pub use nonempty::{NonEmpty, NonEmptyStr};
 pub use radius::{BlastRadius, Severity};
 pub use refs::{
     AdmissionRef, AdrRef, AnchorId, ComponentRef, DebtRef, DebtStatus, GuaranteeRef, InvariantRef,
-    LevelRef, LimitationRef, MemberRef, ObligationRef, ReviewRef, RfcRef, SliceRef, SupersededRef,
-    ThrustRef, UpgradeRef, WorkRef,
+    LevelRef, LimitationRef, MemberRef, ObligationRef, ReviewRef, RfcRef, RuleRef, SliceRef,
+    SupersededRef, ThrustRef, UpgradeRef, WorkRef,
 };
 pub use taxonomy::{axis, Taxon};
 

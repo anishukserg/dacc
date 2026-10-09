@@ -1,0 +1,444 @@
+//! Записи правил о форме дерева (срез s-rules-entry, решения 56 и 60): скан
+//! разбирает вызов `rule!` синтаксическим деревом и отдаёт данные для
+//! проекций `dacc.rules` и `dacc.allow`, а реестру — модуль `rule` со
+//! ссылками `RuleRef` и сверку исполнителей долга.
+//!
+//! Скан читает только литералы записи: меру и её параметры, путь, записанную
+//! меру и работу-исполнителя. Всё, что не литерал, — отказ с именем файла:
+//! проекция не может зависеть от значения, которое скан не видит. Ссылки
+//! записи (`origin`, исполнитель долга) судит компилятор.
+//!
+//! Каталога `rule` может не быть: реестр без правил — пустой реестр, а не
+//! ошибка.
+
+use std::{collections::HashSet, fmt::Write as _, path::Path};
+
+use quote::ToTokens;
+use syn::{parse::ParseStream, Expr, ExprLit, Ident, Lit, LitStr, Member, Token};
+
+use crate::{plan, ScanError, ScannedSlug, Status};
+
+/// Правило реестра: данные проекции `dacc.rules` и долга для `dacc.allow`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScannedRule {
+    /// Идентификатор: имя файла записи.
+    pub id: String,
+    /// Путь файла записи, как его видел скан.
+    pub file: String,
+    /// Имя меры в проекции: `file-lines`, `no-mod-rs`, …
+    pub measure_kind: String,
+    /// Параметры меры в проекции: `limit=500,test_limit=1000`; без параметров — пусто.
+    pub measure_params: String,
+    /// Известный долг в порядке записи.
+    pub known: Vec<ScannedKnown>,
+}
+
+/// Запись известного долга правила.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScannedKnown {
+    /// Путь файла от корня рабочего пространства.
+    pub path: String,
+    /// Записанная мера файла; всегда положительная.
+    pub measure: usize,
+    /// Идентификатор работы-исполнителя (`w-split-gate`).
+    pub discharge: String,
+}
+
+/// Меры, которые скан узнаёт: вариант `Measure`, имя в проекции и параметры
+/// в каноническом порядке. Список закрыт: новый вариант без строки здесь —
+/// отказ скана, а не молчаливо пропущенная мера.
+const MEASURES: &[(&str, &str, &[&str])] = &[
+    ("FileLines", "file-lines", &["limit", "test_limit"]),
+    ("NoModRs", "no-mod-rs", &[]),
+    ("NoPartFiles", "no-part-files", &[]),
+    ("TestLocality", "test-locality", &[]),
+    ("PubModCount", "pub-mod-count", &["max"]),
+];
+
+/// Сканирует каталог `rule` реестра. Нет каталога — нет правил.
+pub fn scan_rules(registry_dir: &Path) -> Result<Vec<ScannedRule>, ScanError> {
+    let dir = registry_dir.join("rule");
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut rules = Vec::new();
+    for entry in plan::scan_plan(&dir, &plan::RULES)? {
+        let text =
+            std::fs::read_to_string(&entry.file).map_err(|e| ScanError::Io(e.to_string()))?;
+        rules.push(parse_rule(&text, &entry.slug, &entry.file, registry_dir)?);
+    }
+    Ok(rules)
+}
+
+/// Порождает правила реестра: модули, ссылки, список и сверку исполнителей
+/// долга. Каждое правило проходит `scan_rules`, поэтому негодная запись
+/// останавливает и порождение.
+pub(crate) fn emit(registry_dir: &Path) -> Result<String, ScanError> {
+    let rules = scan_rules(registry_dir)?;
+    let entries: Vec<ScannedSlug> = rules
+        .iter()
+        .map(|rule| ScannedSlug {
+            slug: rule.id.clone(),
+            status: Status::Draft,
+            file: rule.file.clone(),
+        })
+        .collect();
+    let mut code = plan::emit_plan(&entries, &plan::RULES);
+    code.push_str(&emit_checks(&rules));
+    Ok(code)
+}
+
+/// Утверждение «исполнитель каждой записи долга не брошен» на правило с
+/// долгом. Вычисляет его компилятор по свёртке журнала.
+fn emit_checks(rules: &[ScannedRule]) -> String {
+    let mut out = String::new();
+    for rule in rules.iter().filter(|rule| !rule.known.is_empty()) {
+        if out.is_empty() {
+            out.push_str(
+                "// The discharge work of every known debt is not abandoned — the compiler evaluates it.\n",
+            );
+        }
+        let ident = dacc_core::anchor_rules::slug_ident(&rule.id);
+        let _ = writeln!(
+            out,
+            "const _: () = assert!(dacc_work::rule_discharges_live(&{ident}::RULE, WORK_STATES), \"dacc: the rule {id} names an abandoned or unknown discharge work\");",
+            id = rule.id
+        );
+    }
+    out
+}
+
+/// Разбор одного файла записи.
+fn parse_rule(
+    text: &str,
+    id: &str,
+    file: &str,
+    registry_dir: &Path,
+) -> Result<ScannedRule, ScanError> {
+    let fail = |detail: String| ScanError::parse(file, detail);
+    let ast = syn::parse_file(text).map_err(|e| ScanError::syntax(file, &e))?;
+    let mac = ast
+        .items
+        .iter()
+        .find_map(|item| match item {
+            syn::Item::Macro(m) if last_ident(&m.mac.path).is_some_and(|i| i == "rule") => {
+                Some(&m.mac)
+            }
+            _ => None,
+        })
+        .ok_or_else(|| fail("no rule! call found".to_owned()))?;
+    let fields = syn::parse::Parser::parse2(parse_fields, mac.tokens.clone())
+        .map_err(|e| ScanError::syntax(file, &e))?;
+
+    let mut seen: HashSet<String> = HashSet::new();
+    let (mut measure, mut known) = (None, None);
+    for (name, value) in &fields {
+        if !seen.insert(name.to_string()) {
+            return Err(fail(format!("duplicate field `{name}`")));
+        }
+        match name.to_string().as_str() {
+            "origin" => {}
+            "measure" => measure = Some(value),
+            "known" => known = Some(value),
+            other => return Err(fail(format!("unknown field `{other}` of rule!"))),
+        }
+    }
+    for field in ["origin", "measure", "known"] {
+        if !seen.contains(field) {
+            return Err(fail(format!("missing field `{field}` of rule!")));
+        }
+    }
+    let (measure_kind, measure_params) = measure_of(measure.expect("checked"), &fail)?;
+    Ok(ScannedRule {
+        id: id.to_owned(),
+        file: file.to_owned(),
+        measure_kind,
+        measure_params,
+        known: known_of(known.expect("checked"), registry_dir, &fail)?,
+    })
+}
+
+/// `"<id>", name: expr, …` — тело вызова `rule!`.
+fn parse_fields(input: ParseStream<'_>) -> syn::Result<Vec<(Ident, Expr)>> {
+    input.parse::<LitStr>()?;
+    let mut fields = Vec::new();
+    while !input.is_empty() {
+        input.parse::<Token![,]>()?;
+        if input.is_empty() {
+            break;
+        }
+        let name: Ident = input.parse()?;
+        input.parse::<Token![:]>()?;
+        fields.push((name, input.parse::<Expr>()?));
+    }
+    Ok(fields)
+}
+
+fn last_ident(path: &syn::Path) -> Option<&Ident> {
+    path.segments.last().map(|segment| &segment.ident)
+}
+
+/// Предпоследний сегмент пути: `Measure` в `dacc_rules::Measure::NoModRs`.
+fn parent_ident(path: &syn::Path) -> Option<&Ident> {
+    let count = path.segments.len();
+    count
+        .checked_sub(2)
+        .and_then(|at| path.segments.iter().nth(at))
+        .map(|segment| &segment.ident)
+}
+
+fn tokens(expr: &impl ToTokens) -> String {
+    expr.to_token_stream().to_string()
+}
+
+/// Положительное целое число из литерала. Всё, что не литерал, и ноль — отказ.
+fn number(what: &str, expr: &Expr, fail: &dyn Fn(String) -> ScanError) -> Result<usize, ScanError> {
+    let Expr::Lit(ExprLit {
+        lit: Lit::Int(int), ..
+    }) = expr
+    else {
+        return Err(fail(format!(
+            "{what} must be an integer literal, found `{}`",
+            tokens(expr)
+        )));
+    };
+    let value: usize = int
+        .base10_parse()
+        .map_err(|_| fail(format!("{what} is not a number in range: `{int}`")))?;
+    if value == 0 {
+        return Err(fail(format!(
+            "{what} is zero: a zero measure expresses nothing"
+        )));
+    }
+    Ok(value)
+}
+
+/// Имя и параметры меры в формате проекции из выражения `Measure::…`.
+fn measure_of(
+    expr: &Expr,
+    fail: &dyn Fn(String) -> ScanError,
+) -> Result<(String, String), ScanError> {
+    let (path, named): (&syn::Path, Vec<(&Member, &Expr)>) = match expr {
+        Expr::Path(p) => (&p.path, Vec::new()),
+        Expr::Struct(s) if s.rest.is_none() => (
+            &s.path,
+            s.fields.iter().map(|f| (&f.member, &f.expr)).collect(),
+        ),
+        other => {
+            return Err(fail(format!(
+                "measure must be a `Measure` variant, found `{}`",
+                tokens(other)
+            )))
+        }
+    };
+    let variant = last_ident(path).map(Ident::to_string).unwrap_or_default();
+    if parent_ident(path).is_none_or(|parent| parent != "Measure") {
+        return Err(fail(format!(
+            "measure must be written `Measure::<variant>`, found `{}`",
+            tokens(path)
+        )));
+    }
+    let Some((_, kind, keys)) = MEASURES.iter().find(|(name, _, _)| *name == variant) else {
+        return Err(fail(format!("unknown measure `{variant}`")));
+    };
+    let mut values: Vec<Option<usize>> = vec![None; keys.len()];
+    for (member, value) in named {
+        let Member::Named(key) = member else {
+            return Err(fail("measure parameters must be named".to_owned()));
+        };
+        let slot = keys
+            .iter()
+            .position(|k| key == k)
+            .ok_or_else(|| fail(format!("unknown parameter `{key}` of `{variant}`")))?;
+        if values[slot].is_some() {
+            return Err(fail(format!("duplicate parameter `{key}`")));
+        }
+        values[slot] = Some(number(&format!("parameter `{key}`"), value, fail)?);
+    }
+    let mut params = Vec::new();
+    for (key, value) in keys.iter().zip(values) {
+        let value = value.ok_or_else(|| fail(format!("missing parameter `{key}`")))?;
+        params.push(format!("{key}={value}"));
+    }
+    Ok(((*kind).to_owned(), params.join(",")))
+}
+
+/// Записи известного долга из выражения `&[Known { … }, …]`.
+fn known_of(
+    expr: &Expr,
+    registry_dir: &Path,
+    fail: &dyn Fn(String) -> ScanError,
+) -> Result<Vec<ScannedKnown>, ScanError> {
+    let list = match expr {
+        Expr::Reference(r) => &*r.expr,
+        other => other,
+    };
+    let Expr::Array(array) = list else {
+        return Err(fail(format!(
+            "known must be a literal list `&[…]`, found `{}`",
+            tokens(expr)
+        )));
+    };
+    let mut found: Vec<ScannedKnown> = Vec::new();
+    for element in &array.elems {
+        let entry = known_entry(element, registry_dir, fail)?;
+        if found.iter().any(|other| other.path == entry.path) {
+            return Err(fail(format!("duplicate known path `{}`", entry.path)));
+        }
+        found.push(entry);
+    }
+    Ok(found)
+}
+
+fn known_entry(
+    expr: &Expr,
+    registry_dir: &Path,
+    fail: &dyn Fn(String) -> ScanError,
+) -> Result<ScannedKnown, ScanError> {
+    let Expr::Struct(entry) = expr else {
+        return Err(fail(format!(
+            "a known entry must be a `Known {{ … }}` literal, found `{}`",
+            tokens(expr)
+        )));
+    };
+    if entry.rest.is_some() || last_ident(&entry.path).is_none_or(|name| name != "Known") {
+        return Err(fail(format!(
+            "a known entry must be a `Known {{ … }}` literal, found `{}`",
+            tokens(expr)
+        )));
+    }
+    let (mut path, mut measure, mut discharge) = (None, None, None);
+    for field in &entry.fields {
+        let Member::Named(name) = &field.member else {
+            return Err(fail("known fields must be named".to_owned()));
+        };
+        let slot = match name.to_string().as_str() {
+            "path" => &mut path,
+            "measure" => &mut measure,
+            "discharge" => &mut discharge,
+            other => return Err(fail(format!("unknown field `{other}` of Known"))),
+        };
+        if slot.replace(&field.expr).is_some() {
+            return Err(fail(format!("duplicate field `{name}` of Known")));
+        }
+    }
+    let missing = |name: &str| fail(format!("missing field `{name}` of Known"));
+    let path = path.ok_or_else(|| missing("path"))?;
+    let measure = measure.ok_or_else(|| missing("measure"))?;
+    let discharge = discharge.ok_or_else(|| missing("discharge"))?;
+
+    let Expr::Lit(ExprLit {
+        lit: Lit::Str(path),
+        ..
+    }) = path
+    else {
+        return Err(fail(format!(
+            "the path of a known entry must be a string literal, found `{}`",
+            tokens(path)
+        )));
+    };
+    let path = path.value();
+    // Проекция — строки TSV: путь с управляющим символом её разорвал бы.
+    if path.is_empty() || path.chars().any(char::is_control) {
+        return Err(fail(format!(
+            "the path of a known entry is empty or has a control character: {path:?}"
+        )));
+    }
+    Ok(ScannedKnown {
+        measure: number(&format!("the measure of `{path}`"), measure, fail)?,
+        discharge: discharge_of(discharge, registry_dir, fail)?,
+        path,
+    })
+}
+
+/// Работа-исполнитель из `DebtDischarge::ByWork(crate::work::w_slug)`:
+/// идентификатор — имя константы с дефисами вместо подчёркиваний (slug не
+/// содержит подчёркиваний, отображение обратимо). Файл работы обязан быть.
+fn discharge_of(
+    expr: &Expr,
+    registry_dir: &Path,
+    fail: &dyn Fn(String) -> ScanError,
+) -> Result<String, ScanError> {
+    let unsupported = || {
+        fail(format!(
+            "discharge must be `DebtDischarge::ByWork(crate::work::<work>)`, found `{}`",
+            tokens(expr)
+        ))
+    };
+    let Expr::Call(call) = expr else {
+        return Err(unsupported());
+    };
+    let args: Vec<&Expr> = call.args.iter().collect();
+    let (Expr::Path(func), [Expr::Path(work)]) = (&*call.func, args.as_slice()) else {
+        return Err(unsupported());
+    };
+    if last_ident(&func.path).is_none_or(|name| name != "ByWork")
+        || parent_ident(&work.path).is_none_or(|parent| parent != "work")
+    {
+        return Err(unsupported());
+    }
+    let slug = last_ident(&work.path)
+        .map(|ident| ident.to_string().replace('_', "-"))
+        .ok_or_else(unsupported)?;
+    if !registry_dir
+        .join("work")
+        .join(format!("{slug}.rs"))
+        .is_file()
+    {
+        return Err(fail(format!(
+            "the discharge names the work `{slug}`, which is not in the registry"
+        )));
+    }
+    Ok(slug)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rule_text(measure: &str, known: &str) -> String {
+        format!("dacc_work::rule!(\"r-x\", origin: crate::adr::a, measure: {measure}, known: {known},);")
+    }
+
+    fn parse(text: &str) -> Result<ScannedRule, ScanError> {
+        parse_rule(text, "r-x", "rule/r-x.rs", Path::new("/no/such/registry"))
+    }
+
+    #[test]
+    fn a_rule_without_debt_needs_no_registry_files() {
+        let rule = parse(&rule_text("dacc_rules::Measure::NoModRs", "&[]")).unwrap();
+        assert_eq!(rule.measure_kind, "no-mod-rs");
+        assert!(rule.known.is_empty());
+    }
+
+    #[test]
+    fn missing_and_unknown_fields_are_refused() {
+        let text = "dacc_work::rule!(\"r-x\", origin: crate::adr::a, known: &[],);";
+        assert!(parse(text).unwrap_err().to_string().contains("measure"));
+        let text =
+            rule_text("dacc_rules::Measure::NoModRs", "&[]").replace("known:", "extra: 1, known:");
+        assert!(parse(&text).unwrap_err().to_string().contains("extra"));
+    }
+
+    #[test]
+    fn checks_do_not_swallow_assertions() {
+        let rule = ScannedRule {
+            id: "r-x".into(),
+            file: "f".into(),
+            measure_kind: "no-mod-rs".into(),
+            measure_params: String::new(),
+            known: vec![ScannedKnown {
+                path: "a".into(),
+                measure: 1,
+                discharge: "w-a".into(),
+            }],
+        };
+        let code = emit_checks(&[rule]);
+        crate::tests::assert_no_swallowed_checks("rule checks", &code);
+        assert!(
+            code.contains("rule_discharges_live(&r_x::RULE, WORK_STATES)"),
+            "{code}"
+        );
+        assert!(emit_checks(&[]).is_empty());
+    }
+}

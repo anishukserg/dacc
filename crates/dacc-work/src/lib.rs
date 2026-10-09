@@ -18,9 +18,12 @@ pub mod attacks;
 mod component;
 pub mod guarantee_attacks;
 pub mod roadmap;
+mod rule;
 mod schema;
 
 pub use component::{Component, RulesEntry};
+pub use rule::{rule_discharges_live, DebtDischarge, Known, Rule};
+
 pub use schema::{
     limitations_declared, norms_reconciled, obligations_redeemed, radius_within_slice,
     toil_within_local_radius, AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome,
@@ -111,5 +114,16 @@ macro_rules! admission {
     ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
         /// Запись профиля допуска этого файла.
         pub static ADMISSION: $crate::AdmissionProfile = $crate::AdmissionProfile { id: $id, $($field: $value),* };
+    };
+}
+
+/// Регистрация правила о форме дерева (срез s-rules-entry). Файл обязан
+/// называться по slug-идентификатору (`r-file-size.rs`), а slug — первый
+/// аргумент. Поля `origin`, `measure` и `known` обязательны.
+#[macro_export]
+macro_rules! rule {
+    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+        /// Запись правила этого файла.
+        pub static RULE: $crate::Rule = $crate::Rule { id: $id, $($field: $value),* };
     };
 }

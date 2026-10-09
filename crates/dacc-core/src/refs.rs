@@ -157,6 +157,11 @@ declare_ref! {
     ComponentRef(&'static str), "\"c-dacc-cli\""
 }
 
+declare_ref! {
+    /// Ссылка на правило о форме дерева (Rule). Несёт slug из имени файла.
+    RuleRef(&'static str), "\"r-file-size\""
+}
+
 macro_rules! slug_ref {
     ($($name:ident),*) => {$(
         impl $name {
@@ -202,7 +207,8 @@ slug_ref!(
     LevelRef,
     AdmissionRef,
     MemberRef,
-    ComponentRef
+    ComponentRef,
+    RuleRef
 );
 
 impl AnchorId {
@@ -282,6 +288,7 @@ mod tests {
         assert_eq!(AdmissionRef::__from_scan("a-a").as_str(), "a-a");
         assert!(AdmissionRef::__from_scan("a-a").is("a-a"));
         assert_eq!(MemberRef::__from_scan("dacc-cli").as_str(), "dacc-cli");
+        assert_eq!(RuleRef::__from_scan("r-a").as_str(), "r-a");
     }
 
     #[test]
