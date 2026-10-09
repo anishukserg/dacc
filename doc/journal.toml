@@ -3031,3 +3031,7 @@ at = "2026-10-09T11:51:33Z"
 event = "closed"
 slice = "s-registry-integrity"
 at = "2026-10-09T11:51:35Z"
+[[events]]
+event = "closed"
+slice = "s-gate-and-ci"
+at = "2026-10-09T11:51:38Z"
