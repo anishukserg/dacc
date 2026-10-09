@@ -3383,3 +3383,7 @@ tree = "61dcfd3fc5eae726c065988974cdb9703e6259c5"
 event = "closed"
 slice = "s-external-debt"
 at = "2026-10-09T14:08:26Z"
+[[events]]
+event = "closed"
+slice = "s-rules-entry"
+at = "2026-10-09T14:08:28Z"
