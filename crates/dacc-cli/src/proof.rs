@@ -232,16 +232,23 @@ fn is_test_file(path: &str) -> bool {
     parts.contains(&"tests") || file == "tests" || file.ends_with("_tests")
 }
 
-/// Дерево родителя получает поверх себя тестовые файлы, которые коммит добавил
-/// или изменил: красный тест исполняется без починки, но со своим файлом.
+/// Дерево родителя получает поверх себя тестовые файлы, которые коммит добавил,
+/// и изменённые тестовые файлы, несущие тесты: красный тест исполняется без
+/// починки, но со своим файлом. Изменённый вспомогательный модуль без тестов
+/// не накладывается — в нём может лежать сама починка (работа
+/// w-red-before-support).
 fn overlay_tests(root: &Path, parent: &str, commit: &str, tree: &Path) -> Result<(), String> {
     let changed = git::command(root)
-        .args(["diff-tree", "-r", "--no-renames", "--name-only", "-z"])
+        .args(["diff-tree", "-r", "--no-renames", "--name-status", "-z"])
         .args(["--diff-filter=AM", parent, commit])
         .output()
         .map_err(|error| error.to_string())?;
     let listing = String::from_utf8_lossy(&changed.stdout).into_owned();
-    for path in listing.split('\0').filter(|path| is_test_file(path)) {
+    let mut fields = listing.split('\0');
+    while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+        if !is_test_file(path) {
+            continue;
+        }
         let blob = git::command(root)
             .args(["cat-file", "blob", &format!("{commit}:{path}")])
             .output()
@@ -249,6 +256,9 @@ fn overlay_tests(root: &Path, parent: &str, commit: &str, tree: &Path) -> Result
         let target = tree.join(path);
         if !blob.status.success() {
             return Err(format!("{path} is not read from the commit"));
+        }
+        if status == "M" && !carries_tests(&String::from_utf8_lossy(&blob.stdout)) {
+            continue;
         }
         if let Some(dir) = target.parent() {
             fs::create_dir_all(dir).map_err(|error| error.to_string())?;
@@ -313,6 +323,14 @@ fn attribute(text: &str) -> Attribute {
     } else {
         Attribute::Other
     }
+}
+
+/// Файл несёт хотя бы один тест: строка начинается с атрибута теста.
+fn carries_tests(text: &str) -> bool {
+    text.lines()
+        .map(str::trim_start)
+        .filter(|line| line.starts_with("#["))
+        .any(|line| attribute(line) == Attribute::Test)
 }
 
 /// Строка без атрибутов в её начале: `#[test] fn f()` — функция с атрибутом в

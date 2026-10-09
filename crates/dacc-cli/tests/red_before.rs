@@ -113,6 +113,31 @@ fn a_test_red_on_the_parent_lands() {
     );
 }
 
+/// Починка в тестовой опоре (работа w-red-before-support): вспомогательный
+/// модуль без тестов на родителя не накладывается — иначе вместе с тестом
+/// приехала бы и сама починка, и честно красный тест стал бы зелёным.
+#[test]
+fn a_fix_in_test_support_lands_with_a_red_test() {
+    let repo = defect_repo("red-before-support", true);
+    repo.write(
+        "tests/support/mod.rs",
+        "/// Удвоение.\npub fn doubled(x: u32) -> u32 {\n    x\n}\n",
+    );
+    repo.commit_work("[CHORE](cli): опора тестов", "w-001");
+    repo.write(
+        "tests/support/mod.rs",
+        "/// Удвоение.\npub fn doubled(x: u32) -> u32 {\n    x * 2\n}\n",
+    );
+    repo.write(
+        "tests/probe.rs",
+        "mod support;\n\n#[test]\nfn doubled_value_is_two() {\n    assert_eq!(support::doubled(probe::value()), 2);\n}\n",
+    );
+    repo.commit_work("[FIX](cli): удвоение в опоре", "w-003");
+
+    let run = land(&repo, "probe::doubled_value_is_two");
+    assert_eq!(run.code, 0, "{}", run.output());
+}
+
 /// Тест, не собирающийся на родителе (там нет починённого API), тоже красный.
 #[test]
 fn a_test_that_does_not_compile_on_the_parent_lands() {
