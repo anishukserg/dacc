@@ -266,7 +266,7 @@ fn run_gate(repo: &git::Repo, tree: &Path, journal_only: bool) -> GateRun {
     // без `--full` — доказательство не несёт msrv, коммит дешёвый. Полный ярус
     // исполняет work land при приземлении работы.
     if !tree.join(layout::TOOL_MANIFEST).is_file() {
-        let (code, verdict, structured) = gate::run_for_proof(&args);
+        let (code, verdict, structured) = gate::run_for_proof(&args, true);
         let json = structured.map(|verdict| verdict.json());
         return (code, Some(verdict), json);
     }
@@ -296,6 +296,9 @@ fn run_gate(repo: &git::Repo, tree: &Path, journal_only: bool) -> GateRun {
             if line.starts_with("{\"ok\"") {
                 structured = Some(line.clone());
                 let prose = crate::hook_verdict::prose_from_json(&line);
+                if let Some(fix) = crate::hook_verdict::fix_line(&prose) {
+                    println!("{fix}");
+                }
                 verdict = Some(prose.clone());
                 println!("{prose}");
             } else {

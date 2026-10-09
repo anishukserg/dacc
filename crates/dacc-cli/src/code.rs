@@ -112,11 +112,10 @@ pub const LOOSENING_UNSTATED: Code = "loosening-unstated";
 pub const STEP_FAILED: Code = "step-failed";
 pub const START_ERROR: Code = "start-error";
 
-/// Реестр всех кодов с их смыслом — для проверки уникальности. Каждый код
-/// встречается ровно один раз; повторное использование кода с другим смыслом
-/// ломает тест. В рабочем коде не читается — его единственный потребитель тест,
-/// поэтому мёртвый код для сборки без тестов разрешён.
-#[allow(dead_code)]
+/// Реестр всех кодов с их смыслом. Каждый код встречается ровно один раз;
+/// повторное использование кода с другим смыслом ломает тест. Рабочий код
+/// читает реестр через [`find`]; полноту таблицы подсказок `hint::TABLE`
+/// сверяет тест по этому же перечню.
 pub const ALL: &[(&str, &str)] = &[
     (TIMEOUT_SECONDS, "commit: --timeout needs seconds"),
     (FORMAT_NOT_UTF8, "commit: --format value is not UTF-8"),
@@ -223,6 +222,18 @@ pub const ALL: &[(&str, &str)] = &[
     (
         OBLIGATION_NOT_REDEEMED,
         "slice close: an obligation of the slice's works is not redeemed",
+    ),
+    (
+        IMPORT_UNATTESTED,
+        "journal import: planned works have commits but no attested landing",
+    ),
+    (
+        IMPORT_NO_COMMIT,
+        "journal import: an attested work has no commit carrying its trailer",
+    ),
+    (
+        IMPORT_BASIS,
+        "journal import: the basis work cannot attest its own landing",
     ),
     (
         TOOL_VERSION_DRIFT,
@@ -344,6 +355,12 @@ pub const ALL: &[(&str, &str)] = &[
     (START_ERROR, "gate: the gate cannot start"),
 ];
 
+/// Статический код по тексту, прочитанному из вывода хука: `None`, если такого
+/// кода в реестре нет.
+pub fn find(text: &str) -> Option<Code> {
+    ALL.iter().map(|(code, _)| *code).find(|code| *code == text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,5 +373,26 @@ mod tests {
         let codes: Vec<&str> = ALL.iter().map(|(code, _)| *code).collect();
         let unique: BTreeSet<&str> = codes.iter().copied().collect();
         assert_eq!(unique.len(), codes.len(), "a code is used more than once");
+    }
+
+    /// Константа кода без записи в реестре — тоже дыра: по тексту этого файла
+    /// каждая `pub const …: Code` обязана стоять в [`ALL`], иначе таблица
+    /// подсказок не увидит её при проверке полноты.
+    #[test]
+    fn every_code_constant_is_in_the_registry() {
+        let source = include_str!("code.rs");
+        for line in source.lines() {
+            let Some(rest) = line.strip_prefix("pub const ") else {
+                continue;
+            };
+            let Some((_, value)) = rest.split_once(": Code = \"") else {
+                continue;
+            };
+            let value = value.trim_end_matches("\";");
+            assert!(
+                ALL.iter().any(|(code, _)| *code == value),
+                "code {value} is a constant but not in ALL"
+            );
+        }
     }
 }

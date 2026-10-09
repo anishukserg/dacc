@@ -30,6 +30,16 @@ pub(crate) fn record_and_commit_under_lock(
     repo: &git::Repo,
     decide: impl FnOnce() -> Result<(Vec<Event>, String), Refusal>,
 ) -> Result<u8, Refusal> {
+    record_and_commit_tailed(repo, decide, &String::new)
+}
+
+/// То же с хвостом ответа команды: `tail` печатается коммитом перед `next:` и
+/// вердиктом (ADR-2026-064) — вердикт остаётся последней строкой.
+pub(crate) fn record_and_commit_tailed(
+    repo: &git::Repo,
+    decide: impl FnOnce() -> Result<(Vec<Event>, String), Refusal>,
+    tail: &dyn Fn() -> String,
+) -> Result<u8, Refusal> {
     ensure_no_drift(repo)?;
     // Лок держится на весь commit::run с калиткой на минуты: ожидание не
     // короче ожидания коммита (работа w-lock-takeover).
@@ -87,7 +97,7 @@ pub(crate) fn record_and_commit_under_lock(
         OsString::from("--"),
         relative.as_os_str().to_owned(),
     ];
-    let code = commit::run(&args);
+    let code = commit::run_tailed(&args, tail);
     let _ = fs::remove_file(&message_file);
     if code != 0 {
         // Откатить дописанные события: событие без коммита — не история.

@@ -185,7 +185,7 @@ fn full_gate_verdict(repo: &git::Repo, commit: &str) -> Result<GateVerdict, Stri
     let tree = repo.git_dir.join(layout::COMMIT_TREE_DIR).join("land");
     hooks::export_commit(repo, commit, &tree)?;
     let args = gate::land_args(&repo.root, commit, &tree);
-    let (code, prose, structured) = gate::run_for_proof(&args);
+    let (code, prose, structured) = gate::run_for_proof(&args, false);
     if code != 0 {
         return Err(prose);
     }

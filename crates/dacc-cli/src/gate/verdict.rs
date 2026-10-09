@@ -16,6 +16,11 @@ impl Fail {
         format!("GATE FAIL: {} [{}]", self.step, self.refusal)
     }
 
+    /// Строка `fix:` с исправлением шага: пусто, когда оно не механическое.
+    pub(super) fn fix_line(&self) -> Option<String> {
+        crate::render::fix_line(self.refusal, &self.step)
+    }
+
     /// Машинный вердикт отказа: код причины, шаг и код возврата полями.
     pub(super) fn json(&self) -> String {
         format!(

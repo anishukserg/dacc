@@ -30,7 +30,7 @@ use std::ffi::OsString;
 pub use crate::work_context::Context;
 pub(crate) use crate::work_context::Record;
 pub(crate) use crate::work_journal::{
-    ensure_no_drift, record_and_commit, record_and_commit_under_lock,
+    ensure_no_drift, record_and_commit, record_and_commit_tailed, record_and_commit_under_lock,
 };
 pub use crate::work_upgrade::run_upgrade;
 
@@ -131,7 +131,10 @@ pub(crate) fn finish(outcome: Result<u8, Refusal>) -> u8 {
     match outcome {
         Ok(code) => code,
         Err(refusal) => {
-            println!("WORK REFUSED: {} [{}]", refusal.reason, refusal.refusal);
+            print!(
+                "{}",
+                crate::render::Report::new("WORK REFUSED", refusal.refusal, &refusal.reason).text()
+            );
             refusal.exit_code
         }
     }

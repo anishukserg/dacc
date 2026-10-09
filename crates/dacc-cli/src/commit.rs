@@ -12,6 +12,11 @@
 //! Код возврата: 0 — коммит создан; 1 — git add упал; 2 — неверные аргументы
 //! или окружение; 3 — блокировка не получена; 4 — коммит не создан: отказ
 //! проверки сообщения, хука или самого git; 5 — по путям нечего коммитить.
+//! Отказ хука называет причину в вердикте: последнюю строку `GATE FAIL:` калитки
+//! или первую причину проверки сообщения вместе с её кодом; перед вердиктом —
+//! `cause:`, не больше десяти строк журнала и `fix:` с командой исправления.
+//! Удачный коммит работы печатает `next:` — следующую команду ритуала
+//! (ADR-2026-064).
 //! Последняя строка вывода — `COMMIT OK <sha>` или `COMMIT REFUSED: <reason>`;
 //! с `--format json` — объект с полями `ok` и `sha`, либо `ok`, `reason` и
 //! `code` при отказе.
@@ -19,22 +24,28 @@
 use crate::code::{self, Code};
 use crate::format::{self, Format};
 use crate::lock::Lock;
-use crate::{git, layout, message};
+use crate::render::Report;
+use crate::{cause, git, layout, message, next_step};
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::Duration;
 
 /// Сколько ждать блокировку по умолчанию.
 pub(crate) const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
 
-/// Сколько строк отказа из журнала показывать на терминале.
-const REFUSAL_LINES: usize = 40;
-
 /// `cargo dacc commit`.
 pub fn run(args: &[OsString]) -> u8 {
+    run_tailed(args, &String::new)
+}
+
+/// Коммит с хвостом ответа вызывающей команды: `tail` печатается перед
+/// строкой `next:` и вердиктом, чтобы вердикт остался последней строкой
+/// (ADR-2026-064). Хвост вычисляется после коммита.
+pub(crate) fn run_tailed(args: &[OsString], tail: &dyn Fn() -> String) -> u8 {
     let format = format::scan(args);
     let args = match Args::parse(args) {
         Ok(args) => args,
@@ -43,13 +54,31 @@ pub fn run(args: &[OsString]) -> u8 {
     match commit(&args) {
         Ok(sha) => {
             match format {
-                Format::Text | Format::Xml => println!("COMMIT OK {sha}"),
+                Format::Text | Format::Xml => {
+                    print!("{}", tail());
+                    if let Some(next) = next_after(&args) {
+                        println!("next: {next}");
+                    }
+                    println!("COMMIT OK {sha}");
+                }
                 Format::Json => println!("{{\"ok\":true,\"sha\":{}}}", format::string(&sha)),
             }
             0
         }
         Err(refusal) => refusal.print(args.log.as_deref(), format),
     }
+}
+
+/// Следующая команда ритуала по сообщению и путям созданного коммита.
+fn next_after(args: &Args) -> Option<String> {
+    let text = fs::read_to_string(&args.message).ok()?;
+    let repo = git::Repo::discover(Path::new(".")).ok()?;
+    let journal = repo.config.journal_file();
+    let journal_commit = args
+        .paths
+        .iter()
+        .any(|path| path.to_str() == Some(journal.as_str()));
+    next_step::after_commit(&text, journal_commit)
 }
 
 struct Args {
@@ -156,6 +185,8 @@ struct Refusal {
     exit_code: u8,
     refusal: Code,
     reason: String,
+    /// Строки вывода, относящиеся к причине; пусто — берутся из журнала.
+    lines: Vec<String>,
 }
 
 fn refuse(exit_code: u8, refusal: Code, reason: impl Into<String>) -> Refusal {
@@ -163,39 +194,36 @@ fn refuse(exit_code: u8, refusal: Code, reason: impl Into<String>) -> Refusal {
         exit_code,
         refusal,
         reason: reason.into(),
+        lines: Vec::new(),
     }
 }
 
 impl Refusal {
-    /// Печатает строки отказа из журнала и вердикт; возвращает код. В машинном
-    /// формате строки отказа уходят в stderr, а на stdout — один JSON-объект.
+    /// Печатает причину, строки отказа, `fix:` и вердикт; возвращает код. В
+    /// машинном формате строки отказа уходят в stderr, а на stdout — один
+    /// JSON-объект.
     fn print(self, log: Option<&Path>, format: Format) -> u8 {
+        let text = log.and_then(|log| fs::read(log).ok());
+        let lines = if self.lines.is_empty() {
+            text.map(|text| cause::evidence(&String::from_utf8_lossy(&text)))
+                .unwrap_or_default()
+        } else {
+            self.lines.clone()
+        };
+        let footer = log
+            .filter(|log| log.is_file())
+            .map(|log| format!("full output: {}", log.display()));
         match format {
-            Format::Text | Format::Xml => {
-                if let Some(text) = log.and_then(|log| fs::read(log).ok()) {
-                    let text = String::from_utf8_lossy(&text);
-                    let lines: Vec<&str> =
-                        text.lines().filter(|line| is_refusal_line(line)).collect();
-                    for line in &lines[lines.len().saturating_sub(REFUSAL_LINES)..] {
-                        println!("{line}");
-                    }
-                    if let Some(log) = log {
-                        println!("full output: {}", log.display());
-                    }
-                }
-                println!("COMMIT REFUSED: {} [{}]", self.reason, self.refusal);
-            }
+            Format::Text | Format::Xml => print!(
+                "{}",
+                Report::new("COMMIT REFUSED", self.refusal, &self.reason)
+                    .evidence(&lines)
+                    .footer(footer)
+                    .text()
+            ),
             Format::Json => {
-                if let Some(text) = log.and_then(|log| fs::read(log).ok()) {
-                    let text = String::from_utf8_lossy(&text);
-                    let lines: Vec<&str> =
-                        text.lines().filter(|line| is_refusal_line(line)).collect();
-                    for line in &lines[lines.len().saturating_sub(REFUSAL_LINES)..] {
-                        eprintln!("{line}");
-                    }
-                    if let Some(log) = log {
-                        eprintln!("full output: {}", log.display());
-                    }
+                for line in lines.iter().chain(&footer) {
+                    eprintln!("{line}");
                 }
                 println!(
                     "{{\"ok\":false,\"code\":{},\"reason\":{},\"exit_code\":{}}}",
@@ -227,13 +255,18 @@ fn commit(args: &Args) -> Result<String, Refusal> {
     // commit-msg по индексу.
     let checked = message::check_dir(root, &text, Some(&args.message))
         .map_err(|problem| refuse(2, code::MESSAGE_CONFIG, problem))?;
-    if !checked.problems.is_empty() {
+    if let Some(first) = checked.problems.first() {
+        // Отчёт проверки остаётся в stderr (или в журнале) целиком, как прежде.
         output.note(&checked.report());
-        return Err(refuse(
-            4,
-            code::MESSAGE_REFUSED,
-            "message is not in the required form (decision 8)",
-        ));
+        // Вердикт несёт код и текст первой причины, а не общий отказ: у каждой
+        // причины своё исправление (ADR-2026-064).
+        let more = checked.problems.len() - 1;
+        let reason = if more > 0 {
+            format!("{} (and {more} more)", first.text)
+        } else {
+            first.text.clone()
+        };
+        return Err(refuse(4, first.code, reason));
     }
 
     let _lock = Lock::acquire(&repo.git_dir.join(layout::COMMIT_LOCK), args.timeout)
@@ -251,11 +284,13 @@ fn commit(args: &Args) -> Result<String, Refusal> {
         let mut add = git::command(root);
         add.args(["add", "-A", "--"]).args(&to_add);
         if !output.run(&mut add) {
-            return Err(refuse(
+            let mut refusal = refuse(
                 1,
                 code::GIT_ADD_FAILED,
                 "git add failed on the listed paths",
-            ));
+            );
+            refusal.lines = cause::evidence(&output.text());
+            return Err(refusal);
         }
     }
     let staged = git::command(root)
@@ -283,11 +318,19 @@ fn commit(args: &Args) -> Result<String, Refusal> {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
-        return Err(refuse(
-            4,
-            code::COMMIT_FAILED,
-            "git commit created no commit: a hook refused or git itself failed (see the output)",
-        ));
+        // Причина — в выводе хука: последняя строка калитки или первая причина
+        // проверки сообщения; без неё остаётся общий отказ.
+        let text = output.text();
+        let mut refusal = match cause::from_output(&text) {
+            Some(found) => refuse(4, found.code, found.reason),
+            None => refuse(
+                4,
+                code::COMMIT_FAILED,
+                "git commit created no commit: a hook refused or git itself failed (see the output)",
+            ),
+        };
+        refusal.lines = cause::evidence(&text);
+        return Err(refusal);
     }
     git::read(root, &["rev-parse", "--short", "HEAD"]).ok_or_else(|| {
         refuse(
@@ -317,15 +360,22 @@ fn removed_from_index(root: &Path, path: &std::ffi::OsStr) -> bool {
     !listed(&["ls-files", "--cached"]) && listed(&["ls-tree", "-r", "--name-only", "HEAD"])
 }
 
-/// Куда идёт вывод git и хуков: в журнал или на терминал.
+/// Куда идёт вывод git и хуков: в журнал или на терминал с копией в памяти.
 struct Output {
     log: Option<File>,
+    path: Option<PathBuf>,
+    /// Копия вывода, когда журнала нет: по ней находится причина отказа хука.
+    seen: Mutex<String>,
 }
 
 impl Output {
     fn open(path: Option<&Path>) -> Result<Output, Refusal> {
         let Some(path) = path else {
-            return Ok(Output { log: None });
+            return Ok(Output {
+                log: None,
+                path: None,
+                seen: Mutex::new(String::new()),
+            });
         };
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(|_| {
@@ -343,7 +393,11 @@ impl Output {
                 format!("cannot open log {}", path.display()),
             )
         })?;
-        Ok(Output { log: Some(log) })
+        Ok(Output {
+            log: Some(log),
+            path: Some(path.to_path_buf()),
+            seen: Mutex::new(String::new()),
+        })
     }
 
     /// Собственное сообщение инструмента.
@@ -356,6 +410,20 @@ impl Output {
         }
     }
 
+    /// Всё, что напечатали git и хуки: из журнала или из копии в памяти.
+    fn text(&self) -> String {
+        match &self.path {
+            Some(path) => fs::read(path)
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .unwrap_or_default(),
+            None => self
+                .seen
+                .lock()
+                .map(|seen| seen.clone())
+                .unwrap_or_default(),
+        }
+    }
+
     /// Запускает команду с выводом в журнал или на терминал; успех — код 0.
     fn run(&self, command: &mut Command) -> bool {
         if let Some(log) = &self.log {
@@ -363,32 +431,42 @@ impl Output {
                 return false;
             };
             command.stdout(out).stderr(err);
+            return command.status().is_ok_and(|status| status.success());
         }
-        command.status().is_ok_and(|status| status.success())
+        // Без журнала вывод идёт на терминал сразу и копируется в память.
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let Ok(mut child) = command.spawn() else {
+            return false;
+        };
+        let (out, err) = (child.stdout.take(), child.stderr.take());
+        std::thread::scope(|scope| {
+            scope.spawn(|| self.tee(out, false));
+            scope.spawn(|| self.tee(err, true));
+        });
+        child.wait().is_ok_and(|status| status.success())
     }
-}
 
-/// Строка журнала, которую стоит показать при отказе.
-fn is_refusal_line(line: &str) -> bool {
-    ["GATE FAIL", "SELFTEST FAIL", "refused", "FAILED"]
-        .iter()
-        .any(|marker| line.contains(marker))
-        || line.starts_with("  - ")
-        || has_error_marker(line)
-}
-
-/// `error:` или `error[E0000]:` в строке.
-fn has_error_marker(line: &str) -> bool {
-    line.match_indices("error").any(|(at, _)| {
-        let rest = &line[at + "error".len()..];
-        rest.starts_with(':')
-            || rest
-                .strip_prefix("[E")
-                .and_then(|rest| rest.split_once("]:"))
-                .is_some_and(|(digits, _)| {
-                    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
-                })
-    })
+    /// Строки потока — на терминал и в копию.
+    fn tee(&self, stream: Option<impl Read>, to_stderr: bool) {
+        let Some(stream) = stream else { return };
+        let mut reader = BufReader::new(stream);
+        let mut line = Vec::new();
+        while reader
+            .read_until(b'\n', &mut line)
+            .is_ok_and(|read| read > 0)
+        {
+            let text = String::from_utf8_lossy(&line);
+            if to_stderr {
+                eprint!("{text}");
+            } else {
+                print!("{text}");
+            }
+            if let Ok(mut seen) = self.seen.lock() {
+                seen.push_str(&text);
+            }
+            line.clear();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -416,22 +494,5 @@ mod tests {
         assert!(reason.contains("seconds"), "{reason}");
         let (_, reason) = refusal(&["-F", "Cargo.toml", "--"]).unwrap();
         assert!(reason.contains("no paths listed"), "{reason}");
-    }
-
-    #[test]
-    fn refusal_lines_are_recognised() {
-        for line in [
-            "GATE FAIL: cargo clippy -D warnings (code 101)",
-            "msg-check: message refused (commit rules):",
-            "  - subject ends with a period",
-            "error[E0308]: mismatched types",
-            "error: could not compile",
-            "test attacks::e1 ... FAILED",
-        ] {
-            assert!(is_refusal_line(line), "{line}");
-        }
-        for line in ["Compiling dacc-core", "warning: unused", "errors are fine"] {
-            assert!(!is_refusal_line(line), "{line}");
-        }
     }
 }

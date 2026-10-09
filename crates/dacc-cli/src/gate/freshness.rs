@@ -4,7 +4,7 @@
 //! предмета: он называется невыполненным, чтобы проект, не заводивший файл, не
 //! отказывал калитке.
 
-use super::{fail, Fail, Gate};
+use super::{Fail, Gate};
 use crate::{code, rules_emit};
 use std::fs;
 
@@ -21,9 +21,11 @@ impl Gate {
         // Нечитаемый файл сверяется как пустой, как в `emit all --check`.
         let committed = fs::read_to_string(&path).unwrap_or_default();
         if committed != crate::access::directives(&self.config) {
-            return Err(fail(
-                "directives: AGENTS.md is stale — run cargo dacc emit all",
-            ));
+            return Err(Fail {
+                step: "directives: AGENTS.md is stale — run cargo dacc emit all".to_owned(),
+                refusal: code::DIRECTIVES_STALE,
+                exit_code: 1,
+            });
         }
         self.passed += 1;
         Ok(())

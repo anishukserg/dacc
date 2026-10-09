@@ -143,7 +143,13 @@ pub fn run_with_verdict(args: &[OsString]) -> (u8, String) {
             Format::Json => (0, verdict.json()),
         },
         Err(fail) => match format {
-            Format::Text | Format::Xml => (fail.exit_code, fail.text()),
+            Format::Text | Format::Xml => {
+                // Исправление — перед вердиктом, вердикт остаётся последней строкой.
+                if let Some(line) = fail.fix_line() {
+                    println!("{line}");
+                }
+                (fail.exit_code, fail.text())
+            }
             Format::Json => (fail.exit_code, fail.json()),
         },
     };
@@ -172,8 +178,10 @@ pub(crate) fn land_args(root: &Path, commit: &str, tree: &Path) -> Vec<OsString>
 
 /// Калитка для доказательства: код возврата, человекочитаемый вердикт и
 /// структурный вердикт (решение 22), если калитка прошла. Печатает прозу на
-/// stdout — структура уходит только возвратом.
-pub fn run_for_proof(args: &[OsString]) -> (u8, String, Option<Verdict>) {
+/// stdout — структура уходит только возвратом. `show_fix` печатает перед
+/// отказом строку `fix:`; приземление работы её не печатает: исправление
+/// называет отказ самой команды.
+pub fn run_for_proof(args: &[OsString], show_fix: bool) -> (u8, String, Option<Verdict>) {
     let outcome = Args::parse(args)
         .and_then(|args| Gate::open(&args))
         .and_then(Gate::check);
@@ -184,6 +192,9 @@ pub fn run_for_proof(args: &[OsString]) -> (u8, String, Option<Verdict>) {
             (0, prose, Some(verdict))
         }
         Err(fail) => {
+            if let Some(line) = fail.fix_line().filter(|_| show_fix) {
+                println!("{line}");
+            }
             let prose = fail.text();
             println!("{prose}");
             (fail.exit_code, prose, None)

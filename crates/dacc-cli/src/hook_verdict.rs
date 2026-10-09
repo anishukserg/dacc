@@ -2,6 +2,13 @@
 //! JSON — человекочитаемая строка GATE, и отказ печатается отказом (работа
 //! w-hook-verdict-prose).
 
+/// Строка `fix:` для отказа калитки по строке прозы `GATE FAIL: …`: пусто для
+/// успеха и для шага без механического исправления.
+pub(crate) fn fix_line(prose: &str) -> Option<String> {
+    let (step, code) = crate::cause::gate_fail(prose)?;
+    crate::render::fix_line(code?, &step)
+}
+
 /// Короткий человекочитаемый вердикт из JSON-вердикта внешней калитки: проза
 /// для терминала и доказательства, структура уходит отдельно.
 pub(crate) fn prose_from_json(json: &str) -> String {
