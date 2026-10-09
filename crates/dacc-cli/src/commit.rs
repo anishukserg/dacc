@@ -1,12 +1,18 @@
 //! Коммит по решению 8.
 //!
 //! ```text
-//! cargo dacc commit -F <message> [--log <file>] [--timeout <seconds>] [--format json|text] -- <paths…>
+//! cargo dacc commit (-F <message> | -m <text>…) [--log <file>] [--timeout <seconds>] [--format json|text] [-- <paths…>]
 //! ```
 //!
-//! Сообщение проверяется по форме до блокировки и хуков. Пути перечисляются
-//! явно — новые, изменённые и удалённые, от корня репозитория; коммитятся ровно
-//! они. Параллельный коммит ждёт блокировку, а не отказывает. С `--log` вывод
+//! Сообщение — файл `-F` или повторяемый `-m`, как в git: части склеиваются
+//! пустыми строками; `-m` вместе с `-F` — отказ по использованию. Оно
+//! проверяется по форме до блокировки и хуков. Пути от корня репозитория —
+//! новые, изменённые и удалённые; коммитятся ровно они. Без `--` и путей
+//! берутся изменённые и удалённые отслеживаемые файлы (`git diff --name-only
+//! HEAD` вместе с индексом); неотслеживаемый файл коммитится, только если
+//! назван. Путь во вложенном репозитории (каталог с `.git`-файлом или
+//! каталогом) — отказ `nested-repository`: git записал бы его как gitlink.
+//! Проверка одна для явных путей и для набора по умолчанию. Параллельный коммит ждёт блокировку, а не отказывает. С `--log` вывод
 //! git и хуков уходит в файл, на терминал — строки отказа и вердикт.
 //!
 //! Код возврата: 0 — коммит создан; 1 — git add упал; 2 — неверные аргументы
@@ -28,11 +34,15 @@ use crate::render::Report;
 use crate::{cause, git, layout, message, next_step};
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::process::Stdio;
 use std::time::Duration;
+
+mod output;
+mod paths;
+
+use output::Output;
+use paths::{default_paths, nested_refusal, nested_repository, removed_from_index};
 
 /// Сколько ждать блокировку по умолчанию.
 pub(crate) const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
@@ -52,11 +62,11 @@ pub(crate) fn run_tailed(args: &[OsString], tail: &dyn Fn() -> String) -> u8 {
         Err(refusal) => return refusal.print(None, format),
     };
     match commit(&args) {
-        Ok(sha) => {
+        Ok((sha, paths)) => {
             match format {
                 Format::Text | Format::Xml => {
                     print!("{}", tail());
-                    if let Some(next) = next_after(&args) {
+                    if let Some(next) = next_after(&args, &paths) {
                         println!("next: {next}");
                     }
                     println!("COMMIT OK {sha}");
@@ -70,19 +80,45 @@ pub(crate) fn run_tailed(args: &[OsString], tail: &dyn Fn() -> String) -> u8 {
 }
 
 /// Следующая команда ритуала по сообщению и путям созданного коммита.
-fn next_after(args: &Args) -> Option<String> {
-    let text = fs::read_to_string(&args.message).ok()?;
+fn next_after(args: &Args, paths: &[OsString]) -> Option<String> {
+    let text = args.message.text()?;
     let repo = git::Repo::discover(Path::new(".")).ok()?;
     let journal = repo.config.journal_file();
-    let journal_commit = args
-        .paths
+    let journal_commit = paths
         .iter()
         .any(|path| path.to_str() == Some(journal.as_str()));
     next_step::after_commit(&text, journal_commit)
 }
 
+/// Откуда берётся сообщение коммита.
+enum Message {
+    /// Готовый файл (`-F`).
+    File(PathBuf),
+    /// Части `-m`, склеиваемые пустыми строками.
+    Inline(Vec<String>),
+}
+
+impl Message {
+    /// Текст сообщения; `None` — файл не читается.
+    fn text(&self) -> Option<String> {
+        match self {
+            Message::File(path) => fs::read_to_string(path).ok(),
+            Message::Inline(parts) => Some(format!("{}\n", parts.join("\n\n"))),
+        }
+    }
+}
+
+/// Файл сообщения `-m` в каталоге git; удаляется при выходе из коммита.
+struct InlineFile(PathBuf);
+
+impl Drop for InlineFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
 struct Args {
-    message: PathBuf,
+    message: Message,
     log: Option<PathBuf>,
     timeout: Duration,
     paths: Vec<OsString>,
@@ -91,6 +127,7 @@ struct Args {
 impl Args {
     fn parse(args: &[OsString]) -> Result<Args, Refusal> {
         let mut message = None;
+        let mut inline: Vec<String> = Vec::new();
         let mut log = None;
         let mut timeout = DEFAULT_TIMEOUT;
         let mut rest = args;
@@ -98,6 +135,13 @@ impl Args {
             match rest {
                 [flag, value, tail @ ..] if flag.to_str() == Some("-F") => {
                     message = Some(PathBuf::from(value));
+                    rest = tail;
+                }
+                [flag, value, tail @ ..] if flag.to_str() == Some("-m") => {
+                    let part = value
+                        .to_str()
+                        .ok_or_else(|| refuse(2, code::USAGE, "-m value is not UTF-8"))?;
+                    inline.push(part.to_owned());
                     rest = tail;
                 }
                 [flag, value, tail @ ..] if flag.to_str() == Some("--log") => {
@@ -128,7 +172,7 @@ impl Args {
                 [flag]
                     if matches!(
                         flag.to_str(),
-                        Some("-F" | "--log" | "--timeout" | "--format")
+                        Some("-F" | "-m" | "--log" | "--timeout" | "--format")
                     ) =>
                 {
                     return Err(refuse(
@@ -149,23 +193,32 @@ impl Args {
                 }
             }
         }
-        let message = message
-            .map(|path| absolute(&path))
-            .filter(|path| File::open(path).is_ok())
-            .ok_or_else(|| {
-                refuse(
-                    2,
-                    code::MESSAGE_FILE_REQUIRED,
-                    "-F <readable message file> is required",
-                )
-            })?;
-        if rest.is_empty() {
+        if message.is_some() && !inline.is_empty() {
             return Err(refuse(
                 2,
-                code::NO_PATHS_LISTED,
-                "no paths listed: committing everything changed is refused",
+                code::USAGE,
+                "-m and -F are alternatives: pass the message once, as a file or as -m parts",
             ));
         }
+        let required = || {
+            refuse(
+                2,
+                code::MESSAGE_FILE_REQUIRED,
+                "-F <readable message file> or -m <message> is required",
+            )
+        };
+        let message = match message {
+            Some(path) => {
+                let path = absolute(&path);
+                if File::open(&path).is_err() {
+                    return Err(required());
+                }
+                Message::File(path)
+            }
+            None if !inline.is_empty() => Message::Inline(inline),
+            None => return Err(required()),
+        };
+        // Пустой список — пути по умолчанию; их находит commit() под блокировкой.
         Ok(Args {
             message,
             log,
@@ -237,23 +290,46 @@ impl Refusal {
     }
 }
 
-fn commit(args: &Args) -> Result<String, Refusal> {
+fn commit(args: &Args) -> Result<(String, Vec<OsString>), Refusal> {
     let repo = git::Repo::discover(Path::new("."))
         .map_err(|problem| refuse(2, code::REPO_DISCOVER, problem))?;
     let root = repo.root.as_path();
     let output = Output::open(args.log.as_deref())?;
 
-    let text = fs::read_to_string(&args.message).map_err(|_| {
+    // Явные пути проверяются на вложенные репозитории до всего остального.
+    if let Some(nested) = nested_repository(root, &args.paths) {
+        return Err(nested_refusal(&nested));
+    }
+
+    let text = args.message.text().ok_or_else(|| {
         refuse(
             2,
             code::MESSAGE_FILE_REQUIRED,
-            "-F <readable message file> is required",
+            "-F <readable message file> or -m <message> is required",
         )
     })?;
+    // Сообщение `-m` кладётся во временный файл в каталоге git: хуки и git
+    // читают сообщение файлом. Файл убирается при выходе.
+    let (message_path, _inline_file) = match &args.message {
+        Message::File(path) => (path.clone(), None),
+        Message::Inline(_) => {
+            let path = repo
+                .git_dir
+                .join(format!("DACC_COMMIT_MSG.{}", std::process::id()));
+            fs::write(&path, &text).map_err(|_| {
+                refuse(
+                    2,
+                    code::MESSAGE_FILE_REQUIRED,
+                    "the -m message cannot be written into the git directory",
+                )
+            })?;
+            (path.clone(), Some(InlineFile(path)))
+        }
+    };
     // Форма темы — по рабочему дереву, до блокировки и до первого коммита,
     // когда в индексе правил ещё нет (решение 8). Основание проверяет хук
     // commit-msg по индексу.
-    let checked = message::check_dir(root, &text, Some(&args.message))
+    let checked = message::check_dir(root, &text, Some(&message_path))
         .map_err(|problem| refuse(2, code::MESSAGE_CONFIG, problem))?;
     if let Some(first) = checked.problems.first() {
         // Отчёт проверки остаётся в stderr (или в журнале) целиком, как прежде.
@@ -272,11 +348,29 @@ fn commit(args: &Args) -> Result<String, Refusal> {
     let _lock = Lock::acquire(&repo.git_dir.join(layout::COMMIT_LOCK), args.timeout)
         .map_err(|problem| refuse(3, code::LOCK_NOT_ACQUIRED, problem))?;
 
+    // Без путей — изменённые и удалённые отслеживаемые файлы (под блокировкой,
+    // чтобы набор не менялся между выбором и коммитом).
+    let paths: Vec<OsString> = if args.paths.is_empty() {
+        let defaults = default_paths(root);
+        if defaults.is_empty() {
+            return Err(refuse(
+                2,
+                code::NO_PATHS_LISTED,
+                "no paths listed and no modified tracked files to commit by default",
+            ));
+        }
+        if let Some(nested) = nested_repository(root, &defaults) {
+            return Err(nested_refusal(&nested));
+        }
+        defaults
+    } else {
+        args.paths.clone()
+    };
+
     // Путь, удалённый через `git rm`, уже убран и из рабочего дерева, и из
     // индекса: git add по нему не находит ничего и отказывает. Его удаление уже
     // в индексе, поэтому в git add он не передаётся, а в коммит — передаётся.
-    let to_add: Vec<&OsString> = args
-        .paths
+    let to_add: Vec<&OsString> = paths
         .iter()
         .filter(|path| !removed_from_index(root, path))
         .collect();
@@ -295,7 +389,7 @@ fn commit(args: &Args) -> Result<String, Refusal> {
     }
     let staged = git::command(root)
         .args(["diff", "--cached", "--quiet", "--"])
-        .args(&args.paths)
+        .args(&paths)
         .status();
     if staged.is_ok_and(|status| status.code() == Some(0)) {
         return Err(refuse(
@@ -308,13 +402,13 @@ fn commit(args: &Args) -> Result<String, Refusal> {
     let mut commit = git::command(root);
     commit
         .args(["commit", "--only", "--cleanup=strip", "-F"])
-        .arg(&args.message)
+        .arg(&message_path)
         .arg("--")
-        .args(&args.paths);
+        .args(&paths);
     if !output.run(&mut commit) {
         let _ = git::command(root)
             .args(["reset", "-q", "--"])
-            .args(&args.paths)
+            .args(&paths)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
@@ -332,141 +426,17 @@ fn commit(args: &Args) -> Result<String, Refusal> {
         refusal.lines = cause::evidence(&text);
         return Err(refusal);
     }
-    git::read(root, &["rev-parse", "--short", "HEAD"]).ok_or_else(|| {
-        refuse(
-            4,
-            code::HEAD_NOT_READ,
-            "commit created, but HEAD cannot be read",
-        )
-    })
-}
-
-/// Путь удалён через `git rm`: его нет ни в рабочем дереве, ни в индексе, но он
-/// есть в HEAD. Путь, неизвестный git вовсе, сюда не относится — git add
-/// отвергнет его как опечатку.
-fn removed_from_index(root: &Path, path: &std::ffi::OsStr) -> bool {
-    if root.join(path).exists() {
-        return false;
-    }
-    let listed = |args: &[&str]| {
-        git::command(root)
-            .args(args)
-            .arg("--")
-            .arg(path)
-            .stderr(Stdio::null())
-            .output()
-            .is_ok_and(|out| out.status.success() && !out.stdout.is_empty())
-    };
-    !listed(&["ls-files", "--cached"]) && listed(&["ls-tree", "-r", "--name-only", "HEAD"])
-}
-
-/// Куда идёт вывод git и хуков: в журнал или на терминал с копией в памяти.
-struct Output {
-    log: Option<File>,
-    path: Option<PathBuf>,
-    /// Копия вывода, когда журнала нет: по ней находится причина отказа хука.
-    seen: Mutex<String>,
-}
-
-impl Output {
-    fn open(path: Option<&Path>) -> Result<Output, Refusal> {
-        let Some(path) = path else {
-            return Ok(Output {
-                log: None,
-                path: None,
-                seen: Mutex::new(String::new()),
-            });
-        };
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir).map_err(|_| {
-                refuse(
-                    2,
-                    code::LOG_NOT_OPEN,
-                    format!("cannot create a directory for {}", path.display()),
-                )
-            })?;
-        }
-        let log = File::create(path).map_err(|_| {
+    // Действующий набор путей (явный или по умолчанию) уходит вызывающему: по
+    // нему определяется следующий шаг ритуала.
+    git::read(root, &["rev-parse", "--short", "HEAD"])
+        .map(|sha| (sha, paths))
+        .ok_or_else(|| {
             refuse(
-                2,
-                code::LOG_NOT_OPEN,
-                format!("cannot open log {}", path.display()),
+                4,
+                code::HEAD_NOT_READ,
+                "commit created, but HEAD cannot be read",
             )
-        })?;
-        Ok(Output {
-            log: Some(log),
-            path: Some(path.to_path_buf()),
-            seen: Mutex::new(String::new()),
         })
-    }
-
-    /// Собственное сообщение инструмента.
-    fn note(&self, text: &str) {
-        match self.log.as_ref() {
-            Some(mut log) => {
-                let _ = log.write_all(text.as_bytes());
-            }
-            None => eprint!("{text}"),
-        }
-    }
-
-    /// Всё, что напечатали git и хуки: из журнала или из копии в памяти.
-    fn text(&self) -> String {
-        match &self.path {
-            Some(path) => fs::read(path)
-                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-                .unwrap_or_default(),
-            None => self
-                .seen
-                .lock()
-                .map(|seen| seen.clone())
-                .unwrap_or_default(),
-        }
-    }
-
-    /// Запускает команду с выводом в журнал или на терминал; успех — код 0.
-    fn run(&self, command: &mut Command) -> bool {
-        if let Some(log) = &self.log {
-            let (Ok(out), Ok(err)) = (log.try_clone(), log.try_clone()) else {
-                return false;
-            };
-            command.stdout(out).stderr(err);
-            return command.status().is_ok_and(|status| status.success());
-        }
-        // Без журнала вывод идёт на терминал сразу и копируется в память.
-        command.stdout(Stdio::piped()).stderr(Stdio::piped());
-        let Ok(mut child) = command.spawn() else {
-            return false;
-        };
-        let (out, err) = (child.stdout.take(), child.stderr.take());
-        std::thread::scope(|scope| {
-            scope.spawn(|| self.tee(out, false));
-            scope.spawn(|| self.tee(err, true));
-        });
-        child.wait().is_ok_and(|status| status.success())
-    }
-
-    /// Строки потока — на терминал и в копию.
-    fn tee(&self, stream: Option<impl Read>, to_stderr: bool) {
-        let Some(stream) = stream else { return };
-        let mut reader = BufReader::new(stream);
-        let mut line = Vec::new();
-        while reader
-            .read_until(b'\n', &mut line)
-            .is_ok_and(|read| read > 0)
-        {
-            let text = String::from_utf8_lossy(&line);
-            if to_stderr {
-                eprint!("{text}");
-            } else {
-                print!("{text}");
-            }
-            if let Ok(mut seen) = self.seen.lock() {
-                seen.push_str(&text);
-            }
-            line.clear();
-        }
-    }
 }
 
 #[cfg(test)]
@@ -492,7 +462,11 @@ mod tests {
         assert!(reason.contains("unknown argument a"), "{reason}");
         let (_, reason) = refusal(&["-F", "Cargo.toml", "--timeout", "x", "--", "a"]).unwrap();
         assert!(reason.contains("seconds"), "{reason}");
-        let (_, reason) = refusal(&["-F", "Cargo.toml", "--"]).unwrap();
-        assert!(reason.contains("no paths listed"), "{reason}");
+        // Пустой список путей — набор по умолчанию, а не отказ разбора.
+        assert!(refusal(&["-F", "Cargo.toml", "--"]).is_none());
+        assert!(refusal(&["-m", "тема"]).is_none());
+        let (code, reason) = refusal(&["-m", "тема", "-F", "Cargo.toml"]).unwrap();
+        assert_eq!(code, 2);
+        assert!(reason.contains("alternatives"), "{reason}");
     }
 }

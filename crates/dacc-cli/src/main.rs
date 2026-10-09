@@ -2,7 +2,7 @@
 //! of DACC.
 //!
 //! ```text
-//! cargo dacc commit -F <message> [--log <file>] [--timeout <seconds>] -- <paths…>
+//! cargo dacc commit (-F <message-file> | -m <text>…) [--log <file>] [--timeout <seconds>] [-- <paths…>]
 //! cargo dacc msg-check [--form-only] <message> | --range <range>
 //! cargo dacc gate [--repo <directory>] [--journal-only] [<tree>]
 //! cargo dacc hook pre-commit | commit-msg <message> | pre-push <remote> <url>
@@ -74,7 +74,7 @@ use std::process::ExitCode;
 
 const USAGE: &str = "cargo dacc — commit rules and the DACC journal (decisions 8, 14 and 15)
 
-  cargo dacc commit -F <message> [--log <file>] [--timeout <seconds>] -- <paths…>
+  cargo dacc commit (-F <message-file> | -m <text>…) [--log <file>] [--timeout <seconds>] [-- <paths…>]
   cargo dacc msg-check [--form-only] <message> | --range <range>
   cargo dacc map [--format json|xml]
   cargo dacc where --file <path> [--format json|xml]
