@@ -58,18 +58,17 @@ pub(crate) fn landing(doc: &Path) -> Admission {
 /// `name` в `rights` — `landing` или `loosen`. Незаявленный профиль не
 /// получает ни одного.
 pub(crate) fn right(doc: &Path, name: &'static str) -> Admission {
-    let Some(profile) = std::env::var_os("DACC_EXECUTOR") else {
+    let Some(profile) = crate::executor::profile(doc) else {
         return Admission {
             declared: false,
             profile: String::new(),
             identity: String::new(),
             required: name,
             allowed: false,
-            reason: "no executor profile declared: set DACC_EXECUTOR to an admission record"
+            reason: "no executor profile declared: set git config dacc.executor <profile> (or DACC_EXECUTOR) to an admission record"
                 .to_owned(),
         };
     };
-    let profile = profile.to_string_lossy().into_owned();
     let mut record_text = None;
     for (id, text) in records(&doc.join("admission")) {
         if id == profile {
@@ -119,18 +118,17 @@ pub(crate) fn right(doc: &Path, name: &'static str) -> Admission {
 /// требует; незаявленный профиль допуска не получает — допуск не берётся
 /// пожеланием.
 pub(super) fn verdict(doc: &Path, works: &[Work]) -> Admission {
-    let Some(profile) = std::env::var_os("DACC_EXECUTOR") else {
+    let Some(profile) = crate::executor::profile(doc) else {
         return Admission {
             declared: false,
             profile: String::new(),
             identity: String::new(),
             required: "authorship",
             allowed: false,
-            reason: "no executor profile declared: set DACC_EXECUTOR to an admission record"
+            reason: "no executor profile declared: set git config dacc.executor <profile> (or DACC_EXECUTOR) to an admission record"
                 .to_owned(),
         };
     };
-    let profile = profile.to_string_lossy().into_owned();
     let mut record_text = None;
     for (id, text) in records(&doc.join("admission")) {
         if id == profile {

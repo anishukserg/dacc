@@ -59,6 +59,7 @@ pub const RED_BEFORE_UNKNOWN: Code = "red-before-unknown";
 pub const RED_BEFORE_NOT_TEST_FILE: Code = "red-before-not-test-file";
 pub const RED_BEFORE_GREEN: Code = "red-before-green";
 pub const RED_BEFORE_NOT_RUN: Code = "red-before-not-run";
+pub const RED_BEFORE_NONE_FOUND: Code = "red-before-none-found";
 pub const PROOF_REPEATED: Code = "proof-kind-repeated";
 pub const IMPORT_UNATTESTED: Code = "import-unattested";
 pub const IMPORT_NO_COMMIT: Code = "import-no-commit";
@@ -223,6 +224,10 @@ pub const ALL: &[(&str, &str)] = &[
     (
         RED_BEFORE_NOT_RUN,
         "work: the RedBefore test cannot be run on the parent of the commit",
+    ),
+    (
+        RED_BEFORE_NONE_FOUND,
+        "work: no test added or changed by the commit fails on its parent",
     ),
     (SLICE_ID, "slice: the id is not of the form s-slug"),
     (SLICE_NO_WORKS, "slice: the slice has no works"),

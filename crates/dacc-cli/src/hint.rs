@@ -19,7 +19,7 @@ pub(crate) enum Hint {
 
 use Hint::{Derive, Fix, No};
 
-const EXECUTOR: &str = "set DACC_EXECUTOR (or git config dacc.executor once w-executor-config lands) to a profile with the right";
+const EXECUTOR: &str = "git config dacc.executor <profile>  # a profile that holds the right; DACC_EXECUTOR overrides it";
 const PROOF_FORM: &str = "--red-before <bin>::<fn>";
 
 /// Таблица подсказок: код отказа и его исправление.
@@ -70,6 +70,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::RED_BEFORE_UNKNOWN, Fix(PROOF_FORM)),
     (code::RED_BEFORE_NOT_TEST_FILE, Fix("move the test into a file under tests/, then pass --red-before <bin>::<fn>")),
     (code::RED_BEFORE_GREEN, Fix("write the test first and see it fail on the parent; then pass --red-before <bin>::<fn>")),
+    (code::RED_BEFORE_NONE_FOUND, Fix("write the test first in a file under tests/ and see it fail on the parent, or name one: --red-before <bin>::<fn>")),
     (code::RED_BEFORE_NOT_RUN, No("the test cannot be run on the parent commit; the reason says why")),
     (code::IMPORT_UNATTESTED, Fix("attest each landing: cargo dacc journal import --work <w-slug> --land <work>[=<commit>]")),
     (code::IMPORT_NO_COMMIT, Fix("attest the commit: cargo dacc journal import --work <w-slug> --land <work>=<commit>")),

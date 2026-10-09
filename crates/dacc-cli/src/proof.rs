@@ -14,7 +14,7 @@
 //! доказывает.
 
 use crate::code::{self, Code};
-use crate::{gate, git, hooks, layout};
+use crate::{git, layout, red_detect};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -139,39 +139,9 @@ pub fn red_before_proves(repo: &git::Repo, commit: &str, subject: &str) -> Resul
             ),
         ));
     }
-    let not_run = |reason: String| (code::RED_BEFORE_NOT_RUN, reason);
-    let parent = git::read(
-        root,
-        &["rev-parse", "--verify", "--quiet", &format!("{commit}^")],
-    )
-    .ok_or_else(|| {
-        not_run(format!(
-            "commit {} has no parent to run the RedBefore test on",
-            short(commit)
-        ))
-    })?;
-    if !git::succeeds(
-        root,
-        &["cat-file", "-e", &format!("{parent}:{}", layout::MANIFEST)],
-    ) {
-        return Err(not_run(format!(
-            "parent {} has no {}: a red run cannot be told from a tree that does not build at all",
-            short(&parent),
-            layout::MANIFEST
-        )));
-    }
-    let tree = repo.git_dir.join(RED_TREE);
-    let prepared = hooks::export_commit(repo, &parent, &tree)
-        .and_then(|()| overlay_tests(root, &parent, commit, &tree));
-    prepared.map_err(|problem| not_run(format!("parent tree is not prepared: {problem}")))?;
-    let output = gate::cargo_command(&tree, &root.join(RED_TARGET))
-        .args(["test", "--locked", "--offline", "--no-fail-fast", name])
-        .stdin(Stdio::null())
-        .output();
-    let _ = fs::remove_dir_all(&tree);
-    let output = output.map_err(|error| not_run(format!("cargo test did not start: {error}")))?;
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    match classify(name, output.status.success(), &stdout) {
+    let parent = red_detect::parent_of(repo, commit)?;
+    let run = red_detect::run_on_parent(repo, commit, &parent, &[name])?;
+    match classify(name, run.success, &run.stdout) {
         Outcome::Red => Ok(()),
         Outcome::Green => Err((
             code::RED_BEFORE_GREEN,
@@ -190,11 +160,7 @@ pub fn red_before_proves(repo: &git::Repo, commit: &str, subject: &str) -> Resul
     }
 }
 
-/// Каталог выгрузки родителя в каталоге git и каталог сборки красного прогона.
-const RED_TREE: &str = "dacc-red-tree";
-const RED_TARGET: &str = "target/gate-red";
-
-fn short(sha: &str) -> &str {
+pub(crate) fn short(sha: &str) -> &str {
     &sha[..sha.len().min(12)]
 }
 
@@ -224,48 +190,12 @@ fn test_fn_files(root: &Path, commit: &str, name: &str) -> Vec<String> {
 
 /// Тестовый файл: в пути есть каталог `tests`, либо имя файла — `tests.rs` или
 /// `*_tests.rs`. Только такие файлы накладываются на родителя.
-fn is_test_file(path: &str) -> bool {
+pub(crate) fn is_test_file(path: &str) -> bool {
     let mut parts: Vec<&str> = path.split('/').collect();
     let Some(file) = parts.pop().and_then(|file| file.strip_suffix(".rs")) else {
         return false;
     };
     parts.contains(&"tests") || file == "tests" || file.ends_with("_tests")
-}
-
-/// Дерево родителя получает поверх себя тестовые файлы, которые коммит добавил,
-/// и изменённые тестовые файлы, несущие тесты: красный тест исполняется без
-/// починки, но со своим файлом. Изменённый вспомогательный модуль без тестов
-/// не накладывается — в нём может лежать сама починка (работа
-/// w-red-before-support).
-fn overlay_tests(root: &Path, parent: &str, commit: &str, tree: &Path) -> Result<(), String> {
-    let changed = git::command(root)
-        .args(["diff-tree", "-r", "--no-renames", "--name-status", "-z"])
-        .args(["--diff-filter=AM", parent, commit])
-        .output()
-        .map_err(|error| error.to_string())?;
-    let listing = String::from_utf8_lossy(&changed.stdout).into_owned();
-    let mut fields = listing.split('\0');
-    while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
-        if !is_test_file(path) {
-            continue;
-        }
-        let blob = git::command(root)
-            .args(["cat-file", "blob", &format!("{commit}:{path}")])
-            .output()
-            .map_err(|error| error.to_string())?;
-        let target = tree.join(path);
-        if !blob.status.success() {
-            return Err(format!("{path} is not read from the commit"));
-        }
-        if status == "M" && !carries_tests(&String::from_utf8_lossy(&blob.stdout)) {
-            continue;
-        }
-        if let Some(dir) = target.parent() {
-            fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-        }
-        fs::write(&target, &blob.stdout).map_err(|error| error.to_string())?;
-    }
-    Ok(())
 }
 
 /// Итог красного прогона для названного теста.
@@ -280,21 +210,7 @@ enum Outcome {
 /// упал; `... ok` — прошёл, и чужое падение (имя — часть другого имени) его не
 /// делает красным. Нет строк теста: код 0 — отбор пуст, иначе сборка не прошла.
 fn classify(name: &str, success: bool, stdout: &str) -> Outcome {
-    let (mut passed, mut failed) = (false, false);
-    let tail = format!("::{name}");
-    for line in stdout.lines() {
-        let Some((path, status)) = line
-            .strip_prefix("test ")
-            .and_then(|l| l.rsplit_once(" ... "))
-        else {
-            continue;
-        };
-        if path != name && !path.ends_with(&tail) {
-            continue;
-        }
-        passed |= status.starts_with("ok");
-        failed |= status.starts_with("FAILED");
-    }
+    let (passed, failed) = red_detect::status(name, stdout);
     match (failed, passed, success) {
         (true, _, _) | (false, false, false) => Outcome::Red,
         (false, true, _) => Outcome::Green,
@@ -326,7 +242,7 @@ fn attribute(text: &str) -> Attribute {
 }
 
 /// Файл несёт хотя бы один тест: строка начинается с атрибута теста.
-fn carries_tests(text: &str) -> bool {
+pub(crate) fn carries_tests(text: &str) -> bool {
     text.lines()
         .map(str::trim_start)
         .filter(|line| line.starts_with("#["))
@@ -335,7 +251,7 @@ fn carries_tests(text: &str) -> bool {
 
 /// Строка без атрибутов в её начале: `#[test] fn f()` — функция с атрибутом в
 /// той же строке. Атрибуты возвращаются первыми.
-fn split_inline(line: &str) -> (Vec<&str>, &str) {
+pub(crate) fn split_inline(line: &str) -> (Vec<&str>, &str) {
     let (mut attributes, mut rest) = (Vec::new(), line.trim_start());
     while rest.starts_with("#[") {
         let Some(end) = rest.find(']') else { break };
@@ -349,7 +265,7 @@ fn split_inline(line: &str) -> (Vec<&str>, &str) {
 /// собираются, пропуская пустые строки и комментарии; хвост многострочного
 /// атрибута проходится до его первой строки; первая прочая строка останавливает
 /// просмотр. Нужен атрибут теста и не нужен `cfg(not(test))`.
-fn fn_is_a_test(text: &str, name: &str) -> bool {
+pub(crate) fn fn_is_a_test(text: &str, name: &str) -> bool {
     let lines: Vec<&str> = text.lines().collect();
     for (index, line) in lines.iter().enumerate() {
         let (mut attributes, rest) = split_inline(line);
@@ -380,7 +296,7 @@ fn fn_is_a_test(text: &str, name: &str) -> bool {
 
 /// Строка без видимости и qualifiers перед `fn`: `pub`, `pub(crate)`, `async`,
 /// `const`, `unsafe`.
-fn strip_qualifiers(line: &str) -> &str {
+pub(crate) fn strip_qualifiers(line: &str) -> &str {
     let mut rest = line;
     if let Some((_, tail)) = rest
         .strip_prefix("pub(")

@@ -10,8 +10,9 @@ use work_support::*;
 /// Работа-дефект без записи ограничения: спецификация и текст нарушенного.
 const DEFECT_WORK: &str = "dacc_work::work!(\"w-003\",\n    title: NonEmptyStr::new(\"Починка дефекта\"),\n    slice: crate::slice::s-001,\n    origin: WorkOrigin::Defect { specification: crate::rfc::rfc_001, violated: NonEmptyStr::new(\"значение должно быть починено\") },\n    taxon: taxon!(Subsystem, Cli),\n    radius: BlastRadius::Local,\n    outcome: NonEmptyStr::new(\"Исход починки.\"),\n);\n";
 
-/// Дефект без limitation! приземляется только с RedBefore: без вида
-/// доказательства — отказ `red-before-required`, с падавшим тестом — посадка.
+/// Дефект без limitation! приземляется только с доказательством RedBefore —
+/// названным или найденным (решение 63): без флага приземление само находит
+/// тест коммита, красный на родителе, и записывает его в событие.
 #[test]
 fn a_defect_work_lands_only_with_a_red_before_proof() {
     let repo = planned_repo("defect-origin-land");
@@ -24,19 +25,32 @@ fn a_defect_work_lands_only_with_a_red_before_proof() {
         "#[test]\nfn defect_was_red() {\n    assert!(probe::fixed());\n}\n",
     );
 
+    assert_ok(&repo.tool(&["work", "land", "w-003"]));
+    let journal = repo.git(&["show", "HEAD:doc/journal.toml"]);
+    assert!(journal.contains("red_before = "), "{journal}");
+    assert!(journal.contains("defect_was_red"), "{journal}");
+}
+
+/// Без теста, красного на родителе, дефект не приземляется: отказ
+/// `red-before-none-found`, а не молчаливая посадка.
+#[test]
+fn a_defect_without_a_red_test_is_refused() {
+    let repo = planned_repo("defect-origin-no-red");
+    repo.write("doc/work/w-003.rs", DEFECT_WORK);
+    minimal_crate(&repo);
+    repo.commit_work("[CHORE](cli): база с крейтом", "w-001");
+    fix_commit(
+        &repo,
+        "[FIX](cli): дефект без красного теста",
+        "#[test]\nfn always_green() {\n    assert!(true);\n}\n",
+    );
+
     let refused = repo.tool(&["work", "land", "w-003"]);
     assert_eq!(refused.code, 1, "{}", refused.output());
     assert!(
-        refused.verdict().contains("red-before-required"),
+        refused.verdict().contains("red-before-none-found"),
         "{}",
         refused.output()
-    );
-
-    assert_ok(&repo.tool(&["work", "land", "w-003", "--red-before", "defect_was_red"]));
-    let journal = repo.git(&["show", "HEAD:doc/journal.toml"]);
-    assert!(
-        journal.contains("red_before = \"defect_was_red\""),
-        "{journal}"
     );
 }
 

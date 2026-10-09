@@ -91,36 +91,46 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
             ),
         ));
     }
+    // Права профиля (w-landing-right-enforced, w-loosen-right): приземление и,
+    // для коммита, ослабляющего храповик, право loosen. Проверка стоит до
+    // красных прогонов: профиль без права не тратит на них время.
+    crate::land_rights::check(&context.repo, id, &commit)?;
     // Гарантия «тест падал до починки» получает исполнителя (работа
     // w-evidence-land): дефект — происхождение Divergence — или необратимое
-    // изменение не приземляются без вида доказательства RedBefore.
+    // изменение не приземляются без вида доказательства RedBefore. Если
+    // --red-before не назван, доказательство ищется само (работа
+    // w-executor-config, ADR-2026-063): красные на родителе тесты коммита.
     let needs_red_before =
         work.defect || matches!(work.radius.as_deref(), Some("persistent" | "irreversible"));
-    if needs_red_before
-        && !proofs
-            .iter()
-            .any(|proof| matches!(proof, Proof::RedBefore(_)))
-    {
-        return Err(refused(
-            code::PROOF_RED_BEFORE,
-            format!(
-                "work {id} is a defect fix or an irreversible change and lands without a RedBefore proof: name the test that was red before the fix with --red-before <subject>"
-            ),
-        ));
-    }
+    let named = proofs
+        .iter()
+        .any(|proof| matches!(proof, Proof::RedBefore(_)));
     // RedBefore исполняется (работы w-red-before-exists, w-red-before-test и
     // w-red-before-runs): тест дерева коммита с точным именем и атрибутом
     // запускается на родителе с наложенными тестовыми файлами коммита и обязан
-    // не пройти там.
+    // не пройти там. Названный явно автопоиск пропускает.
     for proof in &proofs {
         if let Proof::RedBefore(subject) = proof {
             proof::red_before_proves(&context.repo, &commit, subject)
                 .map_err(|(reason, text)| refused(reason, text))?;
         }
     }
-    // Права профиля (w-landing-right-enforced, w-loosen-right): приземление и,
-    // для коммита, ослабляющего храповик, право loosen.
-    crate::land_rights::check(&context.repo, id, &commit)?;
+    if needs_red_before && !named {
+        let found = crate::red_detect::detect(&context.repo, &commit)
+            .map_err(|(reason, text)| refused(reason, text))?;
+        // Журнал хранит один вид RedBefore на событие: первый предмет
+        // записывается, остальные красные названы в выводе.
+        println!("red-before: detected {}", found[0]);
+        if found.len() > 1 {
+            println!(
+                "red-before: also red on the parent: {}",
+                found[1..].join(", ")
+            );
+        }
+        let all: Vec<String> = found.iter().map(|s| crate::format::string(s)).collect();
+        crate::outcome::data("red_before_detected", format!("[{}]", all.join(",")));
+        proofs.push(Proof::RedBefore(found[0].clone()));
+    }
     let journal = context.repo.config.journal_dir();
     let tree = proof::content_hash(root, &journal, &commit).ok_or_else(|| {
         usage(

@@ -6,11 +6,13 @@ mod work_support;
 
 use work_support::*;
 
-/// Анти-вакуум (работа w-evidence-land): приземление дефекта — работа с
-/// происхождением Divergence — без вида доказательства RedBefore отвергается с
-/// кодом причины, а с --red-before событие landed несёт предмет вида.
+/// Анти-вакуум (работа w-evidence-land, w-executor-config): приземление дефекта
+/// — работа с происхождением Divergence — несёт вид доказательства RedBefore.
+/// Предмет не назван — его находит сам `work land` среди тестов коммита, и
+/// событие landed несёт найденный предмет (отказ без красного теста — в
+/// executor_autodetect).
 #[test]
-fn land_demands_red_before_for_a_defect_fix() {
+fn land_finds_red_before_for_a_defect_fix() {
     let repo = planned_repo("work-red-before");
     repo.write(
         "doc/work/w-003.rs",
@@ -24,23 +26,11 @@ fn land_demands_red_before_for_a_defect_fix() {
         "#[test]\nfn refused_before_the_fix() {\n    assert!(probe::fixed());\n}\n",
     );
 
-    // Без RedBefore приземление дефекта отвергается до калитки.
     let run = repo.tool(&["work", "land", "w-003"]);
-    assert_eq!(run.code, 1, "{}", run.output());
-    assert!(run.verdict().contains("--red-before"), "{}", run.output());
-
-    // Вид с предметом приземляется, и событие landed несёт предмет.
-    let run = repo.tool(&[
-        "work",
-        "land",
-        "w-003",
-        "--red-before",
-        "refused_before_the_fix",
-    ]);
     assert_ok(&run);
     let journal = repo.git(&["show", "HEAD:doc/journal.toml"]);
     assert!(
-        journal.contains("red_before = \"refused_before_the_fix\""),
+        journal.contains("red_before = \"probe::refused_before_the_fix\""),
         "{journal}"
     );
 }
