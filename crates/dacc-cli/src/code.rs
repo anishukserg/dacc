@@ -45,6 +45,8 @@ pub const REASON_REQUIRED: Code = "reason-required";
 pub const PROOF_RED_BEFORE: Code = "red-before-required";
 pub const FILE_NOT_READ: Code = "file-not-read";
 pub const DIRECTIVES_STALE: Code = "directives-stale";
+pub const WORKSPACE_STALE: Code = "workspace-stale";
+pub const WORKSPACE_NOT_READ: Code = "workspace-not-read";
 pub const KIND_UNKNOWN: Code = "kind-unknown";
 pub const CONTRACT_UNENFORCED: Code = "contract-unenforced";
 pub const RECORD_NOT_FOUND: Code = "record-not-found";
@@ -163,6 +165,11 @@ pub const ALL: &[(&str, &str)] = &[
     (REASON_REQUIRED, "work: --reason <reason> is required"),
     (FILE_NOT_READ, "where: the file cannot be read"),
     (DIRECTIVES_STALE, "emit: the agent directives are stale"),
+    (WORKSPACE_STALE, "emit: the workspace snapshot is stale"),
+    (
+        WORKSPACE_NOT_READ,
+        "emit: the workspace cannot be read by cargo metadata",
+    ),
     (KIND_UNKNOWN, "ls: the registry kind is unknown"),
     (
         CONTRACT_UNENFORCED,

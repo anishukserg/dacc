@@ -38,6 +38,7 @@ mod journal;
 mod journal_merge;
 mod journal_tx;
 mod journal_void;
+mod json_read;
 mod layout;
 mod lock;
 mod message;
@@ -50,6 +51,7 @@ mod work;
 mod work_args;
 mod work_new;
 mod work_next;
+mod workspace;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -60,7 +62,7 @@ const USAGE: &str = "cargo dacc — commit rules and the DACC journal (decisions
   cargo dacc msg-check [--form-only] <message> | --range <range>
   cargo dacc map [--format json|xml]
   cargo dacc where --file <path> [--format json|xml]
-  cargo dacc emit all [--check]
+  cargo dacc emit all|workspace [--check]
   cargo dacc ls <kind> [--status <status>] [--format json]
   cargo dacc show <id> [--format json]
   cargo dacc refs <id> [--format json]

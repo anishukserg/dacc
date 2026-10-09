@@ -38,6 +38,7 @@ include!(concat!(env!("OUT_DIR"), "/plan.rs"));
 include!(concat!(env!("OUT_DIR"), "/journal.rs"));
 include!(concat!(env!("OUT_DIR"), "/commit.rs"));
 include!(concat!(env!("OUT_DIR"), "/debt.rs"));
+include!(concat!(env!("OUT_DIR"), "/workspace.rs"));
 
 #[cfg(test)]
 mod tests {

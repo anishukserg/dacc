@@ -144,6 +144,13 @@ declare_ref! {
     AdmissionRef(&'static str), "\"a-maintainer\""
 }
 
+declare_ref! {
+    /// Ссылка на член рабочего пространства (решение 56). Несёт имя пакета из
+    /// снимка `workspace.tsv`, а не путь каталога: каталог переезжает, имя
+    /// пакета — идентичность члена.
+    MemberRef(&'static str), "\"dacc-cli\""
+}
+
 macro_rules! slug_ref {
     ($($name:ident),*) => {$(
         impl $name {
@@ -187,7 +194,8 @@ slug_ref!(
     ReviewRef,
     GuaranteeRef,
     LevelRef,
-    AdmissionRef
+    AdmissionRef,
+    MemberRef
 );
 
 impl AnchorId {
@@ -266,6 +274,7 @@ mod tests {
         assert_eq!(LevelRef::__from_scan("level-a").as_str(), "level-a");
         assert_eq!(AdmissionRef::__from_scan("a-a").as_str(), "a-a");
         assert!(AdmissionRef::__from_scan("a-a").is("a-a"));
+        assert_eq!(MemberRef::__from_scan("dacc-cli").as_str(), "dacc-cli");
     }
 
     #[test]

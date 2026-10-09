@@ -46,6 +46,13 @@ pub(crate) fn registry_rerun_paths(registry_dir: &Path, src_dirs: &[&Path]) -> V
     // Ручные модули реестра читает проверка обхода: правка любого из них,
     // как и новый файл, перезапускает скан (работа w-registry-bypass).
     paths.push(registry_dir.to_path_buf());
+    // Снимок рабочего пространства: его правка перезапускает скан. Отсутствующий
+    // файл Cargo считает всегда изменённым, поэтому имя объявляется, лишь когда
+    // файл есть; появление файла ловит наблюдение за каталогом реестра выше.
+    let snapshot = registry_dir.join(crate::workspace::FILE);
+    if snapshot.is_file() {
+        paths.push(snapshot);
+    }
     paths.extend(src_dirs.iter().map(|dir| dir.to_path_buf()));
     paths.extend(head_rerun_paths(registry_dir));
     paths

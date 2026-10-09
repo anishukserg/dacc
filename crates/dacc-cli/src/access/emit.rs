@@ -1,5 +1,6 @@
-//! `cargo dacc emit all [--check]` — файлы-директивы агентов. Записанный файл
-//! коммитится обычным ритуалом; `--check` сверяет свежесть без записи.
+//! `cargo dacc emit all|workspace [--check]` — порождаемые файлы: директивы
+//! агентов и снимок рабочего пространства. Записанный файл коммитится обычным
+//! ритуалом; `--check` сверяет свежесть без записи.
 
 use super::scan_args;
 use crate::code;
@@ -8,12 +9,15 @@ use std::ffi::OsString;
 use std::fs;
 
 pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
-    let scan = scan_args(args, "emit all [--check]")?;
+    const FORM: &str = "emit all|workspace [--check]";
+    let scan = scan_args(args, FORM)?;
     if scan.status.is_some() || scan.file.is_some() {
-        return Err(usage(code::USAGE, "emit all [--check]"));
+        return Err(usage(code::USAGE, FORM));
     }
-    if scan.position.as_deref() != Some("all") {
-        return Err(usage(code::USAGE, "emit all [--check]"));
+    match scan.position.as_deref() {
+        Some("all") => {}
+        Some("workspace") => return workspace(scan.check),
+        _ => return Err(usage(code::USAGE, FORM)),
     }
     let context = Context::open()?;
     let text = directives(&context.repo.config);
@@ -36,6 +40,36 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         )
     })?;
     println!("AGENTS.md written");
+    Ok(0)
+}
+
+/// `emit workspace [--check]` — снимок рабочего пространства (решение 56).
+/// Журнал не сворачивается: снимок от него не зависит.
+fn workspace(check: bool) -> Result<u8, Refusal> {
+    let repo = crate::git::Repo::discover(std::path::Path::new("."))
+        .map_err(|problem| usage(code::REPO_DISCOVER, problem))?;
+    let text = crate::workspace::render(&repo.root)
+        .map_err(|problem| refused(code::WORKSPACE_NOT_READ, problem))?;
+    let path = crate::workspace::path(&repo.root, &repo.config);
+    let shown = format!("{}/{}", repo.config.doc, crate::workspace::FILE);
+    if check {
+        let committed = fs::read_to_string(&path).unwrap_or_default();
+        if committed != text {
+            return Err(refused(
+                code::WORKSPACE_STALE,
+                format!("{shown} is stale: run cargo dacc emit workspace"),
+            ));
+        }
+        println!("{shown} is fresh");
+        return Ok(0);
+    }
+    let written = path
+        .parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| fs::write(&path, text));
+    written
+        .map_err(|error| refused(code::FILE_NOT_READ, format!("{shown} not written: {error}")))?;
+    println!("{shown} written");
     Ok(0)
 }
 
