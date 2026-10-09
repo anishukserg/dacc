@@ -3534,3 +3534,7 @@ work = "w-governed-by"
 at = "2026-10-09T14:54:30Z"
 commit = "a8fbbb3f94a7fbf1cb8d05aef3ad5c295674d44d"
 tree = "ab2327dbdd5f0bd163e86f630fe320c25ecc3ed3"
+[[events]]
+event = "closed"
+slice = "s-code-to-doc"
+at = "2026-10-09T14:54:34Z"
