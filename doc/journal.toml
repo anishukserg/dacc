@@ -3589,3 +3589,7 @@ event = "abandoned"
 work = "w-tool-bootstrap"
 at = "2026-10-09T15:41:11Z"
 reason = "решение сопровождающего: в самом DACC тупик держится дисциплиной (процедура в CONTRIBUTING.md), строгий храповик макроса нужен продуктам"
+[[events]]
+event = "closed"
+slice = "s-self-application"
+at = "2026-10-09T15:41:14Z"
