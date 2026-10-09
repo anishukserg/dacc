@@ -9,6 +9,6 @@ dacc_work::work!("w-workspace-snapshot",
     taxon: taxon!(Subsystem, Scan),
     radius: BlastRadius::Crate,
     outcome: NonEmptyStr::new(
-        "cargo dacc emit workspace пишет doc/workspace.rs по cargo metadata; повторный запуск идентичен закоммиченному; emit workspace --check — шаг калитки; скан порождает константы членов; тест доказывает отказ на устаревшем снимке."
+        "cargo dacc emit workspace пишет doc/workspace.tsv по cargo metadata; повторный запуск идентичен закоммиченному; emit workspace --check — шаг калитки; скан порождает константы членов; тест доказывает отказ на устаревшем снимке."
     ),
 );
