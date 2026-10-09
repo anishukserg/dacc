@@ -10,6 +10,15 @@
 //! чтобы кэш переживал выгрузки; cargo запускается из самого дерева, чтобы
 //! тулчейн брался из его `rust-toolchain.toml`.
 //!
+//! У каждого выгруженного дерева свой каталог сборки (работа
+//! w-gate-target-isolation): дерево коммита хука и рабочее дерево — в
+//! `target/gate`, дерево приземления `work land` — в `target/gate-land`
+//! (`--build land`). Два дерева в одном каталоге имеют один хэш единицы, и
+//! свежесть решалась бы временами изменения файлов разных деревьев: cargo
+//! объявил бы единицу `Fresh`, а тесты пошли бы по бинарю чужого дерева.
+//! Остальные каталоги получают суффикс поверх основного:
+//! `target/gate-<основной>-<шаг>`, например `target/gate-land-attacks`.
+//!
 //! Настройку (`dacc.toml`) калитка читает из проверяемого дерева, как
 //! `Cargo.toml` и `deny.toml`: оттуда берутся каталог журнала, манифест крейта
 //! документов, пол числа прошедших атакующих doctest и команда проекта
@@ -66,9 +75,11 @@
 //! `--format json` — объект с полями `ok`, `passed`, `total`, `attacks`, `msrv`,
 //! `msrv_attacks`, `skipped`, либо `step` и `code` при отказе.
 
+mod args;
 mod journal;
 mod markdown;
 
+use self::args::Args;
 use crate::code::{self, Code};
 use crate::config::Config;
 use crate::format::{self, Format};
@@ -150,7 +161,10 @@ pub fn run_with_verdict(args: &[OsString]) -> (u8, String) {
 
 /// Аргументы полного яруса для приземления коммита `commit`, выгруженного в
 /// `tree`: опора сверки журнала — родитель коммита, потому что журнал мог быть
-/// дописан после него (работа w-land-older-commit).
+/// дописан после него (работа w-land-older-commit). Сборка идёт в собственном
+/// каталоге `target/gate-land`: коммит приземления и дерево коммита хука —
+/// разные деревья, а общий каталог отдавал бы свежесть по временам файлов
+/// двух деревьев (работа w-gate-target-isolation).
 pub(crate) fn land_args(root: &Path, commit: &str, tree: &Path) -> Vec<OsString> {
     vec![
         OsString::from("--repo"),
@@ -158,6 +172,8 @@ pub(crate) fn land_args(root: &Path, commit: &str, tree: &Path) -> Vec<OsString>
         OsString::from("--full"),
         OsString::from("--base"),
         OsString::from(format!("{commit}^")),
+        OsString::from("--build"),
+        OsString::from(layout::GATE_LAND_BUILD),
         tree.as_os_str().to_owned(),
     ]
 }
@@ -404,74 +420,6 @@ fn start_fail(step: impl Into<String>) -> Fail {
     }
 }
 
-struct Args {
-    repo: Option<PathBuf>,
-    tree: Option<PathBuf>,
-    base: Option<String>,
-    journal_only: bool,
-    full: bool,
-}
-
-impl Args {
-    fn parse(args: &[OsString]) -> Result<Args, Fail> {
-        let mut parsed = Args {
-            repo: None,
-            tree: None,
-            base: None,
-            journal_only: false,
-            full: false,
-        };
-        let mut rest = args;
-        while let Some((first, tail)) = rest.split_first() {
-            match first.to_str() {
-                Some("--repo") => {
-                    let (dir, tail) = tail
-                        .split_first()
-                        .ok_or_else(|| start_fail("--repo needs a directory"))?;
-                    parsed.repo = Some(PathBuf::from(dir));
-                    rest = tail;
-                }
-                Some("--base") => {
-                    let (rev, tail) = tail
-                        .split_first()
-                        .ok_or_else(|| start_fail("--base needs a revision"))?;
-                    parsed.base = Some(rev.to_string_lossy().into_owned());
-                    rest = tail;
-                }
-                Some("--journal-only") => {
-                    parsed.journal_only = true;
-                    rest = tail;
-                }
-                Some("--full") => {
-                    parsed.full = true;
-                    rest = tail;
-                }
-                Some("--format") => {
-                    let (value, tail) = tail
-                        .split_first()
-                        .ok_or_else(|| start_fail("--format needs `json` or `text`"))?;
-                    let value = value
-                        .to_str()
-                        .ok_or_else(|| start_fail("--format value is not UTF-8"))?;
-                    format::parse(value).map_err(start_fail)?;
-                    rest = tail;
-                }
-                _ if parsed.tree.is_none() => {
-                    parsed.tree = Some(PathBuf::from(first));
-                    rest = tail;
-                }
-                _ => {
-                    return Err(start_fail(format!(
-                        "extra argument {}",
-                        first.to_string_lossy()
-                    )))
-                }
-            }
-        }
-        Ok(parsed)
-    }
-}
-
 struct Gate {
     root: PathBuf,
     tree: PathBuf,
@@ -506,7 +454,10 @@ impl Gate {
                 exit_code: 2,
             });
         }
-        let target = repo.root.join(layout::GATE_TARGET);
+        let target = match &args.build {
+            Some(suffix) => repo.root.join(format!("{}-{suffix}", layout::GATE_TARGET)),
+            None => repo.root.join(layout::GATE_TARGET),
+        };
         fs::create_dir_all(&target)
             .map_err(|_| start_fail(format!("cannot create {}", target.display())))?;
         Ok(Gate {

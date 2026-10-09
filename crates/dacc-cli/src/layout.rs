@@ -41,6 +41,10 @@ pub const EXTERNAL_NAMES: &str = "dacc-external-names";
 /// рядом с ним, `target/gate-<шаг>`.
 pub const GATE_TARGET: &str = "target/gate";
 
+/// Суффикс основного каталога сборки приземления (`target/gate-land`): дерево
+/// приземления не делит каталог сборки с деревом коммита хука.
+pub const GATE_LAND_BUILD: &str = "land";
+
 /// Каталог хуков в репозитории; git направляется в него через core.hooksPath.
 pub const HOOKS_DIR: &str = ".githooks";
 

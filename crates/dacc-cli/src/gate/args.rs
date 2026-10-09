@@ -1,0 +1,102 @@
+//! Аргументы калитки. `--build <суффикс>` задаёт основной каталог сборки
+//! `target/gate-<суффикс>` вместо `target/gate`: у каждого выгруженного дерева
+//! свой каталог, и свежесть единиц сборки не решается временами изменения файлов
+//! двух разных деревьев (работа w-gate-target-isolation).
+
+use super::{start_fail, Fail};
+use crate::format;
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+pub(super) struct Args {
+    pub(super) repo: Option<PathBuf>,
+    pub(super) tree: Option<PathBuf>,
+    pub(super) base: Option<String>,
+    /// Суффикс основного каталога сборки; без него — `target/gate`.
+    pub(super) build: Option<String>,
+    pub(super) journal_only: bool,
+    pub(super) full: bool,
+}
+
+impl Args {
+    pub(super) fn parse(args: &[OsString]) -> Result<Args, Fail> {
+        let mut parsed = Args {
+            repo: None,
+            tree: None,
+            base: None,
+            build: None,
+            journal_only: false,
+            full: false,
+        };
+        let mut rest = args;
+        while let Some((first, tail)) = rest.split_first() {
+            match first.to_str() {
+                Some("--repo") => {
+                    let (dir, tail) = tail
+                        .split_first()
+                        .ok_or_else(|| start_fail("--repo needs a directory"))?;
+                    parsed.repo = Some(PathBuf::from(dir));
+                    rest = tail;
+                }
+                Some("--base") => {
+                    let (rev, tail) = tail
+                        .split_first()
+                        .ok_or_else(|| start_fail("--base needs a revision"))?;
+                    parsed.base = Some(rev.to_string_lossy().into_owned());
+                    rest = tail;
+                }
+                Some("--build") => {
+                    let (suffix, tail) = tail
+                        .split_first()
+                        .ok_or_else(|| start_fail("--build needs a build directory suffix"))?;
+                    parsed.build = Some(build_suffix(suffix)?);
+                    rest = tail;
+                }
+                Some("--journal-only") => {
+                    parsed.journal_only = true;
+                    rest = tail;
+                }
+                Some("--full") => {
+                    parsed.full = true;
+                    rest = tail;
+                }
+                Some("--format") => {
+                    let (value, tail) = tail
+                        .split_first()
+                        .ok_or_else(|| start_fail("--format needs `json` or `text`"))?;
+                    let value = value
+                        .to_str()
+                        .ok_or_else(|| start_fail("--format value is not UTF-8"))?;
+                    format::parse(value).map_err(start_fail)?;
+                    rest = tail;
+                }
+                _ if parsed.tree.is_none() => {
+                    parsed.tree = Some(PathBuf::from(first));
+                    rest = tail;
+                }
+                _ => {
+                    return Err(start_fail(format!(
+                        "extra argument {}",
+                        first.to_string_lossy()
+                    )))
+                }
+            }
+        }
+        Ok(parsed)
+    }
+}
+
+/// Суффикс каталога сборки: буквы, цифры и дефис, чтобы значение не вывело
+/// каталог из `target/`.
+fn build_suffix(value: &OsString) -> Result<String, Fail> {
+    let text = value
+        .to_str()
+        .filter(|text| {
+            !text.is_empty()
+                && text
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+        })
+        .ok_or_else(|| start_fail("--build takes letters, digits and `-` only"))?;
+    Ok(text.to_owned())
+}
