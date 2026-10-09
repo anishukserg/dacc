@@ -2425,3 +2425,7 @@ work = "w-debt-ledger-inquiry"
 at = "2026-10-09T05:15:38Z"
 commit = "5850ed04308b3c2e63f2958b299a386d359dedf4"
 tree = "e7bd63f9e273d1d450cb8e39ce93efcd8315420f"
+[[events]]
+event = "closed"
+slice = "s-hypothesis-prototypes"
+at = "2026-10-09T05:16:01Z"
