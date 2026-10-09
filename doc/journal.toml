@@ -3584,3 +3584,8 @@ tree = "71f7c7d54518b5cf9fd3ad938ea9d9d52da047a2"
 event = "closed"
 slice = "s-file-budget"
 at = "2026-10-09T15:09:19Z"
+[[events]]
+event = "abandoned"
+work = "w-tool-bootstrap"
+at = "2026-10-09T15:41:11Z"
+reason = "решение сопровождающего: в самом DACC тупик держится дисциплиной (процедура в CONTRIBUTING.md), строгий храповик макроса нужен продуктам"
