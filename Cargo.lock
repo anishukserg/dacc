@@ -46,6 +46,7 @@ version = "0.6.0"
 dependencies = [
  "dacc-derive",
  "dacc-journal",
+ "dacc-rules",
  "dacc-scan",
 ]
 

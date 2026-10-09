@@ -1,7 +1,7 @@
 # порождено cargo dacc emit workspace — не править
 dacc	crates/dacc	src/lib.rs	lints=workspace	build=no	deps=dacc-access,dacc-core,dacc-journal,dacc-knowledge,dacc-rules-macro,dacc-scan,dacc-work
 dacc-access	crates/dacc-access	src/lib.rs	lints=workspace	build=no	deps=dacc-core,dacc-knowledge,dacc-work
-dacc-cli	crates/dacc-cli	src/main.rs	lints=workspace	build=no	deps=dacc-derive,dacc-journal,dacc-scan
+dacc-cli	crates/dacc-cli	src/main.rs	lints=workspace	build=no	deps=dacc-derive,dacc-journal,dacc-rules,dacc-scan
 dacc-core	crates/dacc-core	src/lib.rs	lints=workspace	build=no	deps=
 dacc-derive	crates/dacc-derive	src/lib.rs	lints=workspace	build=no	deps=dacc-core
 dacc-journal	crates/dacc-journal	src/lib.rs	lints=workspace	build=no	deps=dacc-core
