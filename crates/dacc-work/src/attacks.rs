@@ -179,3 +179,61 @@
 //!     criteria: nonempty_str!["названа мера решения"],
 //! };
 //! ```
+//!
+//! ## Закрытый долг продукта как погашение записи известного долга
+//!
+//! Запись известного долга, погашаемая закрытым долгом продукта, не
+//! собирается (решение 62): свёртка таблицы статусов — вычисление константы.
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::{AdrRef, DebtRef, DebtStatus};
+//! use dacc_rules::Measure;
+//! use dacc_work::{DebtDischarge, Known, Rule};
+//! const DEBT: DebtRef = DebtRef::__from_scan("TD-1");
+//! static RULE: Rule = Rule {
+//!     id: "r-x", origin: AdrRef::__from_scan("adr-2026-040"), measure: Measure::NoModRs,
+//!     known: &[Known { path: "src/a.rs", measure: 600, discharge: DebtDischarge::ByDebt(DEBT) }],
+//! };
+//! const STATUS: &[(DebtRef, DebtStatus)] = &[(DEBT, DebtStatus::Closed)];
+//! const _: () = assert!(dacc_work::rule_discharges_live(&RULE, &[], STATUS));
+//! ```
+//!
+//! Контроль — тот же долг открыт:
+//!
+//! ```
+//! use dacc_core::{AdrRef, DebtRef, DebtStatus};
+//! use dacc_rules::Measure;
+//! use dacc_work::{DebtDischarge, Known, Rule};
+//! const DEBT: DebtRef = DebtRef::__from_scan("TD-1");
+//! static RULE: Rule = Rule {
+//!     id: "r-x", origin: AdrRef::__from_scan("adr-2026-040"), measure: Measure::NoModRs,
+//!     known: &[Known { path: "src/a.rs", measure: 600, discharge: DebtDischarge::ByDebt(DEBT) }],
+//! };
+//! const STATUS: &[(DebtRef, DebtStatus)] = &[(DEBT, DebtStatus::Open)];
+//! const _: () = assert!(dacc_work::rule_discharges_live(&RULE, &[], STATUS));
+//! ```
+//!
+//! ## Погашение строкой или ссылкой не того вида
+//!
+//! Строковое погашение решения 55 исчезло, а работа не подходит на место долга
+//! продукта:
+//!
+//! ```compile_fail,E0308
+//! fn attack(work: dacc_core::WorkRef) -> dacc_work::DebtDischarge {
+//!     dacc_work::DebtDischarge::ByDebt(work)
+//! }
+//! ```
+//!
+//! ```compile_fail,E0308
+//! fn attack() -> dacc_work::DebtDischarge {
+//!     dacc_work::DebtDischarge::ByWork("w-split-gate")
+//! }
+//! ```
+//!
+//! Контроль — ссылка своего вида в каждом из двух способов:
+//!
+//! ```
+//! fn control(work: dacc_core::WorkRef, debt: dacc_core::DebtRef) -> [dacc_work::DebtDischarge; 2] {
+//!     [dacc_work::DebtDischarge::ByWork(work), dacc_work::DebtDischarge::ByDebt(debt)]
+//! }
+//! ```

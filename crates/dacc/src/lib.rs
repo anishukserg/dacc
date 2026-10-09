@@ -41,9 +41,9 @@ pub use dacc_scan::{
     ScanError, ScannedAnchor, ScannedSlug,
 };
 pub use dacc_work::{
-    admission, component, level, limitation, limitations_declared, norms_reconciled, obligation,
-    obligations_redeemed, radius_within_slice, rule, rule_discharges_live, slice, thrust,
-    toil_within_local_radius, upgrade, work, AdmissionProfile, Component, Conformance,
+    admission, component, debt_is_open, level, limitation, limitations_declared, norms_reconciled,
+    obligation, obligations_redeemed, radius_within_slice, rule, rule_discharges_live, slice,
+    thrust, toil_within_local_radius, upgrade, work, AdmissionProfile, Component, Conformance,
     DebtDischarge, Discharge, Identity, InquiryOutcome, Known, Level, Limitation, Obligation,
     Rights, Rule, RulesEntry, Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
 };

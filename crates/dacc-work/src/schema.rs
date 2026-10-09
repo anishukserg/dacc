@@ -299,7 +299,7 @@ pub const fn toil_within_local_radius(work: &WorkItem) -> bool {
 }
 
 /// Побайтовое сравнение slug в `const`: `==` для `&str` нестабилен в константах.
-const fn slug_eq(a: &str, b: &str) -> bool {
+pub(crate) const fn slug_eq(a: &str, b: &str) -> bool {
     let a = a.as_bytes();
     let b = b.as_bytes();
     if a.len() != b.len() {

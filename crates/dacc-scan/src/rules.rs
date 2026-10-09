@@ -16,7 +16,7 @@ use std::{collections::HashSet, fmt::Write as _, path::Path};
 use quote::ToTokens;
 use syn::{parse::ParseStream, Expr, ExprLit, Ident, Lit, LitStr, Member, Token};
 
-use crate::{plan, ScanError, ScannedSlug, Status};
+use crate::{debt, plan, ScanError, ScannedSlug, Status};
 
 /// Правило реестра: данные проекции `dacc.rules` и долга для `dacc.allow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +40,7 @@ pub struct ScannedKnown {
     pub path: String,
     /// Записанная мера файла; всегда положительная.
     pub measure: usize,
-    /// Идентификатор работы-исполнителя (`w-split-gate`).
+    /// Погашение: идентификатор работы (`w-split-gate`) или `debt:<id>` долга продукта.
     pub discharge: String,
 }
 
@@ -88,22 +88,38 @@ pub(crate) fn emit(registry_dir: &Path) -> Result<String, ScanError> {
     Ok(code)
 }
 
-/// Утверждение «исполнитель каждой записи долга не брошен» на правило с
-/// долгом. Вычисляет его компилятор по свёртке журнала.
+/// Утверждение «исполнитель каждой записи долга жив» на правило с долгом и, для
+/// каждого погашения долгом продукта, отдельное утверждение, чьё сообщение
+/// называет долг: закрытый долг не должен прятаться за общим отказом правила.
+/// Вычисляет их компилятор по свёртке журнала и таблице `debt::STATUS`.
 fn emit_checks(rules: &[ScannedRule]) -> String {
     let mut out = String::new();
     for rule in rules.iter().filter(|rule| !rule.known.is_empty()) {
         if out.is_empty() {
             out.push_str(
-                "// The discharge work of every known debt is not abandoned — the compiler evaluates it.\n",
+                "// The discharge of every known debt is live: the work is not abandoned, the product debt is open — the compiler evaluates it.\n",
             );
         }
         let ident = dacc_core::anchor_rules::slug_ident(&rule.id);
         let _ = writeln!(
             out,
-            "const _: () = assert!(dacc_work::rule_discharges_live(&{ident}::RULE, WORK_STATES), \"dacc: the rule {id} names an abandoned or unknown discharge work\");",
+            "const _: () = assert!(dacc_work::rule_discharges_live(&{ident}::RULE, WORK_STATES, debt::STATUS), \"dacc: the rule {id} names an abandoned or unknown discharge work or a closed or unknown product debt\");",
             id = rule.id
         );
+        for known in &rule.known {
+            let Some(debt_id) = known.discharge.strip_prefix("debt:") else {
+                continue;
+            };
+            let message = format!(
+                "dacc: the rule {} discharges the known debt {} by the product debt {debt_id}, which is closed or not in the debt registry",
+                rule.id, known.path
+            );
+            let _ = writeln!(
+                out,
+                "const _: () = assert!(dacc_work::debt_is_open(debt::{}, debt::STATUS), {message:?});",
+                debt::const_ident(debt_id)
+            );
+        }
     }
     out
 }
@@ -351,9 +367,11 @@ fn known_entry(
     })
 }
 
-/// Работа-исполнитель из `DebtDischarge::ByWork(crate::work::w_slug)`:
-/// идентификатор — имя константы с дефисами вместо подчёркиваний (slug не
-/// содержит подчёркиваний, отображение обратимо). Файл работы обязан быть.
+/// Погашение из `DebtDischarge::ByWork(crate::work::w_slug)` или
+/// `DebtDischarge::ByDebt(crate::debt::TD_X)`. Работа: идентификатор — имя
+/// константы с дефисами вместо подчёркиваний (slug не содержит подчёркиваний,
+/// отображение обратимо), файл работы обязан быть. Долг продукта: идентификатор
+/// берётся из файла `debt_ids` (имя константы необратимо), проекция — `debt:<id>`.
 fn discharge_of(
     expr: &Expr,
     registry_dir: &Path,
@@ -361,7 +379,7 @@ fn discharge_of(
 ) -> Result<String, ScanError> {
     let unsupported = || {
         fail(format!(
-            "discharge must be `DebtDischarge::ByWork(crate::work::<work>)`, found `{}`",
+            "discharge must be `DebtDischarge::ByWork(crate::work::<work>)` or `DebtDischarge::ByDebt(crate::debt::<DEBT>)`, found `{}`",
             tokens(expr)
         ))
     };
@@ -372,10 +390,24 @@ fn discharge_of(
     let (Expr::Path(func), [Expr::Path(work)]) = (&*call.func, args.as_slice()) else {
         return Err(unsupported());
     };
-    if last_ident(&func.path).is_none_or(|name| name != "ByWork")
-        || parent_ident(&work.path).is_none_or(|parent| parent != "work")
-    {
+    let (kind, parent) = match last_ident(&func.path).map(Ident::to_string).as_deref() {
+        Some("ByWork") => ("work", "work"),
+        Some("ByDebt") => ("debt", "debt"),
+        _ => return Err(unsupported()),
+    };
+    if parent_ident(&work.path).is_none_or(|found| found != parent) {
         return Err(unsupported());
+    }
+    if kind == "debt" {
+        let ident = last_ident(&work.path)
+            .map(Ident::to_string)
+            .ok_or_else(unsupported)?;
+        return match debt::id_of(registry_dir, &ident)? {
+            Ok(id) => Ok(format!("debt:{id}")),
+            Err(reason) => Err(fail(format!(
+                "the discharge names the product debt `{ident}`, {reason}"
+            ))),
+        };
     }
     let slug = last_ident(&work.path)
         .map(|ident| ident.to_string().replace('_', "-"))
@@ -436,9 +468,32 @@ mod tests {
         let code = emit_checks(&[rule]);
         crate::tests::assert_no_swallowed_checks("rule checks", &code);
         assert!(
-            code.contains("rule_discharges_live(&r_x::RULE, WORK_STATES)"),
+            code.contains("rule_discharges_live(&r_x::RULE, WORK_STATES, debt::STATUS)"),
             "{code}"
         );
         assert!(emit_checks(&[]).is_empty());
+    }
+
+    /// Погашение долгом продукта получает своё утверждение с именем долга.
+    #[test]
+    fn debt_discharge_gets_its_own_named_assertion() {
+        let rule = ScannedRule {
+            id: "r-x".into(),
+            file: "f".into(),
+            measure_kind: "no-mod-rs".into(),
+            measure_params: String::new(),
+            known: vec![ScannedKnown {
+                path: "a".into(),
+                measure: 1,
+                discharge: "debt:TD-2026-1".into(),
+            }],
+        };
+        let code = emit_checks(&[rule]);
+        crate::tests::assert_no_swallowed_checks("debt checks", &code);
+        assert!(
+            code.contains("debt_is_open(debt::TD_2026_1, debt::STATUS)"),
+            "{code}"
+        );
+        assert!(code.contains("by the product debt TD-2026-1"), "{code}");
     }
 }

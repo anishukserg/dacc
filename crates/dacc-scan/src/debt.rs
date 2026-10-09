@@ -30,7 +30,13 @@ pub(crate) fn emit(registry_dir: &Path, out_dir: &Path) -> Result<(), ScanError>
     let entries = match find_config(registry_dir) {
         Some(config) => {
             rerun::declare_rerun(&config);
-            read_entries(&config)?
+            match load(&config)? {
+                Some((ids, entries)) => {
+                    rerun::declare_rerun(&ids);
+                    entries
+                }
+                None => Vec::new(),
+            }
         }
         None => Vec::new(),
     };
@@ -47,8 +53,32 @@ fn find_config(registry_dir: &Path) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// Читает ключ `debt_ids` и файл, на который он указывает. Нет ключа — пусто.
-fn read_entries(config: &Path) -> Result<Vec<Entry>, ScanError> {
+/// Идентификатор долга по имени константы модуля `debt` — для проекции
+/// `dacc.allow`, которой нужен идентификатор, а не имя. Имя из идентификатора
+/// выводится не обратимо (`TD-1` и `TD.1` дают `TD_1`), поэтому идентификатор
+/// берётся из файла. Внутренняя ошибка — причина отказа, которую называет
+/// вызывающий; внешняя — негодный `dacc.toml` или файл идентификаторов.
+/// Перезапуск сборки здесь не объявляется: его объявляет `emit`.
+pub(crate) fn id_of(registry_dir: &Path, ident: &str) -> Result<Result<String, String>, ScanError> {
+    let Some(config) = find_config(registry_dir) else {
+        return Ok(Err("no `dacc.toml` declares the key `debt_ids`".to_owned()));
+    };
+    let Some((ids, entries)) = load(&config)? else {
+        return Ok(Err(format!(
+            "`{}` has no key `{KEY}`: there is no product debt registry",
+            config.display()
+        )));
+    };
+    Ok(entries
+        .into_iter()
+        .find(|entry| entry.ident == ident)
+        .map(|entry| entry.id)
+        .ok_or_else(|| format!("which is not in the debt ids file `{}`", ids.display())))
+}
+
+/// Читает ключ `debt_ids` и файл, на который он указывает: путь файла и его
+/// записи. Нет ключа — `None`.
+fn load(config: &Path) -> Result<Option<(PathBuf, Vec<Entry>)>, ScanError> {
     let name = config.display().to_string();
     let text =
         fs::read_to_string(config).map_err(|error| ScanError::Io(format!("{name}: {error}")))?;
@@ -61,7 +91,7 @@ fn read_entries(config: &Path) -> Result<Vec<Entry>, ScanError> {
         detail: error.reason,
     })?;
     let Some(value) = record.get(KEY).map(str::trim) else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     // Путь лежит внутри репозитория: абсолютный и `..` выводили бы скан за его
     // пределы (та же проверка у инструмента, `dacc-cli`, `config.rs`).
@@ -78,11 +108,11 @@ fn read_entries(config: &Path) -> Result<Vec<Entry>, ScanError> {
     }
     let dir = config.parent().unwrap_or_else(|| Path::new(""));
     let ids = dir.join(value);
-    rerun::declare_rerun(&ids);
     let file = ids.display().to_string();
     let text =
         fs::read_to_string(&ids).map_err(|error| ScanError::Io(format!("{file}: {error}")))?;
-    parse_entries(&text, &file)
+    let entries = parse_entries(&text, &file)?;
+    Ok(Some((ids, entries)))
 }
 
 /// Разбирает файл идентификаторов: `<id><TAB>open|closed`, пустые строки
@@ -145,7 +175,7 @@ fn parse_entries(text: &str, file: &str) -> Result<Vec<Entry>, ScanError> {
 
 /// Имя константы: прописные буквы, не-буквенно-цифровые знаки (ASCII) — в `_`,
 /// ведущая цифра получает приставку `_`.
-fn const_ident(id: &str) -> String {
+pub(crate) fn const_ident(id: &str) -> String {
     let mut ident: String = id
         .chars()
         .map(|c| {

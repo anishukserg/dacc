@@ -22,7 +22,7 @@ mod rule;
 mod schema;
 
 pub use component::{Component, RulesEntry};
-pub use rule::{rule_discharges_live, DebtDischarge, Known, Rule};
+pub use rule::{debt_is_open, rule_discharges_live, DebtDischarge, Known, Rule};
 
 pub use schema::{
     limitations_declared, norms_reconciled, obligations_redeemed, radius_within_slice,
