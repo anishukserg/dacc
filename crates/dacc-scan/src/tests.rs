@@ -341,7 +341,7 @@ mod cases {
     /// невыразимо отсутствует, и она входит в сообщение.
     #[test]
     fn every_scan_error_names_its_fix() {
-        let errors: [ScanError; 7] = [
+        let errors: [ScanError; 8] = [
             ScanError::Io("x".into()),
             ScanError::Parse {
                 file: "f.rs".into(),
@@ -355,6 +355,10 @@ mod cases {
             ScanError::Bypass {
                 file: "f.rs".into(),
                 ident: "i".into(),
+            },
+            ScanError::Import {
+                file: "f.rs".into(),
+                construct: "include!".into(),
             },
             ScanError::Anchor {
                 file: "f.rs".into(),

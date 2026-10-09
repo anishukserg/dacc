@@ -17,6 +17,7 @@
 
 pub mod anchors;
 pub mod baseline;
+mod bypass;
 pub mod journal;
 pub mod plan;
 mod rerun;
@@ -44,11 +45,6 @@ pub enum Status {
     SupersededBy,
 }
 
-/// Конструкторы, допустимые только в порождённом коде. Их появление в тексте
-/// реестра — обход невыразимости, а не опечатка.
-#[dacc_derive::doc_anchor(id = "bypass-idents")]
-const BYPASS_IDENTS: [&str; 2] = ["__from_scan", "__new_unchecked"];
-
 #[derive(Debug)]
 pub enum ScanError {
     Io(String),
@@ -66,6 +62,11 @@ pub enum ScanError {
     Bypass {
         file: String,
         ident: String,
+    },
+    /// Файл реестра подключает код мимо скана (`include!`, `#[path]`, ...).
+    Import {
+        file: String,
+        construct: String,
     },
     /// Разметка кода записана с ошибкой.
     Anchor {
@@ -96,6 +97,7 @@ impl ScanError {
             Self::Parse { .. } => "correct the syntax of the file",
             Self::IdMismatch { .. } => "make the identifier literal equal the file name",
             Self::Bypass { .. } => "reference the constant instead of calling the constructor",
+            Self::Import { .. } => "remove the construct: only generated code is imported",
             Self::Anchor { .. } => "correct the anchor id, mode or key",
             Self::InlineLink { .. } => "mark the referenced symbol with #[doc_anchor]",
             Self::DeadPattern { .. } => {
@@ -118,6 +120,11 @@ impl std::fmt::Display for ScanError {
             Self::Bypass { file, ident } => write!(
                 f,
                 "{file}: `{ident}` is allowed in generated code only; a reference in the registry is a path to a constant — fix: {}",
+                self.fix()
+            ),
+            Self::Import { file, construct } => write!(
+                f,
+                "{file}: `{construct}` imports code into the registry crate outside the scan — fix: {}",
                 self.fix()
             ),
             Self::Anchor { file, line, detail } => {
@@ -231,6 +238,8 @@ fn scan_slug_dir(dir: &Path, macro_name: &str) -> Result<Vec<ScannedSlug>, ScanE
             continue;
         }
         let text = fs::read_to_string(&path).map_err(|e| ScanError::Io(e.to_string()))?;
+        // Ошибка называет файл целиком, а не только slug, как в `parse_slug_entry`.
+        bypass::check_record(&text, &path.display().to_string())?;
         let mut decision = parse_slug_entry(&text, &stem, macro_name)?;
         decision.file = path.display().to_string();
         found.push(decision);
@@ -281,12 +290,7 @@ pub fn parse_slug_entry(
         detail,
     })?;
 
-    if let Some(ident) = find_bypass(text) {
-        return Err(ScanError::Bypass {
-            file: module.into(),
-            ident,
-        });
-    }
+    bypass::check_record(text, module)?;
 
     let tokens: Vec<_> = mac.tokens.clone().into_iter().collect();
     let status = extract_status(&tokens);
@@ -300,25 +304,6 @@ pub fn parse_slug_entry(
 /// Разбирает один файл реестра решений: идентификатор — имя файла (slug).
 pub fn parse_decision(text: &str, module: &str) -> Result<ScannedSlug, ScanError> {
     parse_slug_entry(text, module, "adr")
-}
-
-/// Ищет конструкторы скана во всём тексте файла, включая вложенные группы.
-/// Проза в строковых литералах и комментарии токенами-идентификаторами не
-/// являются, поэтому упоминание в тексте решения ложной тревоги не даёт.
-fn find_bypass(text: &str) -> Option<String> {
-    let stream: proc_macro2::TokenStream = text.parse().ok()?;
-    find_bypass_in(stream)
-}
-
-fn find_bypass_in(stream: proc_macro2::TokenStream) -> Option<String> {
-    stream.into_iter().find_map(|t| match t {
-        proc_macro2::TokenTree::Ident(i) => {
-            let name = i.to_string();
-            BYPASS_IDENTS.contains(&name.as_str()).then_some(name)
-        }
-        proc_macro2::TokenTree::Group(g) => find_bypass_in(g.stream()),
-        _ => None,
-    })
 }
 
 /// Anti-vacuity: скан-паттерн, у которого ноль сырых совпадений, неотличим от
@@ -741,6 +726,7 @@ pub fn emit_registry(
     src_dirs: &[&Path],
     out_dir: &Path,
 ) -> Result<(), ScanError> {
+    bypass::check_registry_modules(registry_dir)?;
     // Разметка кода нужна раньше остального: по ней сверяются инлайн-ссылки
     // прозы решений и спецификаций (решение 24).
     let anchors = anchors::scan_anchors(src_dirs)?;

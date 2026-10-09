@@ -43,6 +43,9 @@ pub(crate) fn registry_rerun_paths(registry_dir: &Path, src_dirs: &[&Path]) -> V
     .iter()
     .map(|name| registry_dir.join(name))
     .collect();
+    // Ручные модули реестра читает проверка обхода: правка любого из них,
+    // как и новый файл, перезапускает скан (работа w-registry-bypass).
+    paths.push(registry_dir.to_path_buf());
     paths.extend(src_dirs.iter().map(|dir| dir.to_path_buf()));
     paths.extend(head_rerun_paths(registry_dir));
     paths
