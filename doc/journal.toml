@@ -3043,3 +3043,7 @@ at = "2026-10-09T11:51:40Z"
 event = "closed"
 slice = "s-docs-truth"
 at = "2026-10-09T11:51:42Z"
+[[events]]
+event = "closed"
+slice = "s-journal-concurrency"
+at = "2026-10-09T11:51:44Z"
