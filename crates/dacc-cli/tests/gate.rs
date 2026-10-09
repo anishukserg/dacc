@@ -352,3 +352,82 @@ fn the_journal_gate_does_not_check_directives() {
         run.output()
     );
 }
+
+/// Крейт с тремя настоящими атаками (`compile_fail,E0308`) и заданной
+/// настройкой: команда проекта заменяет fmt, clippy и тесты, но проба сверки
+/// кодов и атаки выполняются (решение 28).
+fn attack_repo(name: &str, config: &str) -> TempRepo {
+    let repo = TempRepo::new(name);
+    for (path, text) in common::minimal_crate_files() {
+        repo.write(path, text);
+    }
+    // Атака на элементе: у крейтового doctest нет имени элемента, и калитка его
+    // не считает.
+    let attack = |n: u8| {
+        format!("/// ```compile_fail,E0308\n/// let _: u8 = \"x\";\n/// ```\npub struct A{n};\n\n")
+    };
+    repo.write("src/lib.rs", &(1..=3).map(attack).collect::<String>());
+    repo.write("dacc.toml", &format!("gate_command = \"true\"\n{config}"));
+    repo
+}
+
+/// Явный пол — точное число: дерево, где прошло больше атак, чем записано в
+/// `doctest_floor`, отказывает и называет верное число. Иначе записанный когда-то
+/// пол оставлял бы запас, и удалённые атаки не заметил бы никто.
+#[test]
+fn an_explicit_floor_below_the_attack_count_is_refused() {
+    let repo = attack_repo("gate-floor-below", "doctest_floor = \"2\"\n");
+    let run = repo.tool(&["gate"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.verdict()
+            .starts_with("GATE FAIL: attacks passed 3 above the exact floor 2"),
+        "{}",
+        run.output()
+    );
+    assert!(
+        run.verdict().contains("doctest_floor = \"3\""),
+        "отказ не называет число для обновления: {}",
+        run.output()
+    );
+}
+
+/// Контроль: пол, равный числу прошедших атак, проходит, и вердикт называет
+/// число атак.
+#[test]
+fn an_explicit_floor_equal_to_the_attack_count_passes() {
+    let repo = attack_repo("gate-floor-equal", "doctest_floor = \"3\"\n");
+    let run = repo.tool(&["gate"]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert!(run.verdict().contains("attacks 3"), "{}", run.output());
+}
+
+/// Контроль: пол выше числа атак отказывает прежним текстом — атаки не были
+/// выполнены или удалены.
+#[test]
+fn an_explicit_floor_above_the_attack_count_is_refused() {
+    let repo = attack_repo("gate-floor-above", "doctest_floor = \"4\"\n");
+    let run = repo.tool(&["gate"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.verdict()
+            .starts_with("GATE FAIL: attacks passed 3 at floor 4"),
+        "{}",
+        run.output()
+    );
+}
+
+/// Потребитель без явного пола держит прежнее правило «не меньше 20»: три
+/// атаки отказывают по умолчанию, а не по точному счёту.
+#[test]
+fn an_unset_floor_keeps_the_default_lower_bound() {
+    let repo = attack_repo("gate-floor-unset", "");
+    let run = repo.tool(&["gate"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.verdict()
+            .starts_with("GATE FAIL: attacks passed 3 at floor 20"),
+        "{}",
+        run.output()
+    );
+}

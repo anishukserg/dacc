@@ -76,6 +76,7 @@
 //! `msrv_attacks`, `skipped`, либо `step` и `code` при отказе.
 
 mod args;
+mod attacks;
 mod journal;
 mod markdown;
 
@@ -556,13 +557,8 @@ impl Gate {
         // Пол — из настройки проверяемого дерева: число атак у каждого проекта
         // своё, и зашитое число DACC отказывало бы в чужом всегда
         // (решение 20).
-        let floor = self.config.doctest_floor;
-        let attacks = count_attacks(&log);
-        if attacks < floor {
-            return Err(fail(format!(
-                "attacks passed {attacks} at floor {floor} — attacks were not run or were removed"
-            )));
-        }
+        let attacks = attacks::count_attacks(&log);
+        attacks::check_floor(&self.config, attacks, "")?;
 
         if !delegated {
             let mut doc = self.cargo(&target);
@@ -613,12 +609,8 @@ impl Gate {
                 .args(["--workspace", "--doc", "--no-fail-fast", "--locked"]);
             let label = format!("attacks on {msrv}: cargo test --doc");
             let log = self.cargo_step(&label, "msrv-attacks", &mut msrv_attacks)?;
-            let msrv_attacks = count_attacks(&log);
-            if msrv_attacks < floor {
-                return Err(fail(format!(
-                    "on {msrv} attacks passed {msrv_attacks} at floor {floor} — attacks were not run or were removed"
-                )));
-            }
+            let msrv_attacks = attacks::count_attacks(&log);
+            attacks::check_floor(&self.config, msrv_attacks, &format!("on {msrv} "))?;
 
             // Политика по сохранённой базе, без сети: коммит от сети не зависит.
             // Базу обновляет pre-push; без базы шаг отказывает (решение 13). Шаг
@@ -982,41 +974,6 @@ fn minimum_rust(manifest: &str) -> Option<String> {
     })
 }
 
-/// Число прошедших атакующих doctest в журнале cargo test: только doctest,
-/// объявленные падающими при компиляции (работа 46). Обычные примеры пола не
-/// набирают — иначе обещание «атаки не удалены» держалось бы доброй волей.
-fn count_attacks(log: &Path) -> usize {
-    read_lossy(log)
-        .lines()
-        .filter(|line| is_passed_attack(line))
-        .count()
-}
-
-/// `test <файл> - <элемент> (line N) - compile fail ... ok`.
-fn is_passed_attack(line: &str) -> bool {
-    let Some(rest) = line
-        .strip_prefix("test ")
-        .and_then(|rest| rest.strip_suffix(" ... ok"))
-    else {
-        return false;
-    };
-    let Some(rest) = rest.strip_suffix(" - compile fail") else {
-        return false;
-    };
-    let Some(open) = rest.rfind("(line ") else {
-        return false;
-    };
-    let Some(number) = rest[open + "(line ".len()..].strip_suffix(')') else {
-        return false;
-    };
-    let head = &rest[..open];
-    !number.is_empty()
-        && number.bytes().all(|b| b.is_ascii_digit())
-        && head
-            .split_once(" - ")
-            .is_some_and(|(file, item)| !file.is_empty() && !item.trim().is_empty())
-}
-
 /// Строка журнала cargo, которую стоит показать при отказе шага.
 fn is_error_line(line: &str) -> bool {
     let tagged = ["error", "warning", "bug"].into_iter().any(|kind| {
@@ -1049,26 +1006,6 @@ fn is_error_line(line: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_attacks_are_counted_toward_the_floor() {
-        // Обычный doctest чтения реестра пола атак не набирает (работа 46).
-        assert!(!is_passed_attack(
-            "test crates/dacc-core/src/nonempty.rs - nonempty::NonEmpty (line 12) ... ok"
-        ));
-        // Атакующий doctest — набирает.
-        assert!(is_passed_attack(
-            "test crates/dacc-knowledge/src/attacks.rs - attacks (line 11) - compile fail ... ok"
-        ));
-        for line in [
-            "test attacks::e1 ... ok",
-            "test crates/a.rs - x (line 3) ... FAILED",
-            "test crates/a.rs - x (line three) - compile fail ... ok",
-            "test result: ok. 20 passed; 0 failed",
-        ] {
-            assert!(!is_passed_attack(line), "{line}");
-        }
-    }
 
     #[test]
     fn error_lines_are_recognised() {

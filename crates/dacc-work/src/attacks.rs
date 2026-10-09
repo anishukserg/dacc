@@ -31,8 +31,32 @@
 //!
 //! ## Исследование без срока
 //!
-//! ```compile_fail,E0080
-//! static TIMEBOX: std::num::NonZeroU16 = std::num::NonZeroU16::new(0).unwrap();
+//! Срок — `NonZeroU16`, и литерал `0` не собирается в поле схемы:
+//!
+//! ```compile_fail,E0308
+//! use dacc_core::nonempty_str;
+//! fn attack() -> dacc_work::WorkOrigin {
+//!     dacc_work::WorkOrigin::Inquiry {
+//!         question: *nonempty_str!["Нужен ли CI?"].first(),
+//!         produces: dacc_work::InquiryOutcome::Adr,
+//!         timebox_days: 0,
+//!     }
+//! }
+//! ```
+//!
+//! Контроль: то же исследование с ненулевым сроком собирается и не приземляет
+//! код.
+//!
+//! ```
+//! use dacc_core::nonempty_str;
+//! fn control() -> dacc_work::WorkOrigin {
+//!     dacc_work::WorkOrigin::Inquiry {
+//!         question: *nonempty_str!["Нужен ли CI?"].first(),
+//!         produces: dacc_work::InquiryOutcome::Adr,
+//!         timebox_days: std::num::NonZeroU16::new(1).unwrap(),
+//!     }
+//! }
+//! assert!(!control().lands_code());
 //! ```
 //!
 //! ## Радиус работы выше потолка её среза

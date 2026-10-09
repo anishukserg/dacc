@@ -53,8 +53,12 @@ pub struct Config {
     pub subject_slice_closed: String,
     /// Тема коммита восстановления журнала из истории.
     pub subject_imported: String,
-    /// Пол числа прошедших атакующих doctest: ниже него калитка отказывает.
+    /// Пол числа прошедших атакующих doctest: ниже него калитка отказывает; при
+    /// явно заданном ключе отказывает и выше (`doctest_floor_exact`).
     pub doctest_floor: usize,
+    /// Пол задан в настройке явно: тогда он точный — прошедших атак ровно
+    /// столько, сколько записано. Не задан — нижняя граница по умолчанию.
+    pub doctest_floor_exact: bool,
     /// Проверочная ёмкость (ADR-54): сколько работ может быть взято в работу
     /// одновременно; равна лимиту незавершённой работы напрямую.
     pub verification_capacity: usize,
@@ -83,6 +87,7 @@ impl Default for Config {
             subject_slice_closed: "[PLAN]({scope}): slice {id} closed".to_owned(),
             subject_imported: "[PLAN]({scope}): journal restored from history".to_owned(),
             doctest_floor: 20,
+            doctest_floor_exact: false,
             verification_capacity: 1,
             gate_command: None,
             message_command: None,
@@ -180,6 +185,7 @@ impl Config {
                     config.doctest_floor = value.parse().map_err(|_| {
                         format!("key `{key}` takes a number of passed doctests, not `{value}`; a valid entry is `20`")
                     })?;
+                    config.doctest_floor_exact = true;
                 }
                 "verification_capacity" => {
                     config.verification_capacity = value.parse().map_err(|_| {
@@ -301,6 +307,7 @@ mod tests {
         assert_eq!(config.subject_limit, 72);
         assert_eq!(config.commit_rules, "commit rules");
         assert_eq!(config.doctest_floor, 20);
+        assert!(!config.doctest_floor_exact, "умолчание — не точный пол");
         assert_eq!(config.gate_command, None);
         assert_eq!(config.message_command, None);
         assert!(config.commit_types.contains(&"CHORE".to_owned()));
@@ -330,6 +337,7 @@ mod tests {
         ))
         .expect("настройка разобрана");
         assert_eq!(config.doctest_floor, 5);
+        assert!(config.doctest_floor_exact, "заданный пол — точный");
         assert_eq!(config.verification_capacity, 3);
         // Команда разбивается по пробелам: первое слово — программа, остальные —
         // аргументы; оболочки нет.
