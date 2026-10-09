@@ -1,0 +1,20 @@
+[package]
+name = "dacc-rules-macro"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "DACC: the check_crate!() macro - tree-shape rules checked at compile time with a strict ratchet"
+readme = "README.md"
+keywords = ["proc-macro", "lint", "ratchet", "compile-time", "methodology"]
+categories = ["development-tools::procedural-macro-helpers"]
+
+[lib]
+proc-macro = true
+
+[lints]
+workspace = true
+
+[dependencies]
+dacc-rules = { workspace = true }

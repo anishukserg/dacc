@@ -1,0 +1,183 @@
+//! `check_crate!()`: the tree-shape rules checked while the crate compiles.
+//!
+//! Put one call in the crate root:
+//!
+//! ```text
+//! dacc_rules_macro::check_crate!();
+//! ```
+//!
+//! The macro reads the workspace projection `dacc.rules` (required) and the
+//! crate's own `dacc.allow` (optional, only crates with known debt have one),
+//! runs `dacc_rules::check_crate` on the crate directory, and turns every line
+//! of the verdict into a `compile_error!`. The text is the verdict of
+//! `dacc-rules` verbatim, so the build and the gate say the same thing.
+//!
+//! Each projection that was read is also included with `include_bytes!`, so
+//! rustc records it in the dependency info and edits to it rerun the check.
+//! A `dacc.allow` that does not exist yet cannot be tracked this way: adding
+//! the first one is picked up by the next rebuild of the crate.
+//!
+//! The macro never prints: no stdout, no stderr, no `cargo::warning`. It fails
+//! closed — an unreadable or malformed projection is a compile error, not a
+//! skipped check. Written on `proc_macro` alone, without `syn`.
+
+// Нестабильные возможности запрещены и в doctest: lints манифеста на них не
+// распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
+#![doc(test(attr(forbid(unstable_features))))]
+
+use proc_macro::{Literal, Span, TokenStream};
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+mod locate;
+#[cfg(test)]
+mod tests;
+
+/// Checks the rules of `dacc.rules` against the crate that contains the call.
+///
+/// The call goes in the crate root, as an item: `dacc::check_crate!();`. Any
+/// violation, stale `dacc.allow` entry or unreadable projection fails the build
+/// with one error per line of the verdict.
+#[proc_macro]
+pub fn check_crate(input: TokenStream) -> TokenStream {
+    let mut report = Report::default();
+    if input.is_empty() {
+        run(&mut report);
+    } else {
+        report
+            .errors
+            .push("check_crate! takes no arguments — write `check_crate!();`".to_owned());
+    }
+    report.into_tokens()
+}
+
+/// Что макрос выдаёт: прочитанные проекции (под отслеживание) и ошибки.
+#[derive(Default)]
+struct Report {
+    tracked: Vec<PathBuf>,
+    errors: Vec<String>,
+}
+
+impl Report {
+    /// `include_bytes!` на каждую прочитанную проекцию и `compile_error!` на ошибку.
+    fn into_tokens(self) -> TokenStream {
+        let mut source = String::new();
+        for path in &self.tracked {
+            match path.to_str() {
+                Some(text) => source.push_str(&format!(
+                    "const _: &[u8] = include_bytes!({});\n",
+                    Literal::string(text)
+                )),
+                None => source.push_str(&compile_error(&format!(
+                    "{}: check: non-UTF-8 path — move the workspace to a UTF-8 path",
+                    path.display()
+                ))),
+            }
+        }
+        for error in &self.errors {
+            source.push_str(&compile_error(error));
+        }
+        // Токены разбираются из текста целиком из литералов и `compile_error!`;
+        // позиции у них — место вызова макроса.
+        source.parse().unwrap_or_else(|_| {
+            "compile_error!(\"check_crate! produced invalid output\");"
+                .parse()
+                .unwrap_or_default()
+        })
+    }
+}
+
+fn compile_error(message: &str) -> String {
+    format!("compile_error!({});\n", Literal::string(message))
+}
+
+/// Вся работа макроса. Любой сбой — ошибка в отчёте, а не пропуск проверки.
+fn run(report: &mut Report) {
+    let Some(call_file) = Span::call_site().local_file() else {
+        report.errors.push(
+            "check_crate! cannot locate the source file of its call — call it from the crate root file"
+                .to_owned(),
+        );
+        return;
+    };
+    let crate_dir = match locate::crate_dir(&call_file) {
+        Ok(dir) => dir,
+        Err(error) => {
+            report.errors.push(error);
+            return;
+        }
+    };
+    let workspace = match locate::workspace_root(&crate_dir) {
+        Ok(dir) => dir,
+        Err(error) => {
+            report.errors.push(error);
+            return;
+        }
+    };
+    let rules = read_rules(&workspace.join("dacc.rules"), report);
+    let allow = read_allow(&crate_dir.join("dacc.allow"), report);
+    if let (Some(rules), Some(allow)) = (rules, allow) {
+        let verdict = dacc_rules::check_crate(&crate_dir, &rules, &allow);
+        report.errors.extend(verdict.errors);
+    }
+}
+
+const EMIT_HINT: &str = "run `cargo dacc emit rules`";
+
+/// `dacc.rules` обязателен: без него правил нет, и это ошибка, а не «всё в норме».
+fn read_rules(path: &Path, report: &mut Report) -> Option<Vec<dacc_rules::Rule>> {
+    let shown = path.display();
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            report
+                .errors
+                .push(format!("{shown} not found — {EMIT_HINT}"));
+            return None;
+        }
+        Err(error) => {
+            report.errors.push(format!(
+                "{shown}: cannot read ({:?}) — fix permissions or encoding",
+                error.kind()
+            ));
+            return None;
+        }
+    };
+    report.tracked.push(path.to_path_buf());
+    match dacc_rules::parse_rules(&text) {
+        Ok(rules) => Some(rules),
+        Err(error) => {
+            report
+                .errors
+                .push(format!("{shown}: {error} — {EMIT_HINT}"));
+            None
+        }
+    }
+}
+
+/// `dacc.allow` необязателен: нет файла — нет известного долга.
+fn read_allow(path: &Path, report: &mut Report) -> Option<Vec<dacc_rules::AllowEntry>> {
+    let shown = path.display();
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Some(Vec::new()),
+        Err(error) => {
+            report.errors.push(format!(
+                "{shown}: cannot read ({:?}) — fix permissions or encoding",
+                error.kind()
+            ));
+            return None;
+        }
+    };
+    report.tracked.push(path.to_path_buf());
+    match dacc_rules::parse_allow(&text) {
+        Ok(entries) => Some(entries),
+        Err(error) => {
+            report
+                .errors
+                .push(format!("{shown}: {error} — {EMIT_HINT}"));
+            None
+        }
+    }
+}

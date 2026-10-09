@@ -8,6 +8,11 @@
 //! source crate, so a registry is written against `dacc` alone. The one
 //! exception is `date!`: it expands to `::chrono::NaiveDate`, so `chrono` stays
 //! a dependency of the crate that calls it.
+//!
+//! The tree-shape rules are checked at compile time by one call in the crate
+//! root: `dacc::check_crate!();`. It reads the workspace `dacc.rules` and the
+//! crate's `dacc.allow`, and turns every line of the verdict into a compile
+//! error (see `dacc-rules-macro`).
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
@@ -28,6 +33,7 @@ pub use dacc_knowledge::{
     adr, guarantee, invariant, review, rfc, ArchitectureDecision, Breaking, DocStatus,
     DomainSpecification, Enforced, Guarantee, Invariant, InvariantStatus, Review,
 };
+pub use dacc_rules_macro::check_crate;
 pub use dacc_scan::{
     check_inline_links, emit_anchor_refs, emit_anchors, emit_derived, emit_refs, emit_registry,
     emit_spec_refs, extract_inline_links, scan_anchors, scan_decisions, scan_specs, AnchorMode,
