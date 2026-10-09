@@ -30,6 +30,7 @@ mod gate;
 mod git;
 mod hooks;
 mod import;
+mod inquiry;
 mod journal;
 mod layout;
 mod message;

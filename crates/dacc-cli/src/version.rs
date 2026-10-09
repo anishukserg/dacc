@@ -23,7 +23,11 @@ pub(crate) fn drift(root: &Path) -> Option<String> {
 
 /// Версия dacc-work из Cargo.lock дерева; `None` — меры нет.
 fn tree_version(root: &Path) -> Option<String> {
-    let text = fs::read_to_string(root.join("Cargo.lock")).ok()?;
+    lock_version(&fs::read_to_string(root.join("Cargo.lock")).ok()?)
+}
+
+/// Версия dacc-work из текста Cargo.lock; `None` — записи нет.
+pub(crate) fn lock_version(text: &str) -> Option<String> {
     let mut in_package = false;
     let mut is_dacc_work = false;
     for line in text.lines() {

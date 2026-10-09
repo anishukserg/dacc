@@ -82,6 +82,7 @@ pub const TRAILER_FORM_INVALID: Code = "trailer-form-invalid";
 pub const WORK_NOT_IN_TREE: Code = "work-not-in-tree";
 pub const SLICE_NOT_IN_TREE: Code = "slice-not-in-tree";
 pub const DELEGATED_REFUSED: Code = "subject-refused-by-command";
+pub const INQUIRY_LANDS_CODE: Code = "inquiry-lands-code";
 
 // Калитка.
 pub const STEP_FAILED: Code = "step-failed";
@@ -239,6 +240,10 @@ pub const ALL: &[(&str, &str)] = &[
     (
         DELEGATED_REFUSED,
         "message: the subject is refused by the delegated command",
+    ),
+    (
+        INQUIRY_LANDS_CODE,
+        "message: an inquiry-only commit changes code outside the registry and Markdown",
     ),
     (STEP_FAILED, "gate: a step failed"),
     (START_ERROR, "gate: the gate cannot start"),

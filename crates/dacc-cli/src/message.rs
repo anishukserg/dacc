@@ -38,7 +38,7 @@
 use crate::code::{self, Code};
 use crate::config::Config;
 use crate::format::{self, Format};
-use crate::{git, layout};
+use crate::{git, inquiry, layout};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -355,10 +355,7 @@ fn check_against(
             config.taxonomy()
         ));
     }
-    let in_tree = |path: &str| {
-        let spec = format!("{tree}:{path}");
-        git::succeeds(dir, &["cat-file", "-e", &spec])
-    };
+    let in_tree = |path: &str| git::succeeds(dir, &["cat-file", "-e", &format!("{tree}:{path}")]);
     let exists: Option<&dyn Fn(&str) -> bool> = if form_only { None } else { Some(&in_tree) };
     let mut found = Vec::new();
     let mut output = String::new();
@@ -367,6 +364,9 @@ fn check_against(
         output = shown;
     }
     found.extend(problems(text, &scopes, exists, &config));
+    if !form_only {
+        found.extend(inquiry::problem(dir, tree, &config, text)?);
+    }
     Ok(Checked {
         problems: found,
         config,
