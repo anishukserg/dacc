@@ -8,6 +8,10 @@
 /// Код причины отказа: kebab-case, уникальный по всему инструменту.
 pub type Code = &'static str;
 
+/// Код возврата `commit`, когда по путям нечего коммитить. Не 1: единица —
+/// код отказа команд work и slice, и они возвращают код `commit` как есть.
+pub const EXIT_NOTHING_TO_COMMIT: u8 = 5;
+
 // Команда commit.
 pub const TIMEOUT_SECONDS: Code = "timeout-not-seconds";
 pub const FORMAT_NOT_UTF8: Code = "format-value-not-utf8";

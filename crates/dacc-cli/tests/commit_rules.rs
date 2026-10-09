@@ -191,7 +191,7 @@ fn paths_are_required() {
 fn nothing_to_commit_differs_from_refusal() {
     let repo = planned_repo("nothing-to-commit");
     let run = commit(&repo, OK, &[], &["doc"]);
-    assert_eq!(run.code, 1, "{}", run.output());
+    assert_eq!(run.code, 5, "{}", run.output());
     assert!(
         run.verdict().contains("nothing to commit"),
         "{}",

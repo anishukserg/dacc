@@ -9,9 +9,9 @@
 //! они. Параллельный коммит ждёт блокировку, а не отказывает. С `--log` вывод
 //! git и хуков уходит в файл, на терминал — строки отказа и вердикт.
 //!
-//! Код возврата: 0 — коммит создан; 1 — по путям нечего коммитить или git add
-//! упал; 2 — неверные аргументы или окружение; 3 — блокировка не получена;
-//! 4 — коммит не создан: отказ проверки сообщения, хука или самого git.
+//! Код возврата: 0 — коммит создан; 1 — git add упал; 2 — неверные аргументы
+//! или окружение; 3 — блокировка не получена; 4 — коммит не создан: отказ
+//! проверки сообщения, хука или самого git; 5 — по путям нечего коммитить.
 //! Последняя строка вывода — `COMMIT OK <sha>` или `COMMIT REFUSED: <reason>`;
 //! с `--format json` — объект с полями `ok` и `sha`, либо `ok`, `reason` и
 //! `code` при отказе.
@@ -263,7 +263,7 @@ fn commit(args: &Args) -> Result<String, Refusal> {
         .status();
     if staged.is_ok_and(|status| status.code() == Some(0)) {
         return Err(refuse(
-            1,
+            code::EXIT_NOTHING_TO_COMMIT,
             code::NOTHING_TO_COMMIT,
             "nothing to commit in the listed paths",
         ));
@@ -271,7 +271,7 @@ fn commit(args: &Args) -> Result<String, Refusal> {
 
     let mut commit = git::command(root);
     commit
-        .args(["commit", "--only", "-F"])
+        .args(["commit", "--only", "--cleanup=strip", "-F"])
         .arg(&args.message)
         .arg("--")
         .args(&args.paths);

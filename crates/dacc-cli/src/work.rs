@@ -18,7 +18,8 @@
 //!
 //! Код возврата: 0 — событие записано и закоммичено или свёртка напечатана;
 //! 1 — переход незаконен, нет доказательства или журнал не сворачивается;
-//! 2 — неверные аргументы или окружение; прочие коды — коды команды commit.
+//! 2 — неверные аргументы или окружение; прочие коды — коды команды commit
+//! (5 — по путям нечего коммитить, в отличие от отказа команды с кодом 1).
 
 use crate::code::{self, Code};
 use crate::format::{self, Format};
@@ -43,20 +44,7 @@ pub fn run_work(args: &[OsString]) -> u8 {
     let format = format::scan(args);
     let outcome = words(args).and_then(|(words, trailers)| {
         // `--format` относится только к `state`: извлекается из любого места.
-        let mut format = Format::Text;
-        let mut rest = Vec::new();
-        let mut iter = words.into_iter();
-        while let Some(word) = iter.next() {
-            if word == "--format" {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| usage(code::FORMAT_CHOICE, "--format needs `json` or `text`"))?;
-                format =
-                    format::parse(&value).map_err(|problem| usage(code::FORMAT_CHOICE, problem))?;
-            } else {
-                rest.push(word);
-            }
-        }
+        let (format, rest) = crate::work_args::take_format(words)?;
         match rest
             .iter()
             .map(String::as_str)
@@ -234,29 +222,7 @@ pub(crate) fn finish(outcome: Result<u8, Refusal>) -> u8 {
     }
 }
 
-/// Аргументы словами и строки `--trailer`, извлечённые из любого места.
-pub(crate) fn words(args: &[OsString]) -> Result<(Vec<String>, Vec<String>), Refusal> {
-    let mut words = Vec::new();
-    let mut trailers = Vec::new();
-    let mut rest = args.iter().map(|arg| arg.to_string_lossy().into_owned());
-    while let Some(word) = rest.next() {
-        if word == "--trailer" {
-            let trailer = rest.next().ok_or_else(|| {
-                usage(code::TRAILER_NEEDS_VALUE, "--trailer needs a trailer line")
-            })?;
-            if !trailer.contains(": ") {
-                return Err(usage(
-                    code::TRAILER_KEY_VALUE,
-                    format!("trailer `{trailer}` must be of the form `Key: value`"),
-                ));
-            }
-            trailers.push(trailer);
-        } else {
-            words.push(word);
-        }
-    }
-    Ok((words, trailers))
-}
+pub(crate) use crate::work_args::words;
 
 fn start(id: &str, _trailers: &[String]) -> Result<u8, Refusal> {
     let context = Context::open()?;

@@ -42,6 +42,7 @@ mod proof;
 mod record;
 mod version;
 mod work;
+mod work_args;
 mod work_new;
 mod work_next;
 
