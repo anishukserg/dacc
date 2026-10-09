@@ -271,6 +271,11 @@ fn a_bad_configuration_is_a_startup_error_naming_the_file_and_the_key() {
             "unknown key `docs`",
         ),
         (
+            "config-renamed-key",
+            "wip_limit = \"2\"\n",
+            "key `wip_limit` was renamed to `verification_capacity`",
+        ),
+        (
             "config-not-a-number",
             "subject_limit = \"много\"\n",
             "key `subject_limit` takes a number",
