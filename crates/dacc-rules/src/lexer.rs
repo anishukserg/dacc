@@ -1,0 +1,261 @@
+//! Собственный лексер по тексту: ровно столько Rust, сколько нужно, чтобы не путать код со
+//! строками и комментариями. Литералы и комментарии не дают токенов с содержимым; ошибка
+//! (незакрытая строка или комментарий) — отказ, а не догадка.
+
+/// Токен: идентификатор (в том числе сырой `r#x`), знак, литерал целиком или время жизни.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tok<'a> {
+    Ident(&'a str),
+    Punct(char),
+    Lit,
+    Lifetime,
+}
+
+/// Токен и строки (с 1), на которых он начинается и кончается.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Token<'a> {
+    pub tok: Tok<'a>,
+    pub line: usize,
+    pub end: usize,
+}
+
+struct Lexer<'a> {
+    text: &'a str,
+    b: &'a [u8],
+    i: usize,
+    line: usize,
+    out: Vec<Token<'a>>,
+}
+
+/// Разбор текста в токены. Ошибка — незакрытая строка, символ или блочный комментарий.
+pub(crate) fn tokenize(text: &str) -> Result<Vec<Token<'_>>, String> {
+    let mut lx = Lexer {
+        text,
+        b: text.as_bytes(),
+        i: 0,
+        line: 1,
+        out: Vec::new(),
+    };
+    if text.starts_with('\u{feff}') {
+        lx.i = '\u{feff}'.len_utf8();
+    }
+    // Шебанг `#!/…` — не атрибут; `#![` — внутренний атрибут.
+    if text[lx.i..].starts_with("#!") && !text[lx.i..].starts_with("#![") {
+        while lx.i < lx.b.len() && lx.b[lx.i] != b'\n' {
+            lx.i += 1;
+        }
+    }
+    while lx.i < lx.b.len() {
+        lx.step()?;
+    }
+    Ok(lx.out)
+}
+
+fn is_ident_start(c: u8) -> bool {
+    c.is_ascii_alphabetic() || c == b'_' || c >= 0x80
+}
+
+fn is_ident_byte(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || c == b'_' || c >= 0x80
+}
+
+impl<'a> Lexer<'a> {
+    fn push(&mut self, tok: Tok<'a>, line: usize) {
+        self.out.push(Token {
+            tok,
+            line,
+            end: self.line,
+        });
+    }
+
+    fn at(&self, offset: usize) -> u8 {
+        self.b.get(self.i + offset).copied().unwrap_or(0)
+    }
+
+    fn ident_run(&mut self) -> &'a str {
+        let start = self.i;
+        while self.i < self.b.len() && is_ident_byte(self.b[self.i]) {
+            self.i += 1;
+        }
+        &self.text[start..self.i]
+    }
+
+    fn step(&mut self) -> Result<(), String> {
+        let c = self.b[self.i];
+        let line = self.line;
+        match c {
+            b'\n' => {
+                self.line += 1;
+                self.i += 1;
+            }
+            b' ' | b'\t' | b'\r' | 0x0b | 0x0c => self.i += 1,
+            b'/' if self.at(1) == b'/' => {
+                while self.i < self.b.len() && self.b[self.i] != b'\n' {
+                    self.i += 1;
+                }
+            }
+            b'/' if self.at(1) == b'*' => self.block_comment()?,
+            b'"' => {
+                self.i += 1;
+                self.cooked_string(line)?;
+                self.push(Tok::Lit, line);
+            }
+            b'\'' => self.quote(line),
+            c if c.is_ascii_digit() => {
+                self.number();
+                self.push(Tok::Lit, line);
+            }
+            c if is_ident_start(c) => self.word(line)?,
+            c => {
+                self.i += 1;
+                self.push(Tok::Punct(c as char), line);
+            }
+        }
+        Ok(())
+    }
+
+    /// Блочный комментарий с вложенностью; незакрытый — ошибка.
+    fn block_comment(&mut self) -> Result<(), String> {
+        let start = self.line;
+        let mut depth = 0usize;
+        while self.i < self.b.len() {
+            match (self.b[self.i], self.at(1)) {
+                (b'/', b'*') => {
+                    depth += 1;
+                    self.i += 2;
+                }
+                (b'*', b'/') => {
+                    depth -= 1;
+                    self.i += 2;
+                    if depth == 0 {
+                        return Ok(());
+                    }
+                }
+                (b'\n', _) => {
+                    self.line += 1;
+                    self.i += 1;
+                }
+                _ => self.i += 1,
+            }
+        }
+        Err(format!("line {start}: unterminated block comment"))
+    }
+
+    /// Тело обычной строки после открывающей кавычки; `\` экранирует следующий байт.
+    fn cooked_string(&mut self, start: usize) -> Result<(), String> {
+        while self.i < self.b.len() {
+            match self.b[self.i] {
+                b'\\' => {
+                    if self.at(1) == b'\n' {
+                        self.line += 1;
+                    }
+                    self.i += 2;
+                }
+                b'"' => {
+                    self.i += 1;
+                    return Ok(());
+                }
+                b'\n' => {
+                    self.line += 1;
+                    self.i += 1;
+                }
+                _ => self.i += 1,
+            }
+        }
+        Err(format!("line {start}: unterminated string literal"))
+    }
+
+    /// Сырая строка: `self.i` стоит на первой `#` или на `"`; `hashes` решёток.
+    fn raw_string(&mut self, hashes: usize, start: usize) -> Result<(), String> {
+        self.i += hashes + 1;
+        while self.i < self.b.len() {
+            if self.b[self.i] == b'"' && (1..=hashes).all(|k| self.at(k) == b'#') {
+                self.i += hashes + 1;
+                return Ok(());
+            }
+            if self.b[self.i] == b'\n' {
+                self.line += 1;
+            }
+            self.i += 1;
+        }
+        Err(format!("line {start}: unterminated raw string literal"))
+    }
+
+    /// Символьный литерал `'x'` или `'\…'` (за `'` на `self.i`); конец за закрывающей кавычкой.
+    fn char_literal_end(&self) -> Option<usize> {
+        let rest = &self.text[self.i + 1..];
+        let first = rest.chars().next()?;
+        if first == '\\' {
+            // Экранированный символ: пропускаем `\` и следующий символ, дальше до `'`.
+            let skip = 1 + rest[1..].chars().next()?.len_utf8();
+            let close = rest[skip..].find('\'')?;
+            return Some(self.i + 1 + skip + close + 1);
+        }
+        let len = first.len_utf8();
+        (self.b.get(self.i + 1 + len) == Some(&b'\'')).then_some(self.i + 1 + len + 1)
+    }
+
+    /// `'` — символьный литерал или время жизни/метка.
+    fn quote(&mut self, line: usize) {
+        if let Some(end) = self.char_literal_end() {
+            self.i = end;
+            self.push(Tok::Lit, line);
+        } else if is_ident_start(self.at(1)) {
+            self.i += 1;
+            self.ident_run();
+            self.push(Tok::Lifetime, line);
+        } else {
+            self.i += 1;
+            self.push(Tok::Punct('\''), line);
+        }
+    }
+
+    /// Число: цифры, буквы суффикса, `_` и дробная точка перед цифрой.
+    fn number(&mut self) {
+        while self.i < self.b.len() {
+            let c = self.b[self.i];
+            if c.is_ascii_alphanumeric() || c == b'_' || (c == b'.' && self.at(1).is_ascii_digit())
+            {
+                self.i += 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    /// Слово: идентификатор, ключевое слово или префикс литерала (`r`, `b`, `br`, `c`, `cr`).
+    fn word(&mut self, line: usize) -> Result<(), String> {
+        let start = self.i;
+        let word = self.ident_run();
+        match word {
+            "b" | "c" if self.at(0) == b'"' => {
+                self.i += 1;
+                self.cooked_string(line)?;
+                self.push(Tok::Lit, line);
+            }
+            "b" if self.at(0) == b'\'' => match self.char_literal_end() {
+                Some(end) => {
+                    self.i = end;
+                    self.push(Tok::Lit, line);
+                }
+                None => return Err(format!("line {line}: malformed byte literal")),
+            },
+            "r" | "br" | "cr" => {
+                let hashes = (0..).take_while(|&k| self.at(k) == b'#').count();
+                if self.at(hashes) == b'"' {
+                    self.raw_string(hashes, line)?;
+                    self.push(Tok::Lit, line);
+                } else if word == "r" && hashes == 1 && is_ident_start(self.at(1)) {
+                    // Сырой идентификатор `r#type`: остаётся одним токеном с префиксом.
+                    self.i += 1;
+                    self.ident_run();
+                    self.push(Tok::Ident(&self.text[start..self.i]), line);
+                } else {
+                    self.push(Tok::Ident(word), line);
+                }
+            }
+            _ => self.push(Tok::Ident(word), line),
+        }
+        Ok(())
+    }
+}

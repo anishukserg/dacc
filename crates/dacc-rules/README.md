@@ -1,0 +1,16 @@
+# dacc-rules
+
+The single verdict code for [DACC](https://github.com/anishukserg/dacc) rules about the
+shape of the source tree. A procedure macro and the gate both call it, so the two can
+never disagree.
+
+- **`Measure`** — what a rule measures: production lines per file, `mod.rs` files,
+  part files, inline test modules, `pub mod` count. It is `Copy` and can be built in a
+  `const` context.
+- **`production_lines`** — an own lexer: strings, raw strings, characters and nested
+  comments are skipped correctly, and items under `#[cfg(test)]` are not counted.
+- **`parse_rules` / `parse_allow`** — the `dacc.rules` and `dacc.allow` projections.
+- **`check_crate`** — walks `src/` and `tests/` of a crate, applies the rules, and
+  compares every violation with the allow list by a strict two-way ratchet.
+
+The crate has no dependencies and no unsafe code.

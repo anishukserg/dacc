@@ -1,0 +1,16 @@
+[package]
+name = "dacc-rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "DACC: one verdict code for tree-shape rules - production-line lexer, measures, projection formats, and the strict ratchet"
+readme = "README.md"
+keywords = ["documentation", "compile-time", "lint", "ratchet", "methodology"]
+categories = ["development-tools", "rust-patterns"]
+
+[lints]
+workspace = true
+
+[dependencies]

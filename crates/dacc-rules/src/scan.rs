@@ -1,0 +1,403 @@
+//! Разбор токенов: production-строки, инлайновые тестовые модули, `pub mod` корня (§2).
+//!
+//! Принцип — консервативность: что не удалось понять, считается production. Исключение под
+//! `#[cfg(test)]` никогда не выходит за ограждающую группу скобок, поэтому `cfg(test)` на поле
+//! структуры не съедает остаток файла.
+
+use crate::lexer::{tokenize, Tok, Token};
+
+/// Итог разбора одного файла.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Analysis {
+    /// Физические строки файла.
+    pub total: usize,
+    /// Строки вне элементов под `#[cfg(test)]`.
+    pub production: usize,
+    /// Файл начинается внутренним `#![cfg(test)]`.
+    pub whole_file_test: bool,
+    /// Инлайновые `#[cfg(test)] mod x { … }` вне других тестовых элементов.
+    pub inline_test_mods: usize,
+    /// Объявления `pub mod` на верхнем уровне файла (без тестовых).
+    pub pub_mods: usize,
+}
+
+/// Production-строки текста: физические строки минус элементы под `#[cfg(test)]`.
+///
+/// `cfg(all(test, …))` — тестовый элемент, `cfg(any(test, …))` и `cfg(not(test))` — production.
+/// Внутренний `#![cfg(test)]` на верхнем уровне делает тестовым весь файл (результат 0).
+/// Ошибка — незакрытый литерал или комментарий и несбалансированные скобки.
+pub fn production_lines(text: &str) -> Result<usize, String> {
+    analyze(text).map(|a| a.production)
+}
+
+/// Тестовый ли файл: каталог `tests` в пути, имя `tests.rs` или `*_tests.rs`, либо файл с
+/// внутренним `#![cfg(test)]`. Текст, который не разбирается, тестовым не считается.
+pub fn is_test_file(rel_path: &str, text: &str) -> bool {
+    test_path(rel_path) || analyze(text).is_ok_and(|a| a.whole_file_test)
+}
+
+/// Тестовый ли файл по одному пути.
+pub(crate) fn test_path(rel_path: &str) -> bool {
+    let mut parts: Vec<&str> = rel_path.split(['/', '\\']).collect();
+    let name = parts.pop().unwrap_or("");
+    parts.contains(&"tests") || name == "tests.rs" || name.ends_with("_tests.rs")
+}
+
+pub(crate) fn analyze(text: &str) -> Result<Analysis, String> {
+    let toks = tokenize(text)?;
+    let close = match_delims(&toks)?;
+    let total = text.lines().count();
+    let mut st = Scan {
+        t: &toks,
+        close: &close,
+        skip: vec![false; toks.len()],
+        ranges: Vec::new(),
+        out: Analysis {
+            total,
+            production: 0,
+            whole_file_test: false,
+            inline_test_mods: 0,
+            pub_mods: 0,
+        },
+    };
+    st.run();
+    st.out.production = st.production_count();
+    if st.out.whole_file_test {
+        st.out.production = 0;
+    }
+    Ok(st.out)
+}
+
+/// Для каждой открывающей скобки — индекс парной закрывающей. Рассогласование — ошибка.
+fn match_delims(toks: &[Token<'_>]) -> Result<Vec<usize>, String> {
+    let mut close = vec![usize::MAX; toks.len()];
+    let mut stack: Vec<usize> = Vec::new();
+    for (i, t) in toks.iter().enumerate() {
+        match t.tok {
+            Tok::Punct('(' | '[' | '{') => stack.push(i),
+            Tok::Punct(c @ (')' | ']' | '}')) => {
+                let open = stack
+                    .pop()
+                    .ok_or_else(|| format!("line {}: unbalanced `{c}`", t.line))?;
+                let want = match toks[open].tok {
+                    Tok::Punct('(') => ')',
+                    Tok::Punct('[') => ']',
+                    _ => '}',
+                };
+                if want != c {
+                    return Err(format!("line {}: mismatched `{c}`", t.line));
+                }
+                close[open] = i;
+            }
+            _ => {}
+        }
+    }
+    match stack.pop() {
+        Some(open) => Err(format!("line {}: unclosed delimiter", toks[open].line)),
+        None => Ok(close),
+    }
+}
+
+struct Scan<'t, 'a> {
+    t: &'t [Token<'a>],
+    close: &'t [usize],
+    /// Токены, вырезанные как тестовые.
+    skip: Vec<bool>,
+    /// Строки (с 1, включительно) вырезанных элементов.
+    ranges: Vec<(usize, usize)>,
+    out: Analysis,
+}
+
+impl Scan<'_, '_> {
+    fn ident(&self, i: usize, name: &str) -> bool {
+        matches!(self.t.get(i), Some(Token { tok: Tok::Ident(s), .. }) if *s == name)
+    }
+
+    fn punct(&self, i: usize, c: char) -> bool {
+        matches!(self.t.get(i), Some(Token { tok: Tok::Punct(p), .. }) if *p == c)
+    }
+
+    fn is_open(&self, i: usize) -> bool {
+        self.close.get(i).is_some_and(|&c| c != usize::MAX)
+    }
+
+    /// Одиночное `:` (не `::`) — признак поля или параметра, а не ключевого слова элемента.
+    fn single_colon(&self, i: usize) -> bool {
+        self.punct(i, ':') && !self.punct(i + 1, ':')
+    }
+
+    fn run(&mut self) {
+        let n = self.t.len();
+        let (mut i, mut depth) = (0, 0usize);
+        while i < n {
+            if self.punct(i, '#') {
+                let inner = self.punct(i + 1, '!');
+                let open = i + 1 + usize::from(inner);
+                if self.punct(open, '[') && self.is_open(open) {
+                    i = self.attribute_run(i, inner, depth);
+                    continue;
+                }
+            }
+            if depth == 0 && self.ident(i, "pub") && self.ident(i + 1, "mod") {
+                self.out.pub_mods += 1;
+            }
+            match self.t[i].tok {
+                Tok::Punct('(' | '[' | '{') => depth += 1,
+                Tok::Punct(')' | ']' | '}') => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+
+    /// Атрибут (или серия внешних) с токена `i`; возвращает индекс, с которого продолжать.
+    fn attribute_run(&mut self, i: usize, inner: bool, depth: usize) -> usize {
+        let open = i + 1 + usize::from(inner);
+        let after = self.close[open] + 1;
+        if inner {
+            if depth == 0 && self.is_cfg_test(open) {
+                self.out.whole_file_test = true;
+            }
+            return after;
+        }
+        // Серия внешних атрибутов: тестовый среди них делает тестовым весь элемент.
+        let (mut end, mut test) = (after, self.is_cfg_test(open));
+        while self.punct(end, '#') && self.punct(end + 1, '[') && self.is_open(end + 1) {
+            test |= self.is_cfg_test(end + 1);
+            end = self.close[end + 1] + 1;
+        }
+        if !test {
+            return end;
+        }
+        let item_end = self.item_end(end, depth);
+        if self.inline_mod_at(end) {
+            self.out.inline_test_mods += 1;
+        }
+        for flag in &mut self.skip[i..item_end] {
+            *flag = true;
+        }
+        self.ranges.push((self.t[i].line, self.t[item_end - 1].end));
+        item_end
+    }
+
+    /// `[cfg(<предикат>)]` с открывающей `[` на `open`: предикат заведомо тестовый.
+    fn is_cfg_test(&self, open: usize) -> bool {
+        let close = self.close[open];
+        if !(self.ident(open + 1, "cfg") && self.punct(open + 2, '(')) {
+            return false;
+        }
+        if self.close[open + 2] + 1 != close {
+            return false;
+        }
+        self.test_only(open + 3, close - 1)
+    }
+
+    /// Предикат из токенов `[from, to)` заведомо истинен лишь под тестом.
+    fn test_only(&self, from: usize, to: usize) -> bool {
+        if to == from + 1 && self.ident(from, "test") {
+            return true;
+        }
+        let call = to > from + 2 && self.punct(from + 1, '(') && self.close[from + 1] + 1 == to;
+        if !call {
+            return false;
+        }
+        let args = self.split_args(from + 2, to - 1);
+        if self.ident(from, "all") {
+            args.iter().any(|&(a, b)| self.test_only(a, b))
+        } else if self.ident(from, "any") {
+            !args.is_empty() && args.iter().all(|&(a, b)| self.test_only(a, b))
+        } else {
+            false
+        }
+    }
+
+    /// Непустые аргументы через запятую верхнего уровня в `[from, to)`.
+    fn split_args(&self, from: usize, to: usize) -> Vec<(usize, usize)> {
+        let (mut args, mut start, mut i) = (Vec::new(), from, from);
+        while i < to {
+            if self.is_open(i) {
+                i = self.close[i];
+            } else if self.punct(i, ',') {
+                if i > start {
+                    args.push((start, i));
+                }
+                start = i + 1;
+            }
+            i += 1;
+        }
+        if to > start {
+            args.push((start, to));
+        }
+        args
+    }
+
+    /// Токен после квалификаторов (`pub(..)`, `unsafe`, `async`, `extern "C"`, …).
+    fn head(&self, mut j: usize) -> usize {
+        loop {
+            let named = matches!(
+                self.t.get(j + 1),
+                Some(Token {
+                    tok: Tok::Ident(_),
+                    ..
+                })
+            );
+            if self.ident(j, "pub") {
+                j += 1;
+                if self.punct(j, '(') && self.is_open(j) {
+                    j = self.close[j] + 1;
+                }
+            } else if ((self.ident(j, "unsafe")
+                || self.ident(j, "async")
+                || self.ident(j, "default")
+                || self.ident(j, "safe"))
+                && named)
+                || (self.ident(j, "const")
+                    && ["fn", "unsafe", "async", "extern"]
+                        .iter()
+                        .any(|k| self.ident(j + 1, k)))
+            {
+                j += 1;
+            } else if self.ident(j, "extern")
+                && matches!(self.t.get(j + 1), Some(Token { tok: Tok::Lit, .. }))
+                && !self.punct(j + 2, '{')
+            {
+                j += 2;
+            } else {
+                return j;
+            }
+        }
+    }
+
+    /// Элемент, начинающийся с `kw`, — инлайновый модуль `mod имя { … }`.
+    fn inline_mod_at(&self, start: usize) -> bool {
+        let j = self.head(start);
+        self.ident(j, "mod")
+            && matches!(
+                self.t.get(j + 1),
+                Some(Token {
+                    tok: Tok::Ident(_),
+                    ..
+                })
+            )
+            && self.punct(j + 2, '{')
+    }
+
+    /// Конец (исключительный) того, к чему применён атрибут; `start` — первый токен элемента.
+    fn item_end(&self, start: usize, depth: usize) -> usize {
+        let n = self.t.len();
+        if start >= n {
+            return start;
+        }
+        let j = self.head(start);
+        let kw = match self.t.get(j).map(|t| t.tok) {
+            Some(Tok::Ident(s)) if !self.single_colon(j + 1) => s,
+            _ => "",
+        };
+        match kw {
+            "fn" | "struct" | "enum" | "union" | "trait" | "impl" | "mod" | "extern" | "macro" => {
+                self.scan_item(j, true)
+            }
+            "const" | "static" | "type" | "use" => self.scan_item(j, false),
+            _ if self.punct(j + 1, '!') && !kw.is_empty() => self.macro_end(j),
+            // Не элемент (поле, вариант, аргумент, ветка, оператор): на верхнем уровне файла
+            // это неизвестная форма — вырезаются лишь сами атрибуты.
+            _ if depth == 0 => start,
+            _ => self.scan_unit(start),
+        }
+    }
+
+    /// Элемент до `{…}` (если `braces`) либо до `;`, не выходя за ограждающую группу.
+    fn scan_item(&self, from: usize, braces: bool) -> usize {
+        let mut i = from;
+        while i < self.t.len() {
+            if braces && self.punct(i, '{') {
+                return self.close[i] + 1;
+            }
+            if self.punct(i, ';') {
+                return i + 1;
+            }
+            if matches!(self.t[i].tok, Tok::Punct(')' | ']' | '}')) {
+                return i;
+            }
+            i = if self.is_open(i) {
+                self.close[i] + 1
+            } else {
+                i + 1
+            };
+        }
+        self.t.len()
+    }
+
+    /// Вызов макроса `name! [ident] group [;]`.
+    fn macro_end(&self, name: usize) -> usize {
+        let mut j = name + 2;
+        if matches!(
+            self.t.get(j),
+            Some(Token {
+                tok: Tok::Ident(_),
+                ..
+            })
+        ) {
+            j += 1;
+        }
+        if !self.is_open(j) {
+            return self.scan_item(name, false);
+        }
+        let end = self.close[j] + 1;
+        if !self.punct(j, '{') && self.punct(end, ';') {
+            end + 1
+        } else {
+            end
+        }
+    }
+
+    /// Единица без ключевого слова: до `,` или `;` верхнего уровня, блока ветки `=> {…}` либо
+    /// ограждающей закрывающей скобки (не включая её).
+    fn scan_unit(&self, start: usize) -> usize {
+        let mut i = start;
+        while i < self.t.len() {
+            if self.punct(i, ',') || self.punct(i, ';') {
+                return i + 1;
+            }
+            if matches!(self.t[i].tok, Tok::Punct(')' | ']' | '}')) {
+                return i;
+            }
+            if self.punct(i, '{') {
+                let end = self.close[i] + 1;
+                let arm = i >= 2 && self.punct(i - 1, '>') && self.punct(i - 2, '=');
+                if i == start || arm {
+                    return if self.punct(end, ',') { end + 1 } else { end };
+                }
+                i = end;
+            } else {
+                i = if self.is_open(i) {
+                    self.close[i] + 1
+                } else {
+                    i + 1
+                };
+            }
+        }
+        self.t.len()
+    }
+
+    /// Строки файла, не принадлежащие целиком вырезанным элементам. Строка, на которой есть
+    /// хоть один невырезанный токен, остаётся production.
+    fn production_count(&self) -> usize {
+        let last = self.t.iter().map(|t| t.end).max().unwrap_or(0);
+        let size = self.out.total.max(last) + 2;
+        let mut cut = vec![false; size];
+        for &(a, b) in &self.ranges {
+            for flag in &mut cut[a..=b] {
+                *flag = true;
+            }
+        }
+        for (tok, skipped) in self.t.iter().zip(&self.skip) {
+            if !skipped {
+                for flag in &mut cut[tok.line..=tok.end] {
+                    *flag = false;
+                }
+            }
+        }
+        (1..=self.out.total).filter(|&l| !cut[l]).count()
+    }
+}
