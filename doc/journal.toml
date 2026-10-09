@@ -2404,3 +2404,7 @@ work = "w-capacity-inquiry"
 at = "2026-10-09T05:13:22Z"
 commit = "d524e4e1dc8df2c3772af4d0b15138f967f8d92e"
 tree = "e7bd63f9e273d1d450cb8e39ce93efcd8315420f"
+[[events]]
+event = "started"
+work = "w-debt-ledger-inquiry"
+at = "2026-10-09T05:13:32Z"
