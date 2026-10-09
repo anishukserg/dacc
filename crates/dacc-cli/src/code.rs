@@ -104,6 +104,7 @@ pub const WORK_NOT_IN_TREE: Code = "work-not-in-tree";
 pub const SLICE_NOT_IN_TREE: Code = "slice-not-in-tree";
 pub const DELEGATED_REFUSED: Code = "subject-refused-by-command";
 pub const INQUIRY_LANDS_CODE: Code = "inquiry-lands-code";
+pub const LOOSENING_UNSTATED: Code = "loosening-unstated";
 
 // Калитка.
 pub const STEP_FAILED: Code = "step-failed";
@@ -324,6 +325,10 @@ pub const ALL: &[(&str, &str)] = &[
     (
         INQUIRY_LANDS_CODE,
         "message: an inquiry-only commit changes code outside the registry and Markdown",
+    ),
+    (
+        LOOSENING_UNSTATED,
+        "message: the commit loosens the ratchet without a Dacc-Loosen reason",
     ),
     (STEP_FAILED, "gate: a step failed"),
     (START_ERROR, "gate: the gate cannot start"),

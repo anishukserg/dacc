@@ -22,7 +22,6 @@ use crate::config::Config;
 use crate::git;
 use crate::message::Problem;
 use crate::record::{field_value, flat, record_fields};
-use crate::version::lock_version;
 use std::path::Path;
 
 /// Версия dacc-work, с которой правило судит коммиты диапазона.
@@ -45,7 +44,7 @@ pub fn problem(
     config: &Config,
     text: &str,
 ) -> Result<Option<Problem>, String> {
-    if !tree.is_empty() && pins_older_tool(dir, tree) {
+    if !tree.is_empty() && crate::version::commit_pins_tool_below(dir, tree, ENFORCED_FROM) {
         return Ok(None);
     }
     let works: Vec<&str> = text
@@ -81,23 +80,6 @@ pub fn problem(
             config.doc
         ),
     }))
-}
-
-/// Дерево коммита закрепляет dacc-work ниже 0.7.0: коммит сделан до правила.
-/// Нет Cargo.lock, записи или читаемой версии — не старше: правило применяется.
-fn pins_older_tool(dir: &Path, commit: &str) -> bool {
-    git::read(dir, &["show", &format!("{commit}:Cargo.lock")])
-        .and_then(|lock| lock_version(&lock))
-        .and_then(|version| parse_version(&version))
-        .is_some_and(|version| version < ENFORCED_FROM)
-}
-
-/// `major.minor.patch`; суффикс пререлиза и сборки отбрасывается.
-fn parse_version(version: &str) -> Option<(u64, u64, u64)> {
-    let core = version.split(['-', '+']).next()?;
-    let mut parts = core.split('.').map(|part| part.parse::<u64>().ok());
-    let version = (parts.next()??, parts.next()??, parts.next()??);
-    parts.next().is_none().then_some(version)
 }
 
 /// Путь, который коммиту-исследованию можно менять: реестр или Markdown.
@@ -165,6 +147,7 @@ fn changed_paths(dir: &Path, tree: &str) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::version::parse_version;
 
     /// Реестр и Markdown разрешены; соседний каталог с тем же префиксом имени
     /// и код — нет.

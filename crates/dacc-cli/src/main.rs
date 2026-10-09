@@ -41,6 +41,7 @@ mod journal_void;
 mod json_read;
 mod layout;
 mod lock;
+mod loosening;
 mod message;
 mod metrics;
 mod platform;

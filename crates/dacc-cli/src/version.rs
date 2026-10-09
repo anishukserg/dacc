@@ -53,6 +53,25 @@ pub(crate) fn lock_version(text: &str) -> Option<String> {
     None
 }
 
+/// Дерево коммита закрепляет dacc-work ниже `from`: коммит сделан до правила,
+/// вступившего в силу с этой версией, и правило его не судит (без обратной
+/// силы). Нет Cargo.lock, записи или читаемой версии — не старше: правило
+/// применяется.
+pub(crate) fn commit_pins_tool_below(dir: &Path, commit: &str, from: (u64, u64, u64)) -> bool {
+    crate::git::read(dir, &["show", &format!("{commit}:Cargo.lock")])
+        .and_then(|lock| lock_version(&lock))
+        .and_then(|version| parse_version(&version))
+        .is_some_and(|version| version < from)
+}
+
+/// `major.minor.patch`; суффикс пререлиза и сборки отбрасывается.
+pub(crate) fn parse_version(version: &str) -> Option<(u64, u64, u64)> {
+    let core = version.split(['-', '+']).next()?;
+    let mut parts = core.split('.').map(|part| part.parse::<u64>().ok());
+    let version = (parts.next()??, parts.next()??, parts.next()??);
+    parts.next().is_none().then_some(version)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
