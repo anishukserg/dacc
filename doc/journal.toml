@@ -3580,3 +3580,7 @@ work = "w-split-cli-modules"
 at = "2026-10-09T15:09:17Z"
 commit = "aeab333874283a0f2d063ee9cbc706270e11cf02"
 tree = "71f7c7d54518b5cf9fd3ad938ea9d9d52da047a2"
+[[events]]
+event = "closed"
+slice = "s-file-budget"
+at = "2026-10-09T15:09:19Z"
