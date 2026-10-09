@@ -5,7 +5,12 @@
 //! задача получает событие `started` под межпроцессным локом журнала, и
 //! лимит из настройки `verification_capacity` (ADR-54) отказывает
 //! переполнению кодом причины, называя занятые работы.
+//!
+//! Журнал у каждой связанной копии свой, поэтому работу и занятость делят ещё
+//! и захваты в общем каталоге git (работа w-journal-claims): работа, взятая
+//! другой копией, не выдаётся, а её захват занимает пропускную способность.
 
+use crate::claims;
 use crate::code;
 use crate::config;
 use crate::format::Format;
@@ -28,15 +33,24 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
     // допускает задач.
     let context = Context::open_for_write()?;
     let taken: Cell<Option<(String, String, usize, usize)>> = Cell::new(None);
-    let code = record_and_commit_under_lock(&context.repo, || {
+    let claimed: Cell<Option<(String, String)>> = Cell::new(None);
+    let outcome = record_and_commit_under_lock(&context.repo, || {
         let context = Context::open()?;
         let works = context.works()?;
         let limit = context.repo.config.verification_capacity;
-        let inflight: Vec<String> = works
+        // Захваты других копий: их работы журнал этой копии ещё не видит.
+        let foreign = claims::foreign(&context.repo);
+        let mut inflight: Vec<String> = works
             .iter()
             .filter(|(number, _)| context.journal.stage(number) == Stage::Started)
             .map(|(number, _)| number.clone())
             .collect();
+        for claim in &foreign {
+            let stage = context.journal.stage(&claim.work);
+            if stage == Stage::Planned && !inflight.contains(&claim.work) {
+                inflight.push(claim.work.clone());
+            }
+        }
         if inflight.len() >= limit {
             return Err(refused(
                 code::WIP_LIMIT,
@@ -51,6 +65,7 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
         // w-machine-refusals).
         let candidate = works.iter().find(|(number, work)| {
             context.journal.stage(number) == Stage::Planned
+                && !foreign.iter().any(|claim| claim.work == *number)
                 && work.area.is_some()
                 && work
                     .slice
@@ -93,10 +108,23 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
             &format!("Dacc-Work: {id}"),
             &[],
         );
+        // Захват — до события: у кого захват, тот и пишет started.
+        let oid = claims::acquire(&context.repo, &id)?;
+        claimed.set(Some((id.clone(), oid)));
         taken.set(Some((id, work.title.clone(), inflight.len() + 1, limit)));
         Ok((vec![event], text))
-    })?;
+    });
+    // Коммит события не удался — захват не должен пережить несостоявшуюся
+    // выдачу.
+    let code = match outcome {
+        Ok(code) => code,
+        Err(refusal) => {
+            release_claimed(&context, claimed.take());
+            return Err(refusal);
+        }
+    };
     if code != 0 {
+        release_claimed(&context, claimed.take());
         return Ok(code);
     }
     let Some((id, title, wip, limit)) = taken.into_inner() else {
@@ -115,4 +143,11 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
         }
     }
     Ok(0)
+}
+
+/// Снимает захват, взятый для выдачи, которая не состоялась.
+fn release_claimed(context: &Context, claimed: Option<(String, String)>) {
+    if let Some((id, oid)) = claimed {
+        claims::release_object(&context.repo, &id, &oid);
+    }
 }

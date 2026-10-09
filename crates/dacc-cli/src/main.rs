@@ -23,6 +23,7 @@
 
 mod access;
 mod attributes;
+mod claims;
 mod code;
 mod commit;
 mod config;

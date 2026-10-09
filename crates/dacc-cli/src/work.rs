@@ -293,7 +293,7 @@ fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, Refusal> {
     }
     let context = Context::open_for_write()?;
     let number = work_number(id)?;
-    let work = context.work(id)?;
+    let work = context.own_work(id)?;
     let stage = context.journal.stage(&number);
     if stage.is_finished() {
         return Err(refused(
@@ -435,7 +435,7 @@ fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, Refusal> {
         &trailer,
         trailers,
     );
-    record_and_commit(&context.repo, events, &message)
+    crate::claims::record(&context.repo, id, events, &message)
 }
 
 fn abandon(id: &str, reason: &str, trailers: &[String]) -> Result<u8, Refusal> {
@@ -447,7 +447,7 @@ fn abandon(id: &str, reason: &str, trailers: &[String]) -> Result<u8, Refusal> {
     }
     let context = Context::open_for_write()?;
     let number = work_number(id)?;
-    let work = context.work(id)?;
+    let work = context.own_work(id)?;
     let stage = context.journal.stage(&number);
     if stage.is_finished() {
         return Err(refused(
@@ -469,7 +469,7 @@ fn abandon(id: &str, reason: &str, trailers: &[String]) -> Result<u8, Refusal> {
         &format!("Dacc-Work: {id}"),
         trailers,
     );
-    record_and_commit(&context.repo, vec![event], &message)
+    crate::claims::record(&context.repo, id, vec![event], &message)
 }
 
 fn state(id: Option<&str>, format: Format) -> Result<u8, Refusal> {
