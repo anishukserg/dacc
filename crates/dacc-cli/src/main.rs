@@ -42,6 +42,7 @@ mod journal_merge;
 mod journal_tx;
 mod journal_void;
 mod json_read;
+mod land_rights;
 mod layout;
 mod lock;
 mod loosening;

@@ -98,6 +98,18 @@ pub fn problem(
     }))
 }
 
+/// Ручки, которые коммит ослабляет относительно первого родителя; приземление
+/// работы (`work land`) сверяет их с правом loosen профиля. Пусто — коммит
+/// ничего не ослабляет или сравнивать не с чем (корневой коммит, слияние).
+/// Дерево коммита читается вместе с его настройкой.
+pub fn commit_knobs(dir: &Path, commit: &str) -> Result<Vec<String>, String> {
+    let Some(parent) = parent_of(dir, commit) else {
+        return Ok(Vec::new());
+    };
+    let config = Config::read_tree(dir, commit)?;
+    knobs(dir, commit, &parent, &config)
+}
+
 /// Ревизия родителя; `None` — сравнивать не с чем: нет родителя или коммит —
 /// слияние.
 fn parent_of(dir: &Path, tree: &str) -> Option<String> {

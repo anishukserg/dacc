@@ -176,6 +176,9 @@ pub struct Rights {
     pub landing: bool,
     /// Право исполнять необратимое — радиус Persistent и выше.
     pub irreversible: bool,
+    /// Право приземлять работу с коммитом, ослабляющим храповик
+    /// (ADR-2026-061). Отдельное от приземления: профиль приземляет и без него.
+    pub loosen: bool,
 }
 
 /// Профиль допуска исполнителя: идентичность и права одной записью (срез
@@ -512,10 +515,12 @@ mod contract_anchors {
                 authorship: true,
                 landing: true,
                 irreversible: false,
+                loosen: false,
             },
         };
         assert!(matches!(agent.identity, Identity::Agent { .. }));
         assert!(agent.rights.authorship && agent.rights.landing);
         assert!(!agent.rights.irreversible);
+        assert!(!agent.rights.loosen);
     }
 }

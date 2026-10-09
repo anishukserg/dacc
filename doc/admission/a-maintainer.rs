@@ -9,5 +9,6 @@ dacc_work::admission!("a-maintainer",
         authorship: true,
         landing: true,
         irreversible: true,
+        loosen: true,
     },
 );

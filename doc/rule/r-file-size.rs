@@ -19,7 +19,7 @@ dacc_work::rule!("r-file-size",
         },
         dacc_work::Known {
             path: "crates/dacc-cli/src/work.rs",
-            measure: 1078,
+            measure: 1062,
             discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_cli_modules),
         },
         dacc_work::Known {

@@ -51,12 +51,19 @@ fn required_right(radius: Option<&str>) -> &'static str {
 /// профиля исполнителя — отдельное право, не сводимое к авторству или
 /// необратимому исполнению. Незаявленный профиль приземлять не может.
 pub(crate) fn landing(doc: &Path) -> Admission {
+    right(doc, "landing")
+}
+
+/// Допуск по праву записи профиля исполнителя (работа w-loosen-right): право
+/// `name` в `rights` — `landing` или `loosen`. Незаявленный профиль не
+/// получает ни одного.
+pub(crate) fn right(doc: &Path, name: &'static str) -> Admission {
     let Some(profile) = std::env::var_os("DACC_EXECUTOR") else {
         return Admission {
             declared: false,
             profile: String::new(),
             identity: String::new(),
-            required: "landing",
+            required: name,
             allowed: false,
             reason: "no executor profile declared: set DACC_EXECUTOR to an admission record"
                 .to_owned(),
@@ -75,7 +82,7 @@ pub(crate) fn landing(doc: &Path) -> Admission {
             declared: false,
             profile,
             identity: String::new(),
-            required: "landing",
+            required: name,
             allowed: false,
             reason,
         };
@@ -92,17 +99,17 @@ pub(crate) fn landing(doc: &Path) -> Admission {
         format!("human {}", names.first().map(String::as_str).unwrap_or("?"))
     };
     let rights = record::field_text(&text, "rights").unwrap_or_default();
-    let landing = flag(&rights, "landing");
+    let held = flag(&rights, name);
     Admission {
         declared: true,
         profile,
         identity,
-        required: "landing",
-        allowed: landing,
-        reason: if landing {
-            "the profile holds the landing right".to_owned()
+        required: name,
+        allowed: held,
+        reason: if held {
+            format!("the profile holds the {name} right")
         } else {
-            "the profile does not hold the landing right".to_owned()
+            format!("the profile does not hold the {name} right")
         },
     }
 }

@@ -10,5 +10,6 @@ dacc_work::admission!("a-agent",
         authorship: true,
         landing: true,
         irreversible: false,
+        loosen: false,
     },
 );

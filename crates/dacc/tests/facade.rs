@@ -45,7 +45,7 @@ mod work_layer {
     );
     dacc::admission!("a-demo",
         identity: Identity::Human { name: NonEmptyStr::new("Иван") },
-        rights: Rights { authorship: true, landing: false, irreversible: false },
+        rights: Rights { authorship: true, landing: false, irreversible: false, loosen: false },
     );
 
     pub fn records() -> (

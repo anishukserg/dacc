@@ -68,6 +68,9 @@ pub struct Config {
     /// Проверочная ёмкость (ADR-54): сколько работ может быть взято в работу
     /// одновременно; равна лимиту незавершённой работы напрямую.
     pub verification_capacity: usize,
+    /// Ослабляющий храповик коммит приземляется только подписанным
+    /// (`git verify-commit`), даже при праве loosen (ADR-2026-061).
+    pub loosen_requires_signature: bool,
     /// Команда проекта, выполняемая шагом калитки; `None` — шага нет.
     pub gate_command: Option<Vec<String>>,
     /// Команда проекта, проверяющая форму темы; `None` — форму проверяет сам
@@ -97,6 +100,7 @@ impl Default for Config {
             doctest_floor: 20,
             doctest_floor_exact: false,
             verification_capacity: 1,
+            loosen_requires_signature: false,
             gate_command: None,
             message_command: None,
         }
@@ -206,6 +210,11 @@ impl Config {
                             "key `{key}` takes a number above zero, not `{value}`; a valid entry is `1`"
                         ));
                     }
+                }
+                "loosen_requires_signature" => {
+                    config.loosen_requires_signature = value.parse().map_err(|_| {
+                        format!("key `{key}` takes `true` or `false`, not `{value}`; a valid entry is `true`")
+                    })?;
                 }
                 "gate_command" => config.gate_command = Some(command(key, value)?),
                 "message_command" => config.message_command = Some(command(key, value)?),
@@ -343,6 +352,7 @@ mod tests {
             "subject_started = \"[CHANGE]({scope}): started {id}\"\n",
             "doctest_floor = \"5\"\n",
             "verification_capacity = \"3\"\n",
+            "loosen_requires_signature = \"true\"\n",
             "gate_command = \"make  check --all\"\n",
             "message_command = \"scripts/commit-msg\"\n",
         ))
@@ -351,6 +361,8 @@ mod tests {
         assert_eq!(config.debt_ids.as_deref(), Some("tools/debt.ids"));
         assert!(config.doctest_floor_exact, "заданный пол — точный");
         assert_eq!(config.verification_capacity, 3);
+        assert!(config.loosen_requires_signature);
+        assert!(!Config::default().loosen_requires_signature);
         // Команда разбивается по пробелам: первое слово — программа, остальные —
         // аргументы; оболочки нет.
         assert_eq!(
@@ -403,6 +415,10 @@ mod tests {
             (
                 "doctest_floor = \"половина\"\n",
                 "key `doctest_floor` takes a number of passed doctests",
+            ),
+            (
+                "loosen_requires_signature = \"yes\"\n",
+                "key `loosen_requires_signature` takes `true` or `false`",
             ),
             (
                 "gate_command = \"  \"\n",

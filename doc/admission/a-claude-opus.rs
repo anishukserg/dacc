@@ -10,5 +10,6 @@ dacc_work::admission!("a-claude-opus",
         authorship: true,
         landing: true,
         irreversible: false,
+        loosen: false,
     },
 );

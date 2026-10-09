@@ -83,6 +83,8 @@ pub const CLAIM_NOT_WRITTEN: Code = "claim-not-written";
 pub const CLAIM_CONTENDED: Code = "claim-contended";
 pub const ADMISSION_DENIED: Code = "admission-denied";
 pub const LANDING_DENIED: Code = "landing-denied";
+pub const LOOSEN_DENIED: Code = "loosen-denied";
+pub const LOOSEN_UNSIGNED: Code = "loosen-unsigned";
 pub const NOTHING_TO_TAKE: Code = "nothing-to-take";
 pub const VOID_POSITION: Code = "void-position-invalid";
 pub const VOID_UNKNOWN_POSITION: Code = "void-unknown-position";
@@ -264,6 +266,14 @@ pub const ALL: &[(&str, &str)] = &[
     (
         LANDING_DENIED,
         "work land: the admission forbids the landing",
+    ),
+    (
+        LOOSEN_DENIED,
+        "work land: the commit loosens the ratchet and the profile lacks the loosen right",
+    ),
+    (
+        LOOSEN_UNSIGNED,
+        "work land: the setting requires a signed loosening commit and it is not",
     ),
     (NOTHING_TO_TAKE, "work next: no admissible work"),
     (

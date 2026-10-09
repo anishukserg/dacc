@@ -362,25 +362,9 @@ fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, Refusal> {
                 .map_err(|(reason, text)| refused(reason, text))?;
         }
     }
-    // Право приземления (работа w-landing-right-enforced): приземление —
-    // отдельное право профиля, не сводимое к авторству. Профиль без права
-    // landing не приземляет работу.
-    let landing =
-        crate::access::admission::landing(&context.repo.root.join(&context.repo.config.doc));
-    if !landing.allowed {
-        let profile = if landing.profile.is_empty() {
-            "none".to_owned()
-        } else {
-            landing.profile
-        };
-        return Err(refused(
-            code::LANDING_DENIED,
-            format!(
-                "work {id} is not landed without the landing right: profile {profile}: {}",
-                landing.reason
-            ),
-        ));
-    }
+    // Права профиля (w-landing-right-enforced, w-loosen-right): приземление и,
+    // для коммита, ослабляющего храповик, право loosen.
+    crate::land_rights::check(&context.repo, id, &commit)?;
     let journal = context.repo.config.journal_dir();
     let tree = proof::content_hash(root, &journal, &commit).ok_or_else(|| {
         usage(
