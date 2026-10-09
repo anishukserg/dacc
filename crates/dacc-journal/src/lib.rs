@@ -15,7 +15,7 @@ pub mod format;
 pub mod time;
 
 pub use event::{Event, Evidence, GateVerdict, Kind, Proof, Subject};
-pub use fold::{fold, Journal, Stage, Violation};
+pub use fold::{fold, fold_sequence, place_appended, Journal, Stage, Violation};
 
 use std::fs;
 use std::io;

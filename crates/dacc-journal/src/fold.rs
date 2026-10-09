@@ -1,9 +1,10 @@
 //! Свёртка журнала: стадия каждой работы, закрытые срезы и нарушения автомата.
 //!
-//! События упорядочиваются по времени; при равном времени — по порядку
-//! автомата (начало, проверка, завершение, закрытие среза), затем по имени
-//! файла. Нарушающее событие не меняет стадию: следующее событие проверяется
-//! против последнего законного.
+//! События упорядочиваются по позиции (решение 2026-057): сначала файлы
+//! прежнего формата, затем `journal.toml` по номеру записи как числу. Время
+//! события — данные, а не ключ порядка: часы разных машин расходятся. Нарушающее
+//! событие не меняет стадию: следующее событие проверяется против последнего
+//! законного.
 
 use crate::event::{Event, Evidence, Kind, Subject};
 use std::collections::BTreeMap;
@@ -75,16 +76,19 @@ pub fn fold(
     discharges: &[(&str, &str)],
 ) -> (Journal, Vec<Violation>) {
     let mut ordered: Vec<&Event> = events.iter().collect();
-    ordered.sort_by(|a, b| {
-        (a.at.as_str(), rank(&a.kind), a.file.as_str()).cmp(&(
-            b.at.as_str(),
-            rank(&b.kind),
-            b.file.as_str(),
-        ))
-    });
+    ordered.sort_by_cached_key(|event| position(event));
+    fold_sequence(&ordered, obligations, discharges)
+}
+
+/// Сворачивает события в переданном порядке, не переупорядочивая их.
+pub fn fold_sequence(
+    ordered: &[&Event],
+    obligations: &[&str],
+    discharges: &[(&str, &str)],
+) -> (Journal, Vec<Violation>) {
     let mut journal = Journal::default();
     let mut violations = Vec::new();
-    for event in ordered {
+    for event in ordered.iter().copied() {
         let outcome = match &event.subject {
             Subject::Slice(slice) => close_slice(&mut journal, slice, event),
             Subject::Work(work) => advance_work(&mut journal, work, event),
@@ -121,9 +125,53 @@ pub fn fold(
     (journal, violations)
 }
 
-/// Порядок вида события внутри одной секунды — порядок автомата. Иначе события
-/// одной секунды упорядочились бы по имени файла, и проверка шла бы раньше
-/// начала.
+/// Ставит новые события в конец `journal.toml`: порядок свёртки — позиция
+/// (решение 2026-057), а `Event::new` даёт событию путь файла прежнего формата,
+/// который встал бы раньше записей. Каждое событие получает следующий номер
+/// записи после наибольшего у `existing`.
+pub fn place_appended(existing: &[Event], new: Vec<Event>) -> Vec<Event> {
+    let mut next = existing
+        .iter()
+        .filter_map(|event| entry_index(&event.file))
+        .max()
+        .map_or(0, |last| last + 1);
+    new.into_iter()
+        .map(|mut event| {
+            event.file = format!("{ENTRY_PREFIX}{next}");
+            next += 1;
+            event
+        })
+        .collect()
+}
+
+const ENTRY_PREFIX: &str = "journal.toml#";
+
+fn entry_index(file: &str) -> Option<usize> {
+    file.strip_prefix(ENTRY_PREFIX)?.parse().ok()
+}
+
+/// Позиция события в журнале. Порядок вариантов — порядок свёртки: прежние
+/// файлы раньше записей `journal.toml`.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Position<'a> {
+    /// Файл прежнего формата: время из имени файла (оно равно `at`), вид
+    /// события, путь. Имена файлов начинаются с времени, поэтому это их
+    /// исторический порядок; ранг вида нужен только здесь — события одной
+    /// секунды иначе шли бы по алфавиту имён, и проверка встала бы раньше
+    /// начала.
+    Legacy(&'a str, u8, &'a str),
+    /// Запись `journal.toml`: номер записи — число, не строка (`#10` после `#9`).
+    Entry(usize),
+}
+
+fn position(event: &Event) -> Position<'_> {
+    entry_index(&event.file).map_or_else(
+        || Position::Legacy(&event.at, rank(&event.kind), &event.file),
+        Position::Entry,
+    )
+}
+
+/// Ранг вида события среди прежних файлов одной секунды — порядок автомата.
 fn rank(kind: &Kind) -> u8 {
     match kind {
         Kind::Started => 0,

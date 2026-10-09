@@ -983,7 +983,7 @@ pub(crate) fn record_and_commit_under_lock(
     // гонки двух процессов отвергается до записи.
     let mut all = journal_events(repo);
     let start = all.len();
-    all.extend(events);
+    all.extend(dacc_journal::place_appended(&all, events));
     let (_, violations) = fold(&all, &[], &[]);
     if let Some(violation) = violations.into_iter().next() {
         return Err(refused(
