@@ -46,6 +46,9 @@ pub const CONTRACT_UNENFORCED: Code = "contract-unenforced";
 pub const RECORD_NOT_FOUND: Code = "record-not-found";
 pub const PROOF_SUBJECT_REQUIRED: Code = "proof-subject-required";
 pub const RED_BEFORE_UNKNOWN: Code = "red-before-unknown";
+pub const RED_BEFORE_NOT_TEST_FILE: Code = "red-before-not-test-file";
+pub const RED_BEFORE_GREEN: Code = "red-before-green";
+pub const RED_BEFORE_NOT_RUN: Code = "red-before-not-run";
 pub const PROOF_REPEATED: Code = "proof-kind-repeated";
 pub const IMPORT_UNATTESTED: Code = "import-unattested";
 pub const IMPORT_NO_COMMIT: Code = "import-no-commit";
@@ -165,6 +168,18 @@ pub const ALL: &[(&str, &str)] = &[
     (
         RED_BEFORE_UNKNOWN,
         "work: RedBefore names no test of the commit tree",
+    ),
+    (
+        RED_BEFORE_NOT_TEST_FILE,
+        "work: the RedBefore test is not in a test file and cannot be laid over the parent",
+    ),
+    (
+        RED_BEFORE_GREEN,
+        "work: the RedBefore test does not fail on the parent of the commit",
+    ),
+    (
+        RED_BEFORE_NOT_RUN,
+        "work: the RedBefore test cannot be run on the parent of the commit",
     ),
     (SLICE_ID, "slice: the id is not of the form s-slug"),
     (SLICE_NO_WORKS, "slice: the slice has no works"),

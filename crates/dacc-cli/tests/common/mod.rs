@@ -128,6 +128,14 @@ impl TempRepo {
             .unwrap_or(-1)
     }
 
+    /// Коммит всего рабочего дерева с трейлером работы; сообщение проходит
+    /// хук commit-msg репозитория.
+    pub fn commit_work(&self, subject: &str, work: &str) {
+        let trailer = format!("Dacc-Work: {work}");
+        self.git(&["add", "-A"]);
+        self.git(&["commit", "-q", "-m", subject, "-m", &trailer]);
+    }
+
     /// Инструмент в корне репозитория.
     pub fn tool(&self, args: &[&str]) -> Run {
         self.tool_with_input(args, "")

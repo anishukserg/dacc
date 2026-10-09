@@ -386,19 +386,14 @@ fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, Refusal> {
             ),
         ));
     }
-    // RedBefore доказывает тест дерева (работы w-red-before-exists и
-    // w-red-before-test): точное имя функции и атрибут теста; вымышленное имя,
-    // обычная функция и префикс имени отвергаются, калитка исполняет названные
-    // тесты дерева.
+    // RedBefore исполняется (работы w-red-before-exists, w-red-before-test и
+    // w-red-before-runs): тест дерева коммита с точным именем и атрибутом
+    // запускается на родителе с наложенными тестовыми файлами коммита и обязан
+    // не пройти там.
     for proof in &proofs {
         if let Proof::RedBefore(subject) = proof {
-            let name = subject.rsplit("::").next().unwrap_or(subject);
-            if !proof::red_before_is_a_test(&context.repo.root, &commit, name) {
-                return Err(refused(
-                    code::RED_BEFORE_UNKNOWN,
-                    format!("RedBefore names no test of the commit tree: {subject}"),
-                ));
-            }
+            proof::red_before_proves(&context.repo, &commit, subject)
+                .map_err(|(reason, text)| refused(reason, text))?;
         }
     }
     // Право приземления (работа w-landing-right-enforced): приземление —
