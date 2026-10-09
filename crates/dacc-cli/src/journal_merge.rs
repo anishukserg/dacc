@@ -41,6 +41,7 @@ fn merged(base: &[u8], ours: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
 pub fn run(args: &[OsString]) -> u8 {
     let [base, ours, theirs] = args else {
         eprintln!("journal merge: <base> <ours> <theirs>");
+        crate::outcome::refused(crate::code::USAGE, "journal merge <base> <ours> <theirs>");
         return 2;
     };
     let (ours, theirs) = (Path::new(ours), Path::new(theirs));

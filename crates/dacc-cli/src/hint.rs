@@ -104,6 +104,10 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::VOID_DOES_NOT_REPAIR, No("the named events do not repair the fold; name the events that break it")),
     (code::VOID_NOT_NECESSARY, No("remove the unnecessary positions the reason names from the command")),
     (code::USAGE, Fix("cargo dacc help")),
+    (code::UNKNOWN_COMMAND, Fix("cargo dacc help")),
+    (code::COMMAND_FAILED, No("the command named no cause; read its stderr")),
+    (code::HOOK_FOREIGN, Fix("cargo dacc hooks install --force, or call `cargo dacc hook <name>` from the existing hook")),
+    (code::HOOK_NOT_WRITTEN, No("the file system refused the write; the reason names the hook")),
     // Проверка сообщения.
     (code::SUBJECT_FORM, Fix("write the subject as [TYPE](scope): summary")),
     (code::TYPE_NOT_IN_SET, Fix("use a TYPE from the set of the commit rules (see AGENTS.md)")),

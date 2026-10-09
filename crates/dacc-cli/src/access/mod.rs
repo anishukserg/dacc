@@ -139,11 +139,16 @@ pub(crate) fn finish_json(format: Format, outcome: Result<u8, Refusal>) -> u8 {
     match outcome {
         Ok(code) => code,
         Err(refusal) if format == Format::Json => {
+            // Исправление называет таблица подсказок; следующего шага у отказа
+            // нет — как и у строки текстового вывода.
+            let fix = crate::hint::fix(refusal.code(), refusal.reason());
             println!(
-                "{{\"schema\": \"dacc-error\", \"legitimate\": true, \"code\": {}, \"reason\": {}}}",
+                "{{\"schema\": \"dacc-error\", \"legitimate\": true, \"code\": {}, \"reason\": {}, \"fix\": {}, \"next\": null}}",
                 crate::format::string(refusal.code()),
-                crate::format::string(refusal.reason())
+                crate::format::string(refusal.reason()),
+                crate::outcome::optional(fix.as_deref())
             );
+            crate::outcome::refused(refusal.code(), refusal.reason());
             refusal.exit_code()
         }
         Err(refusal) => crate::work::finish(Err(refusal)),

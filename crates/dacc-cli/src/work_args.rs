@@ -3,14 +3,16 @@
 //! Значение флага берётся дословно: слово после флага, принимающего значение,
 //! не бывает флагом, даже если оно равно `--trailer` или `--format`.
 //! `work drop w-001 --reason --trailer` записывает причину `--trailer`.
+//! `--format <значение>` снимается из слов: формат читает `format::scan`, а
+//! негодное значение здесь — отказ.
 
 use crate::code;
-use crate::format::{self, Format};
+use crate::format;
 use crate::work::{usage, Refusal};
 use std::ffi::OsString;
 
-/// Флаги, после которых следующее слово — значение. `--trailer` разбирается
-/// отдельно, `--format` — в [`take_format`].
+/// Флаги, после которых следующее слово — значение. `--trailer` и `--format`
+/// разбираются отдельно.
 const VALUE_FLAGS: &[&str] = &[
     "--reason",
     "--commit",
@@ -35,7 +37,6 @@ const VALUE_FLAGS: &[&str] = &[
     "--superseded",
     "--justification",
     "--cycles",
-    "--format",
 ];
 
 /// Аргументы словами и строки `--trailer`, извлечённые из любого места.
@@ -59,32 +60,14 @@ pub(crate) fn words(args: &[OsString]) -> Result<(Vec<String>, Vec<String>), Ref
             // Значение уходит в слова дословно, не пройдя разбор флагов.
             words.push(word);
             words.extend(rest.next());
+        } else if word == "--format" {
+            let value = rest
+                .next()
+                .ok_or_else(|| usage(code::FORMAT_CHOICE, "--format needs `json` or `text`"))?;
+            format::parse(&value).map_err(|problem| usage(code::FORMAT_CHOICE, problem))?;
         } else {
             words.push(word);
         }
     }
     Ok((words, trailers))
-}
-
-/// Формат из слов и остальные слова: `--format <значение>` берётся из любого
-/// места, а значения других флагов не просматриваются.
-pub(crate) fn take_format(words: Vec<String>) -> Result<(Format, Vec<String>), Refusal> {
-    let mut format = Format::Text;
-    let mut rest = Vec::new();
-    let mut iter = words.into_iter();
-    while let Some(word) = iter.next() {
-        if word == "--format" {
-            let value = iter
-                .next()
-                .ok_or_else(|| usage(code::FORMAT_CHOICE, "--format needs `json` or `text`"))?;
-            format =
-                format::parse(&value).map_err(|problem| usage(code::FORMAT_CHOICE, problem))?;
-        } else if VALUE_FLAGS.contains(&word.as_str()) {
-            rest.push(word);
-            rest.extend(iter.next());
-        } else {
-            rest.push(word);
-        }
-    }
-    Ok((format, rest))
 }

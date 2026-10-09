@@ -16,8 +16,9 @@
 //! дереву этого коммита. Так CI проверяет путь в основную ветку, мимо которого
 //! хук мог пройти: правку на сайте, коммит без хуков, слияние кнопкой
 //! (решение 18). Последняя строка вывода — `MSG-CHECK OK (<n>)` или
-//! `MSG-CHECK REFUSED: <k> из <n>`; с `--format json` — объект с полями `ok` и
-//! `checked`, либо `ok`, `checked` и `refused` при отказе.
+//! `MSG-CHECK REFUSED: <k> из <n>`; с `--format json` — объект `dacc-outcome`
+//! (модуль `outcome`) с `data.checked` и `data.refused`; код и причина отказа —
+//! первой проблемы сообщения.
 //!
 //! Правила темы — набор типов, предел длины, каталоги работ и срезов и ссылка
 //! на правила коммитов продукта — берутся из настройки того же дерева, что и
@@ -39,6 +40,7 @@ use crate::code::{self, Code};
 use crate::config::Config;
 use crate::format::{self, Format};
 use crate::message_rules::{problems, subsystem_scopes};
+use crate::outcome;
 use crate::{git, inquiry, layout, loosening};
 use std::ffi::OsString;
 use std::fs;
@@ -56,6 +58,7 @@ pub fn run(args: &[OsString]) -> u8 {
         }) => run_file(&file, form_only, format),
         Err(problem) => {
             eprintln!("msg-check: {problem}");
+            outcome::refused(code::USAGE, &problem);
             2
         }
     }
@@ -132,42 +135,36 @@ fn parse_args(args: &[OsString]) -> Result<Mode, String> {
 }
 
 /// Проверка одного файла сообщения. Принято — код 0 и молчание; отвергнуто —
-/// причины в stderr; с `--format json` вердикт уходит на stdout полями.
+/// причины в stderr; с `--format json` stdout несёт только исход `dacc-outcome`
+/// (его печатает `main`): код и причина первой проблемы, её исправление.
 fn run_file(file: &OsString, form_only: bool, format: Format) -> u8 {
     let Ok(text) = std::fs::read_to_string(file) else {
-        match format {
-            Format::Text | Format::Xml => {
-                eprintln!("msg-check: a readable message file is required")
-            }
-            Format::Json => println!(
-                "{{\"ok\":false,\"code\":{},\"error\":\"a readable message file is required\"}}",
-                format::string(code::MESSAGE_FILE_REQUIRED)
-            ),
+        let reason = "a readable message file is required";
+        if format != Format::Json {
+            eprintln!("msg-check: {reason}");
         }
+        outcome::refused(code::MESSAGE_FILE_REQUIRED, reason);
         return 2;
     };
     match check_in_index(Path::new("."), &text, form_only, Some(Path::new(file))) {
         Ok(checked) if checked.problems.is_empty() => {
-            if format == Format::Json {
-                println!("{{\"ok\":true,\"checked\":1}}");
-            }
+            outcome::data("checked", "1".to_owned());
             0
         }
         Ok(checked) => {
             eprint!("{}", checked.report());
-            if format == Format::Json {
-                println!(
-                    "{{\"ok\":false,\"code\":{},\"checked\":1,\"refused\":1}}",
-                    format::string(code::MESSAGE_REFUSED)
-                );
+            if let Some(first) = checked.problems.first() {
+                outcome::refused(first.code, &first.text);
             }
+            outcome::data("checked", "1".to_owned());
+            outcome::data("refused", "1".to_owned());
             1
         }
         Err(problem) => {
-            match format {
-                Format::Text | Format::Xml => eprintln!("msg-check: {problem}"),
-                Format::Json => println!("{{\"ok\":false,\"error\":{}}}", format::string(&problem)),
+            if format != Format::Json {
+                eprintln!("msg-check: {problem}");
             }
+            outcome::refused(code::MESSAGE_CONFIG, &problem);
             2
         }
     }
@@ -179,10 +176,12 @@ fn run_range(range: &OsString, format: Format) -> u8 {
     let dir = Path::new(".");
     let Some(range) = range.to_str() else {
         eprintln!("msg-check: range is not UTF-8");
+        outcome::refused(code::USAGE, "range is not UTF-8");
         return 2;
     };
     let Some(listing) = git::read(dir, &["rev-list", "--reverse", range, "--"]) else {
         eprintln!("msg-check: range {range} cannot be read");
+        outcome::refused(code::USAGE, &format!("range {range} cannot be read"));
         return 2;
     };
     let commits: Vec<&str> = listing.lines().filter(|line| !line.is_empty()).collect();
@@ -199,26 +198,23 @@ fn run_range(range: &OsString, format: Format) -> u8 {
             }
             Err(problem) => {
                 eprintln!("msg-check: {commit}: {problem}");
+                outcome::refused(code::MESSAGE_CONFIG, &format!("{commit}: {problem}"));
                 return 2;
             }
         }
     }
+    outcome::data("checked", commits.len().to_string());
     if refused == 0 {
-        match format {
-            Format::Text | Format::Xml => println!("MSG-CHECK OK ({})", commits.len()),
-            Format::Json => println!("{{\"ok\":true,\"checked\":{}}}", commits.len()),
+        if format != Format::Json {
+            println!("MSG-CHECK OK ({})", commits.len());
         }
         0
     } else {
-        match format {
-            Format::Text | Format::Xml => {
-                println!("MSG-CHECK REFUSED: {refused} of {}", commits.len())
-            }
-            Format::Json => println!(
-                "{{\"ok\":false,\"code\":{},\"checked\":{},\"refused\":{refused}}}",
-                format::string(code::MESSAGE_REFUSED),
-                commits.len()
-            ),
+        let summary = format!("{refused} of {} commits refused", commits.len());
+        outcome::refused(code::MESSAGE_REFUSED, &summary);
+        outcome::data("refused", refused.to_string());
+        if format != Format::Json {
+            println!("MSG-CHECK REFUSED: {refused} of {}", commits.len());
         }
         1
     }

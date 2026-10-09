@@ -24,14 +24,14 @@
 //! Удачный коммит работы печатает `next:` — следующую команду ритуала
 //! (ADR-2026-064).
 //! Последняя строка вывода — `COMMIT OK <sha>` или `COMMIT REFUSED: <reason>`;
-//! с `--format json` — объект с полями `ok` и `sha`, либо `ok`, `reason` и
-//! `code` при отказе.
+//! с `--format json` — объект `dacc-outcome` (модуль `outcome`): хэш коммита в
+//! `data.sha` и пути в `changed` либо код, причина и исправление отказа.
 
 use crate::code::{self, Code};
 use crate::format::{self, Format};
 use crate::lock::Lock;
 use crate::render::Report;
-use crate::{cause, git, layout, message, next_step};
+use crate::{cause, git, layout, message, next_step, outcome};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
@@ -63,15 +63,15 @@ pub(crate) fn run_tailed(args: &[OsString], tail: &dyn Fn() -> String) -> u8 {
     };
     match commit(&args) {
         Ok((sha, paths)) => {
-            match format {
-                Format::Text | Format::Xml => {
-                    print!("{}", tail());
-                    if let Some(next) = next_after(&args, &paths) {
-                        println!("next: {next}");
-                    }
-                    println!("COMMIT OK {sha}");
+            let next = next_after(&args, &paths);
+            outcome::committed(&sha, &paths, next.as_deref());
+            // С `--format json` вывод — только исход, его печатает `main`.
+            if format != Format::Json {
+                print!("{}", tail());
+                if let Some(next) = &next {
+                    println!("next: {next}");
                 }
-                Format::Json => println!("{{\"ok\":true,\"sha\":{}}}", format::string(&sha)),
+                println!("COMMIT OK {sha}");
             }
             0
         }
@@ -266,6 +266,7 @@ impl Refusal {
         let footer = log
             .filter(|log| log.is_file())
             .map(|log| format!("full output: {}", log.display()));
+        outcome::refused(self.refusal, &self.reason);
         match format {
             Format::Text | Format::Xml => print!(
                 "{}",
@@ -278,12 +279,6 @@ impl Refusal {
                 for line in lines.iter().chain(&footer) {
                     eprintln!("{line}");
                 }
-                println!(
-                    "{{\"ok\":false,\"code\":{},\"reason\":{},\"exit_code\":{}}}",
-                    format::string(self.refusal),
-                    format::string(&self.reason),
-                    self.exit_code
-                );
             }
         }
         self.exit_code

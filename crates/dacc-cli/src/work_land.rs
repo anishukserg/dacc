@@ -175,7 +175,18 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
         &trailer,
         trailers,
     );
-    crate::claims::record(&context.repo, id, events, &message)
+    let code = crate::claims::record(&context.repo, id, events, &message)?;
+    if code == 0 {
+        crate::outcome::data(
+            "landed",
+            format!(
+                "{{\"work\":{},\"commit\":{}}}",
+                crate::format::string(id),
+                crate::format::string(&commit)
+            ),
+        );
+    }
+    Ok(code)
 }
 
 /// Полный ярус закрытия работы (решение 33): выгружает дерево коммита и

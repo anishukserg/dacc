@@ -93,6 +93,10 @@ pub const VOID_NOT_A_REPAIR: Code = "void-not-a-repair";
 pub const VOID_DOES_NOT_REPAIR: Code = "void-does-not-repair";
 pub const VOID_NOT_NECESSARY: Code = "void-not-necessary";
 pub const USAGE: Code = "usage";
+pub const UNKNOWN_COMMAND: Code = "unknown-command";
+pub const COMMAND_FAILED: Code = "command-failed";
+pub const HOOK_FOREIGN: Code = "hook-not-ours";
+pub const HOOK_NOT_WRITTEN: Code = "hook-not-written";
 
 // Проверка сообщения.
 pub const SUBJECT_FORM: Code = "subject-form-invalid";
@@ -313,6 +317,19 @@ pub const ALL: &[(&str, &str)] = &[
         "journal void: a named event is not needed for the repair",
     ),
     (USAGE, "work: invalid arguments"),
+    (UNKNOWN_COMMAND, "the command is not in the command table"),
+    (
+        COMMAND_FAILED,
+        "the command ended with a non-zero code and named no cause",
+    ),
+    (
+        HOOK_FOREIGN,
+        "hooks install: a hook file is not written by dacc",
+    ),
+    (
+        HOOK_NOT_WRITTEN,
+        "hooks install: a hook file cannot be written",
+    ),
     (
         SUBJECT_FORM,
         "message: subject is not in the form [TYPE](scope): summary",

@@ -148,11 +148,15 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
         return Ok(0);
     };
     match format {
-        Format::Json => println!(
-            "{{\"schema\": \"dacc-next\", \"work\": {{\"id\": {}, \"state\": {}, \"title\": {}}}, \"wip\": {{\"taken\": {wip}, \"limit\": {limit}}}}}",
-            crate::format::string(&id),
-            crate::format::string(stage_text(Stage::Started)),
-            crate::format::string(&title)
+        // Ответ допуска — данные исхода; исход идёт последней строкой.
+        Format::Json => crate::outcome::data(
+            "admitted",
+            format!(
+                "{{\"schema\": \"dacc-next\", \"work\": {{\"id\": {}, \"state\": {}, \"title\": {}}}, \"wip\": {{\"taken\": {wip}, \"limit\": {limit}}}}}",
+                crate::format::string(&id),
+                crate::format::string(stage_text(Stage::Started)),
+                crate::format::string(&title)
+            ),
         ),
         // Текстовый ответ уже напечатан хвостом коммита.
         Format::Text | Format::Xml => {}

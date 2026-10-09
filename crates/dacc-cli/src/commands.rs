@@ -1,0 +1,430 @@
+//! Таблица команд (ADR-2026-064, работа w-json-everywhere): имя, аргументы,
+//! мутирование, класс стоимости, назначение и исполнитель — в одном месте.
+//! Разбор в `main`, человеческая справка `USAGE` и `help --format json`
+//! читают эту таблицу, поэтому новая команда не может попасть в одно и
+//! отсутствовать в другом.
+
+use crate::{access, format, gate, hooks, journal, message, metrics, outcome, work};
+use std::ffi::OsString;
+
+/// Класс стоимости: что команда делает с деревом в худшем случае.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Cost {
+    /// Постоянная работа, реестр не читается.
+    Instant,
+    /// Читает реестр, журнал или историю git; секунды.
+    Registry,
+    /// Создаёт коммит git вместе с установленными хуками (ярус коммита калитки).
+    Commit,
+    /// Собирает и проверяет дерево: калитка, минуты.
+    Gate,
+}
+
+impl Cost {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Cost::Instant => "instant",
+            Cost::Registry => "registry",
+            Cost::Commit => "commit",
+            Cost::Gate => "gate",
+        }
+    }
+}
+
+/// Что отвечает команда в машинном формате.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Answer {
+    /// Ответ данных: свой объект; отказ — `dacc-error`.
+    Data,
+    /// Исход: последняя строка — `dacc-outcome`.
+    Outcome,
+}
+
+impl Answer {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Answer::Data => "data",
+            Answer::Outcome => "outcome",
+        }
+    }
+}
+
+/// Строка таблицы.
+pub(crate) struct Command {
+    pub(crate) name: &'static str,
+    /// Аргументы после имени, как их печатает справка.
+    pub(crate) usage: &'static str,
+    /// Команда записывает файлы, коммиты или ссылки.
+    pub(crate) mutating: bool,
+    pub(crate) cost: Cost,
+    pub(crate) purpose: &'static str,
+    pub(crate) answer: Answer,
+    /// Подкоманды, которые входят в поле `command` исхода: `work land`.
+    pub(crate) subcommands: &'static [&'static str],
+    pub(crate) run: fn(&[OsString]) -> u8,
+}
+
+impl Command {
+    /// Имя и аргументы одной строкой: `map [--format json|xml]`.
+    pub(crate) fn usage_line(&self) -> String {
+        format!("{} {}", self.name, self.usage)
+            .trim_end()
+            .to_owned()
+    }
+}
+
+const fn command(
+    name: &'static str,
+    usage: &'static str,
+    mutating: bool,
+    cost: Cost,
+    purpose: &'static str,
+    run: fn(&[OsString]) -> u8,
+) -> Command {
+    Command {
+        name,
+        usage,
+        mutating,
+        cost,
+        purpose,
+        answer: Answer::Data,
+        subcommands: &[],
+        run,
+    }
+}
+
+/// Команда, чей машинный ответ — исход, с подкомандами в имени исхода.
+const fn outcome_of(command: Command, subcommands: &'static [&'static str]) -> Command {
+    Command {
+        answer: Answer::Outcome,
+        subcommands,
+        ..command
+    }
+}
+
+/// Все команды. Порядок — порядок справки.
+pub(crate) const COMMANDS: &[Command] = &[
+    outcome_of(
+        command(
+            "commit",
+            "(-F <message-file> | -m <text>…) [--log <file>] [--timeout <seconds>] [--format json] [-- <paths…>]",
+            true,
+            Cost::Commit,
+            "commit the listed paths (default: changed tracked files; untracked only when named) under the message rules and the hooks",
+            crate::commit::run,
+        ),
+        &[],
+    ),
+    outcome_of(
+        command(
+            "msg-check",
+            "[--form-only] <message> | --range <range> [--format json]",
+            false,
+            Cost::Registry,
+            "check a commit message, or every message of a range, against the rules",
+            message::run,
+        ),
+        &[],
+    ),
+    command(
+        "map",
+        "[--format json|xml]",
+        false,
+        Cost::Registry,
+        "the registry map: thrusts, slices, works with journal states, counters",
+        access::run_map,
+    ),
+    command(
+        "where",
+        "--file <path> [--format json|xml]",
+        false,
+        Cost::Registry,
+        "one place in code: its markup, the documents citing it, the related works",
+        access::run_where,
+    ),
+    outcome_of(
+        command(
+            "emit",
+            "all|workspace|rules [--check] [--format json]",
+            true,
+            Cost::Registry,
+            "write AGENTS.md, doc/workspace.tsv or the rule projections; --check only compares",
+            access::run_emit,
+        ),
+        &["all", "workspace", "rules"],
+    ),
+    command(
+        "ls",
+        "<kind> [--status <status>] [--format json]",
+        false,
+        Cost::Registry,
+        "one registry directory with the status of every record",
+        access::run_ls,
+    ),
+    command(
+        "show",
+        "<id> [--format json]",
+        false,
+        Cost::Registry,
+        "one registry record",
+        access::run_show,
+    ),
+    command(
+        "refs",
+        "<id> [--format json]",
+        false,
+        Cost::Registry,
+        "the links of a record and the records linking to it",
+        access::run_refs,
+    ),
+    command(
+        "find",
+        "<text> [--format json]",
+        false,
+        Cost::Registry,
+        "search identifiers, titles and texts of the registry",
+        access::run_find,
+    ),
+    command(
+        "brief",
+        "[--format json]",
+        false,
+        Cost::Registry,
+        "the standing summary: thrusts, open slices and works",
+        access::run_brief,
+    ),
+    command(
+        "state",
+        "[--format json]",
+        false,
+        Cost::Registry,
+        "what changes in a day: today's events and the work in flight, capped at 2 KB",
+        access::run_state,
+    ),
+    command(
+        "status",
+        "[--format json]",
+        false,
+        Cost::Registry,
+        "where you are in one call: works in flight, stale files, rule violations, the next command",
+        access::run_status,
+    ),
+    command(
+        "board",
+        "[--format json]",
+        false,
+        Cost::Registry,
+        "what is in work right now",
+        access::run_board,
+    ),
+    command(
+        "drift",
+        "[--format json]",
+        false,
+        Cost::Registry,
+        "where the documents diverge from the code",
+        access::run_drift,
+    ),
+    command(
+        "conformance",
+        "[--format json]",
+        false,
+        Cost::Registry,
+        "the conformance counter by subsystem",
+        access::run_conformance,
+    ),
+    command(
+        "survey",
+        "[--emit <path>] [--format json]",
+        true,
+        Cost::Registry,
+        "survey the project: crates, rules and gate steps by subject; --emit writes the report",
+        access::run_survey,
+    ),
+    command(
+        "help",
+        "[--format json]",
+        false,
+        Cost::Instant,
+        "this table: every command with usage, cost class and mutation",
+        access::run_help,
+    ),
+    outcome_of(
+        command(
+            "gate",
+            "[--repo <directory>] [--journal-only] [--full] [--format json] [<tree>]",
+            false,
+            Cost::Gate,
+            "run the gate steps on a tree and answer with the structured verdict",
+            gate::run,
+        ),
+        &[],
+    ),
+    outcome_of(
+        command(
+            "hook",
+            "pre-commit | commit-msg <message> | pre-push <remote> <url>",
+            false,
+            Cost::Gate,
+            "the git hooks: pre-commit runs the commit tier of the gate",
+            hooks::run,
+        ),
+        &["pre-commit", "commit-msg", "pre-push"],
+    ),
+    outcome_of(
+        command(
+            "hooks",
+            "install [--force] [--format json]",
+            true,
+            Cost::Instant,
+            "write the git hooks of the repository and point core.hooksPath at them",
+            hooks::install,
+        ),
+        &["install"],
+    ),
+    outcome_of(
+        command(
+            "work",
+            "start <w-slug> | new <w-slug> --slice … --origin … | next | land <w-slug> [--commit <revision>] [--red-before <subject>] [--mutation-proof <subject>] [--anti-vacuum <subject>] | drop <w-slug> --reason <reason> | state [<w-slug>] [--format json]",
+            true,
+            Cost::Gate,
+            "the work ritual: admit, land (full gate tier), drop, show the state of works",
+            work::run_work,
+        ),
+        &["start", "new", "next", "land", "drop", "state"],
+    ),
+    outcome_of(
+        command(
+            "slice",
+            "close <s-slug> [--format json]",
+            true,
+            Cost::Commit,
+            "close a slice on its outcome",
+            work::run_slice,
+        ),
+        &["close"],
+    ),
+    outcome_of(
+        command(
+            "journal",
+            "hash [<revision>] | merge <base> <ours> <theirs> | import --work <w-slug> [--land <w-slug>[=<commit>]]… [--close-finished-slices] | void <journal.toml#N>… --reason <text> [--work <w-slug>] [--format json]",
+            true,
+            Cost::Commit,
+            "journal services: tree hash, merge driver, import of history, void of a broken event",
+            journal::run,
+        ),
+        &["hash", "merge", "import", "void"],
+    ),
+    outcome_of(
+        command(
+            "metrics",
+            "[--format json]",
+            false,
+            Cost::Registry,
+            "pilot counters: commits with a basis, journal events, radii, stages, drift index",
+            metrics::run,
+        ),
+        &[],
+    ),
+    outcome_of(
+        command(
+            "upgrade",
+            "[<from>] <to> [--format json]",
+            false,
+            Cost::Registry,
+            "the upgrade steps of the registry between versions",
+            work::run_upgrade,
+        ),
+        &[],
+    ),
+];
+
+/// Строка таблицы по имени команды.
+pub(crate) fn find(name: &str) -> Option<&'static Command> {
+    COMMANDS.iter().find(|command| command.name == name)
+}
+
+/// Человеческая справка: та же таблица, что у `help --format json`.
+pub(crate) fn usage_text() -> String {
+    let mut out =
+        String::from("cargo dacc — commit rules and the DACC journal (decisions 8, 14 and 15)\n\n");
+    for command in COMMANDS {
+        out.push_str(&format!("  cargo dacc {}\n", command.usage_line()));
+    }
+    out.push_str(
+        "\n  The work, slice and journal import commands accept --trailer <trailer> for\n  extra trailer lines of the commit message. Every command accepts --format json;\n  the commands marked `outcome` in `cargo dacc help --format json` end with one\n  dacc-outcome object, the rest answer with their own data object.",
+    );
+    out
+}
+
+/// Название команды в исходе: имя и подкоманда, если она названа первым словом.
+pub(crate) fn outcome_name(command: &Command, args: &[OsString]) -> String {
+    let sub = args
+        .first()
+        .and_then(|arg| arg.to_str())
+        .filter(|arg| command.subcommands.contains(arg));
+    match sub {
+        Some(sub) => format!("{} {sub}", command.name),
+        None => command.name.to_owned(),
+    }
+}
+
+/// Исполняет команду; команда-исход в машинном формате печатает исход.
+pub(crate) fn run(command: &Command, args: &[OsString]) -> u8 {
+    let code = (command.run)(args);
+    if command.answer == Answer::Outcome && format::scan(args) == format::Format::Json {
+        println!("{}", outcome::render(&outcome_name(command, args), code));
+    }
+    code
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Имя команды в таблице одно, а использование начинается с флага,
+    /// подкоманды, позиционного аргумента или пусто — не с имени команды.
+    #[test]
+    fn names_are_unique_and_purposes_are_stated() {
+        for (at, command) in COMMANDS.iter().enumerate() {
+            assert!(
+                COMMANDS[..at]
+                    .iter()
+                    .all(|known| known.name != command.name),
+                "{} is listed twice",
+                command.name
+            );
+            assert!(command.purpose.len() > 10, "{}", command.name);
+            assert!(!command.usage.starts_with(command.name), "{}", command.name);
+            assert!(
+                command.answer == Answer::Outcome || command.subcommands.is_empty(),
+                "{}",
+                command.name
+            );
+        }
+    }
+
+    /// Подкоманда входит в имя исхода, чужое слово — нет.
+    #[test]
+    fn outcome_name_adds_a_known_subcommand() {
+        let words = |list: &[&str]| list.iter().map(OsString::from).collect::<Vec<_>>();
+        let work = find("work").expect("work in the table");
+        assert_eq!(outcome_name(work, &words(&["land", "w-1"])), "work land");
+        assert_eq!(outcome_name(work, &words(&["--format", "json"])), "work");
+        let commit = find("commit").expect("commit in the table");
+        assert_eq!(outcome_name(commit, &words(&["-F", "m"])), "commit");
+    }
+
+    /// Справка читает таблицу целиком.
+    #[test]
+    fn usage_lists_every_command() {
+        let text = usage_text();
+        for command in COMMANDS {
+            assert!(
+                text.contains(&format!("  cargo dacc {}\n", command.usage_line())),
+                "{}",
+                command.name
+            );
+        }
+    }
+}

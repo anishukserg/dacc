@@ -29,6 +29,7 @@ mod attributes;
 mod cause;
 mod claims;
 mod code;
+mod commands;
 mod commit;
 mod config;
 mod format;
@@ -52,6 +53,7 @@ mod message;
 mod message_rules;
 mod metrics;
 mod next_step;
+mod outcome;
 mod platform;
 mod proof;
 mod record;
@@ -72,38 +74,6 @@ mod workspace;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
-const USAGE: &str = "cargo dacc — commit rules and the DACC journal (decisions 8, 14 and 15)
-
-  cargo dacc commit (-F <message-file> | -m <text>…) [--log <file>] [--timeout <seconds>] [-- <paths…>]
-  cargo dacc msg-check [--form-only] <message> | --range <range>
-  cargo dacc map [--format json|xml]
-  cargo dacc where --file <path> [--format json|xml]
-  cargo dacc emit all|workspace|rules [--check]
-  cargo dacc ls <kind> [--status <status>] [--format json]
-  cargo dacc show <id> [--format json]
-  cargo dacc refs <id> [--format json]
-  cargo dacc find <text> [--format json]
-  cargo dacc brief [--format json]
-  cargo dacc state [--format json]
-  cargo dacc status [--format json]
-  cargo dacc board [--format json]
-  cargo dacc drift [--format json]
-  cargo dacc conformance [--format json]
-  cargo dacc survey [--emit <path>]
-  cargo dacc help [--format json]
-  cargo dacc gate [--repo <directory>] [--journal-only] [<tree>]
-  cargo dacc hook pre-commit | commit-msg <message> | pre-push <remote> <url>
-  cargo dacc hooks install [--force]
-  cargo dacc work start <w-slug> | next [--format json] | land <w-slug> [--commit <revision>] | drop <w-slug> --reason <reason> | state [<w-slug>]
-  cargo dacc slice close <s-slug>
-  cargo dacc journal hash [<revision>]
-  cargo dacc journal import --work <w-slug> [--close-finished-slices]
-  cargo dacc metrics
-  cargo dacc upgrade [<from>] <to>
-
-  The work, slice and journal import commands accept --trailer <trailer> for
-  extra trailer lines of the commit message.";
-
 fn main() -> ExitCode {
     install_failure_report();
     let mut args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -112,52 +82,41 @@ fn main() -> ExitCode {
         args.remove(0);
     }
     let Some(command) = args.first().map(|a| a.to_string_lossy().into_owned()) else {
-        eprintln!("{USAGE}");
+        eprintln!("{}", commands::usage_text());
         return ExitCode::from(2);
     };
     let rest = &args[1..];
+    // Разбор и справка читают одну таблицу команд (работа w-json-everywhere).
     let code = match command.as_str() {
-        "commit" => commit::run(rest),
-        "map" => access::run_map(rest),
-        "where" => access::run_where(rest),
-        "emit" => access::run_emit(rest),
-        "ls" => access::run_ls(rest),
-        "show" => access::run_show(rest),
-        "refs" => access::run_refs(rest),
-        "find" => access::run_find(rest),
-        "brief" => access::run_brief(rest),
-        "state" => access::run_state(rest),
-        "status" => access::run_status(rest),
-        "board" => access::run_board(rest),
-        "drift" => access::run_drift(rest),
-        "conformance" => access::run_conformance(rest),
-        "survey" => access::run_survey(rest),
-        "msg-check" => message::run(rest),
-        "gate" => gate::run(rest),
-        "hook" => hooks::run(rest),
-        "hooks" => hooks::install(rest),
-        "work" => work::run_work(rest),
-        "slice" => work::run_slice(rest),
-        "journal" => journal::run(rest),
-        "metrics" => metrics::run(rest),
-        "upgrade" => work::run_upgrade(rest),
-        "help" => access::run_help(rest),
         "--help" | "-h" => {
-            println!("{USAGE}");
+            println!("{}", commands::usage_text());
             0
         }
-        other => {
-            eprintln!("unknown command {other}\n\n{USAGE}");
-            2
-        }
+        name => match commands::find(name) {
+            Some(known) => commands::run(known, rest),
+            None => unknown_command(name, rest),
+        },
     };
     ExitCode::from(code)
 }
 
+/// Неизвестная команда: отказ с кодом; с `--format json` — исход, как у любой
+/// команды.
+fn unknown_command(name: &str, rest: &[OsString]) -> u8 {
+    let reason = format!("unknown command {name}");
+    eprintln!("{reason}\n\n{}", commands::usage_text());
+    if format::scan(rest) == format::Format::Json {
+        outcome::refused(code::UNKNOWN_COMMAND, &reason);
+        println!("{}", outcome::render(name, 2));
+    }
+    2
+}
+
 /// Сбой отвечает машинно, а не падает молча (работа w-legitimate-failure):
 /// в режиме `--format json` паника внутреннего нарушения печатает dacc-error
-/// с полем legitimate: false — контракт отличает сбой от законного отказа. В
-/// обычном режиме остаётся стандартный вывод паники.
+/// с полем legitimate: false — контракт отличает сбой от законного отказа. У
+/// команды-исхода последней строкой идёт и исход со сбоем FAIL. В обычном
+/// режиме остаётся стандартный вывод паники.
 fn install_failure_report() {
     let args: Vec<OsString> = std::env::args_os().collect();
     let json = args
@@ -166,9 +125,23 @@ fn install_failure_report() {
     if !json {
         return;
     }
+    let mut words = args.iter().skip(1).peekable();
+    if words.peek().and_then(|arg| arg.to_str()) == Some("dacc") {
+        words.next();
+    }
+    let command = words
+        .next()
+        .and_then(|arg| arg.to_str())
+        .and_then(commands::find);
+    let tail: Vec<OsString> = words.cloned().collect();
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        println!("{}", access::error_json(&info.to_string()));
+        let reason = info.to_string();
+        println!("{}", access::error_json(&reason));
+        if let Some(known) = command.filter(|known| known.answer == commands::Answer::Outcome) {
+            let name = commands::outcome_name(known, &tail);
+            println!("{}", outcome::render_panic(&name, &reason));
+        }
         default(info);
     }));
 }

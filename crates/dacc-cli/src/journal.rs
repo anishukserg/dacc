@@ -13,21 +13,34 @@
 //! импорт не угадывает (работа w-import-attestation). `void` чинит нарушенную
 //! свёртку дописанной отменой события (работа w-journal-void).
 
-use crate::{git, import, proof};
+use crate::{code, git, import, outcome, proof};
 use std::ffi::OsString;
 use std::path::Path;
 
 /// `cargo dacc journal …`.
 pub fn run(args: &[OsString]) -> u8 {
+    // `--format json` команд-исходов не входит в позиционные аргументы
+    // подкоманд с фиксированной формой (hash, merge — драйвер git).
+    let plain = |tail: &[OsString]| {
+        let mut tail = tail.to_vec();
+        if let Some(at) = tail.iter().position(|arg| arg.to_str() == Some("--format")) {
+            tail.drain(at..(at + 2).min(tail.len()));
+        }
+        tail
+    };
     match args.first().and_then(|name| name.to_str()) {
-        Some("hash") if args.len() <= 2 => hash(args.get(1).and_then(|rev| rev.to_str())),
+        Some("hash") if plain(&args[1..]).len() <= 1 => {
+            hash(plain(&args[1..]).first().and_then(|rev| rev.to_str()))
+        }
         Some("import") => import::run_import(&args[1..]),
-        Some("merge") => crate::journal_merge::run(&args[1..]),
+        Some("merge") => crate::journal_merge::run(&plain(&args[1..])),
         Some("void") => crate::journal_void::run(&args[1..]),
         _ => {
-            eprintln!(
-                "journal: hash [<revision>] | merge <base> <ours> <theirs> | import --work <w-slug> [--land <w-slug>[=<commit>]]… [--close-finished-slices] | void <journal.toml#N>… --reason <text>"
-            );
+            // Использование — из таблицы команд: справка и отказ не расходятся.
+            let usage = crate::commands::find("journal")
+                .map_or_else(|| "journal".to_owned(), |command| command.usage_line());
+            eprintln!("{usage}");
+            outcome::refused(code::USAGE, &usage);
             2
         }
     }
@@ -38,6 +51,7 @@ fn hash(revision: Option<&str>) -> u8 {
         Ok(repo) => repo,
         Err(problem) => {
             eprintln!("journal hash: {problem}");
+            outcome::refused(code::REPO_DISCOVER, &problem);
             return 2;
         }
     };
@@ -45,10 +59,15 @@ fn hash(revision: Option<&str>) -> u8 {
     match proof::content_hash(&repo.root, &repo.config.journal_dir(), revision) {
         Some(hash) => {
             println!("{hash}");
+            outcome::data("hash", crate::format::string(&hash));
             0
         }
         None => {
             eprintln!("journal hash: revision {revision} cannot be read");
+            outcome::refused(
+                code::REVISION_NOT_COMMIT,
+                &format!("revision {revision} cannot be read"),
+            );
             2
         }
     }

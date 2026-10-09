@@ -138,21 +138,29 @@ pub fn run_with_verdict(args: &[OsString]) -> (u8, String) {
         .and_then(|args| Gate::open(&args))
         .and_then(Gate::check);
     let (code, verdict) = match outcome {
-        Ok(verdict) => match format {
-            Format::Text | Format::Xml => (0, verdict.text()),
-            Format::Json => (0, verdict.json()),
-        },
-        Err(fail) => match format {
-            Format::Text | Format::Xml => {
-                // Исправление — перед вердиктом, вердикт остаётся последней строкой.
-                if let Some(line) = fail.fix_line() {
-                    println!("{line}");
-                }
-                (fail.exit_code, fail.text())
+        Ok(verdict) => {
+            crate::outcome::data("gate", verdict.json());
+            match format {
+                Format::Text | Format::Xml => (0, verdict.text()),
+                Format::Json => (0, verdict.json()),
             }
-            Format::Json => (fail.exit_code, fail.json()),
-        },
+        }
+        Err(fail) => {
+            crate::outcome::failed(fail.refusal, &fail.step);
+            match format {
+                Format::Text | Format::Xml => {
+                    // Исправление — перед вердиктом, вердикт остаётся последней строкой.
+                    if let Some(line) = fail.fix_line() {
+                        println!("{line}");
+                    }
+                    (fail.exit_code, fail.text())
+                }
+                Format::Json => (fail.exit_code, fail.json()),
+            }
+        }
     };
+    // Структурная строка остаётся: хук pre-commit читает её у внешней калитки;
+    // исход команды печатает `main` следом.
     println!("{verdict}");
     (code, verdict)
 }

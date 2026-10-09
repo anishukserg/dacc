@@ -31,12 +31,21 @@ const HOOKS: [(&str, &str); 3] = [
 
 /// `cargo dacc hook <имя> …`.
 pub fn run(args: &[OsString]) -> u8 {
+    // Git вызывает хук с фиксированными аргументами; `--format json` команды
+    // таблицы (исход последней строкой) не входит в их число и снимается.
+    let mut args = args.to_vec();
+    if let Some(at) = args.iter().position(|arg| arg.to_str() == Some("--format")) {
+        args.drain(at..(at + 2).min(args.len()));
+    }
+    let args = &args[..];
     match args.first().and_then(|name| name.to_str()) {
         Some("pre-commit") if args.len() == 1 => pre_commit(),
         Some("commit-msg") if args.len() == 2 => message::run(&args[1..]),
         Some("pre-push") => pre_push::pre_push(io::stdin().lock()),
         _ => {
-            eprintln!("hook: pre-commit | commit-msg <file> | pre-push <remote> <url>");
+            let usage = "hook: pre-commit | commit-msg <file> | pre-push <remote> <url>";
+            eprintln!("{usage}");
+            crate::outcome::refused(crate::code::USAGE, usage);
             2
         }
     }
@@ -64,6 +73,7 @@ pub fn install(args: &[OsString]) -> u8 {
         }
         _ => {
             eprintln!("hooks: install [--force]");
+            crate::outcome::refused(crate::code::USAGE, "hooks install [--force]");
             return 2;
         }
     };
@@ -71,6 +81,7 @@ pub fn install(args: &[OsString]) -> u8 {
         Ok(repo) => repo,
         Err(problem) => {
             eprintln!("hooks install: {problem}");
+            crate::outcome::refused(crate::code::REPO_DISCOVER, &problem);
             return 2;
         }
     };
@@ -94,6 +105,10 @@ pub fn install(args: &[OsString]) -> u8 {
         eprintln!(
             "hooks install: replace it with --force, or keep it and call `cargo dacc hook <name>` from it; a project check of the subject goes into `message_command` of dacc.toml"
         );
+        crate::outcome::refused(
+            crate::code::HOOK_FOREIGN,
+            &format!("not written by dacc: {}", foreign.join(", ")),
+        );
         return 1;
     }
     for (name, call) in HOOKS {
@@ -107,13 +122,19 @@ pub fn install(args: &[OsString]) -> u8 {
             .and_then(|()| make_executable(&path));
         if let Err(error) = written {
             eprintln!("hook {name} not written: {error}");
+            crate::outcome::failed(
+                crate::code::HOOK_NOT_WRITTEN,
+                &format!("hook {name} not written: {error}"),
+            );
             return 2;
         }
         let what = if existed { "updated" } else { "written" };
         println!("hook {name}: {what}");
+        crate::outcome::changed(&format!("{}/{name}", layout::HOOKS_DIR));
     }
     if !git::succeeds(&repo.root, &["config", "core.hooksPath", layout::HOOKS_DIR]) {
         eprintln!("core.hooksPath is not set");
+        crate::outcome::failed(crate::code::HOOK_NOT_WRITTEN, "core.hooksPath is not set");
         return 2;
     }
     println!("core.hooksPath = {}", layout::HOOKS_DIR);
@@ -153,6 +174,10 @@ fn pre_commit() -> u8 {
     }
     let (code, verdict, structured) = run_gate(&repo, &tree, proven.is_some());
     if code != 0 {
+        // Исход хука при `--format json`: шаг и код отказа калитки.
+        if let Some((step, named)) = verdict.as_deref().and_then(crate::cause::gate_fail) {
+            crate::outcome::failed(named.unwrap_or(crate::code::STEP_FAILED), &step);
+        }
         return code;
     }
     // Постусловие: тесты калитки не повредили индекс коммита. Породивший отказ:

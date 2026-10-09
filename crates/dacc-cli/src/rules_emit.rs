@@ -215,6 +215,7 @@ pub fn run(check: bool) -> Result<u8, Refusal> {
         fs::remove_file(&file).map_err(|error| {
             refused(code::FILE_NOT_READ, format!("{path} not removed: {error}"))
         })?;
+        crate::outcome::changed(&path);
     }
     for (path, text) in &fresh.files {
         if fs::read_to_string(repo.root.join(path)).ok().as_ref() == Some(text) {
@@ -223,6 +224,7 @@ pub fn run(check: bool) -> Result<u8, Refusal> {
         fs::write(repo.root.join(path), text).map_err(|error| {
             refused(code::FILE_NOT_READ, format!("{path} not written: {error}"))
         })?;
+        crate::outcome::changed(path);
     }
     println!("{} rule projections written", fresh.files.len());
     Ok(0)

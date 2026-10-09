@@ -41,6 +41,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         )
     })?;
     println!("AGENTS.md written");
+    crate::outcome::changed("AGENTS.md");
     Ok(0)
 }
 
@@ -71,6 +72,7 @@ fn workspace(check: bool) -> Result<u8, Refusal> {
     written
         .map_err(|error| refused(code::FILE_NOT_READ, format!("{shown} not written: {error}")))?;
     println!("{shown} written");
+    crate::outcome::changed(&shown);
     Ok(0)
 }
 

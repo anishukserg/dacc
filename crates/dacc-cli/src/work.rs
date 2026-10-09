@@ -37,17 +37,16 @@ pub use crate::work_upgrade::run_upgrade;
 use crate::work_close::close;
 use crate::work_land::land;
 
-const WORK_USAGE: &str = "work start <w-slug> | new <w-slug> --slice … --origin … | next [--format json] | land <w-slug> [--commit <revision>] [--red-before <subject>] [--mutation-proof <subject>] [--anti-vacuum <subject>] | drop <w-slug> --reason <reason> | state [<w-slug>]";
-
-const SLICE_USAGE: &str = "slice close <s-slug>";
+/// Использование команды из таблицы команд: отказ и справка не расходятся.
+fn usage_of(name: &str) -> String {
+    crate::commands::find(name).map_or_else(|| name.to_owned(), |command| command.usage_line())
+}
 
 /// `cargo dacc work …`.
 pub fn run_work(args: &[OsString]) -> u8 {
     let format = format::scan(args);
     let outcome = words(args).and_then(|(words, trailers)| {
-        // `--format` относится только к `state`: извлекается из любого места.
-        let (format, rest) = crate::work_args::take_format(words)?;
-        match rest
+        match words
             .iter()
             .map(String::as_str)
             .collect::<Vec<_>>()
@@ -63,7 +62,7 @@ pub fn run_work(args: &[OsString]) -> u8 {
                 let args: Vec<String> = tail.iter().map(|word| (*word).to_owned()).collect();
                 crate::work_new::work_new(&args)
             }
-            _ => Err(usage(code::USAGE, WORK_USAGE)),
+            _ => Err(usage(code::USAGE, usage_of("work"))),
         }
     });
     crate::access::finish_json(format, outcome)
@@ -80,7 +79,7 @@ pub fn run_slice(args: &[OsString]) -> u8 {
             .as_slice()
         {
             ["close", id] => close(id, &trailers),
-            _ => Err(usage(code::USAGE, SLICE_USAGE)),
+            _ => Err(usage(code::USAGE, usage_of("slice"))),
         }
     });
     crate::access::finish_json(format, outcome)
@@ -131,6 +130,7 @@ pub(crate) fn finish(outcome: Result<u8, Refusal>) -> u8 {
     match outcome {
         Ok(code) => code,
         Err(refusal) => {
+            crate::outcome::refused(refusal.refusal, &refusal.reason);
             print!(
                 "{}",
                 crate::render::Report::new("WORK REFUSED", refusal.refusal, &refusal.reason).text()
@@ -274,7 +274,8 @@ fn state(id: Option<&str>, format: Format) -> Result<u8, Refusal> {
                 out.push(']');
             }
             out.push('}');
-            println!("{out}");
+            // Ответ состояния — данные исхода: последней строкой идёт исход.
+            crate::outcome::data("state", out);
         }
     }
     Ok(0)
