@@ -96,6 +96,19 @@ produces a markedly smaller `target/`. `cargo-sweep` removes artifacts by age
 (`--time N` deletes only what is older than N days, so `--time 0` deletes
 nothing); to empty `target/` entirely use `cargo clean`.
 
+## Rules about code form in DACC's own crates
+
+DACC's own crates call `check_crate!()` and are judged by the rules in `doc/rule`
+(decision 60). The macro's ratchet is strict in both directions, and the `cargo dacc`
+tool is built from these very crates — so when a file shrinks below its recorded debt
+entry, the tool cannot be built to regenerate the projection. Products do not hit
+this: they use the tool as an installed binary. In DACC it is held by discipline:
+
+1. lower the entry's `measure` in `doc/rule/<rule>.rs` (or remove the entry when the
+   file is back in budget);
+2. make the same edit by hand in the crate's `dacc.allow` so the workspace builds;
+3. run `cargo dacc emit rules --check` — it must report the projections fresh.
+
 ## Commits
 
 The rules are decision 8, [doc/adr/adr-2026-008.rs](doc/adr/adr-2026-008.rs):
