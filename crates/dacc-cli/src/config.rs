@@ -53,6 +53,8 @@ pub struct Config {
     pub subject_slice_closed: String,
     /// Тема коммита восстановления журнала из истории.
     pub subject_imported: String,
+    /// Тема коммита ремонта журнала отменой событий.
+    pub subject_voided: String,
     /// Пол числа прошедших атакующих doctest: ниже него калитка отказывает; при
     /// явно заданном ключе отказывает и выше (`doctest_floor_exact`).
     pub doctest_floor: usize,
@@ -86,6 +88,7 @@ impl Default for Config {
             subject_abandoned: "[PLAN]({scope}): work {id} abandoned".to_owned(),
             subject_slice_closed: "[PLAN]({scope}): slice {id} closed".to_owned(),
             subject_imported: "[PLAN]({scope}): journal restored from history".to_owned(),
+            subject_voided: "[PLAN]({scope}): journal repaired by void".to_owned(),
             doctest_floor: 20,
             doctest_floor_exact: false,
             verification_capacity: 1,
@@ -181,6 +184,7 @@ impl Config {
                 "subject_abandoned" => config.subject_abandoned = template(key, value)?,
                 "subject_slice_closed" => config.subject_slice_closed = template(key, value)?,
                 "subject_imported" => config.subject_imported = template(key, value)?,
+                "subject_voided" => config.subject_voided = template(key, value)?,
                 "doctest_floor" => {
                     config.doctest_floor = value.parse().map_err(|_| {
                         format!("key `{key}` takes a number of passed doctests, not `{value}`; a valid entry is `20`")

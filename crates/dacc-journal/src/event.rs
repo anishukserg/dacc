@@ -1,6 +1,7 @@
 //! События журнала: предмет, время, вид и поля вида.
 
 use crate::format::{self, Record};
+pub use crate::proof::Proof;
 use crate::time;
 
 /// Предмет события: единица работы, срез или обязательство, адресуемый slug.
@@ -39,41 +40,6 @@ pub enum Evidence {
     Gate,
     /// Восстановлено из трейлеров истории, когда журнала ещё не было.
     History,
-}
-
-/// Анти-вакуумный вид доказательства готовности (работа w-evidence-kinds).
-///
-/// Вид несёт предмет — имя теста, проверки или находки. Вид без предмета
-/// невыразим: в событии он не записывается и не разбирается, пустое значение
-/// отвергается с именем поля.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Proof {
-    /// Тест или сценарий падал до починки — предмет именует его.
-    RedBefore(String),
-    /// Проверка ловит внесённые поломки — предмет именует проверку.
-    MutationProof(String),
-    /// Проверка нашла предмет: «ничего не найдено» не засчитывается успехом.
-    AntiVacuum(String),
-}
-
-impl Proof {
-    /// Ключ поля вида в событии.
-    pub fn key(&self) -> &'static str {
-        match self {
-            Self::RedBefore(_) => "red_before",
-            Self::MutationProof(_) => "mutation_proof",
-            Self::AntiVacuum(_) => "anti_vacuum",
-        }
-    }
-
-    /// Предмет вида.
-    pub fn subject(&self) -> &str {
-        match self {
-            Self::RedBefore(subject) | Self::MutationProof(subject) | Self::AntiVacuum(subject) => {
-                subject
-            }
-        }
-    }
 }
 
 /// Вердикт калитки в событии gate (решение 22).
@@ -117,6 +83,11 @@ pub enum Kind {
         reason: String,
     },
     Closed,
+    /// Отмена события: позиция отменяемой записи и причина (ADR-2026-057).
+    Void {
+        voids: String,
+        reason: String,
+    },
 }
 
 impl Kind {
@@ -128,6 +99,7 @@ impl Kind {
             Self::Landed { .. } => "landed",
             Self::Abandoned { .. } => "abandoned",
             Self::Closed => "closed",
+            Self::Void { .. } => "void",
         }
     }
 }
@@ -248,6 +220,10 @@ impl Event {
                 }
             }
             Kind::Abandoned { reason } => fields.push(("reason".to_owned(), reason.clone())),
+            Kind::Void { voids, reason } => {
+                fields.push(("voids".to_owned(), voids.clone()));
+                fields.push(("reason".to_owned(), reason.clone()));
+            }
         }
         format::render(&fields)
     }
@@ -299,9 +275,18 @@ fn parse_fields(record: &Record) -> Result<(Subject, String, Kind), String> {
         ),
         "abandoned" => ("work", &["reason"]),
         "closed" => ("slice", &[]),
+        // Предмет отмены — предмет отменяемого события: work или slice.
+        "void" => (
+            if record.get("slice").is_some() {
+                "slice"
+            } else {
+                "work"
+            },
+            &["voids", "reason"],
+        ),
         other => {
             return Err(format!(
-                "unknown event `{other}`: started, gate, landed, abandoned, closed"
+                "unknown event `{other}`: started, gate, landed, abandoned, closed, void"
             ))
         }
     };
@@ -411,6 +396,10 @@ fn parse_fields(record: &Record) -> Result<(Subject, String, Kind), String> {
             }
         }
         "abandoned" => Kind::Abandoned {
+            reason: required("reason")?,
+        },
+        "void" => Kind::Void {
+            voids: required("voids")?,
             reason: required("reason")?,
         },
         _ => Kind::Closed,

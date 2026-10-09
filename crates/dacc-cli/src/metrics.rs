@@ -53,7 +53,7 @@ fn metrics() -> Result<u8, Refusal> {
     } else {
         (Vec::new(), Vec::new())
     };
-    let mut kinds = [0usize; 5];
+    let mut kinds = [0usize; 6];
     for event in file_events.iter().chain(&dir_events) {
         kinds[kind_index(&event.kind)] += 1;
     }
@@ -78,8 +78,8 @@ fn metrics() -> Result<u8, Refusal> {
     };
     println!("radii: {radii_text}");
     println!(
-        "journal: {} started, {} gate, {} landed, {} abandoned, {} closed",
-        kinds[0], kinds[1], kinds[2], kinds[3], kinds[4]
+        "journal: {} started, {} gate, {} landed, {} abandoned, {} closed, {} void",
+        kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5]
     );
     println!("drift: {drift} orphaned anchors");
     Ok(0)
@@ -109,7 +109,7 @@ pub(crate) fn stage_index(stage: Stage) -> usize {
     }
 }
 
-/// Индекс вида в счётчике журнала: started, gate, landed, abandoned, closed.
+/// Индекс вида в счётчике журнала: started, gate, landed, abandoned, closed, void.
 fn kind_index(kind: &Kind) -> usize {
     match kind {
         Kind::Started => 0,
@@ -117,6 +117,7 @@ fn kind_index(kind: &Kind) -> usize {
         Kind::Landed { .. } => 2,
         Kind::Abandoned { .. } => 3,
         Kind::Closed => 4,
+        Kind::Void { .. } => 5,
     }
 }
 

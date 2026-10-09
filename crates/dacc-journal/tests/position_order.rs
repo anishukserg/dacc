@@ -119,7 +119,7 @@ fn old_order(events: &[Event]) -> Vec<&Event> {
         Kind::Started => 0,
         Kind::Gate { .. } => 1,
         Kind::Landed { .. } | Kind::Abandoned { .. } => 2,
-        Kind::Closed => 3,
+        Kind::Closed | Kind::Void { .. } => 3,
     };
     let mut ordered: Vec<&Event> = events.iter().collect();
     ordered.sort_by(|a, b| {

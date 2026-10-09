@@ -80,14 +80,15 @@ pub fn fold(
     fold_sequence(&ordered, obligations, discharges)
 }
 
-/// Сворачивает события в переданном порядке, не переупорядочивая их.
+/// Сворачивает события в переданном порядке, не переупорядочивая их. События
+/// `void` сначала скрывают отменённые записи (ADR-2026-057, `crate::void`).
 pub fn fold_sequence(
     ordered: &[&Event],
     obligations: &[&str],
     discharges: &[(&str, &str)],
 ) -> (Journal, Vec<Violation>) {
     let mut journal = Journal::default();
-    let mut violations = Vec::new();
+    let (ordered, mut violations) = crate::void::resolve(ordered);
     for event in ordered.iter().copied() {
         let outcome = match &event.subject {
             Subject::Slice(slice) => close_slice(&mut journal, slice, event),
@@ -146,7 +147,7 @@ pub fn place_appended(existing: &[Event], new: Vec<Event>) -> Vec<Event> {
 
 const ENTRY_PREFIX: &str = "journal.toml#";
 
-fn entry_index(file: &str) -> Option<usize> {
+pub(crate) fn entry_index(file: &str) -> Option<usize> {
     file.strip_prefix(ENTRY_PREFIX)?.parse().ok()
 }
 
@@ -177,7 +178,7 @@ fn rank(kind: &Kind) -> u8 {
         Kind::Started => 0,
         Kind::Gate { .. } => 1,
         Kind::Landed { .. } | Kind::Abandoned { .. } => 2,
-        Kind::Closed => 3,
+        Kind::Closed | Kind::Void { .. } => 3,
     }
 }
 
@@ -264,6 +265,9 @@ fn advance_work(journal: &mut Journal, work: &str, event: &Event) -> Result<(), 
         (Kind::Abandoned { .. }, _) => Stage::Abandoned,
         (Kind::Closed, _) => {
             return Err("a closed event belongs to a slice, not to work".to_owned())
+        }
+        (Kind::Void { .. }, _) => {
+            return Err("a void event is resolved before the automaton".to_owned())
         }
     };
     journal.works.insert(work.to_owned(), next);

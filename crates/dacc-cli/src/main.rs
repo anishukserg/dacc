@@ -36,6 +36,7 @@ mod inquiry;
 mod journal;
 mod journal_merge;
 mod journal_tx;
+mod journal_void;
 mod layout;
 mod lock;
 mod message;

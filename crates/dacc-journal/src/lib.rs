@@ -12,7 +12,9 @@
 pub mod event;
 pub mod fold;
 pub mod format;
+pub mod proof;
 pub mod time;
+mod void;
 
 pub use event::{Event, Evidence, GateVerdict, Kind, Proof, Subject};
 pub use fold::{fold, fold_sequence, place_appended, Journal, Stage, Violation};

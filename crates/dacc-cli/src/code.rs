@@ -79,6 +79,11 @@ pub const CLAIM_CONTENDED: Code = "claim-contended";
 pub const ADMISSION_DENIED: Code = "admission-denied";
 pub const LANDING_DENIED: Code = "landing-denied";
 pub const NOTHING_TO_TAKE: Code = "nothing-to-take";
+pub const VOID_POSITION: Code = "void-position-invalid";
+pub const VOID_UNKNOWN_POSITION: Code = "void-unknown-position";
+pub const VOID_NOT_A_REPAIR: Code = "void-not-a-repair";
+pub const VOID_DOES_NOT_REPAIR: Code = "void-does-not-repair";
+pub const VOID_NOT_NECESSARY: Code = "void-not-necessary";
 pub const USAGE: Code = "usage";
 
 // Проверка сообщения.
@@ -241,6 +246,26 @@ pub const ALL: &[(&str, &str)] = &[
         "work land: the admission forbids the landing",
     ),
     (NOTHING_TO_TAKE, "work next: no admissible work"),
+    (
+        VOID_POSITION,
+        "journal void: a position is not of the form journal.toml#<N>",
+    ),
+    (
+        VOID_UNKNOWN_POSITION,
+        "journal void: the journal has no event at the position",
+    ),
+    (
+        VOID_NOT_A_REPAIR,
+        "journal void: the fold has no violations, so there is nothing to repair",
+    ),
+    (
+        VOID_DOES_NOT_REPAIR,
+        "journal void: the fold stays violated without the named events",
+    ),
+    (
+        VOID_NOT_NECESSARY,
+        "journal void: a named event is not needed for the repair",
+    ),
     (USAGE, "work: invalid arguments"),
     (
         SUBJECT_FORM,
