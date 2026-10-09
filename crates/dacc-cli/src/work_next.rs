@@ -1,10 +1,10 @@
 //! Задачная модель агентов (работа w-work-next): `cargo dacc work next`
-//! берёт следующую задачу с допуском и держит WIP-лимит.
+//! берёт следующую задачу с допуском и держит лимит незавершённой работы.
 //!
 //! Допуск — запланированная работа открытого среза в порядке плана; взятая
 //! задача получает событие `started` под межпроцессным локом журнала, и
-//! WIP-лимит из настройки `wip_limit` отказывает переполнению кодом причины,
-//! называя занятые работы.
+//! лимит из настройки `verification_capacity` (ADR-54) отказывает
+//! переполнению кодом причины, называя занятые работы.
 
 use crate::code;
 use crate::config;
@@ -31,7 +31,7 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
     let code = record_and_commit_under_lock(&context.repo, || {
         let context = Context::open()?;
         let works = context.works()?;
-        let limit = context.repo.config.wip_limit;
+        let limit = context.repo.config.verification_capacity;
         let inflight: Vec<String> = works
             .iter()
             .filter(|(number, _)| context.journal.stage(number) == Stage::Started)
@@ -41,7 +41,7 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
             return Err(refused(
                 code::WIP_LIMIT,
                 format!(
-                    "the wip limit {limit} is reached: {} is in flight; land or drop a work first",
+                    "the verification capacity {limit} is reached: {} is in flight; land or drop a work first",
                     inflight.join(", ")
                 ),
             ));

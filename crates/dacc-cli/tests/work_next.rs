@@ -1,6 +1,6 @@
 //! Сценарии задачной модели агентов (работа w-work-next): `cargo dacc work
 //! next` берёт следующую задачу с допуском, пишет started под локом журнала и
-//! держит WIP-лимит из настройки.
+//! держит лимит незавершённой работы из настройки verification_capacity.
 
 mod common;
 
@@ -67,8 +67,8 @@ fn next_takes_the_next_planned_work_and_writes_started() {
     assert!(journal.contains("work = \"w-001\""), "{journal}");
 }
 
-/// WIP-лимит отказывает переполнению кодом причины и называет занятую
-/// работу: вторая задача не берётся, пока первая в полёте.
+/// Лимит незавершённой работы отказывает переполнению кодом причины и
+/// называет занятую работу: вторая задача не берётся, пока первая в полёте.
 #[test]
 fn the_wip_limit_refuses_the_second_task_and_names_the_work_in_flight() {
     let repo = planned_repo("next-wip");
@@ -91,12 +91,13 @@ fn the_wip_limit_refuses_the_second_task_and_names_the_work_in_flight() {
     );
 }
 
-/// WIP-лимит из настройки расширяет допуск до двух задач; третья получает
-/// wip-limit, а пустой допуск после завершения обеих — nothing-to-take.
+/// verification_capacity из настройки расширяет допуск до двух задач; третья
+/// получает wip-limit, а пустой допуск после завершения обеих —
+/// nothing-to-take.
 #[test]
-fn the_wip_setting_opens_the_admission_and_emptiness_is_refused() {
+fn the_verification_capacity_setting_opens_the_admission_and_emptiness_is_refused() {
     let repo = planned_repo("next-setting");
-    repo.write("dacc.toml", "wip_limit = \"2\"\n");
+    repo.write("dacc.toml", "verification_capacity = \"2\"\n");
 
     assert_eq!(repo.tool(&["work", "next"]).code, 0);
     assert_eq!(repo.tool(&["work", "next"]).code, 0);
