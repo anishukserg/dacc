@@ -191,6 +191,21 @@ pub const ADMISSIONS: PlanKind = PlanKind {
     plural: "admission profiles",
 };
 
+/// Реестр компонентов: члены рабочего пространства с подсистемой, владельцем и
+/// входом в правила (решение 56).
+pub const COMPONENTS: PlanKind = PlanKind {
+    macro_name: "component",
+    module: "component",
+    reference: "ComponentRef",
+    record: "Component",
+    crate_name: "dacc_work",
+    item: "COMPONENT",
+    all: "ALL_COMPONENTS",
+    noun: "Component",
+    lower: "component",
+    plural: "components",
+};
+
 /// Сканирует каталог реестра одного вида.
 pub fn scan_plan(dir: &Path, kind: &PlanKind) -> Result<Vec<ScannedSlug>, ScanError> {
     let entries = crate::scan_slug_dir(dir, kind.macro_name)?;

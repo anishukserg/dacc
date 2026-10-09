@@ -55,6 +55,11 @@ pub enum ScanError {
     DeadPattern {
         ident: String,
     },
+    /// Член рабочего пространства покрыт не ровно одной записью component!.
+    Coverage {
+        file: String,
+        detail: String,
+    },
 }
 
 impl ScanError {
@@ -98,6 +103,7 @@ impl ScanError {
             Self::DeadPattern { .. } => {
                 "restore the generated constructor or update the scan pattern"
             }
+            Self::Coverage { .. } => "keep exactly one component! record per workspace member",
         }
     }
 }
@@ -143,6 +149,9 @@ impl std::fmt::Display for ScanError {
                 "anti-vacuity: the scan pattern for `{ident}` is dead — its positive control no longer matches — fix: {}",
                 self.fix()
             ),
+            Self::Coverage { file, detail } => {
+                write!(f, "{file}: {detail} — fix: {}", self.fix())
+            }
         }
     }
 }

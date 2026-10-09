@@ -29,7 +29,8 @@ pub(crate) const BYPASS_IDENTS: [&str; 2] = ["__from_scan", "__new_unchecked"];
 
 /// Каталоги записей: их файлы `<slug>.rs` проверяет скан записей, а не обход
 /// ручных модулей.
-const RECORD_DIRS: [&str; 14] = [
+const RECORD_DIRS: [&str; 15] = [
+    "component",
     "adr",
     "rfc",
     "thrust",

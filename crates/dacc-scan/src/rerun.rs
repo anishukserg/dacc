@@ -53,6 +53,12 @@ pub(crate) fn registry_rerun_paths(registry_dir: &Path, src_dirs: &[&Path]) -> V
     if snapshot.is_file() {
         paths.push(snapshot);
     }
+    // Каталог компонентов необязателен (реестр без снимка обходится без него):
+    // отсутствующий каталог не объявляется по той же причине.
+    let components = registry_dir.join(crate::component::DIR);
+    if components.is_dir() {
+        paths.push(components);
+    }
     paths.extend(src_dirs.iter().map(|dir| dir.to_path_buf()));
     paths.extend(head_rerun_paths(registry_dir));
     paths

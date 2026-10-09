@@ -151,6 +151,12 @@ declare_ref! {
     MemberRef(&'static str), "\"dacc-cli\""
 }
 
+declare_ref! {
+    /// Ссылка на запись компонента (решение 56). Несёт slug из имени файла
+    /// (`c-dacc-cli`), а не имя члена: член назван полем записи.
+    ComponentRef(&'static str), "\"c-dacc-cli\""
+}
+
 macro_rules! slug_ref {
     ($($name:ident),*) => {$(
         impl $name {
@@ -195,7 +201,8 @@ slug_ref!(
     GuaranteeRef,
     LevelRef,
     AdmissionRef,
-    MemberRef
+    MemberRef,
+    ComponentRef
 );
 
 impl AnchorId {

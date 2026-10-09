@@ -21,9 +21,10 @@
 pub use dacc_access::{export_graph, export_slice, publish_channel, render_site, Site};
 pub use dacc_core::{
     assure, axis, date, declare_channels, declare_taxonomy, nonempty, nonempty_str, taxon,
-    AdmissionRef, AdrRef, AnchorId, BlastRadius, Channel, DebtRef, DebtStatus, GuaranteeRef,
-    InvariantRef, LevelRef, LimitationRef, NonEmpty, NonEmptyStr, ObligationRef, ReviewRef, RfcRef,
-    Severity, SliceRef, SupersededRef, Taxon, ThrustRef, UpgradeRef, WorkRef,
+    AdmissionRef, AdrRef, AnchorId, BlastRadius, Channel, ComponentRef, DebtRef, DebtStatus,
+    GuaranteeRef, InvariantRef, LevelRef, LimitationRef, MemberRef, NonEmpty, NonEmptyStr,
+    ObligationRef, ReviewRef, RfcRef, Severity, SliceRef, SupersededRef, Taxon, ThrustRef,
+    UpgradeRef, WorkRef,
 };
 pub use dacc_journal::{
     fold, fold_sequence, parse_event, place_appended, read_dir, read_file, Event, Evidence,
@@ -40,10 +41,11 @@ pub use dacc_scan::{
     ScanError, ScannedAnchor, ScannedSlug,
 };
 pub use dacc_work::{
-    admission, level, limitation, limitations_declared, norms_reconciled, obligation,
+    admission, component, level, limitation, limitations_declared, norms_reconciled, obligation,
     obligations_redeemed, radius_within_slice, slice, thrust, toil_within_local_radius, upgrade,
-    work, AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome, Level, Limitation,
-    Obligation, Rights, Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
+    work, AdmissionProfile, Component, Conformance, Discharge, Identity, InquiryOutcome, Level,
+    Limitation, Obligation, Rights, RulesEntry, Slice, Thrust, Upgrade, WorkItem, WorkOrigin,
+    WorkState,
 };
 
 #[cfg(test)]

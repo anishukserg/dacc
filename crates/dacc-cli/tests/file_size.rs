@@ -22,7 +22,7 @@ const BASELINE: &[Entry] = dacc_scan::declare_baseline!(
     "crates/dacc-cli/src/work.rs" => 1134,
     "crates/dacc-cli/tests/work_commands.rs" => 626,
     "crates/dacc-journal/src/event.rs" => 689,
-    "crates/dacc-scan/src/lib.rs" => 694,
+    "crates/dacc-scan/src/lib.rs" => 650,
     "crates/dacc-work/src/schema.rs" => 521,
 );
 

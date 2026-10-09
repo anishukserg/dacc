@@ -15,10 +15,12 @@
 #![doc(test(attr(forbid(unstable_features))))]
 
 pub mod attacks;
+mod component;
 pub mod guarantee_attacks;
 pub mod roadmap;
 mod schema;
 
+pub use component::{Component, RulesEntry};
 pub use schema::{
     limitations_declared, norms_reconciled, obligations_redeemed, radius_within_slice,
     toil_within_local_radius, AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome,

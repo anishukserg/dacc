@@ -18,6 +18,7 @@
 pub mod anchors;
 pub mod baseline;
 mod bypass;
+mod component;
 mod debt;
 mod error;
 mod inline_links;
@@ -27,6 +28,7 @@ mod rerun;
 mod workspace;
 pub use anchors::{emit_anchor_refs, emit_anchors, scan_anchors, AnchorMode, ScannedAnchor};
 pub use error::{Position, ScanError};
+pub use inline_links::{check_inline_links, extract_inline_links};
 
 use std::{collections::HashSet, fmt::Write as _, fs, path::Path};
 
@@ -58,54 +60,6 @@ pub fn scan_specs(dir: &Path) -> Result<Vec<ScannedSlug>, ScanError> {
 /// Сканирует каталог реестра решений (`adr!`).
 pub fn scan_decisions(dir: &Path) -> Result<Vec<ScannedSlug>, ScanError> {
     scan_slug_dir(dir, "adr")
-}
-
-/// Извлекает из прозы ссылки формы `` `[id]` `` (решение 24): обратные кавычки,
-/// квадратные скобки с slug-идентификатором разметки, закрывающие обратные
-/// кавычки. Только эта форма проверяется; свободное упоминание имени символа
-/// ссылкой не является и не извлекается.
-pub fn extract_inline_links(text: &str) -> Vec<String> {
-    let mut links = Vec::new();
-    let mut i = 0;
-    while i < text.len() {
-        let Some(pos) = text[i..].find('`') else {
-            break;
-        };
-        let at = i + pos;
-        let after = &text[at + 1..];
-        if let Some(rest) = after.strip_prefix('[') {
-            if let Some(end) = rest.find(']') {
-                let id = &rest[..end];
-                if rest[end + 1..].starts_with('`')
-                    && dacc_core::anchor_rules::check_slug_id(id).is_ok()
-                {
-                    links.push(id.to_owned());
-                }
-            }
-        }
-        i = at + 1;
-    }
-    links
-}
-
-/// Сверяет инлайн-ссылки прозы файла реестра с разметкой: несуществующий
-/// якорь — отказ (решение 24).
-pub fn check_inline_links(
-    text: &str,
-    file: &str,
-    anchors: &HashSet<&str>,
-) -> Result<(), ScanError> {
-    for id in extract_inline_links(text) {
-        if !anchors.contains(id.as_str()) {
-            return Err(ScanError::InlineLink {
-                file: file.to_owned(),
-                detail: format!(
-                    "prose link `[{id}]` references an anchor that is not marked with `#[doc_anchor]`"
-                ),
-            });
-        }
-    }
-    Ok(())
 }
 
 /// имя его файла (slug), а не число внутри макроса.
@@ -648,6 +602,7 @@ pub fn emit_registry(
     let guarantees = plan::scan_plan(&registry_dir.join("guarantee"), &plan::GUARANTEES)?;
     let levels = plan::scan_plan(&registry_dir.join("level"), &plan::LEVELS)?;
     let admissions = plan::scan_plan(&registry_dir.join("admission"), &plan::ADMISSIONS)?;
+    let components = component::scan(registry_dir)?;
     let mut code = plan::emit_plan(&thrusts, &plan::THRUSTS);
     code.push_str(&plan::emit_plan(&slices, &plan::SLICES));
     code.push_str(&plan::emit_plan(&work, &plan::WORK));
@@ -659,6 +614,7 @@ pub fn emit_registry(
     code.push_str(&plan::emit_plan(&guarantees, &plan::GUARANTEES));
     code.push_str(&plan::emit_plan(&levels, &plan::LEVELS));
     code.push_str(&plan::emit_plan(&admissions, &plan::ADMISSIONS));
+    code.push_str(&plan::emit_plan(&components, &plan::COMPONENTS));
     code.push_str(&plan::emit_work_checks(&work));
     code.push_str(&plan::emit_toil_checks(&work));
     code.push_str(&plan::emit_obligation_checks(&obligations));
