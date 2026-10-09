@@ -5,6 +5,7 @@ use super::form::json_string;
 use super::scan_args;
 use crate::code;
 use crate::format::Format;
+use crate::gate::steps::STEPS;
 use crate::work::{usage, Refusal};
 use std::ffi::OsString;
 
@@ -99,6 +100,19 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
                     mutates
                 ));
             }
+            // Предмет шага калитки (решение 59) — дополнение к контракту.
+            out.push_str("], \"gate_steps\": [");
+            for (i, (name, subject)) in STEPS.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                out.push_str(&format!(
+                    "{{\"step\": {}, \"name\": {}, \"subject\": {}}}",
+                    i + 1,
+                    json_string(name),
+                    json_string(subject.name())
+                ));
+            }
             out.push_str("]}\n");
             println!("{out}");
         }
@@ -106,6 +120,9 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
             for (command, accepted, cost, mutates) in CONTRACT {
                 let mutates = if *mutates { " [mutates]" } else { "" };
                 println!("{command} {accepted} — {cost}{mutates}");
+            }
+            for (i, (name, subject)) in STEPS.iter().enumerate() {
+                println!("gate step {} {name} — subject: {}", i + 1, subject.name());
             }
         }
     }

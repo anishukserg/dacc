@@ -194,35 +194,37 @@ Each line is a promise and what holds it. Five degrees, from strong to weak:
 - **command** — the tool that writes the record refuses, but neither the hook nor CI repeats the check, so a record written by hand passes;
 - **on demand** — it can be silently bypassed.
 
-| Promise | What holds it |
-|---|---|
-| A document does not drift from the code silently: you delete an annotated piece of code — the references to it stop building | compiler — **only for deletion**: the registry's build script rescans the annotated directories, so even an incremental build fails; a rename that keeps the annotation, or a change of meaning, builds |
-| Annotated code is referenced by some document | **on demand**: `cargo dacc drift` and `cargo dacc metrics` count the annotated pieces that no record references; nothing blocks them |
-| A glossary term points at an existing type | compiler |
-| A task references an existing decision | compiler |
-| The registry enters the product without exceptions from its lints: the generated code is documented and suppresses only three lints outside the profile | hook + CI of DACC — **only for the decision-16 profile**; the clippy restriction group and the product's own lints are not checked. The generated reference modules allow `non_upper_case_globals` (the constants are named after record ids) and `unused_imports` (a kind with no records leaves its import unused); `declare_taxonomy!` and `declare_channels!` allow `non_upper_case_globals` and `non_snake_case` on their modules. None of the three is in the profile, so no forbid-level lint is suppressed |
-| A breaking change carries a migration step | **impossible** otherwise |
-| Obsolete-code cleanup references only what is declared obsolete | **impossible** otherwise |
-| An investigation does not add code to the project | **impossible** to declare: the `Inquiry` origin has no field for landing code. For the commit itself, hook + CI: a commit whose `Dacc-Work` trailers all name `Inquiry` works may change only the registry directory and `*.md` files (`inquiry-lands-code`) — **but** the registry directory holds Rust too, a commit that also names a non-`Inquiry` work or carries only a `Dacc-Slice` trailer is not covered, and CI judges a range only for commits that pin `dacc-work` 0.7.0 or newer |
-| Debt has a discharge condition | **impossible** otherwise; *but "until 2099" is a legal condition* |
-| A lowering of requirements presents a proof | **no mechanism in this edition** — the record carrying a proof of isolation is not built; the promise is named as a gap below |
-| The decision a task references is still active | hook + CI |
-| "Done" is confirmed: the set of checks is computed from risk, not assigned by the author | hook + CI |
-| The check found a subject: "nothing found" is a separate answer, not counted as success | hook + CI |
-| A measurement result is reproducible: the coverage and the command are named | hook + CI |
-| A test is meaningful: it fails before the fix | **command**, **and only for defect fixes and irreversible changes**: `work land` refuses a work of origin `Divergence`, or of radius persistent or irreversible, without `--red-before`; it runs the named test on the parent commit with the commit's test files laid over it and refuses unless the test fails there, and the test must live in a test file. A build failure on the parent counts as failing, and nothing ties the failure to the defect being fixed. The hook and CI do not re-run it: a landed event written by hand carries no such check |
-| A check catches introduced breakage (`--mutation-proof`, `--anti-vacuum`) | **on demand**: the named subject is recorded on the landed event; nothing executes or verifies it, and any work may omit it |
-| Strictness matches risk | hook + CI; **risk is marked by a person, understatement is caught partially** |
-| Responsibility is on a human: an agent does not sign for a human | hook + CI, **but who is an agent and who is a human is written by the executor itself** |
-| The reviewer is independent of the author | **on demand**: which model the agent worked as is its own words |
-| An agent does not take what its admission forbids | hook + CI **on the way of handing out a task**; nothing prevents editing files past the handout |
-| Accepted exceptions do not accumulate | hook + CI **for the list of accepted violations**; temporarily disabled checks are not covered by this |
-| The queue does not grow without bound | hook + CI; **the limit is set by the very person it limits** |
-| A disabled check will turn back on | **on demand**: extending a disabling can be done endlessly, and it is legal |
-| State is recoverable | hook + CI; rewriting git history destroys the journal |
-| The agent directives are fresh: `AGENTS.md` equals the generator's output | hook + CI (a gate step); a tree without `AGENTS.md` skips the step and the verdict names it as not run, and a commit that changes only the journal does not repeat it. Only `AGENTS.md` is checked |
-| The adversarial checks keep running: removing an attack is noticed | hook + CI: the gate counts the passed `compile_fail` doctests with their error codes checked. `doctest_floor` set in `dacc.toml` is an exact number on the development toolchain and on the minimum supported version (fewer or more refuses); unset, it is a lower bound of 20. The minimum-version run belongs to the full tier (CI and `work land`), not to the commit hook. **The floor counts, it does not identify**: swapping one attack for another keeps the number, and the number is edited by the person it limits |
-| Navigation does not require file search | **on demand**: nobody forbids `grep`, the answer is just worse |
+The strength says what holds a promise; the **subject** says where its executor belongs. A rule about *form* (types, links, layout, sizes, references between documents) is judged by the compiler from one state; a rule about *behaviour* needs the code to run; a rule about a *transition* (what changed, in which direction, by whom) needs a pair of states and an author, which the compiler does not see. A form rule enforced outside the compiler — by a hook, CI or a command — is a named debt with a reason, not a silent norm ([decision 59](doc/adr/adr-2026-059.rs)). The same axis is machine-visible: each gate step declares its subject in `cargo dacc help --format json`, and `cargo dacc survey` counts the rules and the steps by subject.
+
+| Promise | Subject | What holds it |
+|---|---|---|
+| A document does not drift from the code silently: you delete an annotated piece of code — the references to it stop building | form | compiler — **only for deletion**: the registry's build script rescans the annotated directories, so even an incremental build fails; a rename that keeps the annotation, or a change of meaning, builds |
+| Annotated code is referenced by some document | form | **on demand**: `cargo dacc drift` and `cargo dacc metrics` count the annotated pieces that no record references; nothing blocks them |
+| A glossary term points at an existing type | form | compiler |
+| A task references an existing decision | form | compiler |
+| The registry enters the product without exceptions from its lints: the generated code is documented and suppresses only three lints outside the profile | form | hook + CI of DACC — **only for the decision-16 profile**; the clippy restriction group and the product's own lints are not checked. The generated reference modules allow `non_upper_case_globals` (the constants are named after record ids) and `unused_imports` (a kind with no records leaves its import unused); `declare_taxonomy!` and `declare_channels!` allow `non_upper_case_globals` and `non_snake_case` on their modules. None of the three is in the profile, so no forbid-level lint is suppressed |
+| A breaking change carries a migration step | form | **impossible** otherwise |
+| Obsolete-code cleanup references only what is declared obsolete | form | **impossible** otherwise |
+| An investigation does not add code to the project | form, transition | **impossible** to declare: the `Inquiry` origin has no field for landing code. For the commit itself, hook + CI: a commit whose `Dacc-Work` trailers all name `Inquiry` works may change only the registry directory and `*.md` files (`inquiry-lands-code`) — **but** the registry directory holds Rust too, a commit that also names a non-`Inquiry` work or carries only a `Dacc-Slice` trailer is not covered, and CI judges a range only for commits that pin `dacc-work` 0.7.0 or newer |
+| Debt has a discharge condition | form | **impossible** otherwise; *but "until 2099" is a legal condition* |
+| A lowering of requirements presents a proof | transition | **no mechanism in this edition** — the record carrying a proof of isolation is not built; the promise is named as a gap below |
+| The decision a task references is still active | form | hook + CI |
+| "Done" is confirmed: the set of checks is computed from risk, not assigned by the author | form | hook + CI |
+| The check found a subject: "nothing found" is a separate answer, not counted as success | behaviour | hook + CI |
+| A measurement result is reproducible: the coverage and the command are named | behaviour | hook + CI |
+| A test is meaningful: it fails before the fix | transition | **command**, **and only for defect fixes and irreversible changes**: `work land` refuses a work of origin `Divergence`, or of radius persistent or irreversible, without `--red-before`; it runs the named test on the parent commit with the commit's test files laid over it and refuses unless the test fails there, and the test must live in a test file. A build failure on the parent counts as failing, and nothing ties the failure to the defect being fixed. The hook and CI do not re-run it: a landed event written by hand carries no such check |
+| A check catches introduced breakage (`--mutation-proof`, `--anti-vacuum`) | behaviour | **on demand**: the named subject is recorded on the landed event; nothing executes or verifies it, and any work may omit it |
+| Strictness matches risk | form | hook + CI; **risk is marked by a person, understatement is caught partially** |
+| Responsibility is on a human: an agent does not sign for a human | transition | hook + CI, **but who is an agent and who is a human is written by the executor itself** |
+| The reviewer is independent of the author | transition | **on demand**: which model the agent worked as is its own words |
+| An agent does not take what its admission forbids | transition | hook + CI **on the way of handing out a task**; nothing prevents editing files past the handout |
+| Accepted exceptions do not accumulate | transition | hook + CI **for the list of accepted violations**; temporarily disabled checks are not covered by this |
+| The queue does not grow without bound | transition | hook + CI; **the limit is set by the very person it limits** |
+| A disabled check will turn back on | transition | **on demand**: extending a disabling can be done endlessly, and it is legal |
+| State is recoverable | transition | hook + CI; rewriting git history destroys the journal |
+| The agent directives are fresh: `AGENTS.md` equals the generator's output | form | hook + CI (a gate step); a tree without `AGENTS.md` skips the step and the verdict names it as not run, and a commit that changes only the journal does not repeat it. Only `AGENTS.md` is checked |
+| The adversarial checks keep running: removing an attack is noticed | behaviour | hook + CI: the gate counts the passed `compile_fail` doctests with their error codes checked. `doctest_floor` set in `dacc.toml` is an exact number on the development toolchain and on the minimum supported version (fewer or more refuses); unset, it is a lower bound of 20. The minimum-version run belongs to the full tier (CI and `work land`), not to the commit hook. **The floor counts, it does not identify**: swapping one attack for another keeps the number, and the number is edited by the person it limits |
+| Navigation does not require file search | behaviour | **on demand**: nobody forbids `grep`, the answer is just worse |
 
 Hence the main external requirement: **without a protected branch and mandatory CI the methodology does not work.** A local check is bypassed with one flag. DACC does not provide this requirement itself — you provide it, with repository settings.
 

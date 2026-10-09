@@ -296,7 +296,7 @@ pub(super) fn survey(args: &[OsString]) -> Result<u8, Refusal> {
 
     let graph = crate_deps(root);
     let text = format!(
-        "crates: {crates}\nsources: {sources}\nanchors: {}\nbus-factor: {}\nworks: {works}\ndependencies:\n{}\nrecords:\n{}",
+        "crates: {crates}\nsources: {sources}\nanchors: {}\nbus-factor: {}\nworks: {works}\ndependencies:\n{}\nrecords:\n{}\n{}",
         anchors.len(),
         bus_factor(root),
         graph
@@ -314,7 +314,8 @@ pub(super) fn survey(args: &[OsString]) -> Result<u8, Refusal> {
             .iter()
             .map(|(kind, n)| format!("  {kind}: {n}"))
             .collect::<Vec<_>>()
-            .join("\n")
+            .join("\n"),
+        subjects(&root.join(format!("{doc}/rule")))
     );
 
     if let Some(path) = scan.position {
@@ -332,6 +333,29 @@ pub(super) fn survey(args: &[OsString]) -> Result<u8, Refusal> {
 }
 
 /// Команды без позиционного аргумента: отказ при лишнем аргументе.
+/// Раздел предметов (решение 59): записи `rule!` судят только форму, шаги
+/// калитки сосчитаны по предмету из той же таблицы, что и в `help`, а шаги о
+/// форме названы отдельно — калитка исполняет их вне компилятора.
+fn subjects(rule_dir: &Path) -> String {
+    use crate::gate::steps::{count, form_outside_compiler, Subject};
+    let mut out = format!(
+        "subjects:\n  rule records (form): {}",
+        records(rule_dir).len()
+    );
+    for subject in Subject::ALL {
+        out.push_str(&format!(
+            "\n  gate steps, {}: {}",
+            subject.name(),
+            count(subject)
+        ));
+    }
+    out.push_str(&format!(
+        "\n  form outside the compiler: {}",
+        form_outside_compiler().join(", ")
+    ));
+    out
+}
+
 fn reject_extra(scan: &Scan, accepted: &str) -> Result<(), Refusal> {
     if scan.position.is_some() || scan.status.is_some() || scan.file.is_some() || scan.check {
         return Err(usage(code::USAGE, accepted.to_owned()));

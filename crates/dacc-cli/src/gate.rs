@@ -85,6 +85,7 @@ mod freshness;
 mod journal;
 mod markdown;
 mod rules;
+pub(crate) mod steps;
 
 use self::args::Args;
 use crate::code::{self, Code};
@@ -96,9 +97,8 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
-/// Число собственных шагов полной калитки. Команда проекта заменяет шесть
-/// стандартных шагов cargo и добавляет себя (решение 28).
-const DACC_TOTAL: usize = 16;
+/// Число шагов полной калитки — длина таблицы предметов (решение 28, 59).
+const DACC_TOTAL: usize = steps::STEPS.len();
 
 /// Сколько стандартных шагов cargo заменяет команда проекта: форматирование,
 /// clippy, тесты, документация, проверка MSRV, зависимости (решение 28).
