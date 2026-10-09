@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-access-answers",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-access-answers",
         bypass: NonEmptyStr::new(
             "вывод слоя доступа мог пропустить стадию свёртки в счётчике, и ответ оставался бы правдоподобным"
         ),
-        tests: &[crate::anchor::access_answers_enforced],
+        tests: nonempty![crate::anchor::access_answers_enforced],
     }),
     statement: NonEmptyStr::new(
         "Состояние работы в ответах слоя доступа — свёртка журнала, а не поле записи: счётчик карты ведёт каждую стадию свёртки, и ответ не утверждает стадию вне её."

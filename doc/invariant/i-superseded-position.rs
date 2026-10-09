@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-superseded-position",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-superseded-position",
         bypass: NonEmptyStr::new(
             "поставить AdrRef живого решения в позицию «замещённое»"
         ),
-        tests: &[crate::anchor::attack_retirement_live_ref],
+        tests: nonempty![crate::anchor::attack_retirement_live_ref],
     }),
     statement: NonEmptyStr::new(
         "Ссылка на живое решение из позиции «замещённое» не компилируется."

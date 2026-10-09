@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-ref-closed-constructor",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-ref-closed-constructor",
         bypass: NonEmptyStr::new(
             "вызвать __from_scan в тексте реестра — подделать ссылку на несуществующее"
         ),
-        tests: &[crate::anchor::scan_constructor_rejected],
+        tests: nonempty![crate::anchor::scan_constructor_rejected],
     }),
     statement: NonEmptyStr::new(
         "Ссылку нельзя собрать конструктором: поле закрыто, а конструктор скана в тексте реестра отвергается сканом."

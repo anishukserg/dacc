@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-legitimate-refusal",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-legitimate-refusal",
         bypass: NonEmptyStr::new(
             "отказ мог отвечаться той же формой, что сбой, — парсер агента не отличал бы законное от ошибочного"
         ),
-        tests: &[crate::anchor::legitimate_refusal_enforced],
+        tests: nonempty![crate::anchor::legitimate_refusal_enforced],
     }),
     statement: NonEmptyStr::new(
         "Законный отказ отличается от сбоя полем legitimate."

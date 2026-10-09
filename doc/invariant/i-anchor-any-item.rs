@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-anchor-any-item",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-anchor-any-item",
         bypass: NonEmptyStr::new(
             "разметка вложенного или методного элемента могла молча не собраться сканом"
         ),
-        tests: &[crate::anchor::markup_any_item_enforced],
+        tests: nonempty![crate::anchor::markup_any_item_enforced],
     }),
     statement: NonEmptyStr::new(
         "Разметка применима к любому элементу, допускающему атрибут, включая методы трейтов и элементы внутри функций."

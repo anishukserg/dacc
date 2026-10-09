@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-investigation-no-code",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-investigation-no-code",
         bypass: NonEmptyStr::new(
             "добавить поле lands_code в происхождение Inquiry — исследование уехало бы в main кодом"
         ),
-        tests: &[crate::anchor::attack_inquiry_lands_code],
+        tests: nonempty![crate::anchor::attack_inquiry_lands_code],
     }),
     statement: NonEmptyStr::new(
         "Исследование не имеет поля, объявляющего приземление кода."

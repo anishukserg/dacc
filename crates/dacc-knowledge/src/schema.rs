@@ -138,8 +138,22 @@ pub struct Invariant {
     pub rationale: &'static str,
     /// Разметка кода, где инвариант держится.
     pub enforced_by: &'static [AnchorId],
-    /// Разметка тестов, которые его доказывают.
+    /// Разметка тестов, которые его доказывают. Пусто допустимо у `Planned` и
+    /// `Enforced::Unrepresentable`; у `Claimed` пустой список отвергает
+    /// [`Invariant::checked`] при вычислении константы.
     pub tests: &'static [AnchorId],
+}
+
+impl Invariant {
+    /// Проверка записи в `const`: `Claimed` говорит «код и тесты есть», и
+    /// без единого теста запись не собирается (E0080). `Adversarial` непуст
+    /// по типу, `Planned` и `Unrepresentable` тестов не требуют.
+    pub const fn checked(self) -> Self {
+        if matches!(self.status, InvariantStatus::Claimed { .. }) && self.tests.is_empty() {
+            panic!("dacc: инвариант Claimed без единого теста");
+        }
+        self
+    }
 }
 
 /// Как далеко доведён инвариант (решение 45).
@@ -158,10 +172,11 @@ pub enum InvariantStatus {
 pub enum Enforced {
     /// Типы делают нарушение невыразимым.
     Unrepresentable,
-    /// Описанный обход опробован атакующими тестами.
+    /// Описанный обход опробован атакующими тестами. Тесты непусты по типу:
+    /// «опробован» без единой атаки невыразимо.
     Adversarial {
         bypass: NonEmptyStr,
-        tests: &'static [AnchorId],
+        tests: NonEmpty<AnchorId>,
     },
 }
 
@@ -185,13 +200,56 @@ pub struct Review {
 /// (решение 41). Ссылки — пути к константам разметки: гарантия без
 /// существующей атаки или без контроля не компилируется, поэтому висячее
 /// обещание и осиротевшая атака невыразимы.
+///
+/// Атака и контроль — разные разметки: контроль, равный атаке, ничего не
+/// контролирует. Поля закрыты, единственный путь к записи —
+/// [`Guarantee::new`], и совпадение ссылок отвергается при вычислении
+/// константы (E0080).
 #[derive(Debug)]
 pub struct Guarantee {
-    pub id: &'static str,
+    id: &'static str,
+    promise: NonEmptyStr,
+    attack: AnchorId,
+    control: AnchorId,
+}
+
+impl Guarantee {
+    /// Запись гарантии. Совпадение `attack` и `control` — паника, а в `static`
+    /// или `const` — ошибка компиляции.
+    pub const fn new(
+        id: &'static str,
+        promise: NonEmptyStr,
+        attack: AnchorId,
+        control: AnchorId,
+    ) -> Self {
+        assert!(
+            !attack.same_as(control),
+            "dacc: атака и контроль гарантии — одна и та же разметка"
+        );
+        Self {
+            id,
+            promise,
+            attack,
+            control,
+        }
+    }
+
+    pub const fn id(&self) -> &'static str {
+        self.id
+    }
+
     /// Обещание — текст из GUARANTEES.md, которому служит эта запись.
-    pub promise: NonEmptyStr,
+    pub const fn promise(&self) -> NonEmptyStr {
+        self.promise
+    }
+
     /// Разметка атакующего compile_fail-теста.
-    pub attack: AnchorId,
+    pub const fn attack(&self) -> AnchorId {
+        self.attack
+    }
+
     /// Разметка позитивного контроля той же формы.
-    pub control: AnchorId,
+    pub const fn control(&self) -> AnchorId {
+        self.control
+    }
 }

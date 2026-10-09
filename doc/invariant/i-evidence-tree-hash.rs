@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-evidence-tree-hash",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-evidence-tree-hash",
         bypass: NonEmptyStr::new(
             "привязать доказательство к коммиту или к дереву с журналом — событие несло бы то, чего нет в момент прогона"
         ),
-        tests: &[crate::anchor::tree_hash_evidence],
+        tests: nonempty![crate::anchor::tree_hash_evidence],
     }),
     statement: NonEmptyStr::new(
         "Доказательство привязано к хэшу дерева, а не коммита: коммита ещё нет в момент прогона."

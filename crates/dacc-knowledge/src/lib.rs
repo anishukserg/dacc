@@ -43,7 +43,8 @@ macro_rules! rfc {
 macro_rules! invariant {
     ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
         /// Запись инварианта этого файла.
-        pub static INVARIANT: $crate::Invariant = $crate::Invariant { id: $id, $($field: $value),* };
+        pub static INVARIANT: $crate::Invariant =
+            $crate::Invariant { id: $id, $($field: $value),* }.checked();
     };
 }
 
@@ -61,11 +62,13 @@ macro_rules! review {
 /// Регистрация гарантии (решение 41): обещание, атака и контроль. Файл
 /// обязан называться по slug-идентификатору (`g-*.rs`), а slug — первый
 /// аргумент. Атака и контроль — ссылки на разметку: запись без существующих
-/// тестов не компилируется.
+/// тестов не компилируется, а равные атака и контроль отвергает вычисление
+/// константы (E0080). Поля идут в порядке `promise`, `attack`, `control`.
 #[macro_export]
 macro_rules! guarantee {
-    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+    ($id:literal, promise: $promise:expr, attack: $attack:expr, control: $control:expr $(,)?) => {
         /// Запись гарантии этого файла.
-        pub static GUARANTEE: $crate::Guarantee = $crate::Guarantee { id: $id, $($field: $value),* };
+        pub static GUARANTEE: $crate::Guarantee =
+            $crate::Guarantee::new($id, $promise, $attack, $control);
     };
 }

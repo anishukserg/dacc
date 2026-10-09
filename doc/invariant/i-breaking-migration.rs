@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-breaking-migration",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-breaking-migration",
         bypass: NonEmptyStr::new(
             "отметить решение ломающим и не приложить шаги миграции"
         ),
-        tests: &[crate::anchor::attack_breaking_without_migration],
+        tests: nonempty![crate::anchor::attack_breaking_without_migration],
     }),
     statement: NonEmptyStr::new("Ломающее решение без инструкций миграции невыразимо."),
     rationale: "Breaking::Yes несёт migration внутри варианта: пары «ломающее: да» и «шаги: …» нет, согласовывать нечего, и каждый шаг непуст по типу. Обход опробован атакой attack-breaking-without-migration (E0063 — нет поля migration) с позитивным контролем control-breaking-with-migration.",

@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-classification-const",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-classification-const",
         bypass: NonEmptyStr::new(
             "классификация сканом могла разойтись со статусом записи, вычисленным компилятором"
         ),
-        tests: &[crate::anchor::classification_const_enforced],
+        tests: nonempty![crate::anchor::classification_const_enforced],
     }),
     statement: NonEmptyStr::new(
         "Классификация записи сканом сверяется со значением, вычисленным компилятором."

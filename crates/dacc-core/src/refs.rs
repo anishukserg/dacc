@@ -215,6 +215,23 @@ impl AnchorId {
     pub const fn as_str(self) -> &'static str {
         self.0
     }
+
+    /// Та же разметка? Сравнение в `const`: `==` на ссылках не `const fn`
+    /// на MSRV 1.83, поэтому идентификаторы сверяются по байтам.
+    pub const fn same_as(self, other: AnchorId) -> bool {
+        let (a, b) = (self.0.as_bytes(), other.0.as_bytes());
+        if a.len() != b.len() {
+            return false;
+        }
+        let mut i = 0;
+        while i < a.len() {
+            if a[i] != b[i] {
+                return false;
+            }
+            i += 1;
+        }
+        true
+    }
 }
 
 #[cfg(test)]
@@ -238,6 +255,16 @@ mod tests {
             WorkRef::__from_scan("w-fix-gitignore").as_str(),
             "w-fix-gitignore"
         );
+    }
+
+    #[test]
+    fn anchors_compare_by_id_in_const() {
+        const A: AnchorId = AnchorId::__from_scan("plan-ir");
+        const {
+            assert!(A.same_as(AnchorId::__from_scan("plan-ir")));
+            assert!(!A.same_as(AnchorId::__from_scan("plan")));
+            assert!(!A.same_as(AnchorId::__from_scan("plan-ix")));
+        }
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-explicit-truncation",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-explicit-truncation",
         bypass: NonEmptyStr::new(
             "усечение могло происходить молча — без строки truncated и полей shown/total"
         ),
-        tests: &[crate::anchor::truncation_explicit_enforced],
+        tests: nonempty![crate::anchor::truncation_explicit_enforced],
     }),
     statement: NonEmptyStr::new(
         "Усечение вывода обязано быть явным: молчаливое усечение запрещено."

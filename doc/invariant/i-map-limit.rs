@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-map-limit",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-map-limit",
         bypass: NonEmptyStr::new(
             "потолок мог применяться после сериализации — усечённый ответ уходил бы за 8 КБ"
         ),
-        tests: &[crate::anchor::map_cap_enforced],
+        tests: nonempty![crate::anchor::map_cap_enforced],
     }),
     statement: NonEmptyStr::new(
         "Ответ map не превышает 8 КБ независимо от размера проекта."

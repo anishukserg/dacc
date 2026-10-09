@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-baseline-ratchet",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-baseline-ratchet",
         bypass: NonEmptyStr::new(
             "проверка могла расти поверх baseline, и рост остался бы незамеченным"
         ),
-        tests: &[crate::anchor::baseline_slack_is_a_violation],
+        tests: nonempty![crate::anchor::baseline_slack_is_a_violation],
     }),
     statement: NonEmptyStr::new(
         "Строгая проверка вводится с названным baseline: известный долг заморожен именем и мерой, нарушение вне baseline и любое отклонение меры — ошибка, и baseline обновляется только явным решением (решение 40)."

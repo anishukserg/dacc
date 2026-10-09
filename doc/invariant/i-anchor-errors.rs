@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-anchor-errors",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-anchor-errors",
         bypass: NonEmptyStr::new(
             "опечатка в ключе, режиме или id разметки могла молча снять разметку"
         ),
-        tests: &[crate::anchor::markup_error_rejected_enforced],
+        tests: nonempty![crate::anchor::markup_error_rejected_enforced],
     }),
     statement: NonEmptyStr::new(
         "Ошибка в записи разметки отвергается на месте, а не превращается молча в отсутствие разметки."

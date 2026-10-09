@@ -41,20 +41,61 @@ impl<T: 'static> NonEmpty<T> {
 
 /// Строка, в которой есть хотя бы один непробельный символ.
 ///
-/// Конструктор — `const fn`: в статике и в [`nonempty_str!`](crate::nonempty_str) пустое значение
-/// отвергается при компиляции (E0080), в рантайме — паникой.
+/// Пробельный — любая кодовая точка со свойством Unicode `White_Space`, а не
+/// только ASCII: U+00A0 и U+3000 выглядят пустотой и содержанием не являются.
+/// Конструктор — `const fn`: в статике и в [`nonempty_str!`](crate::nonempty_str)
+/// пустое значение отвергается при компиляции (E0080), в рантайме — паникой.
+///
+/// Атака: «пустота», набранная не ASCII-пробелами, не проходит как содержание:
+///
+/// ```compile_fail,E0080
+/// const BLANK: dacc_core::NonEmptyStr = dacc_core::NonEmptyStr::new("\u{3000}\u{00A0}");
+/// ```
+///
+/// Контроль: та же форма с содержанием среди тех же символов собирается.
+///
+/// ```
+/// const TEXT: dacc_core::NonEmptyStr = dacc_core::NonEmptyStr::new("\u{3000}a\u{00A0}");
+/// assert_eq!(TEXT.as_str(), "\u{3000}a\u{00A0}");
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NonEmptyStr(&'static str);
+
+/// Длина в байтах пробельной кодовой точки UTF-8 на позиции `i`; 0 — если там
+/// содержание. `&str` всегда корректный UTF-8, поэтому совпадение с префиксом
+/// последовательности однозначно. Список — `White_Space` из PropList.txt:
+/// U+0009–000D, 0020, 0085, 00A0, 1680, 2000–200A, 2028, 2029, 202F, 205F, 3000.
+/// Разбор по байтам, а не `char::is_whitespace`: тот не `const` на MSRV 1.83.
+const fn white_space_len(b: &[u8], i: usize) -> usize {
+    let rest = b.len() - i;
+    match b[i] {
+        0x09..=0x0D | 0x20 => 1,
+        0xC2 if rest >= 2 && (b[i + 1] == 0x85 || b[i + 1] == 0xA0) => 2,
+        0xE1 if rest >= 3 && b[i + 1] == 0x9A && b[i + 2] == 0x80 => 3,
+        0xE2 if rest >= 3 => {
+            let (b1, b2) = (b[i + 1], b[i + 2]);
+            let space = b1 == 0x80 && (b2 <= 0x8A || b2 == 0xA8 || b2 == 0xA9 || b2 == 0xAF);
+            if space || (b1 == 0x81 && b2 == 0x9F) {
+                3
+            } else {
+                0
+            }
+        }
+        0xE3 if rest >= 3 && b[i + 1] == 0x80 && b[i + 2] == 0x80 => 3,
+        _ => 0,
+    }
+}
 
 impl NonEmptyStr {
     pub const fn new(text: &'static str) -> Self {
         let bytes = text.as_bytes();
         let mut i = 0;
         while i < bytes.len() {
-            if !bytes[i].is_ascii_whitespace() {
+            let skip = white_space_len(bytes, i);
+            if skip == 0 {
                 return Self(text);
             }
-            i += 1;
+            i += skip;
         }
         panic!("dacc: пустая строка там, где требуется содержание");
     }

@@ -81,3 +81,112 @@
 //!     tests: &[],
 //! );
 //! ```
+//!
+//! ## Пустые тесты: «тесты есть» без единого теста
+//!
+//! Статус `Claimed` говорит «код и тесты есть» (работа w-nonempty-enforcement):
+//! запись с пустым `tests` не собирается, `invariant!` проверяет это в `const`.
+//!
+//! ```compile_fail,E0080
+//! static SPEC: dacc_core::RfcRef = dacc_core::RfcRef::__from_scan("rfc-attack");
+//! dacc_knowledge::invariant!("i-attack",
+//!     status: dacc_knowledge::InvariantStatus::Claimed {
+//!         bypass: dacc_core::NonEmptyStr::new("обход"),
+//!     },
+//!     statement: dacc_core::NonEmptyStr::new("атака"),
+//!     rationale: "тестов нет",
+//!     specification: SPEC,
+//!     enforced_by: &[],
+//!     tests: &[],
+//! );
+//! ```
+//!
+//! Контроль: `Planned` — «тестов нет» — с пустым `tests` собирается.
+//!
+//! ```
+//! static SPEC: dacc_core::RfcRef = dacc_core::RfcRef::__from_scan("rfc-attack");
+//! dacc_knowledge::invariant!("i-control",
+//!     status: dacc_knowledge::InvariantStatus::Planned,
+//!     statement: dacc_core::NonEmptyStr::new("контроль"),
+//!     rationale: "тестов ещё нет",
+//!     specification: SPEC,
+//!     enforced_by: &[],
+//!     tests: &[],
+//! );
+//! ```
+//!
+//! То же для статуса «обход опробован»: `Enforced::Adversarial` без атакующих
+//! тестов невыразим.
+//!
+//! ```compile_fail,E0308
+//! fn attack() -> dacc_knowledge::Enforced {
+//!     dacc_knowledge::Enforced::Adversarial {
+//!         bypass: dacc_core::NonEmptyStr::new("обход"),
+//!         tests: &[],
+//!     }
+//! }
+//! ```
+//!
+//! Контроль:
+//!
+//! ```
+//! fn control() -> dacc_knowledge::Enforced {
+//!     dacc_knowledge::Enforced::Adversarial {
+//!         bypass: dacc_core::NonEmptyStr::new("обход"),
+//!         tests: dacc_core::nonempty![dacc_core::AnchorId::__from_scan("a-test")],
+//!     }
+//! }
+//! let _ = control();
+//! ```
+//!
+//! ## Атака и контроль гарантии — разные разметки
+//!
+//! Контроль, равный атаке, ничего не контролирует: запись, где обе ссылки
+//! указывают на одну разметку, не собирается (E0080 при вычислении `static`).
+//!
+//! ```compile_fail,E0080
+//! static ANCHOR: dacc_core::AnchorId = dacc_core::AnchorId::__from_scan("same");
+//! dacc_knowledge::guarantee!("g-attack",
+//!     promise: dacc_core::NonEmptyStr::new("обещание"),
+//!     attack: ANCHOR,
+//!     control: ANCHOR,
+//! );
+//! ```
+//!
+//! Контроль: разные разметки собираются.
+//!
+//! ```
+//! dacc_knowledge::guarantee!("g-control",
+//!     promise: dacc_core::NonEmptyStr::new("обещание"),
+//!     attack: dacc_core::AnchorId::__from_scan("attack-a"),
+//!     control: dacc_core::AnchorId::__from_scan("control-a"),
+//! );
+//! assert_eq!(GUARANTEE.id(), "g-control");
+//! ```
+//!
+//! Обойти проверку литералом структуры нельзя: поля закрыты, единственный
+//! путь к записи — `Guarantee::new`.
+//!
+//! ```compile_fail,E0451
+//! fn attack() -> dacc_knowledge::Guarantee {
+//!     let same = dacc_core::AnchorId::__from_scan("same");
+//!     dacc_knowledge::Guarantee {
+//!         id: "g-attack",
+//!         promise: dacc_core::NonEmptyStr::new("обещание"),
+//!         attack: same,
+//!         control: same,
+//!     }
+//! }
+//! ```
+//!
+//! Контроль: конструктор с разными разметками доступен.
+//!
+//! ```
+//! let g = dacc_knowledge::Guarantee::new(
+//!     "g-control",
+//!     dacc_core::NonEmptyStr::new("обещание"),
+//!     dacc_core::AnchorId::__from_scan("attack-a"),
+//!     dacc_core::AnchorId::__from_scan("control-a"),
+//! );
+//! assert!(!g.attack().same_as(g.control()));
+//! ```

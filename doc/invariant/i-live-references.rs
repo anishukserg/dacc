@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-live-references",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-live-references",
         bypass: NonEmptyStr::new(
             "сослаться на документ текстом или конструктором вместо пути к константе"
         ),
-        tests: &[crate::anchor::attack_reference_deleted],
+        tests: nonempty![crate::anchor::attack_reference_deleted],
     }),
     statement: NonEmptyStr::new("Ссылка на несуществующий документ не компилируется."),
     rationale: "Ссылка — путь к константе, которую скан порождает из имени документа: удалённый документ уносит константу, и ссылка на него перестаёт собираться. Обход опробован атакой attack-reference-deleted (E0425) с позитивным контролем control-reference-live.",

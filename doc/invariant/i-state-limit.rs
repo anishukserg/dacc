@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-state-limit",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-state-limit",
         bypass: NonEmptyStr::new(
             "ответ state мог расти вместе с реестром и превышать потолок незаметно"
         ),
-        tests: &[crate::anchor::state_cap_enforced],
+        tests: nonempty![crate::anchor::state_cap_enforced],
     }),
     statement: NonEmptyStr::new(
         "Ответ state не превышает 2 КБ и содержит только изменяющееся за день."

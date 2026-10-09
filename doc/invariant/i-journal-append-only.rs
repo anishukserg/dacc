@@ -1,4 +1,4 @@
-use dacc_core::NonEmptyStr;
+use dacc_core::{nonempty, NonEmptyStr};
 use dacc_knowledge::{Enforced, InvariantStatus};
 
 dacc_knowledge::invariant!("i-journal-append-only",
@@ -7,7 +7,7 @@ dacc_knowledge::invariant!("i-journal-append-only",
         bypass: NonEmptyStr::new(
             "переписать или удалить записанное событие журнала — история потеряла бы событие молча"
         ),
-        tests: &[crate::anchor::journal_append_only_enforced],
+        tests: nonempty![crate::anchor::journal_append_only_enforced],
     }),
     statement: NonEmptyStr::new(
         "Событие журнала не изменяется после записи; состояние — свёртка."
