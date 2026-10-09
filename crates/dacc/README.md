@@ -5,9 +5,10 @@ point: the public surface of the knowledge and work layers with one `cargo add d
 
 - **One dependency** instead of `dacc-core`, `dacc-knowledge`, `dacc-work`, `dacc-scan`,
   `dacc-access`, `dacc-journal` — the names are re-exported in one namespace.
-- **The macros** (`adr!`, `rfc!`, `work!`, `slice!`, `thrust!`, `declare_taxonomy!`, …)
-  are also re-exported; their `$crate` is the source crate, so the concrete crates
-  remain dependencies when you write a registry.
+- **The macros** (`adr!`, `rfc!`, `work!`, `slice!`, `thrust!`, `guarantee!`,
+  `limitation!`, `upgrade!`, `level!`, `admission!`, `declare_taxonomy!`, …) are
+  re-exported too. Their `$crate` resolves to the source crate by path, so a registry
+  is written against `dacc` alone; only `date!` also needs `chrono` as a dependency.
 
 ```rust
 use dacc::{adr, nonempty_str, taxon};

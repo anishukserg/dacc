@@ -10,11 +10,8 @@ use crate::ScanError;
 
 /// Идентификатор, объявленный первым аргументом вызова макроса `macro_name`.
 fn declared_id(text: &str, macro_name: &str, file: &str) -> Result<String, ScanError> {
-    let parse_error = |detail: String| ScanError::Parse {
-        file: file.into(),
-        detail,
-    };
-    let ast = syn::parse_file(text).map_err(|e| parse_error(e.to_string()))?;
+    let parse_error = |detail: String| ScanError::parse(file, detail);
+    let ast = syn::parse_file(text).map_err(|e| ScanError::syntax(file, &e))?;
     let mac = ast
         .items
         .iter()

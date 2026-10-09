@@ -2,9 +2,12 @@
 //! dependency instead of `dacc-core`, `dacc-knowledge`, `dacc-work`, `dacc-scan`,
 //! `dacc-access`, `dacc-journal`.
 //!
-//! The macros are re-exported, but their `$crate` is the source crate, so a
-//! consumer still needs the concrete crates as dependencies to write a registry.
-//! The facade removes the tax of listing names in `use`, not the dependencies.
+//! The schema types, the typed references and the registration macros are all
+//! re-exported (decision 36). A `macro_rules!` macro expands `$crate` to its
+//! source crate by path, and that works without a direct dependency on the
+//! source crate, so a registry is written against `dacc` alone. The one
+//! exception is `date!`: it expands to `::chrono::NaiveDate`, so `chrono` stays
+//! a dependency of the crate that calls it.
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
@@ -12,26 +15,29 @@
 
 pub use dacc_access::{export_graph, export_slice, publish_channel, render_site, Site};
 pub use dacc_core::{
-    assure, axis, date, declare_channels, declare_taxonomy, nonempty, nonempty_str, taxon, AdrRef,
-    AnchorId, BlastRadius, BreakingRef, Channel, GateRef, InvariantRef, NonEmpty, NonEmptyStr,
-    ObligationRef, ReviewRef, RfcRef, Severity, SliceRef, SupersededRef, Taxon, ThrustRef, WorkRef,
+    assure, axis, date, declare_channels, declare_taxonomy, nonempty, nonempty_str, taxon,
+    AdmissionRef, AdrRef, AnchorId, BlastRadius, Channel, GuaranteeRef, InvariantRef, LevelRef,
+    LimitationRef, NonEmpty, NonEmptyStr, ObligationRef, ReviewRef, RfcRef, Severity, SliceRef,
+    SupersededRef, Taxon, ThrustRef, UpgradeRef, WorkRef,
 };
 pub use dacc_journal::{
-    fold, parse_event, read_dir, Event, Evidence, GateVerdict, Journal, Kind, Proof, Stage,
-    Subject, Violation,
+    fold, fold_sequence, parse_event, place_appended, read_dir, read_file, Event, Evidence,
+    GateVerdict, Journal, Kind, Proof, Stage, Subject, Violation,
 };
 pub use dacc_knowledge::{
-    adr, invariant, review, rfc, ArchitectureDecision, Breaking, DocStatus, DomainSpecification,
-    Enforced, Invariant, InvariantStatus, Review,
+    adr, guarantee, invariant, review, rfc, ArchitectureDecision, Breaking, DocStatus,
+    DomainSpecification, Enforced, Guarantee, Invariant, InvariantStatus, Review,
 };
 pub use dacc_scan::{
-    check_inline_links, emit_anchor_refs, emit_anchors, emit_derived, emit_refs,
-    extract_inline_links, scan_anchors, scan_decisions, scan_specs, AnchorMode, ScanError,
-    ScannedAnchor, ScannedSlug,
+    check_inline_links, emit_anchor_refs, emit_anchors, emit_derived, emit_refs, emit_registry,
+    emit_spec_refs, extract_inline_links, scan_anchors, scan_decisions, scan_specs, AnchorMode,
+    ScanError, ScannedAnchor, ScannedSlug,
 };
 pub use dacc_work::{
-    obligation, obligations_redeemed, radius_within_slice, slice, thrust, toil_within_local_radius,
-    work, InquiryOutcome, Obligation, Slice, Thrust, WorkItem, WorkOrigin, WorkState,
+    admission, level, limitation, limitations_declared, norms_reconciled, obligation,
+    obligations_redeemed, radius_within_slice, slice, thrust, toil_within_local_radius, upgrade,
+    work, AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome, Level, Limitation,
+    Obligation, Rights, Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
 };
 
 #[cfg(test)]

@@ -18,10 +18,12 @@
 pub mod anchors;
 pub mod baseline;
 mod bypass;
+mod error;
 pub mod journal;
 pub mod plan;
 mod rerun;
 pub use anchors::{emit_anchor_refs, emit_anchors, scan_anchors, AnchorMode, ScannedAnchor};
+pub use error::{Position, ScanError};
 
 use std::{collections::HashSet, fmt::Write as _, fs, path::Path};
 
@@ -43,103 +45,6 @@ pub enum Status {
     Active,
     Deprecated,
     SupersededBy,
-}
-
-#[derive(Debug)]
-pub enum ScanError {
-    Io(String),
-    Parse {
-        file: String,
-        detail: String,
-    },
-    /// Имя файла не каноническое для идентификатора внутри него.
-    IdMismatch {
-        file: String,
-        declared: String,
-        expected: String,
-    },
-    /// В тексте реестра вызван конструктор, предназначенный скану.
-    Bypass {
-        file: String,
-        ident: String,
-    },
-    /// Файл реестра подключает код мимо скана (`include!`, `#[path]`, ...).
-    Import {
-        file: String,
-        construct: String,
-    },
-    /// Разметка кода записана с ошибкой.
-    Anchor {
-        file: String,
-        line: usize,
-        detail: String,
-    },
-    /// Инлайн-ссылка прозы указывает на несуществующую разметку (решение 24).
-    InlineLink {
-        file: String,
-        detail: String,
-    },
-    /// Скан-паттерн протух: положительный контроль перестал матчиться, и ноль
-    /// сырых совпадений выглядел бы как чистое дерево, а не как умершая
-    /// проверка (anti-vacuity).
-    DeadPattern {
-        ident: String,
-    },
-}
-
-impl ScanError {
-    /// Способ исправления — обязательная подсказка «как чинить». У каждого
-    /// варианта она есть по построению, поэтому нарушение без способа
-    /// исправления невыразимо.
-    pub const fn fix(&self) -> &'static str {
-        match self {
-            Self::Io(_) => "check the path and permissions of the file",
-            Self::Parse { .. } => "correct the syntax of the file",
-            Self::IdMismatch { .. } => "make the identifier literal equal the file name",
-            Self::Bypass { .. } => "reference the constant instead of calling the constructor",
-            Self::Import { .. } => "remove the construct: only generated code is imported",
-            Self::Anchor { .. } => "correct the anchor id, mode or key",
-            Self::InlineLink { .. } => "mark the referenced symbol with #[doc_anchor]",
-            Self::DeadPattern { .. } => {
-                "restore the generated constructor or update the scan pattern"
-            }
-        }
-    }
-}
-
-impl std::fmt::Display for ScanError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Io(m) => write!(f, "i/o: {m} — fix: {}", self.fix()),
-            Self::Parse { file, detail } => write!(f, "{file}: not parsed: {detail} — fix: {}", self.fix()),
-            Self::IdMismatch { file, declared, expected } => write!(
-                f,
-                "{file}: identifier {declared:?} requires the file name {expected}.rs — fix: {}",
-                self.fix()
-            ),
-            Self::Bypass { file, ident } => write!(
-                f,
-                "{file}: `{ident}` is allowed in generated code only; a reference in the registry is a path to a constant — fix: {}",
-                self.fix()
-            ),
-            Self::Import { file, construct } => write!(
-                f,
-                "{file}: `{construct}` imports code into the registry crate outside the scan — fix: {}",
-                self.fix()
-            ),
-            Self::Anchor { file, line, detail } => {
-                write!(f, "{file}:{line}: code anchor: {detail} — fix: {}", self.fix())
-            }
-            Self::InlineLink { file, detail } => {
-                write!(f, "{file}: inline link: {detail} — fix: {}", self.fix())
-            }
-            Self::DeadPattern { ident } => write!(
-                f,
-                "anti-vacuity: the scan pattern for `{ident}` is dead — its positive control no longer matches — fix: {}",
-                self.fix()
-            ),
-        }
-    }
 }
 
 /// Сканирует каталог реестра спецификаций (`rfc!`).
@@ -240,7 +145,8 @@ fn scan_slug_dir(dir: &Path, macro_name: &str) -> Result<Vec<ScannedSlug>, ScanE
         let text = fs::read_to_string(&path).map_err(|e| ScanError::Io(e.to_string()))?;
         // Ошибка называет файл целиком, а не только slug, как в `parse_slug_entry`.
         bypass::check_record(&text, &path.display().to_string())?;
-        let mut decision = parse_slug_entry(&text, &stem, macro_name)?;
+        let mut decision =
+            parse_slug_entry_at(&text, &stem, macro_name, &path.display().to_string())?;
         decision.file = path.display().to_string();
         found.push(decision);
     }
@@ -255,12 +161,20 @@ pub fn parse_slug_entry(
     module: &str,
     macro_name: &str,
 ) -> Result<ScannedSlug, ScanError> {
-    let file = syn::parse_file(text).map_err(|e| ScanError::Parse {
-        file: module.into(),
-        detail: e.to_string(),
-    })?;
+    parse_slug_entry_at(text, module, macro_name, module)
+}
 
-    let mac = file
+/// То же, что [`parse_slug_entry`], но ошибки называют `file` — путь файла, а
+/// не только его slug.
+fn parse_slug_entry_at(
+    text: &str,
+    module: &str,
+    macro_name: &str,
+    file: &str,
+) -> Result<ScannedSlug, ScanError> {
+    let parsed = syn::parse_file(text).map_err(|e| ScanError::syntax(file, &e))?;
+
+    let mac = parsed
         .items
         .iter()
         .find_map(|item| match item {
@@ -277,20 +191,15 @@ pub fn parse_slug_entry(
             }
             _ => None,
         })
-        .ok_or_else(|| ScanError::Parse {
-            file: module.into(),
-            detail: format!("no {macro_name}! call found"),
-        })?;
+        .ok_or_else(|| ScanError::parse(file, format!("no {macro_name}! call found")))?;
 
     // Идентификатор — само имя файла, и оно обязано быть допустимым slug.
     // Инъективность отображения «slug → имя константы» гарантирует, что два
     // документа не дадут одну константу (атака E2 в слое знания).
-    dacc_core::anchor_rules::check_slug_id(module).map_err(|detail| ScanError::Parse {
-        file: module.into(),
-        detail,
-    })?;
+    dacc_core::anchor_rules::check_slug_id(module)
+        .map_err(|detail| ScanError::parse(file, detail))?;
 
-    bypass::check_record(text, module)?;
+    bypass::check_record(text, file)?;
 
     let tokens: Vec<_> = mac.tokens.clone().into_iter().collect();
     let status = extract_status(&tokens);

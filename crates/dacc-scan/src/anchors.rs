@@ -129,10 +129,7 @@ fn walk(dir: &Path, out: &mut Vec<ScannedAnchor>) -> Result<(), super::ScanError
 /// элементы `impl`, трейтов и `extern`-блоков.
 #[dacc_derive::doc_anchor(id = "markup-any-item")]
 pub fn anchors_in_file(text: &str, file: &str) -> Result<Vec<ScannedAnchor>, super::ScanError> {
-    let parsed = syn::parse_file(text).map_err(|e| super::ScanError::Parse {
-        file: file.to_owned(),
-        detail: e.to_string(),
-    })?;
+    let parsed = syn::parse_file(text).map_err(|e| super::ScanError::syntax(file, &e))?;
 
     let lines: Vec<&str> = text.lines().collect();
     let mut collector = Collector {

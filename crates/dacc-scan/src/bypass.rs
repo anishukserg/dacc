@@ -74,10 +74,9 @@ pub(crate) fn check_registry_modules(registry_dir: &Path) -> Result<(), ScanErro
     for path in files {
         let file = path.display().to_string();
         let text = fs::read_to_string(&path).map_err(|e| ScanError::Io(format!("{file}: {e}")))?;
-        let stream = text.parse::<TokenStream>().map_err(|e| ScanError::Parse {
-            file: file.clone(),
-            detail: e.to_string(),
-        })?;
+        let stream = text
+            .parse::<TokenStream>()
+            .map_err(|e| ScanError::parse(&file, e.to_string()))?;
         walk(stream, Mode::Module, &file)?;
     }
     Ok(())

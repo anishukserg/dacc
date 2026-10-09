@@ -1,0 +1,150 @@
+//! Ошибка скана: структурированное нарушение с подсказкой «как чинить».
+
+/// Место в тексте файла: строка с единицы, столбец с единицы (в символах).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Position {
+    pub line: usize,
+    pub column: usize,
+}
+
+/// Ошибка скана реестра. Реализует [`std::error::Error`], поэтому `?`
+/// переносит её в `Box<dyn Error>` в `build.rs` потребителя. Перечисление
+/// неполное: новый вид нарушения не ломает сопоставление у потребителя.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum ScanError {
+    Io(String),
+    /// Файл не разобран. `file` — путь файла, как его видел скан (у разбора
+    /// одной строки текста — имя модуля), `position` — начало ошибки, если
+    /// разборщик его назвал.
+    Parse {
+        file: String,
+        position: Option<Position>,
+        detail: String,
+    },
+    /// Имя файла не каноническое для идентификатора внутри него.
+    IdMismatch {
+        file: String,
+        declared: String,
+        expected: String,
+    },
+    /// В тексте реестра вызван конструктор, предназначенный скану.
+    Bypass {
+        file: String,
+        ident: String,
+    },
+    /// Файл реестра подключает код мимо скана (`include!`, `#[path]`, ...).
+    Import {
+        file: String,
+        construct: String,
+    },
+    /// Разметка кода записана с ошибкой.
+    Anchor {
+        file: String,
+        line: usize,
+        detail: String,
+    },
+    /// Инлайн-ссылка прозы указывает на несуществующую разметку (решение 24).
+    InlineLink {
+        file: String,
+        detail: String,
+    },
+    /// Скан-паттерн протух: положительный контроль перестал матчиться, и ноль
+    /// сырых совпадений выглядел бы как чистое дерево, а не как умершая
+    /// проверка (anti-vacuity).
+    DeadPattern {
+        ident: String,
+    },
+}
+
+impl ScanError {
+    /// Ошибка разбора без известного места: нет ожидаемого вызова, недопустимый
+    /// slug.
+    pub(crate) fn parse(file: &str, detail: impl Into<String>) -> Self {
+        Self::Parse {
+            file: file.to_owned(),
+            position: None,
+            detail: detail.into(),
+        }
+    }
+
+    /// Ошибка разбора `syn` с местом из её span (нужен `span-locations`).
+    pub(crate) fn syntax(file: &str, error: &syn::Error) -> Self {
+        let start = error.span().start();
+        // Без позиции (`line == 0`) место не называется, а не выдумывается.
+        let position = (start.line > 0).then_some(Position {
+            line: start.line,
+            column: start.column + 1,
+        });
+        Self::Parse {
+            file: file.to_owned(),
+            position,
+            detail: error.to_string(),
+        }
+    }
+
+    /// Способ исправления — обязательная подсказка «как чинить». У каждого
+    /// варианта она есть по построению, поэтому нарушение без способа
+    /// исправления невыразимо.
+    pub const fn fix(&self) -> &'static str {
+        match self {
+            Self::Io(_) => "check the path and permissions of the file",
+            Self::Parse { .. } => "correct the syntax of the file",
+            Self::IdMismatch { .. } => "make the identifier literal equal the file name",
+            Self::Bypass { .. } => "reference the constant instead of calling the constructor",
+            Self::Import { .. } => "remove the construct: only generated code is imported",
+            Self::Anchor { .. } => "correct the anchor id, mode or key",
+            Self::InlineLink { .. } => "mark the referenced symbol with #[doc_anchor]",
+            Self::DeadPattern { .. } => {
+                "restore the generated constructor or update the scan pattern"
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for ScanError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(m) => write!(f, "i/o: {m} — fix: {}", self.fix()),
+            Self::Parse {
+                file,
+                position,
+                detail,
+            } => {
+                match position {
+                    Some(at) => write!(f, "{file}:{}:{}", at.line, at.column)?,
+                    None => write!(f, "{file}")?,
+                }
+                write!(f, ": not parsed: {detail} — fix: {}", self.fix())
+            }
+            Self::IdMismatch { file, declared, expected } => write!(
+                f,
+                "{file}: identifier {declared:?} requires the file name {expected}.rs — fix: {}",
+                self.fix()
+            ),
+            Self::Bypass { file, ident } => write!(
+                f,
+                "{file}: `{ident}` is allowed in generated code only; a reference in the registry is a path to a constant — fix: {}",
+                self.fix()
+            ),
+            Self::Import { file, construct } => write!(
+                f,
+                "{file}: `{construct}` imports code into the registry crate outside the scan — fix: {}",
+                self.fix()
+            ),
+            Self::Anchor { file, line, detail } => {
+                write!(f, "{file}:{line}: code anchor: {detail} — fix: {}", self.fix())
+            }
+            Self::InlineLink { file, detail } => {
+                write!(f, "{file}: inline link: {detail} — fix: {}", self.fix())
+            }
+            Self::DeadPattern { ident } => write!(
+                f,
+                "anti-vacuity: the scan pattern for `{ident}` is dead — its positive control no longer matches — fix: {}",
+                self.fix()
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ScanError {}

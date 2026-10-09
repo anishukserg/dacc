@@ -11,19 +11,19 @@
 //! `__from_scan` в тексте реестра отвергает сам скан (`dacc-scan`, сила
 //! `BuildScript`); вне файлов реестра обход остаётся выразимым.
 //!
-//! Виды ссылок не смешиваются: ссылка на гейт несёт число, ссылки на документы
-//! знания и слоя работы — slug:
+//! Виды ссылок не смешиваются: ссылка на работу не принимается там, где
+//! ждут ссылку на решение, хотя обе несут slug:
 //!
 //! ```compile_fail,E0308
-//! let gate = dacc_core::GateRef::__from_scan(2);
-//! let _: dacc_core::AdrRef = gate;
+//! let work = dacc_core::WorkRef::__from_scan("w-fix-x");
+//! let _: dacc_core::AdrRef = work;
 //! ```
 //!
 //! Контроль:
 //!
 //! ```
-//! let gate = dacc_core::GateRef::__from_scan(2);
-//! let _: dacc_core::GateRef = gate;
+//! let work = dacc_core::WorkRef::__from_scan("w-fix-x");
+//! let _: dacc_core::WorkRef = work;
 //! ```
 
 macro_rules! declare_ref {
@@ -72,23 +72,12 @@ declare_ref! {
 }
 
 declare_ref! {
-    /// Ссылка на **ломающее** решение. Константы — только для решений
-    /// с инструкциями миграции.
-    BreakingRef(&'static str), "\"adr-2026-001\""
-}
-
-declare_ref! {
     /// Ссылка на разметку кода (`#[doc_anchor]`). Константы порождаются
     /// сканом исходников: удалили разметку — ссылка не собирается.
     ///
     /// Несёт идентификатор разметки, а не порядковый номер: номер сдвигался
     /// бы при каждой новой разметке и устаревал в журнале и индексе.
     AnchorId(&'static str), "\"plan-ir\""
-}
-
-declare_ref! {
-    /// Ссылка на гейт каталога.
-    GateRef(u32), "2"
 }
 
 declare_ref! {
@@ -155,18 +144,6 @@ declare_ref! {
     AdmissionRef(&'static str), "\"a-maintainer\""
 }
 
-macro_rules! numbered {
-    ($($name:ident),*) => {$(
-        impl $name {
-            pub const fn index(self) -> u32 {
-                self.0
-            }
-        }
-    )*};
-}
-
-numbered!(GateRef);
-
 macro_rules! slug_ref {
     ($($name:ident),*) => {$(
         impl $name {
@@ -200,7 +177,6 @@ slug_ref!(
     AdrRef,
     RfcRef,
     SupersededRef,
-    BreakingRef,
     ThrustRef,
     SliceRef,
     WorkRef,
@@ -208,7 +184,10 @@ slug_ref!(
     LimitationRef,
     UpgradeRef,
     InvariantRef,
-    ReviewRef
+    ReviewRef,
+    GuaranteeRef,
+    LevelRef,
+    AdmissionRef
 );
 
 impl AnchorId {
@@ -239,11 +218,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn numbered_refs_keep_their_index() {
-        assert_eq!(GateRef::__from_scan(7).index(), 7);
-    }
-
-    #[test]
     fn slug_refs_keep_their_id() {
         assert_eq!(AdrRef::__from_scan("adr-2026-001").as_str(), "adr-2026-001");
         assert_eq!(ThrustRef::__from_scan("t-pilot").as_str(), "t-pilot");
@@ -255,6 +229,15 @@ mod tests {
             WorkRef::__from_scan("w-fix-gitignore").as_str(),
             "w-fix-gitignore"
         );
+    }
+
+    /// Каждая ссылка слоя плана и знания отдаёт свой slug: доступ единый.
+    #[test]
+    fn every_slug_ref_exposes_its_id() {
+        assert_eq!(GuaranteeRef::__from_scan("g-a").as_str(), "g-a");
+        assert_eq!(LevelRef::__from_scan("level-a").as_str(), "level-a");
+        assert_eq!(AdmissionRef::__from_scan("a-a").as_str(), "a-a");
+        assert!(AdmissionRef::__from_scan("a-a").is("a-a"));
     }
 
     #[test]

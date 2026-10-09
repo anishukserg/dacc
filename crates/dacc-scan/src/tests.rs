@@ -343,10 +343,7 @@ mod cases {
     fn every_scan_error_names_its_fix() {
         let errors: [ScanError; 8] = [
             ScanError::Io("x".into()),
-            ScanError::Parse {
-                file: "f.rs".into(),
-                detail: "d".into(),
-            },
+            ScanError::parse("f.rs", "d"),
             ScanError::IdMismatch {
                 file: "f.rs".into(),
                 declared: "w-b".into(),

@@ -21,9 +21,8 @@ pub use channel::Channel;
 pub use nonempty::{NonEmpty, NonEmptyStr};
 pub use radius::{BlastRadius, Severity};
 pub use refs::{
-    AdmissionRef, AdrRef, AnchorId, BreakingRef, GateRef, GuaranteeRef, InvariantRef, LevelRef,
-    LimitationRef, ObligationRef, ReviewRef, RfcRef, SliceRef, SupersededRef, ThrustRef,
-    UpgradeRef, WorkRef,
+    AdmissionRef, AdrRef, AnchorId, GuaranteeRef, InvariantRef, LevelRef, LimitationRef,
+    ObligationRef, ReviewRef, RfcRef, SliceRef, SupersededRef, ThrustRef, UpgradeRef, WorkRef,
 };
 pub use taxonomy::{axis, Taxon};
 
