@@ -30,6 +30,7 @@ mod config;
 mod format;
 mod gate;
 mod git;
+mod hook_verdict;
 mod hooks;
 mod import;
 mod inquiry;
