@@ -27,10 +27,5 @@ dacc_work::rule!("r-file-size",
             measure: 626,
             discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_cli_modules),
         },
-        dacc_work::Known {
-            path: "crates/dacc-scan/src/lib.rs",
-            measure: 650,
-            discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_scan_lib),
-        },
     ],
 );
