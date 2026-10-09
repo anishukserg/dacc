@@ -19,6 +19,9 @@ use quote::ToTokens;
 use std::{fs, path::Path};
 use syn::{spanned::Spanned, visit::Visit};
 
+mod governed;
+pub use governed::{emit_markup, scan_governed, ScannedGoverned};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScannedAnchor {
     /// Идентификатор в исходном виде: `direct-executor-plan-ir`.
@@ -71,12 +74,28 @@ impl AnchorMode {
     }
 }
 
-/// Обходит дерево исходников и собирает всю разметку.
+/// Вся разметка кода, собранная одним проходом: якоря и маркеры `governed_by`.
+#[derive(Debug, Default)]
+pub(crate) struct Markup {
+    pub(crate) anchors: Vec<ScannedAnchor>,
+    pub(crate) governed: Vec<ScannedGoverned>,
+}
+
+/// Обходит дерево исходников и собирает все якоря.
 pub fn scan_anchors(roots: &[&Path]) -> Result<Vec<ScannedAnchor>, super::ScanError> {
-    let mut found = Vec::new();
+    scan_markup(roots).map(|markup| markup.anchors)
+}
+
+/// Один проход по исходникам: якоря и маркеры `governed_by` вместе.
+pub(crate) fn scan_markup(roots: &[&Path]) -> Result<Markup, super::ScanError> {
+    let mut markup = Markup::default();
     for root in roots {
-        walk(root, &mut found)?;
+        walk(root, &mut markup)?;
     }
+    markup
+        .governed
+        .sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
+    let found = &mut markup.anchors;
     found.sort_by(|a, b| a.id.cmp(&b.id));
     // Один идентификатор в двух местах дал бы две одноимённые константы
     // и ошибку в порождённом файле; здесь ошибка называет оба места.
@@ -90,10 +109,10 @@ pub fn scan_anchors(roots: &[&Path]) -> Result<Vec<ScannedAnchor>, super::ScanEr
             ),
         });
     }
-    Ok(found)
+    Ok(markup)
 }
 
-fn walk(dir: &Path, out: &mut Vec<ScannedAnchor>) -> Result<(), super::ScanError> {
+fn walk(dir: &Path, out: &mut Markup) -> Result<(), super::ScanError> {
     // Нечитаемый каталог — ошибка, а не пустой результат: скан, не увидевший
     // предмета, не должен выглядеть успешным.
     let entries =
@@ -114,8 +133,10 @@ fn walk(dir: &Path, out: &mut Vec<ScannedAnchor>) -> Result<(), super::ScanError
                 .map_err(|e| super::ScanError::Io(format!("{}: {e}", path.display())))?;
             // Полный разбор — только файлов, где разметка вообще упомянута:
             // на большом продукте это основная доля времени скана.
-            if text.contains("doc_anchor") {
-                out.extend(anchors_in_file(&text, &path.display().to_string())?);
+            if text.contains("doc_anchor") || text.contains("governed_by") {
+                let found = markup_in_file(&text, &path.display().to_string())?;
+                out.anchors.extend(found.anchors);
+                out.governed.extend(found.governed);
             }
         }
     }
@@ -129,13 +150,18 @@ fn walk(dir: &Path, out: &mut Vec<ScannedAnchor>) -> Result<(), super::ScanError
 /// элементы `impl`, трейтов и `extern`-блоков.
 #[dacc_derive::doc_anchor(id = "markup-any-item")]
 pub fn anchors_in_file(text: &str, file: &str) -> Result<Vec<ScannedAnchor>, super::ScanError> {
+    markup_in_file(text, file).map(|markup| markup.anchors)
+}
+
+/// Вся разметка одного файла: якоря и маркеры `governed_by`.
+fn markup_in_file(text: &str, file: &str) -> Result<Markup, super::ScanError> {
     let parsed = syn::parse_file(text).map_err(|e| super::ScanError::syntax(file, &e))?;
 
     let lines: Vec<&str> = text.lines().collect();
     let mut collector = Collector {
         file,
         lines: &lines,
-        found: Vec::new(),
+        found: Markup::default(),
         error: None,
     };
     collector.visit_file(&parsed);
@@ -148,7 +174,7 @@ pub fn anchors_in_file(text: &str, file: &str) -> Result<Vec<ScannedAnchor>, sup
 struct Collector<'a> {
     file: &'a str,
     lines: &'a [&'a str],
-    found: Vec<ScannedAnchor>,
+    found: Markup,
     error: Option<super::ScanError>,
 }
 
@@ -156,6 +182,24 @@ impl Collector<'_> {
     fn consider<T: ToTokens>(&mut self, attrs: &[syn::Attribute], node: &T) {
         if self.error.is_some() {
             return;
+        }
+        match governed::governed_attrs(attrs) {
+            Ok(marks) => self
+                .found
+                .governed
+                .extend(marks.into_iter().map(|(adr, line)| ScannedGoverned {
+                    adr,
+                    file: self.file.to_owned(),
+                    line: line as u32,
+                })),
+            Err((line, detail)) => {
+                self.error = Some(super::ScanError::Governed {
+                    file: self.file.to_owned(),
+                    line,
+                    detail,
+                });
+                return;
+            }
         }
         let (id, mode) = match anchor_attr(attrs) {
             Ok(Some(found)) => found,
@@ -171,7 +215,7 @@ impl Collector<'_> {
         };
         let end = node.span().end().line.min(self.lines.len());
         let start = body_start_line(node.to_token_stream()).unwrap_or(end);
-        self.found.push(ScannedAnchor {
+        self.found.anchors.push(ScannedAnchor {
             ident: slug_ident(&id),
             id,
             file: self.file.to_owned(),

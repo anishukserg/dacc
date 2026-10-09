@@ -69,6 +69,23 @@ fn members(tree: &Path, config: &Config) -> Option<Vec<Member>> {
     )
 }
 
+/// Каталоги членов рабочего пространства от корня дерева; пусто, когда снимка
+/// нет. Корневой крейт (`.`) представлен своим `src`: корень дерева содержит и
+/// чужие каталоги.
+pub(super) fn member_dirs(tree: &Path, config: &Config) -> Vec<String> {
+    members(tree, config)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|member| {
+            if member.dir == "." {
+                "src".to_owned()
+            } else {
+                member.dir
+            }
+        })
+        .collect()
+}
+
 /// Член файла: каталог с самым длинным префиксом (`.` — корень дерева).
 fn member_of<'a>(members: &'a [Member], file: &str) -> Option<&'a Member> {
     let file = file.trim_start_matches("./");

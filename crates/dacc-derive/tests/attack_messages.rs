@@ -151,3 +151,76 @@ fn a_keyword_id_is_refused_by_the_macro() {
         "slug id \"type\" is a Rust keyword",
     );
 }
+
+/// Крейт фикстуры с одним элементом под маркером `governed_by`: тот же
+/// крейт-фикстура, другой атрибут.
+fn write_governed_fixture(root: &Path, arguments: &str) {
+    write_fixture(root, "id = \"plan-ir\"");
+    fs::write(
+        root.join("src/lib.rs"),
+        format!("#[dacc_derive::governed_by{arguments}]\npub struct PlanIr;\nconst _: PlanIr = PlanIr;\n"),
+    )
+    .expect("lib.rs записан");
+}
+
+/// Маркер `governed_by` отвергается ровно одной ошибкой с точным текстом.
+fn assert_governed_refused_with(name: &str, arguments: &str, message: &str) {
+    let root = fixture_root(name);
+    write_governed_fixture(&root, arguments);
+    let output = cargo_build(&root);
+    let text = stderr(&output);
+    assert!(!output.status.success(), "атака собралась:\n{text}");
+    assert!(
+        text.contains(&format!("error: {message}\n")),
+        "нет отказа макроса `{message}`:\n{text}"
+    );
+    let errors = text
+        .lines()
+        .filter(|line| line.starts_with("error") && !line.starts_with("error: could not compile"))
+        .count();
+    assert_eq!(
+        errors, 1,
+        "кроме отказа макроса есть другие ошибки:\n{text}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Контроль: маркер с верным слагом собирается, элемент остаётся прежним.
+#[test]
+fn a_valid_governed_by_builds() {
+    let root = fixture_root("governed-valid");
+    write_governed_fixture(&root, "(\"adr-2026-001\")");
+    let output = cargo_build(&root);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Пустые скобки: решение не названо.
+#[test]
+fn governed_by_without_a_slug_is_refused() {
+    assert_governed_refused_with(
+        "governed-empty",
+        "()",
+        "governed_by needs the decision slug, for example governed_by(\"adr-2026-001\")",
+    );
+}
+
+/// Не строка: число вместо слага.
+#[test]
+fn governed_by_with_a_number_is_refused() {
+    assert_governed_refused_with(
+        "governed-number",
+        "(42)",
+        "governed_by expects the decision slug as a double-quoted string without escapes",
+    );
+}
+
+/// Строка не формы `adr-YYYY-NNN`.
+#[test]
+fn governed_by_with_a_non_slug_is_refused() {
+    assert_governed_refused_with(
+        "governed-shape",
+        "(\"not a slug\")",
+        "decision slug \"not a slug\" must look like adr-YYYY-NNN: four digits of the year, three of the number",
+    );
+}

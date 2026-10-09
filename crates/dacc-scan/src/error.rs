@@ -44,6 +44,13 @@ pub enum ScanError {
         line: usize,
         detail: String,
     },
+    /// Маркер `governed_by` записан с ошибкой или называет решение, которым код
+    /// управляться не может (нет в реестре, замещено, не действует).
+    Governed {
+        file: String,
+        line: usize,
+        detail: String,
+    },
     /// Инлайн-ссылка прозы указывает на несуществующую разметку (решение 24).
     InlineLink {
         file: String,
@@ -99,6 +106,7 @@ impl ScanError {
             Self::Bypass { .. } => "reference the constant instead of calling the constructor",
             Self::Import { .. } => "remove the construct: only generated code is imported",
             Self::Anchor { .. } => "correct the anchor id, mode or key",
+            Self::Governed { .. } => "name an active decision of the registry in governed_by",
             Self::InlineLink { .. } => "mark the referenced symbol with #[doc_anchor]",
             Self::DeadPattern { .. } => {
                 "restore the generated constructor or update the scan pattern"
@@ -140,6 +148,9 @@ impl std::fmt::Display for ScanError {
             ),
             Self::Anchor { file, line, detail } => {
                 write!(f, "{file}:{line}: code anchor: {detail} — fix: {}", self.fix())
+            }
+            Self::Governed { file, line, detail } => {
+                write!(f, "{file}:{line}: governed_by: {detail} — fix: {}", self.fix())
             }
             Self::InlineLink { file, detail } => {
                 write!(f, "{file}: inline link: {detail} — fix: {}", self.fix())

@@ -21,7 +21,10 @@ fn main() {
     let cli = manifest.parent().unwrap().join("crates/dacc-cli/src");
     let core = manifest.parent().unwrap().join("crates/dacc-core/src");
     let knowledge = manifest.parent().unwrap().join("crates/dacc-knowledge/src");
-    if let Err(error) = dacc_scan::emit_anchors(
+    // Один проход по исходникам: якоря и маркеры governed_by, сверенные с
+    // реестром решений (работа w-governed-by).
+    if let Err(error) = dacc_scan::anchors::emit_markup(
+        &manifest,
         &[
             sources.as_path(),
             tests.as_path(),

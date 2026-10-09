@@ -72,8 +72,87 @@ pub fn doc_anchor(args: TokenStream, item: TokenStream) -> TokenStream {
     }
 }
 
+/// Помечает фрагмент кода решением, которое им управляет (решение 56): код
+/// называет решение строкой `adr-ГГГГ-ННН`.
+///
+/// ```
+/// #[dacc_derive::governed_by("adr-2026-056")]
+/// pub fn step() {}
+/// ```
+///
+/// Атрибут возвращает элемент без изменений и проверяет только форму слага.
+/// Существование решения и его статус — не здесь: продуктовый крейт не знает
+/// реестра, их сверяет скан реестра при сборке крейта документов. Тот же слаг,
+/// записанный с опечаткой в форме, отвергается на месте; точный текст отказа
+/// доказывает `tests/attack_messages.rs`.
+#[proc_macro_attribute]
+pub fn governed_by(args: TokenStream, item: TokenStream) -> TokenStream {
+    match check_governed(args) {
+        Ok(()) => item,
+        Err((span, message)) => {
+            let mut out = compile_error(span, &message);
+            out.extend(item);
+            out
+        }
+    }
+}
+
 /// Отказ: место ошибки и текст.
 type Rejection = (Span, String);
+
+/// Разбирает единственный аргумент: строку-слаг решения.
+fn check_governed(args: TokenStream) -> Result<(), Rejection> {
+    let mut tokens = args.into_iter();
+    let Some(first) = tokens.next() else {
+        return Err((
+            Span::call_site(),
+            "governed_by needs the decision slug, for example governed_by(\"adr-2026-001\")"
+                .to_owned(),
+        ));
+    };
+    let not_a_string = || {
+        (
+            first.span(),
+            "governed_by expects the decision slug as a double-quoted string without escapes"
+                .to_owned(),
+        )
+    };
+    let TokenTree::Literal(lit) = &first else {
+        return Err(not_a_string());
+    };
+    let slug = string_value(lit).ok_or_else(not_a_string)?;
+    // Висячая запятая допустима; второй аргумент — нет.
+    let rest: Vec<TokenTree> = tokens.collect();
+    let extra = match rest.as_slice() {
+        [] => None,
+        [TokenTree::Punct(p)] if p.as_char() == ',' => None,
+        [extra, ..] => Some(extra),
+    };
+    if let Some(extra) = extra {
+        return Err((
+            extra.span(),
+            "governed_by takes exactly one decision slug".to_owned(),
+        ));
+    }
+    check_decision_slug(&slug).map_err(|message| (lit.span(), message))
+}
+
+/// Форма слага решения: `adr-` и год из четырёх цифр, номер из трёх.
+fn check_decision_slug(slug: &str) -> Result<(), String> {
+    let digits =
+        |part: &str, len: usize| part.len() == len && part.bytes().all(|b| b.is_ascii_digit());
+    let well_formed = slug
+        .strip_prefix("adr-")
+        .and_then(|rest| rest.split_once('-'))
+        .is_some_and(|(year, number)| digits(year, 4) && digits(number, 3));
+    if well_formed {
+        Ok(())
+    } else {
+        Err(format!(
+            "decision slug {slug:?} must look like adr-YYYY-NNN: four digits of the year, three of the number"
+        ))
+    }
+}
 
 /// Разбирает `id = "…"` и необязательный `mode = "…"`.
 fn check_args(args: TokenStream) -> Result<(), Rejection> {

@@ -2,6 +2,7 @@
 //! ответы из дерева реестра, без обхода каталогов и текстового поиска.
 
 use super::form::{cap_text, json_string, MAP_LIMIT};
+use super::governed;
 use super::{all_records, record_not_found, records, scan_args};
 use crate::format::Format;
 use crate::work::{refused, stage_text, usage, Context, Refusal};
@@ -177,6 +178,8 @@ pub(super) fn refs(args: &[OsString]) -> Result<u8, Refusal> {
         }
     }
 
+    let places = governed::places(&context, &id)?;
+
     match scan.format {
         Format::Xml => {
             return Err(usage(
@@ -209,12 +212,22 @@ pub(super) fn refs(args: &[OsString]) -> Result<u8, Refusal> {
                     json_string(source)
                 ));
             }
+            out.push_str("], \"code\": [");
+            for (i, (file, line)) in places.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                out.push_str(&format!(
+                    "{{\"file\": {}, \"line\": {line}}}",
+                    json_string(file)
+                ));
+            }
             out.push_str("]}\n");
             println!("{out}");
         }
         Format::Text => {
             println!("record {id}");
-            if outgoing.is_empty() && incoming.is_empty() {
+            if outgoing.is_empty() && incoming.is_empty() && places.is_empty() {
                 println!("no references");
             }
             for (kind, target) in &outgoing {
@@ -222,6 +235,9 @@ pub(super) fn refs(args: &[OsString]) -> Result<u8, Refusal> {
             }
             for (kind, source) in &incoming {
                 println!("  <- {kind} {source}");
+            }
+            for (file, line) in &places {
+                println!("  <- code {file}:{line}");
             }
         }
     }

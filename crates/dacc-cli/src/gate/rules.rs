@@ -44,6 +44,7 @@ impl Gate {
     /// Известный долг члена сверяется строгим храповиком `dacc-rules` (решение 40):
     /// рост меры, молчаливое уменьшение, погашенная запись остаются ошибками.
     #[dacc_derive::doc_anchor(id = "baseline-ratchet")]
+    #[dacc_derive::governed_by("adr-2026-060")]
     pub(super) fn rules(&mut self) -> Result<(), Fail> {
         let rules_path = self.tree.join(RULES_FILE);
         let records = self.tree.join(&self.config.doc).join("rule");
