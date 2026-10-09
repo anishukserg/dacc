@@ -30,6 +30,12 @@ enum Origin {
         rfc: String,
         limitation: String,
     },
+    /// Дефект без записи ограничения (решение 63): спецификация и текст
+    /// нарушенного обещания.
+    Defect {
+        rfc: String,
+        violated: String,
+    },
     Inquiry {
         question: String,
         produces: String,
@@ -51,6 +57,7 @@ struct OriginArgs {
     timebox: Option<String>,
     superseded: Option<String>,
     justification: Option<String>,
+    violated: Option<String>,
 }
 
 /// `cargo dacc work new <w-slug> --slice <s-slug> --title … --outcome …
@@ -155,6 +162,7 @@ impl WorkSpec {
         let mut timebox = None;
         let mut superseded = None;
         let mut justification = None;
+        let mut violated = None;
         let mut cycles = 1u32;
 
         let mut iter = words.iter();
@@ -179,6 +187,7 @@ impl WorkSpec {
                 "--timebox" => timebox = Some(value("--timebox")?.clone()),
                 "--superseded" => superseded = Some(value("--superseded")?.clone()),
                 "--justification" => justification = Some(value("--justification")?.clone()),
+                "--violated" => violated = Some(value("--violated")?.clone()),
                 "--cycles" => {
                     let raw = value("--cycles")?;
                     cycles = raw
@@ -228,6 +237,7 @@ impl WorkSpec {
                 timebox,
                 superseded,
                 justification,
+                violated,
             },
         )?;
 
@@ -281,6 +291,11 @@ impl WorkSpec {
                 ident(rfc),
                 ident(limitation)
             ),
+            Origin::Defect { rfc, violated } => format!(
+                "WorkOrigin::Defect {{ specification: crate::rfc::{}, violated: NonEmptyStr::new({}) }}",
+                ident(rfc),
+                rust_string(violated)
+            ),
             Origin::Inquiry {
                 question,
                 produces,
@@ -330,6 +345,17 @@ fn parse_origin(
                 .clone()
                 .ok_or_else(|| usage(code::USAGE, "--origin divergence needs --limitation <l-slug>"))?,
         }),
+        Some("defect") => Ok(Origin::Defect {
+            rfc: args
+                .rfc
+                .clone()
+                .ok_or_else(|| usage(code::USAGE, "--origin defect needs --rfc <rfc-slug>"))?,
+            violated: args
+                .violated
+                .clone()
+                .filter(|text| !text.trim().is_empty())
+                .ok_or_else(|| usage(code::USAGE, "--origin defect needs a non-empty --violated <text>"))?,
+        }),
         Some("inquiry") => {
             let produces = args
                 .produces
@@ -363,7 +389,7 @@ fn parse_origin(
         Some(other) => Err(usage(
             code::USAGE,
             format!(
-                "--origin is decision, specification, divergence, inquiry, retirement, obligation or toil, not {other}"
+                "--origin is decision, specification, divergence, defect, inquiry, retirement, obligation or toil, not {other}"
             ),
         )),
         None => Err(usage(code::USAGE, "--origin is required")),

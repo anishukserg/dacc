@@ -26,9 +26,13 @@ this file is fresh. Do not edit it by hand — the generator is the source.
 - Commits go through `cargo dacc commit -F <message-file> -- <paths>`: the
   subject is `[TYPE](scope): summary`, and the trailer is
   `Dacc-Work: w-slug`.
+- A defect fix takes the origin `WorkOrigin::Defect { specification,
+  violated }` — no `limitation!` record is needed (that record is for
+  limitations you want listed): `cargo dacc work new <w-slug> --origin
+  defect --rfc <rfc-slug> --violated "<the broken promise>" …`.
 - `cargo dacc work land <w-slug>` lands with a proof on the tree; a defect
-  fix — the Divergence origin — or an irreversible change lands only with
-  `--red-before <test>`; `--mutation-proof <check>` and
+  fix — the Defect or Divergence origin — or an irreversible change lands
+  only with `--red-before <test>`; `--mutation-proof <check>` and
   `--anti-vacuum <subject>` state the other anti-vacuous proofs.
 - A slice closes on its outcome: `cargo dacc slice close <s-slug>`.
 

@@ -36,6 +36,7 @@ const VALUE_FLAGS: &[&str] = &[
     "--timebox",
     "--superseded",
     "--justification",
+    "--violated",
     "--cycles",
 ];
 

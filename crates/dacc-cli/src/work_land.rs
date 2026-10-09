@@ -95,7 +95,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
     // w-evidence-land): дефект — происхождение Divergence — или необратимое
     // изменение не приземляются без вида доказательства RedBefore.
     let needs_red_before =
-        work.divergence || matches!(work.radius.as_deref(), Some("persistent" | "irreversible"));
+        work.defect || matches!(work.radius.as_deref(), Some("persistent" | "irreversible"));
     if needs_red_before
         && !proofs
             .iter()

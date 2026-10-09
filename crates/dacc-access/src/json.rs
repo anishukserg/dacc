@@ -175,6 +175,9 @@ fn origin_name(origin: &WorkOrigin) -> String {
         WorkOrigin::Divergence { specification, .. } => {
             format!("divergence {}", specification.as_str())
         }
+        WorkOrigin::Defect { specification, .. } => {
+            format!("defect {}", specification.as_str())
+        }
         WorkOrigin::Inquiry { .. } => "inquiry".to_owned(),
         WorkOrigin::Retirement(r) => format!("retirement {}", r.as_str()),
         WorkOrigin::Obligation(r) => format!("obligation {}", r.as_str()),

@@ -63,6 +63,20 @@ fn renders_an_obligation_work_file() {
 }
 
 #[test]
+fn renders_a_defect_work_file() {
+    let text = spec(Origin::Defect {
+        rfc: "rfc-2026-002".to_owned(),
+        violated: "обещание \"нарушено\"".to_owned(),
+    })
+    .render();
+    assert!(
+        text.contains("origin: WorkOrigin::Defect { specification: crate::rfc::rfc_2026_002, violated: NonEmptyStr::new(\"обещание \\\"нарушено\\\"\") },"),
+        "{text}"
+    );
+    assert!(!text.contains("limitation"), "{text}");
+}
+
+#[test]
 fn escapes_quotes_backslashes_and_newlines() {
     assert_eq!(rust_string("a\"b"), "\"a\\\"b\"");
     assert_eq!(rust_string("a\\b"), "\"a\\\\b\"");

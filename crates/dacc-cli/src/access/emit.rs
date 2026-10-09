@@ -103,9 +103,13 @@ pub(crate) fn directives(config: &crate::config::Config) -> String {
          - Commits go through `cargo dacc commit -F <message-file> -- <paths>`: the\n\
          \x20 subject is `[TYPE](scope): summary`, and the trailer is\n\
          \x20 `Dacc-Work: w-slug`.\n\
+         - A defect fix takes the origin `WorkOrigin::Defect { specification,\n\
+         \x20 violated }` — no `limitation!` record is needed (that record is for\n\
+         \x20 limitations you want listed): `cargo dacc work new <w-slug> --origin\n\
+         \x20 defect --rfc <rfc-slug> --violated \"<the broken promise>\" …`.\n\
          - `cargo dacc work land <w-slug>` lands with a proof on the tree; a defect\n\
-         \x20 fix — the Divergence origin — or an irreversible change lands only with\n\
-         \x20 `--red-before <test>`; `--mutation-proof <check>` and\n\
+         \x20 fix — the Defect or Divergence origin — or an irreversible change lands\n\
+         \x20 only with `--red-before <test>`; `--mutation-proof <check>` and\n\
          \x20 `--anti-vacuum <subject>` state the other anti-vacuous proofs.\n\
          - A slice closes on its outcome: `cargo dacc slice close <s-slug>`.\n\n\
          ## Product settings\n\n",

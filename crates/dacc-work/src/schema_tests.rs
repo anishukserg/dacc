@@ -233,6 +233,33 @@ mod cases {
         assert!(!limitations_declared(&limitations, &[&other]));
     }
 
+    /// Defect не ссылается на ограничение: он не объявляет ни одного, а радиус
+    /// выше Local ему доступен (потолок только у Toil).
+    #[test]
+    fn a_defect_work_declares_no_limitation() {
+        let limitation = Limitation {
+            id: "l-fix-x",
+            title: NonEmptyStr::new("Ограничение"),
+            violated: NonEmptyStr::new("фактическое расходится с заявленным"),
+        };
+        let defect = WorkItem {
+            id: "w-001",
+            title: NonEmptyStr::new("Починка дефекта"),
+            slice: SliceRef::__from_scan("s-003"),
+            origin: WorkOrigin::Defect {
+                specification: RfcRef::__from_scan("rfc-2026-002"),
+                violated: NonEmptyStr::new("обещание нарушено"),
+            },
+            taxon: Subsystem::Core,
+            radius: BlastRadius::Crate,
+            outcome: NonEmptyStr::new("готово"),
+        };
+        assert!(!limitations_declared(&[&limitation], &[&defect]));
+        assert!(limitations_declared(&[], &[&defect]));
+        assert!(toil_within_local_radius(&defect));
+        assert!(defect.origin.lands_code());
+    }
+
     /// Рутина не может объявить радиус выше Local: правило выражает тип, а
     /// проверяет его компилятор. Не-Toil происхождение радиус не ограничивает.
     #[test]

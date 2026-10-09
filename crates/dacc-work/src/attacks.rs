@@ -237,3 +237,31 @@
 //!     [dacc_work::DebtDischarge::ByWork(work), dacc_work::DebtDischarge::ByDebt(debt)]
 //! }
 //! ```
+//!
+//! ## Дефект без названного нарушенного обещания
+//!
+//! Defect не требует записи `limitation!`, но нарушенное обещание обязано быть
+//! названо прямо в работе (решение 63): пустое `violated` — ошибка вычисления
+//! константы, а не находка валидатора.
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::{NonEmptyStr, RfcRef};
+//! use dacc_work::WorkOrigin;
+//! static ORIGIN: WorkOrigin = WorkOrigin::Defect {
+//!     specification: RfcRef::__from_scan("rfc-2026-001"),
+//!     violated: NonEmptyStr::new(""),
+//! };
+//! ```
+//!
+//! Контроль — то же происхождение с названным обещанием собирается и
+//! приземляет код:
+//!
+//! ```
+//! use dacc_core::{NonEmptyStr, RfcRef};
+//! use dacc_work::WorkOrigin;
+//! static ORIGIN: WorkOrigin = WorkOrigin::Defect {
+//!     specification: RfcRef::__from_scan("rfc-2026-001"),
+//!     violated: NonEmptyStr::new("значение должно быть положительным"),
+//! };
+//! assert!(ORIGIN.lands_code());
+//! ```

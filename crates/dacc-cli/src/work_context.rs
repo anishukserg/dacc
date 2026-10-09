@@ -106,15 +106,25 @@ impl Context {
 // Разбор записей реестра — в модуле `crate::record`: значениями полей, в
 // одном месте на инструмент (работа w-access-split).
 
+/// Происхождение — `WorkOrigin::Divergence` или `WorkOrigin::Defect`: имя
+/// читается до первой фигурной скобки, чтобы текст нарушенного обещания не
+/// менял вердикт.
+fn origin_is_defect(value: &str) -> bool {
+    let value = flat(value);
+    let name = value.split('{').next().unwrap_or("").trim();
+    name.ends_with("WorkOrigin::Divergence") || name.ends_with("WorkOrigin::Defect")
+}
+
 /// То, что команды читают из текста файла работы или среза.
 pub(crate) struct Record {
     pub(crate) title: String,
     pub(crate) slice: Option<String>,
     pub(crate) area: Option<String>,
     pub(crate) radius: Option<String>,
-    /// Происхождение Divergence — расхождение есть дефект: его починка без
-    /// RedBefore не приземляется.
-    pub(crate) divergence: bool,
+    /// Происхождение Divergence или Defect — расхождение есть дефект: его
+    /// починка без RedBefore не приземляется (решение 63: Defect не требует
+    /// записи limitation!, но доказательство то же).
+    pub(crate) defect: bool,
     /// Обязательство происхождения `WorkOrigin::Obligation` — slug записи,
     /// погашение которой приземляет эта работа (решение 35).
     pub(crate) obligation: Option<String>,
@@ -143,8 +153,7 @@ impl Record {
             radius: field_value(&fields, "radius")
                 .and_then(last_ident)
                 .map(|radius| radius.to_lowercase()),
-            divergence: field_value(&fields, "origin")
-                .is_some_and(|value| flat(value).contains("Divergence")),
+            defect: field_value(&fields, "origin").is_some_and(origin_is_defect),
             obligation: field_value(&fields, "origin").and_then(obligation_ref),
             specification: field_value(&fields, "specification").and_then(last_ident),
         }
@@ -182,8 +191,22 @@ mod tests {
         let defect = Record::parse(
             "dacc_work::work!(\"w-x\",\n    origin: WorkOrigin::Divergence { specification: crate::rfc::rfc_2026_002, limitation: crate::limitation::l_x },\n);",
         );
-        assert!(defect.divergence);
+        assert!(defect.defect);
         let plain = Record::parse("dacc_work::work!(\"w-x\",\n    radius: BlastRadius::Local,\n);");
-        assert!(!plain.divergence);
+        assert!(!plain.defect);
+    }
+
+    /// Происхождение Defect даёт тот же признак, а слово «Defect» в тексте
+    /// чужого происхождения его не даёт.
+    #[test]
+    fn record_parses_defect() {
+        let defect = Record::parse(
+            "dacc_work::work!(\"w-x\",\n    origin: WorkOrigin::Defect { specification: crate::rfc::rfc_2026_002, violated: NonEmptyStr::new(\"x\") },\n);",
+        );
+        assert!(defect.defect);
+        let toil = Record::parse(
+            "dacc_work::work!(\"w-x\",\n    origin: WorkOrigin::Toil { justification: NonEmptyStr::new(\"Defect Divergence\") },\n);",
+        );
+        assert!(!toil.defect);
     }
 }
