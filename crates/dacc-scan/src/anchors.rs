@@ -356,11 +356,15 @@ pub fn emit_anchor_refs(anchors: &[ScannedAnchor]) -> String {
 }
 
 /// Точка входа разметки кода (решение 27): скан исходников с `#[doc_anchor]` и
-/// запись констант-ссылок в `anchors.rs`. Перезапуск по изменению исходников
-/// объявляет потребительский build.rs.
+/// запись констант-ссылок в `anchors.rs`. Сама же объявляет Cargo перезапуск
+/// build.rs по изменению каждого сканируемого каталога: без этого удалённая
+/// разметка оставила бы в сборке устаревшую константу до чистой сборки.
 pub fn emit_anchors(src_dirs: &[&Path], out_dir: &Path) -> Result<(), super::ScanError> {
     let anchors = scan_anchors(src_dirs)?;
     fs::write(out_dir.join("anchors.rs"), emit_anchor_refs(&anchors))
         .map_err(|error| super::ScanError::Io(format!("anchors.rs: {error}")))?;
+    for dir in src_dirs {
+        crate::rerun::declare_rerun(dir);
+    }
     Ok(())
 }

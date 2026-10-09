@@ -19,6 +19,7 @@ pub mod anchors;
 pub mod baseline;
 pub mod journal;
 pub mod plan;
+mod rerun;
 pub use anchors::{emit_anchor_refs, emit_anchors, scan_anchors, AnchorMode, ScannedAnchor};
 
 use std::{collections::HashSet, fmt::Write as _, fs, path::Path};
@@ -797,26 +798,12 @@ pub fn emit_registry(
     )?;
     write_file(out_dir, "journal.rs", &journal)?;
 
-    write_file(out_dir, "commit.rs", &commit_constant())?;
+    write_file(out_dir, "commit.rs", &rerun::commit_constant(registry_dir))?;
 
-    for dir in [
-        "adr",
-        "rfc",
-        "thrust",
-        "slice",
-        "work",
-        "obligation",
-        "limitation",
-        "upgrade",
-        "invariant",
-        "review",
-        "guarantee",
-        "level",
-        "admission",
-        "journal",
-        "journal.toml",
-    ] {
-        println!("cargo::rerun-if-changed={dir}");
+    // Как только build.rs объявил хоть один перезапуск, Cargo перестаёт следить
+    // за всем пакетом: объявлено должно быть всё, от чего зависит порождение.
+    for path in rerun::registry_rerun_paths(registry_dir, src_dirs) {
+        rerun::declare_rerun(&path);
     }
     Ok(())
 }
@@ -826,18 +813,4 @@ mod tests;
 
 fn write_file(out_dir: &Path, name: &str, text: &str) -> Result<(), ScanError> {
     fs::write(out_dir.join(name), text).map_err(|error| ScanError::Io(format!("{name}: {error}")))
-}
-
-/// Коммит, из которого собран реестр; вне репозитория git — неизвестен.
-fn commit_constant() -> String {
-    let commit = std::process::Command::new("git")
-        .args(["rev-parse", "HEAD"])
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
-        .unwrap_or_default();
-    format!(
-        "/// The git commit this registry was built from.\npub static COMMIT: &str = {commit:?};\n"
-    )
 }

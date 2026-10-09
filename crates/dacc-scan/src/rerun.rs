@@ -1,0 +1,98 @@
+//! Перезапуск build.rs потребителя: от чего зависит порождение. Как только
+//! build.rs объявил хоть один `cargo::rerun-if-changed`, Cargo перестаёт следить
+//! за всем пакетом, поэтому объявлено должно быть всё, что читает скан, — иначе
+//! удалённая разметка кода оставит в сборке устаревшую константу.
+
+use std::path::{Path, PathBuf};
+
+/// Коммит, из которого собран реестр; вне репозитория git — неизвестен.
+pub(crate) fn commit_constant(dir: &Path) -> String {
+    let commit = git_output(dir, &["rev-parse", "HEAD"]).unwrap_or_default();
+    format!(
+        "/// The git commit this registry was built from.\npub static COMMIT: &str = {commit:?};\n"
+    )
+}
+
+/// Объявляет Cargo перезапуск build.rs при изменении `path`. Для каталога
+/// Cargo сравнивает время изменения всех файлов внутри.
+pub(crate) fn declare_rerun(path: &Path) {
+    println!("cargo::rerun-if-changed={}", path.display());
+}
+
+/// От чего зависит порождение реестра: каталоги и журнал реестра (относительно
+/// `registry_dir`, а не текущего каталога), сканируемые исходники и состояние
+/// репозитория, от которого зависит `COMMIT`.
+pub(crate) fn registry_rerun_paths(registry_dir: &Path, src_dirs: &[&Path]) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = [
+        "adr",
+        "rfc",
+        "thrust",
+        "slice",
+        "work",
+        "obligation",
+        "limitation",
+        "upgrade",
+        "invariant",
+        "review",
+        "guarantee",
+        "level",
+        "admission",
+        "journal",
+        "journal.toml",
+    ]
+    .iter()
+    .map(|name| registry_dir.join(name))
+    .collect();
+    paths.extend(src_dirs.iter().map(|dir| dir.to_path_buf()));
+    paths.extend(head_rerun_paths(registry_dir));
+    paths
+}
+
+/// Вывод git в `dir`: `None`, если git не запустился, отказал (вне репозитория)
+/// или ничего не напечатал.
+fn git_output(dir: &Path, args: &[&str]) -> Option<String> {
+    let output = std::process::Command::new("git")
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
+    Some(String::from_utf8_lossy(&output.stdout).trim().to_owned()).filter(|text| !text.is_empty())
+}
+
+/// Путь внутри каталога репозитория, как его разрешает git: в связанном
+/// рабочем дереве `HEAD` лежит в каталоге рабочего дерева, а ссылки и
+/// `packed-refs` — в общем каталоге.
+fn git_path(dir: &Path, name: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(git_output(dir, &["rev-parse", "--git-path", name])?);
+    Some(if path.is_relative() {
+        dir.join(path)
+    } else {
+        path
+    })
+}
+
+/// Файлы, которые меняет коммит: `HEAD`, ветка, на которую он указывает, и
+/// `packed-refs`. Вне репозитория — пусто. Cargo считает отсутствующий файл
+/// всегда изменённым и перезапускал бы скан на каждой сборке, поэтому вместо
+/// отсутствующего файла (ветка лежит только в `packed-refs`) следим за ближайшим
+/// существующим предком: новый коммит создаст файл внутри него.
+pub(crate) fn head_rerun_paths(dir: &Path) -> Vec<PathBuf> {
+    let Some(head) = git_path(dir, "HEAD") else {
+        return Vec::new();
+    };
+    let mut paths = vec![head];
+    if let Some(branch) = git_output(dir, &["symbolic-ref", "-q", "HEAD"]) {
+        paths.extend(git_path(dir, &branch));
+    }
+    paths.extend(git_path(dir, "packed-refs"));
+    paths
+        .iter()
+        .filter_map(|path| path.ancestors().find(|ancestor| ancestor.exists()))
+        .map(Path::to_path_buf)
+        .collect()
+}
+
+#[cfg(test)]
+#[path = "rerun_tests.rs"]
+mod rerun_tests;
