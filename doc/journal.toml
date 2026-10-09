@@ -3249,3 +3249,7 @@ work = "w-workspace-snapshot"
 at = "2026-10-09T13:29:49Z"
 commit = "e927cb45ec210258bc3e6b7fe5d8b5774826bf34"
 tree = "5392958a85263b830da6205cc66acc6d7d0bb56f"
+[[events]]
+event = "closed"
+slice = "s-workspace-snapshot"
+at = "2026-10-09T13:30:44Z"
