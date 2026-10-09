@@ -95,3 +95,23 @@ fn ci_workflows_neither_trust_nor_silence_themselves() {
         problems.join("\n")
     );
 }
+
+/// Покрытие считается и публикуется своими силами (работа w-coverage-badge):
+/// ни загрузчика codecov, ни секрета внешнего сервиса в исполняемых строках
+/// workflow нет.
+#[test]
+fn ci_workflows_do_not_depend_on_codecov() {
+    let mut problems = Vec::new();
+    for (name, text) in workflows() {
+        for line in code_lines(&text) {
+            if line.to_ascii_lowercase().contains("codecov") {
+                problems.push(format!("{name}: ссылка на codecov: {}", line.trim()));
+            }
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "внешний сервис покрытия в CI:\n{}",
+        problems.join("\n")
+    );
+}
