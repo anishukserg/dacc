@@ -291,3 +291,64 @@ fn explicit_tree_is_checked_instead_of_the_working_tree() {
     assert_eq!(run.code, 2, "{}", run.output());
     assert!(run.verdict().contains("extra argument"), "{}", run.output());
 }
+
+#[test]
+fn stale_directives_are_refused() {
+    // Свежесть директив агентов проверяет и калитка, а не только
+    // `emit all --check`: устаревший AGENTS.md не проходит коммит.
+    let repo = TempRepo::new("gate-directives-stale");
+    repo.write("AGENTS.md", "# Agent directives\n\nустарело\n");
+    let run = repo.tool(&["gate"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.verdict().starts_with("GATE FAIL: directives"),
+        "{}",
+        run.output()
+    );
+}
+
+#[test]
+fn fresh_directives_pass_and_the_gate_goes_on() {
+    let repo = TempRepo::new("gate-directives-fresh");
+    let emit = repo.tool(&["emit", "all"]);
+    assert_eq!(emit.code, 0, "{}", emit.output());
+    let run = repo.tool(&["gate"]);
+    // Директивы свежие: калитка дошла до проверки манифеста.
+    assert!(
+        run.verdict()
+            .starts_with("GATE FAIL: no Cargo.toml in the tree"),
+        "{}",
+        run.output()
+    );
+}
+
+#[test]
+fn missing_directives_are_a_skipped_step_not_a_passed_one() {
+    let repo = TempRepo::new("gate-directives-missing");
+    let run = repo.tool(&["gate"]);
+    assert!(
+        run.stdout.contains("directives: no AGENTS.md"),
+        "{}",
+        run.output()
+    );
+    assert!(
+        run.verdict()
+            .starts_with("GATE FAIL: no Cargo.toml in the tree"),
+        "{}",
+        run.output()
+    );
+}
+
+#[test]
+fn the_journal_gate_does_not_check_directives() {
+    // Коммит только журнала не меняет ни AGENTS.md, ни настройку: дерево без
+    // журнала уже прошло калитку, и устаревшие директивы его не останавливают.
+    let repo = TempRepo::new("gate-directives-journal-only");
+    repo.write("AGENTS.md", "# Agent directives\n\nустарело\n");
+    let run = repo.tool(&["gate", "--journal-only"]);
+    assert!(
+        !run.verdict().starts_with("GATE FAIL: directives"),
+        "{}",
+        run.output()
+    );
+}
