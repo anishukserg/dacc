@@ -1,0 +1,230 @@
+//! Вердикт калитки: структурный успех и отказ с кодом причины.
+
+use crate::code::{self, Code};
+use crate::format;
+
+/// Отказ калитки: шаг, стабильный код причины и код возврата.
+pub(super) struct Fail {
+    pub(super) step: String,
+    pub(super) refusal: Code,
+    pub(super) exit_code: u8,
+}
+
+impl Fail {
+    /// Человекочитаемый вердикт отказа: текст шага и код причины рядом.
+    pub(super) fn text(&self) -> String {
+        format!("GATE FAIL: {} [{}]", self.step, self.refusal)
+    }
+
+    /// Машинный вердикт отказа: код причины, шаг и код возврата полями.
+    pub(super) fn json(&self) -> String {
+        format!(
+            "{{\"ok\":false,\"code\":{},\"step\":{},\"exit_code\":{}}}",
+            format::string(self.refusal),
+            format::string(&self.step),
+            self.exit_code
+        )
+    }
+}
+
+/// Структурный вердикт калитки (решение 22): поля, а не предложение.
+pub struct Verdict {
+    /// Число пройденных шагов.
+    pub passed: usize,
+    /// Общее число шагов.
+    pub total: usize,
+    /// Невыполненные шаги (без предмета проверки).
+    pub skipped: Vec<&'static str>,
+    /// Полная калитка: число прошедших атак.
+    pub attacks: Option<usize>,
+    /// Полная калитка: минимальный тулчейн, на котором проверяли.
+    pub msrv: Option<String>,
+    /// Полная калитка: число прошедших атак на минимальном тулчейне.
+    pub msrv_attacks: Option<usize>,
+    /// Калитка журнала: дерево без журнала уже проверено.
+    pub journal_only: bool,
+}
+
+impl Verdict {
+    /// Человекочитаемый вердикт: `GATE OK (<n> of <m>; …)`. Когда шаги не
+    /// выполнялись, счёт не обещает полного числа шагов — он явно называет
+    /// «K not run», чтобы знаменатель не читался как «все шаги проверены».
+    pub fn text(&self) -> String {
+        let count = if self.skipped.is_empty() {
+            format!("{} of {}", self.passed, self.total)
+        } else {
+            format!(
+                "{} of {}, {} not run",
+                self.passed,
+                self.total,
+                self.skipped.len()
+            )
+        };
+        let mut verdict = if self.journal_only {
+            format!(
+                "GATE OK ({count}; journal only — the tree without the journal is already checked"
+            )
+        } else if let (Some(msrv), Some(msrv_attacks)) = (&self.msrv, &self.msrv_attacks) {
+            format!(
+                "GATE OK ({count}; attacks {}, on {} — {}",
+                self.attacks.unwrap_or(0),
+                msrv,
+                msrv_attacks
+            )
+        } else {
+            // Ярус коммита (решение 33): атаки есть, MSRV не проверялся.
+            format!("GATE OK ({count}; attacks {}", self.attacks.unwrap_or(0))
+        };
+        if !self.skipped.is_empty() {
+            verdict.push_str("; not run: ");
+            verdict.push_str(&self.skipped.join(", "));
+        }
+        verdict.push(')');
+        verdict
+    }
+
+    /// Машинный вердикт: пройденные и общее число шагов, атаки, тулчейн и
+    /// невыполненные шаги полями. `msrv` и `msrv_attacks` есть только у полного
+    /// яруса (решение 33): ярус коммита их не несёт, и поля отсутствуют.
+    pub fn json(&self) -> String {
+        let mut verdict = format!(
+            "{{\"ok\":true,\"passed\":{},\"total\":{}",
+            self.passed, self.total
+        );
+        if self.journal_only {
+            verdict.push_str(",\"journal_only\":true");
+        } else {
+            verdict.push_str(&format!(",\"attacks\":{}", self.attacks.unwrap_or(0)));
+            if let Some(msrv) = &self.msrv {
+                verdict.push_str(&format!(",\"msrv\":{}", format::string(msrv)));
+            }
+            if let Some(msrv_attacks) = self.msrv_attacks {
+                verdict.push_str(&format!(",\"msrv_attacks\":{msrv_attacks}"));
+            }
+        }
+        if !self.skipped.is_empty() {
+            verdict.push_str(",\"skipped\":[");
+            verdict.push_str(
+                &self
+                    .skipped
+                    .iter()
+                    .map(|step| format::string(step))
+                    .collect::<Vec<_>>()
+                    .join(","),
+            );
+            verdict.push(']');
+        }
+        verdict.push('}');
+        verdict
+    }
+}
+
+/// Шаг упал.
+pub(super) fn fail(step: impl Into<String>) -> Fail {
+    Fail {
+        step: step.into(),
+        refusal: code::STEP_FAILED,
+        exit_code: 1,
+    }
+}
+
+/// Калитку не из чего или нечем выполнить.
+pub(super) fn start_fail(step: impl Into<String>) -> Fail {
+    Fail {
+        step: step.into(),
+        refusal: code::START_ERROR,
+        exit_code: 2,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gate::{DACC_TOTAL, FULL_TIER_STEPS, JOURNAL_ONLY_TOTAL};
+
+    /// Снимок обеих форм вердикта полной калитки (решение 22): проза для
+    /// человека, поля для машины.
+    #[test]
+    fn verdict_renders_prose_and_json_fields() {
+        let verdict = Verdict {
+            passed: 11,
+            total: DACC_TOTAL,
+            skipped: vec!["external names", "markdown links"],
+            attacks: Some(20),
+            msrv: Some("1.83.0".to_owned()),
+            msrv_attacks: Some(20),
+            journal_only: false,
+        };
+        assert_eq!(
+            verdict.text(),
+            "GATE OK (11 of 16, 2 not run; attacks 20, on 1.83.0 — 20; not run: external names, markdown links)"
+        );
+        assert_eq!(
+            verdict.json(),
+            "{\"ok\":true,\"passed\":11,\"total\":16,\"attacks\":20,\"msrv\":\"1.83.0\",\"msrv_attacks\":20,\"skipped\":[\"external names\",\"markdown links\"]}"
+        );
+    }
+
+    /// Ярус коммита (решение 33): атаки есть, MSRV не проверялся — проза не
+    /// называет тулчейн, JSON не несёт `msrv` и `msrv_attacks`.
+    #[test]
+    fn commit_tier_verdict_omits_msrv() {
+        let verdict = Verdict {
+            passed: 8,
+            total: DACC_TOTAL - FULL_TIER_STEPS,
+            skipped: vec!["external names"],
+            attacks: Some(20),
+            msrv: None,
+            msrv_attacks: None,
+            journal_only: false,
+        };
+        assert_eq!(
+            verdict.text(),
+            "GATE OK (8 of 13, 1 not run; attacks 20; not run: external names)"
+        );
+        assert_eq!(
+            verdict.json(),
+            "{\"ok\":true,\"passed\":8,\"total\":13,\"attacks\":20,\"skipped\":[\"external names\"]}"
+        );
+    }
+
+    /// Калитка журнала не считает атаки и не называет тулчейн: JSON несёт
+    /// признак `journal_only`, а не пустые поля.
+    #[test]
+    fn journal_only_verdict_omits_attacks_and_msrv() {
+        let verdict = Verdict {
+            passed: 3,
+            total: JOURNAL_ONLY_TOTAL,
+            skipped: vec![],
+            attacks: None,
+            msrv: None,
+            msrv_attacks: None,
+            journal_only: true,
+        };
+        assert_eq!(
+            verdict.text(),
+            "GATE OK (3 of 4; journal only — the tree without the journal is already checked)"
+        );
+        assert_eq!(
+            verdict.json(),
+            "{\"ok\":true,\"passed\":3,\"total\":4,\"journal_only\":true}"
+        );
+    }
+    /// Отказ калитки: шаг и код возврата полями, рядом — стабильный код причины.
+    #[test]
+    fn fail_renders_step_and_code() {
+        let fail = Fail {
+            step: "cargo clippy -D warnings".to_owned(),
+            refusal: code::STEP_FAILED,
+            exit_code: 1,
+        };
+        assert_eq!(
+            fail.text(),
+            "GATE FAIL: cargo clippy -D warnings [step-failed]"
+        );
+        assert_eq!(
+            fail.json(),
+            "{\"ok\":false,\"code\":\"step-failed\",\"step\":\"cargo clippy -D warnings\",\"exit_code\":1}"
+        );
+    }
+}

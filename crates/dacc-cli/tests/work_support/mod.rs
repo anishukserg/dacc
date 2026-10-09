@@ -1,0 +1,83 @@
+//! Общие помощники сценариев команд work и slice: репозиторий с планом и
+//! журналом, минимальный крейт для полного яруса калитки, коммит починки.
+
+#![allow(dead_code)]
+
+use crate::common::{self, Run, TempRepo};
+
+/// Репозиторий с таксономией, срезом s-001, работами w-001 и w-002 в нём,
+/// каталогом журнала и хуком commit-msg.
+pub fn planned_repo(name: &str) -> TempRepo {
+    let repo = TempRepo::new(name);
+    repo.write(
+        "doc/taxonomy.rs",
+        "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli, Work],\n}\n",
+    );
+    repo.write(
+        "doc/slice/s-001.rs",
+        "dacc_work::slice!(1,\n    title: NonEmptyStr::new(\"Первый срез\"),\n    specification: crate::rfc::rfc_001,\n);\n",
+    );
+    repo.write(
+        "doc/invariant/i-001.rs",
+        "dacc_knowledge::invariant!(\"i-001\",\n    specification: crate::rfc::rfc_001,\n    status: InvariantStatus::Enforced(Enforced::Unrepresentable),\n    statement: NonEmptyStr::new(\"инвариант держится\"),\n    rationale: \"обоснование\",\n    enforced_by: &[crate::anchor::plan_ir],\n    tests: &[crate::anchor::plan_ir],\n);\n",
+    );
+    for (id, title) in [("w-001", "Первая работа"), ("w-002", "Вторая работа")]
+    {
+        repo.write(
+            &format!("doc/work/{id}.rs"),
+            &format!(
+                "dacc_work::work!(1,\n    title: NonEmptyStr::new(\"{title}\"),\n    slice: crate::slice::s-001,\n    taxon: taxon!(Subsystem, Cli),\n);\n"
+            ),
+        );
+    }
+    repo.write(
+        "doc/admission/a-maintainer.rs",
+        "dacc_work::admission!(\"a-maintainer\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"сопровождающий\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
+    );
+    repo.write("doc/journal/README.md", "журнал\n");
+    repo.executable(
+        "hooks/commit-msg",
+        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
+    );
+    repo.git(&["config", "core.hooksPath", "hooks"]);
+    repo.git(&["add", "-A"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "-m",
+        "[CHORE](cli): база",
+        "-m",
+        "Dacc-Work: w-001",
+    ]);
+    // Приземление сверяется с правом landing профиля: сценарии приземляют
+    // работы под профилем с полным набором прав (работа w-landing-right-enforced).
+    repo.set_executor("a-maintainer");
+    repo
+}
+
+/// Минимальный крейт, на котором полный ярус калитки проходит.
+pub fn minimal_crate(repo: &TempRepo) {
+    for (path, text) in common::minimal_crate_files() {
+        repo.write(path, text);
+    }
+}
+
+/// Коммит починки w-003: библиотека получает `fixed()`, тестовый файл — тест
+/// на неё; родитель без `fixed()` тест не собирает, и тот красен до починки.
+pub fn fix_commit(repo: &TempRepo, subject: &str, tests: &str) {
+    repo.write("tests/probe.rs", tests);
+    repo.write(
+        "src/lib.rs",
+        "//! Probe crate for the full gate.\n\n/// Починено.\npub fn fixed() -> bool {\n    true\n}\n",
+    );
+    repo.commit_work(subject, "w-003");
+}
+
+pub fn state_of(repo: &TempRepo, id: &str) -> String {
+    repo.tool(&["work", "state", id]).stdout
+}
+
+pub fn assert_ok(run: &Run) {
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert!(run.verdict().starts_with("COMMIT OK "), "{}", run.output());
+}

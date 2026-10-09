@@ -26,9 +26,10 @@
 
 use crate::code;
 use crate::config::Config;
+use crate::gate::call_scan::calls_check_crate;
 use crate::git;
 use crate::message::Problem;
-use crate::record::{field_value, flat, record_fields, strip_comments};
+use crate::record::{field_value, flat, record_fields};
 use crate::workspace;
 use dacc_rules::{AllowEntry, Rule};
 use std::path::Path;
@@ -356,34 +357,6 @@ fn members(snapshot: &str) -> Vec<(String, String, String)> {
             (root != "-").then(|| (name.to_owned(), dir.to_owned(), root.to_owned()))
         })
         .collect()
-}
-
-/// Есть ли в тексте вызов `check_crate!(` вне комментариев и строк. Имя с
-/// приставкой (`my_check_crate!(`) — не вызов.
-fn calls_check_crate(text: &str) -> bool {
-    const CALL: &str = "check_crate!(";
-    let chars: Vec<char> = strip_comments(text).chars().collect();
-    let mut code = String::new();
-    let mut i = 0;
-    while i < chars.len() {
-        if chars[i] == '"' {
-            i += 1;
-            while i < chars.len() && chars[i] != '"' {
-                i += if chars[i] == '\\' { 2 } else { 1 };
-            }
-            i += 1;
-            code.push(' ');
-        } else {
-            code.push(chars[i]);
-            i += 1;
-        }
-    }
-    code.match_indices(CALL).any(|(at, _)| {
-        !code[..at]
-            .chars()
-            .next_back()
-            .is_some_and(|c| c.is_alphanumeric() || c == '_')
-    })
 }
 
 /// Пути, которые меняет коммит: для индекса — против HEAD, для коммита — против

@@ -1,0 +1,191 @@
+//! Запуск процессов калитки: cargo в дереве, журнал шага и показ отказа.
+
+use super::{fail, start_fail, Fail, Gate};
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus, Stdio};
+
+/// Сколько строк ошибок из журнала шага показывать при отказе.
+const ERROR_LINES: usize = 40;
+
+/// Сколько последних строк журнала шага показывать при отказе.
+const TAIL_LINES: usize = 12;
+
+/// cargo в каталоге `dir` с каталогом сборки `build`. Отсутствующий тулчейн —
+/// отказ, а не загрузка внутри хука.
+pub fn cargo_command(dir: &Path, build: &Path) -> Command {
+    let mut command = tree_command("cargo", dir);
+    command
+        .env("CARGO_TARGET_DIR", build)
+        .env("RUSTUP_AUTO_INSTALL", "0");
+    command
+}
+
+/// Программа, запускаемая калиткой в каталоге `dir`, с гигиеной окружения.
+///
+/// Переменные GIT_* хука снимаются: иначе запись дочернего git ушла бы в индекс
+/// коммита, ради которого запущен хук. RUSTUP_TOOLCHAIN тоже: rustup передаёт
+/// её всем дочерним процессам `cargo run` хука, и она перекрыла бы
+/// `rust-toolchain.toml` дерева — коммит, меняющий тулчейн, проверялся бы
+/// старым.
+pub(crate) fn tree_command(program: &str, dir: &Path) -> Command {
+    let mut command = Command::new(program);
+    command
+        .current_dir(dir)
+        .env_remove("RUSTUP_TOOLCHAIN")
+        .env_remove("RUSTUP_TOOLCHAIN_SOURCE");
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(key);
+        }
+    }
+    command
+}
+
+/// Установлена ли программа: она запускается и отвечает на `--version`.
+pub fn installed(program: &str) -> bool {
+    Command::new(program)
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Содержимое файла как текст; нечитаемый файл — пустая строка.
+pub fn read_lossy(path: &Path) -> String {
+    fs::read(path)
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default()
+}
+
+impl Gate {
+    /// cargo из дерева с каталогом сборки `build`.
+    pub(super) fn cargo(&self, build: &Path) -> Command {
+        cargo_command(&self.tree, build)
+    }
+
+    /// Каталог сборки рядом с основным: `target/gate-<суффикс>`.
+    pub(super) fn build_dir(&self, suffix: &str) -> PathBuf {
+        let mut name = self.target.clone().into_os_string();
+        name.push("-");
+        name.push(suffix);
+        PathBuf::from(name)
+    }
+
+    /// Запускает шаг с выводом в журнал; при отказе показывает строки ошибок и
+    /// хвост журнала. Возвращает путь журнала.
+    pub(super) fn cargo_step(
+        &mut self,
+        label: &str,
+        log: &str,
+        command: &mut Command,
+    ) -> Result<PathBuf, Fail> {
+        let log = self.target.join(format!("{log}.log"));
+        let status = run_logged(command, &log)?;
+        if !status.success() {
+            show_failure(&log);
+            let code = status
+                .code()
+                .map_or_else(|| "signal".to_owned(), |code| code.to_string());
+            return Err(fail(format!("{label} (code {code})")));
+        }
+        self.passed += 1;
+        Ok(log)
+    }
+}
+
+/// Запускает команду с выводом в журнал `log`.
+pub(super) fn run_logged(command: &mut Command, log: &Path) -> Result<ExitStatus, Fail> {
+    let not_opened =
+        |error: std::io::Error| start_fail(format!("log {} not opened: {error}", log.display()));
+    let out = File::create(log).map_err(not_opened)?;
+    let err = out.try_clone().map_err(not_opened)?;
+    command
+        .stdin(Stdio::null())
+        .stdout(out)
+        .stderr(err)
+        .status()
+        .map_err(|error| {
+            start_fail(format!(
+                "{} did not start: {error}",
+                command.get_program().to_string_lossy()
+            ))
+        })
+}
+
+/// Строки ошибок, затем хвост журнала и путь к нему.
+pub(super) fn show_failure(log: &Path) {
+    let text = read_lossy(log);
+    let lines: Vec<&str> = text.lines().collect();
+    for line in lines
+        .iter()
+        .filter(|line| is_error_line(line))
+        .take(ERROR_LINES)
+    {
+        println!("{line}");
+    }
+    for line in &lines[lines.len().saturating_sub(TAIL_LINES)..] {
+        println!("{line}");
+    }
+    println!("full output: {}", log.display());
+}
+
+/// Строка журнала cargo, которую стоит показать при отказе шага.
+fn is_error_line(line: &str) -> bool {
+    let tagged = ["error", "warning", "bug"].into_iter().any(|kind| {
+        let Some(rest) = line.strip_prefix(kind) else {
+            return false;
+        };
+        let rest = match rest.strip_prefix('[') {
+            Some(code) => match code.split_once(']') {
+                Some((code, rest))
+                    if !code.is_empty()
+                        && code
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') =>
+                {
+                    rest
+                }
+                _ => return false,
+            },
+            None => rest,
+        };
+        rest.starts_with(':')
+    });
+    tagged
+        || (line.starts_with("test ") && line.ends_with(" FAILED"))
+        || line.starts_with("---- ")
+        || line.starts_with("Diff in ")
+        || line.starts_with("Some expected error codes")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn error_lines_are_recognised() {
+        for line in [
+            "error[E0080]: evaluation of constant value failed",
+            "error[wildcard]: found 3 wildcard dependencies",
+            "error: could not compile `dacc-cli`",
+            "warning: unused import",
+            "bug[unresolved-workspace-dependency]: failed to resolve",
+            "test attacks::e1 ... FAILED",
+            "---- attacks::e1 stdout ----",
+            "Diff in /tree/src/lib.rs:3:",
+            "Some expected error codes were not found: [\"E0080\"]",
+        ] {
+            assert!(is_error_line(line), "{line}");
+        }
+        for line in [
+            "   Compiling dacc-core",
+            "errors: none",
+            "error[]: x",
+            "test x ... ok",
+        ] {
+            assert!(!is_error_line(line), "{line}");
+        }
+    }
+}
