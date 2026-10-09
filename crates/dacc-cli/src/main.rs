@@ -81,6 +81,7 @@ const USAGE: &str = "cargo dacc — commit rules and the DACC journal (decisions
   cargo dacc find <text> [--format json]
   cargo dacc brief [--format json]
   cargo dacc state [--format json]
+  cargo dacc status [--format json]
   cargo dacc board [--format json]
   cargo dacc drift [--format json]
   cargo dacc conformance [--format json]
@@ -122,6 +123,7 @@ fn main() -> ExitCode {
         "find" => access::run_find(rest),
         "brief" => access::run_brief(rest),
         "state" => access::run_state(rest),
+        "status" => access::run_status(rest),
         "board" => access::run_board(rest),
         "drift" => access::run_drift(rest),
         "conformance" => access::run_conformance(rest),

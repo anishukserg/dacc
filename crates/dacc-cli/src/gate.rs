@@ -86,7 +86,7 @@ mod freshness;
 mod journal;
 mod markdown;
 mod probe;
-mod rules;
+pub(crate) mod rules;
 mod runner;
 mod sequence;
 pub(crate) mod steps;

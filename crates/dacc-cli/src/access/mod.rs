@@ -17,6 +17,7 @@ mod map;
 mod place;
 mod registry;
 mod report;
+mod status;
 mod summary;
 
 use crate::code;
@@ -79,6 +80,13 @@ pub fn run_brief(args: &[OsString]) -> u8 {
 /// открытая работа. Потолок 2 КБ, усечение явное (RFC-0003).
 pub fn run_state(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), summary::state(args))
+}
+
+/// `cargo dacc status [--format json]` — положение одним вызовом: что в
+/// полёте, что устарело, нарушения правил, срезы к закрытию и следующая
+/// команда. Потолок 2 КБ, усечение явное (ADR-2026-064).
+pub fn run_status(args: &[OsString]) -> u8 {
+    finish_json(peek_format(args), status::run(args))
 }
 
 /// `cargo dacc board [--format json]` — что в работе прямо сейчас.

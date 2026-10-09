@@ -5,6 +5,9 @@ this file is fresh. Do not edit it by hand — the generator is the source.
 
 ## Navigation
 
+- `cargo dacc status [--format json]` — where you are in one call: works
+  and claims in flight, stale generated files, rule violations, slices
+  to close, and the one next command. Start here.
 - `cargo dacc map [--format json]` — the registry map: thrusts, slices,
   works with journal states, and counters.
 - `cargo dacc where --file <path> [--format json]` — a place in code: its

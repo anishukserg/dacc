@@ -19,25 +19,52 @@ pub(crate) fn close(id: &str, trailers: &[String]) -> Result<u8, Refusal> {
         }
     };
     let context = Context::open_for_write()?;
-    let slice = context.slice(id)?;
-    if let Some(file) = context.journal.closed_slices.get(&number) {
-        return Err(refused(
-            code::SLICE_ALREADY_CLOSED,
-            format!("slice {id} is already closed by event {file}"),
-        ));
-    }
-    let all = context.works()?;
-    check_obligations(&context, id, &number, &all)?;
-    let works: Vec<(String, Record)> = all
-        .into_iter()
-        .filter(|(_, work)| work.slice.as_deref() == Some(number.as_str()))
-        .collect();
+    let (slice, works) = check_closable(&context, id, &number)?;
     let Some((first, first_work)) = works.first() else {
         return Err(refused(
             code::SLICE_NO_WORKS,
             format!("slice {id} has no works"),
         ));
     };
+    let area = first_work.area(first)?;
+    let event = Event::new(Subject::Slice(number), time::now(), Kind::Closed);
+    let message = message(
+        &config::fill(&context.repo.config.subject_slice_closed, area, id),
+        &slice.title,
+        &format!("Dacc-Slice: {id}"),
+        trailers,
+    );
+    record_and_commit(&context.repo, vec![event], &message)
+}
+
+/// Срез можно закрыть: он в плане, не закрыт, обязательства погашены, у него
+/// есть работы и все завершены, контракт спецификации исполняется. Те же
+/// проверки исполняет `slice close` и показывает `status`; возвращает запись
+/// среза и его работы.
+pub(crate) fn check_closable(
+    context: &Context,
+    id: &str,
+    number: &str,
+) -> Result<(Record, Vec<(String, Record)>), Refusal> {
+    let slice = context.slice(id)?;
+    if let Some(file) = context.journal.closed_slices.get(number) {
+        return Err(refused(
+            code::SLICE_ALREADY_CLOSED,
+            format!("slice {id} is already closed by event {file}"),
+        ));
+    }
+    let all = context.works()?;
+    check_obligations(context, id, number, &all)?;
+    let works: Vec<(String, Record)> = all
+        .into_iter()
+        .filter(|(_, work)| work.slice.as_deref() == Some(number))
+        .collect();
+    if works.is_empty() {
+        return Err(refused(
+            code::SLICE_NO_WORKS,
+            format!("slice {id} has no works"),
+        ));
+    }
     let unfinished: Vec<String> = works
         .iter()
         .filter(|(n, _)| !context.journal.stage(n).is_finished())
@@ -52,16 +79,8 @@ pub(crate) fn close(id: &str, trailers: &[String]) -> Result<u8, Refusal> {
             ),
         ));
     }
-    check_contract(&context, id, &slice)?;
-    let area = first_work.area(first)?;
-    let event = Event::new(Subject::Slice(number), time::now(), Kind::Closed);
-    let message = message(
-        &config::fill(&context.repo.config.subject_slice_closed, area, id),
-        &slice.title,
-        &format!("Dacc-Slice: {id}"),
-        trailers,
-    );
-    record_and_commit(&context.repo, vec![event], &message)
+    check_contract(context, id, &slice)?;
+    Ok((slice, works))
 }
 
 /// Контракт спецификации имеет исполнителя (работа w-contract-close-gate):

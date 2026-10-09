@@ -12,6 +12,7 @@
 
 use super::call_scan::calls_check_crate;
 use super::{fail, Fail, Gate};
+use crate::config::Config;
 use crate::record;
 use dacc_rules::{AllowEntry, Rule};
 use std::collections::BTreeMap;
@@ -77,21 +78,11 @@ impl Gate {
         let rules = dacc_rules::parse_rules(&rules)
             .map_err(|error| fail(format!("rules: {RULES_FILE}: {error}")))?;
         let members = members(&read(&snapshot)?.unwrap_or_default())?;
-        let entries = self.components()?;
+        let entries = components(&self.tree, &self.config)?;
 
         let mut errors = Vec::new();
-        for member in &members {
-            let dir = self.tree.join(&member.dir);
-            let allow = allow(&dir, &member.name)?;
-            for line in check(&dir, &member.root, &rules, &allow) {
-                errors.push(format!("{}: {line}", member.name));
-            }
-            let ident = member.name.replace('-', "_");
-            if entries.get(&ident) != Some(&Entry::Exempt) {
-                if let Some(problem) = self.presence(member) {
-                    errors.push(format!("{}: {problem}", member.name));
-                }
-            }
+        for (name, lines) in judge(&self.tree, &rules, &members, &entries)? {
+            errors.extend(lines.into_iter().map(|line| format!("{name}: {line}")));
         }
         errors.sort();
         errors.dedup();
@@ -107,67 +98,91 @@ impl Gate {
             errors.len()
         )))
     }
+}
 
-    /// Записи компонентов: идентификатор члена и вход правил. Запись, которую не
-    /// разобрать, — отказ: молчаливое освобождение открыло бы обход.
-    fn components(&self) -> Result<BTreeMap<String, Entry>, Fail> {
-        let dir = self.tree.join(&self.config.doc).join("component");
-        let mut names = Vec::new();
-        match fs::read_dir(&dir) {
-            Ok(listing) => {
-                for item in listing {
-                    let item =
-                        item.map_err(|error| fail(format!("rules: {}: {error}", dir.display())))?;
-                    names.push(item.path());
-                }
+/// Записи компонентов: идентификатор члена и вход правил. Запись, которую не
+/// разобрать, — отказ: молчаливое освобождение открыло бы обход.
+fn components(tree: &Path, config: &Config) -> Result<BTreeMap<String, Entry>, Fail> {
+    let dir = tree.join(&config.doc).join("component");
+    let mut names = Vec::new();
+    match fs::read_dir(&dir) {
+        Ok(listing) => {
+            for item in listing {
+                let item =
+                    item.map_err(|error| fail(format!("rules: {}: {error}", dir.display())))?;
+                names.push(item.path());
             }
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            Err(error) => return Err(fail(format!("rules: {}: {error}", dir.display()))),
         }
-        names.sort();
-        let mut out = BTreeMap::new();
-        for path in names
-            .iter()
-            .filter(|p| p.extension().is_some_and(|e| e == "rs"))
-        {
-            let shown = path.display();
-            let text =
-                read(path)?.ok_or_else(|| fail(format!("rules: {shown} is not readable")))?;
-            let fields = record::record_fields(&text);
-            let member = record::field_value(&fields, "member")
-                .and_then(|value| value.rsplit("::").next())
-                .ok_or_else(|| fail(format!("rules: {shown}: no `member` field")))?;
-            let rules = record::field_value(&fields, "rules").unwrap_or_default();
-            let entry = if rules.starts_with("RulesEntry::Macro") {
-                Entry::Macro
-            } else if rules.starts_with("RulesEntry::Exempt") {
-                Entry::Exempt
-            } else {
-                return Err(fail(format!(
-                    "rules: {shown}: `rules` is neither Macro nor Exempt"
-                )));
-            };
-            out.insert(member.trim().to_owned(), entry);
-        }
-        Ok(out)
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => return Err(fail(format!("rules: {}: {error}", dir.display()))),
     }
+    names.sort();
+    let mut out = BTreeMap::new();
+    for path in names
+        .iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "rs"))
+    {
+        let shown = path.display();
+        let text = read(path)?.ok_or_else(|| fail(format!("rules: {shown} is not readable")))?;
+        let fields = record::record_fields(&text);
+        let member = record::field_value(&fields, "member")
+            .and_then(|value| value.rsplit("::").next())
+            .ok_or_else(|| fail(format!("rules: {shown}: no `member` field")))?;
+        let rules = record::field_value(&fields, "rules").unwrap_or_default();
+        let entry = if rules.starts_with("RulesEntry::Macro") {
+            Entry::Macro
+        } else if rules.starts_with("RulesEntry::Exempt") {
+            Entry::Exempt
+        } else {
+            return Err(fail(format!(
+                "rules: {shown}: `rules` is neither Macro nor Exempt"
+            )));
+        };
+        out.insert(member.trim().to_owned(), entry);
+    }
+    Ok(out)
+}
 
-    /// Проблема с вызовом макроса в корне члена; `None` — вызов стоит.
-    fn presence(&self, member: &Member) -> Option<String> {
-        if member.root == "-" {
-            return Some("no root file — nothing to carry check_crate!()".to_owned());
-        }
-        let shown = format!("{}/{}", member.dir, member.root);
-        let path = self.tree.join(&member.dir).join(&member.root);
-        match fs::read_to_string(&path) {
-            Ok(text) if calls_check_crate(&text) => None,
-            Ok(_) => Some(format!(
-                "{}: check_crate!() is missing — add dacc::check_crate!() to the crate root or exempt the component",
-                member.root
-            )),
-            Err(error) => Some(format!("{shown}: check: {error}")),
-        }
+/// Проблема с вызовом макроса в корне члена; `None` — вызов стоит.
+fn presence(tree: &Path, member: &Member) -> Option<String> {
+    if member.root == "-" {
+        return Some("no root file — nothing to carry check_crate!()".to_owned());
     }
+    let shown = format!("{}/{}", member.dir, member.root);
+    let path = tree.join(&member.dir).join(&member.root);
+    match fs::read_to_string(&path) {
+        Ok(text) if calls_check_crate(&text) => None,
+        Ok(_) => Some(format!(
+            "{}: check_crate!() is missing — add dacc::check_crate!() to the crate root or exempt the component",
+            member.root
+        )),
+        Err(error) => Some(format!("{shown}: check: {error}")),
+    }
+}
+
+/// Строки нарушений по членам: вердикт `dacc-rules` и присутствие вызова
+/// `check_crate!(` у члена, не освобождённого записью компонента. Общая часть
+/// шага калитки и `cargo dacc status`: одно дерево — один вердикт.
+fn judge(
+    tree: &Path,
+    rules: &[Rule],
+    members: &[Member],
+    entries: &BTreeMap<String, Entry>,
+) -> Result<Vec<MemberLines>, Fail> {
+    let mut out = Vec::new();
+    for member in members {
+        let dir = tree.join(&member.dir);
+        let allow = allow(&dir, &member.name)?;
+        let mut lines = check(&dir, &member.root, rules, &allow);
+        let ident = member.name.replace('-', "_");
+        if entries.get(&ident) != Some(&Entry::Exempt) {
+            lines.extend(presence(tree, member));
+        }
+        lines.sort();
+        lines.dedup();
+        out.push((member.name.clone(), lines));
+    }
+    Ok(out)
 }
 
 /// Текст файла; `None` — файла нет, прочие ошибки — отказ.
@@ -218,4 +233,32 @@ fn allow(dir: &Path, name: &str) -> Result<Vec<AllowEntry>, Fail> {
 fn check(dir: &Path, root: &str, rules: &[Rule], allow: &[AllowEntry]) -> Vec<String> {
     let root = if root == "-" { "src/lib.rs" } else { root };
     dacc_rules::check_crate(dir, Path::new(root), rules, allow).errors
+}
+
+/// Член и отсортированные строки его нарушений.
+pub(crate) type MemberLines = (String, Vec<String>);
+
+/// Нарушения правил по членам для `cargo dacc status`: тот же вердикт
+/// `dacc-rules`, что у шага калитки, без остановки на первой ошибке. `Ok(None)` —
+/// у шага нет предмета (нет проекции правил или снимка рабочего пространства);
+/// иначе пара для каждого члена.
+pub(crate) fn member_violations(
+    tree: &Path,
+    config: &Config,
+) -> Result<Option<Vec<MemberLines>>, String> {
+    let rules_path = tree.join(RULES_FILE);
+    let snapshot = crate::workspace::path(tree, config);
+    if !rules_path.is_file() || !snapshot.is_file() {
+        return Ok(None);
+    }
+    let failed = |fail: Fail| fail.step;
+    let rules = read(&rules_path)
+        .map_err(failed)?
+        .ok_or_else(|| format!("rules: {RULES_FILE} is not readable"))?;
+    let rules =
+        dacc_rules::parse_rules(&rules).map_err(|error| format!("rules: {RULES_FILE}: {error}"))?;
+    let members = members(&read(&snapshot).map_err(failed)?.unwrap_or_default()).map_err(failed)?;
+    let entries = components(tree, config).map_err(failed)?;
+    let out = judge(tree, &rules, &members, &entries).map_err(failed)?;
+    Ok(Some(out))
 }

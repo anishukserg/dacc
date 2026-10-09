@@ -67,6 +67,12 @@ const CONTRACT: &[(&str, &str, &str, bool)] = &[
         false,
     ),
     (
+        "status",
+        "status [--format json]",
+        "read-only: the journal, claims, generated files and rules, capped at 2 KB",
+        false,
+    ),
+    (
         "help",
         "help [--format json]",
         "read-only: this contract",

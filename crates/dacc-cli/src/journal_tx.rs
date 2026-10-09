@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 /// Журнал рабочего дерева отличается от закоммиченного: изменён, в индексе
 /// без коммита или ещё не отслеживается. `None` — git не ответил, и повода
 /// отказывать нет.
-fn dirty_problem(repo: &git::Repo) -> Option<String> {
+pub(crate) fn dirty_problem(repo: &git::Repo) -> Option<String> {
     let relative = repo.config.journal_file();
     let status = git::read(
         &repo.root,
