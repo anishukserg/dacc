@@ -3454,3 +3454,8 @@ work = "w-file-size-rule"
 at = "2026-10-09T14:30:43Z"
 commit = "e0dc37bcc299d7a28783612d71cc51368a5f264c"
 tree = "cd12d584bb71e592c1baf097904d04b95bec90d9"
+[[events]]
+event = "abandoned"
+work = "w-split-journal-event"
+at = "2026-10-09T14:31:12Z"
+reason = "event.rs в бюджете r-file-size по production-строкам (тесты внутри файла не считаются), записи известного долга у него нет — разбивать нечего"
