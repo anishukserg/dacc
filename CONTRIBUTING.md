@@ -51,6 +51,13 @@ cargo test --workspace
 cargo run -p dacc-cli -- gate
 ```
 
+The gate counts the adversarial doctests that passed (those declared `compile_fail`).
+In [dacc.toml](dacc.toml) `doctest_floor` is an exact number: the gate refuses both
+fewer attacks (one was removed or did not run) and more (the number is stale), and the
+count must be the same on the development toolchain and on the minimum supported
+version. When you add or remove an attack, set `doctest_floor` to the number the gate
+reports. A project that does not set the key gets a default lower bound of 20.
+
 ## Fast builds and a small `target/`
 
 Builds are sped up by [sccache](https://github.com/mozilla/sccache) and stale
@@ -97,14 +104,30 @@ The rules are decision 8, [doc/adr/adr-2026-008.rs](doc/adr/adr-2026-008.rs):
   and the gist; the type is from `FEAT FIX REFACTOR TEST DOCS ADR PLAN CHORE`, the
   scope is a subsystem from [doc/taxonomy.rs](doc/taxonomy.rs) in lowercase; at most 72
   characters and no trailing period. Examples are in `git log` of this repository;
-- the trailer `Dacc-Work: wNNNN` names a work that exists in the commit tree; a
-  slice-closing commit carries `Dacc-Slice: sNNNN`;
+- the trailer `Dacc-Work: w-slug` names a work that exists in the commit tree; a
+  slice-closing commit carries `Dacc-Slice: s-slug`; a commit whose `Dacc-Work`
+  trailers all name research (`Inquiry`) works may change only the registry
+  directory and `*.md` files, and any other path is refused with `inquiry-lands-code`;
 - a commit goes through `cargo dacc commit -F <message> -- <paths>`: the pre-commit
   hook runs the gate on the commit tree, commit-msg checks the message;
-- hooks are installed by `cargo run -p dacc-cli -- hooks install`.
+- hooks are installed by `cargo run -p dacc-cli -- hooks install`. The same command
+  writes the `dacc-journal` merge driver into `.gitattributes` and into this
+  repository's local git config. The work journal is append-only, and git's built-in
+  line merge corrupts it when two branches append at once; the driver appends the
+  second branch's events after the first's. The driver setting does not travel with a
+  clone, so run `hooks install` in every clone — without it git shows an ordinary
+  conflict instead of merging the journal.
 
-A work's state is not a field but the journal: `cargo dacc work start` and `land`,
-`cargo dacc slice close` (decision 15).
+A work's state is not a field but the journal (decision 15): `cargo dacc work next`
+takes the next task and writes its `started` event, `cargo dacc work land <w-slug>`
+lands it, `cargo dacc slice close <s-slug>` closes a slice. A work taken with `next` is
+claimed by a git ref under `refs/dacc/claims`, so two linked worktrees of one
+repository do not take the same work. A work that fixes a defect (origin `Divergence`)
+or makes an irreversible change lands only with `--red-before <binary>::<test>`: the
+command runs that test on the parent commit with the commit's test files laid over it
+and refuses unless it fails there, so the test must live in a test file (`tests/`,
+`tests.rs` or `*_tests.rs`). If a merge leaves a duplicated event in the journal,
+`cargo dacc journal void` repairs the fold by appending a `void` event.
 
 ## License
 

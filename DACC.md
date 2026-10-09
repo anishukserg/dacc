@@ -99,7 +99,7 @@ The normative core is levels L1 and L2; execution choreography, session coexiste
 
 ## First touch
 
-The commands below are the access-layer contract (RFC-0003), **and they are not yet implemented**: what works today is the knowledge layer, the scan, the marker attribute, the plan in the registry, the commit rules — `cargo dacc commit`, `msg-check`, `gate`, `hook`, `hooks install` (decision 14) — and the work journal — `cargo dacc work`, `slice`, `journal` (decision 15).
+The commands below are the access-layer contract (RFC-0003), and they are implemented in `cargo dacc`: `map`, `where`, `ls`, `show`, `refs`, `find`, `brief`, `state`, `board`, `drift`, `conformance`, `survey`, `emit` and `help`. Beside them work the commit rules — `commit`, `msg-check`, `gate`, `hook`, `hooks install` (decision 14) — and the work journal — `work`, `slice`, `journal` (decision 15). The contract has been exercised only on DACC's own registry.
 
 ### For an agent
 
@@ -115,28 +115,28 @@ Before changing any file:
 cargo dacc where --file <path> --format json
 ```
 
-The answer contains the subsystem, the owner, the active decisions and their constraints, the invariants, the active tasks at that place, the mandatory gates, and — directly — whether you are allowed to touch it under your admission.
+For a file that carries `#[doc_anchor]` markup the answer contains: the subsystems named by the documents that reference the place, the owners (the authors of those decisions), the decisions and specifications with their constraints, the invariants, the works related to the place, the gate list, and — directly — whether you are allowed to touch it under your admission. A file without markup gets one line saying so, not an empty success.
 
-The directive is written to the agent-directive files by `cargo dacc emit all`; its freshness is checked in CI. The full CLI contract is `cargo dacc help --format json`.
+The directive is written to `AGENTS.md` by `cargo dacc emit all`. Its freshness is a step of the gate, so it is checked by the pre-commit hook and by CI; `cargo dacc emit all --check` makes the same comparison by hand. A tree without `AGENTS.md` skips the step, and the gate verdict names it as not run. The full CLI contract is `cargo dacc help --format json`.
 
 ### For a person opening the project for the first time
 
 ```bash
 cargo dacc map                      # what is in the project
-cargo dacc conformance              # the level of each subsystem
+cargo dacc conformance              # decisions, works and declared level per subsystem
 cargo dacc ls adr --status Active   # the active decisions
 cargo dacc where --file <file>      # what is known about this place in the code
 cargo dacc board                    # what is in flight right now
-cargo dacc drift                    # where documentation drifts from code
+cargo dacc drift                    # annotated code that no document references
 ```
 
 ### For a person adopting the methodology in an existing project
 
 ```bash
-cargo dacc survey --emit .dacc/survey.json
+cargo dacc survey
 ```
 
-The survey changes nothing and works on a project that does not know about the methodology: crate structure, the dependency graph, public APIs, test coverage, candidates for irreversible changes, bus factor, a draft taxonomy.
+The survey reads and counts and changes nothing in the project (given a path argument it writes the same plain-text report to that file). It reports the number of crates and Rust sources, the number of `#[doc_anchor]` markings, the `dacc-*` dependencies of each crate under `crates/`, the number of works and of registry records by kind, and a bus factor from the authors of the git history. It does **not** yet look at public APIs, test coverage or candidates for irreversible changes, and it proposes no taxonomy. It needs a git repository and an existing — possibly empty — `doc/work` directory; without one the command refuses with `plan-not-read`.
 
 ---
 

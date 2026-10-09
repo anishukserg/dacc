@@ -111,7 +111,7 @@ Our records are arranged exactly this way. `Breaking::Yes { migration }` is not 
 
 More examples of the same trick with us:
 
-- A task marked as an "investigation" has no field to declare that it adds code to the project. Not "adding is forbidden" — there is **nowhere to write** that you add.
+- A task marked as an "investigation" has no field to declare that it adds code to the project. Not "adding is forbidden" — there is **nowhere to write** that you add. (That is the record; the commit that carries the work is a separate, weaker check — see the table.)
 - A task for removing obsolete code takes a reference only from the list of what is actually declared obsolete. You cannot reference a live decision and call it cleanup: such a reference does not exist.
 - A technical-debt record always has a discharge condition. There is simply no "someday" among the possible conditions.
 - A lowering of risk requirements carries inside it a reference to a check proving isolation. There is nothing to lower "just because".
@@ -186,29 +186,32 @@ Eight contrasts. The right one is not useless — the left one matters more.
 
 ## Guarantees
 
-Each line is a promise and what holds it. Four degrees, from strong to weak:
+Each line is a promise and what holds it. Five degrees, from strong to weak:
 
 - **impossible** — the violation cannot be written, it will not build;
 - **compiler** — the violation can be written, but the code will not build;
 - **hook + CI** — it will build, but it will not get into the main branch (with a protected branch);
+- **command** — the tool that writes the record refuses, but neither the hook nor CI repeats the check, so a record written by hand passes;
 - **on demand** — it can be silently bypassed.
 
 | Promise | What holds it |
 |---|---|
-| A document does not drift from the code silently: you delete an annotated piece of code — the references to it stop building | compiler |
+| A document does not drift from the code silently: you delete an annotated piece of code — the references to it stop building | compiler — **only for deletion**: the registry's build script rescans the annotated directories, so even an incremental build fails; a rename that keeps the annotation, or a change of meaning, builds |
+| Annotated code is referenced by some document | **on demand**: `cargo dacc drift` and `cargo dacc metrics` count the annotated pieces that no record references; nothing blocks them |
 | A glossary term points at an existing type | compiler |
 | A task references an existing decision | compiler |
-| The registry enters the product without exceptions from its lints: the generated code is documented and does not suppress lints | hook + CI of DACC — **only for the decision-16 profile**; the clippy restriction group and the product's own lints are not checked |
+| The registry enters the product without exceptions from its lints: the generated code is documented and suppresses only three lints outside the profile | hook + CI of DACC — **only for the decision-16 profile**; the clippy restriction group and the product's own lints are not checked. The generated reference modules allow `non_upper_case_globals` (the constants are named after record ids) and `unused_imports` (a kind with no records leaves its import unused); `declare_taxonomy!` and `declare_channels!` allow `non_upper_case_globals` and `non_snake_case` on their modules. None of the three is in the profile, so no forbid-level lint is suppressed |
 | A breaking change carries a migration step | **impossible** otherwise |
 | Obsolete-code cleanup references only what is declared obsolete | **impossible** otherwise |
-| An investigation does not add code to the project | **impossible** otherwise |
+| An investigation does not add code to the project | **impossible** to declare: the `Inquiry` origin has no field for landing code. For the commit itself, hook + CI: a commit whose `Dacc-Work` trailers all name `Inquiry` works may change only the registry directory and `*.md` files (`inquiry-lands-code`) — **but** the registry directory holds Rust too, a commit that also names a non-`Inquiry` work or carries only a `Dacc-Slice` trailer is not covered, and CI judges a range only for commits that pin `dacc-work` 0.7.0 or newer |
 | Debt has a discharge condition | **impossible** otherwise; *but "until 2099" is a legal condition* |
 | A lowering of requirements presents a proof | **no mechanism in this edition** — the record carrying a proof of isolation is not built; the promise is named as a gap below |
 | The decision a task references is still active | hook + CI |
 | "Done" is confirmed: the set of checks is computed from risk, not assigned by the author | hook + CI |
 | The check found a subject: "nothing found" is a separate answer, not counted as success | hook + CI |
 | A measurement result is reproducible: the coverage and the command are named | hook + CI |
-| A check is meaningful: the test must fail before the fix, the check must catch introduced breakage | hook + CI, **and only for defect fixes and irreversible changes**; otherwise an empty test passes |
+| A test is meaningful: it fails before the fix | **command**, **and only for defect fixes and irreversible changes**: `work land` refuses a work of origin `Divergence`, or of radius persistent or irreversible, without `--red-before`; it runs the named test on the parent commit with the commit's test files laid over it and refuses unless the test fails there, and the test must live in a test file. A build failure on the parent counts as failing, and nothing ties the failure to the defect being fixed. The hook and CI do not re-run it: a landed event written by hand carries no such check |
+| A check catches introduced breakage (`--mutation-proof`, `--anti-vacuum`) | **on demand**: the named subject is recorded on the landed event; nothing executes or verifies it, and any work may omit it |
 | Strictness matches risk | hook + CI; **risk is marked by a person, understatement is caught partially** |
 | Responsibility is on a human: an agent does not sign for a human | hook + CI, **but who is an agent and who is a human is written by the executor itself** |
 | The reviewer is independent of the author | **on demand**: which model the agent worked as is its own words |
@@ -217,13 +220,15 @@ Each line is a promise and what holds it. Four degrees, from strong to weak:
 | The queue does not grow without bound | hook + CI; **the limit is set by the very person it limits** |
 | A disabled check will turn back on | **on demand**: extending a disabling can be done endlessly, and it is legal |
 | State is recoverable | hook + CI; rewriting git history destroys the journal |
+| The agent directives are fresh: `AGENTS.md` equals the generator's output | hook + CI (a gate step); a tree without `AGENTS.md` skips the step and the verdict names it as not run, and a commit that changes only the journal does not repeat it. Only `AGENTS.md` is checked |
+| The adversarial checks keep running: removing an attack is noticed | hook + CI: the gate counts the passed `compile_fail` doctests with their error codes checked. `doctest_floor` set in `dacc.toml` is an exact number on the development toolchain and on the minimum supported version (fewer or more refuses); unset, it is a lower bound of 20. The minimum-version run belongs to the full tier (CI and `work land`), not to the commit hook. **The floor counts, it does not identify**: swapping one attack for another keeps the number, and the number is edited by the person it limits |
 | Navigation does not require file search | **on demand**: nobody forbids `grep`, the answer is just worse |
 
 Hence the main external requirement: **without a protected branch and mandatory CI the methodology does not work.** A local check is bypassed with one flag. DACC does not provide this requirement itself — you provide it, with repository settings.
 
 ### What is attacked, promise by promise
 
-The promises above with the strength "impossible" or "compiler" are registered in the `guarantee/` directory of the registry (decision 41): each record carries the promise text, a path to the attacking `compile_fail` test and a path to its positive control. Both are paths to generated constants — a dangling reference does not compile, so a promise without a living attack is unrepresentable in the registry.
+The promises above with the strength "impossible" or "compiler" are registered in the `guarantee/` directory of the registry (decision 41): each record carries the promise text, a path to the attacking `compile_fail` test and a path to its positive control. Both are paths to generated constants — a dangling reference does not compile, so a promise whose attack was deleted is unrepresentable in the registry. That the attack still runs and fails to compile for the declared reason is a different check, held by the gate's attack count (see the table).
 
 Seven of the eight such promises have a record. The eighth — **a lowering of requirements presents a proof** — is a named gap: no record in this edition carries a proof of isolation inside it, so there is nothing for an attack to try. It stands as a gap here rather than as a guarantee without an attack.
 
@@ -269,10 +274,10 @@ It learns this **before the first edit**, not after a broken build.
 A person looks a week later at what is happening:
 
 ```
-$ dacc drift
+$ cargo dacc drift
 ```
 
-The answer: twelve annotated pieces of code that no decision references; three cancelled decisions whose old code was never removed; one temporarily disabled performance requirement expiring in five days. Not "all good" and not "all bad" — concrete numbers, each of which can be reduced.
+The answer: the list of annotated pieces of code that no document references. Not "all good" and not "all bad" — a concrete number, each unit of which can be reduced. Cancelled decisions whose old code was never removed, and exceptions that are about to expire, are not in this answer: `drift` reports only the annotated code nobody references.
 
 ---
 
@@ -298,7 +303,7 @@ Not with roles and not with rituals. With one question about your project:
 
 The data format on disk. The protocol spoken by what is already installed at clients. The schema in which someone else's data already lies. A migration after which the previous state does not exist.
 
-If not — you probably do not need DACC, and that is an honest answer. If yes, the next step is not full adoption, but a survey: the `cargo dacc survey` command shows what the project has, what it lacks, and where these irreversible places are. It changes nothing.
+If not — you probably do not need DACC, and that is an honest answer. If yes, the next step is not full adoption, but a survey: the `cargo dacc survey` command shows what the project has: the number of crates, sources and annotated places, the dependencies between `dacc-*` crates, the registry records and works, and how concentrated the git history is among authors. It does not find the irreversible places — that is the question above, and the answer is yours. It changes nothing in the project.
 
 Then — by levels, one subsystem at a time. A level is declared for a subsystem, not for a project: one can work at full strictness, another can stay under observation indefinitely if it will be deleted soon anyway. The only rule: a level can only grow, and lowering it is a decision that stays in the registry and will surface at the next review.
 
