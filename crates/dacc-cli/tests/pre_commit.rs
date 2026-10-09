@@ -6,7 +6,8 @@ mod common;
 
 use common::TempRepo;
 use std::fs;
-use std::time::Duration;
+use std::os::unix::fs::MetadataExt;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Репозиторий с хуком pre-commit, вызывающим инструмент, и списком внешних
 /// имён.
@@ -72,21 +73,35 @@ fn exported_tree_keeps_unchanged_files_and_drops_deleted_ones() {
 
     let tree = repo.path(".git/dacc-gate/tree");
     let kept = tree.join("kept.txt");
-    let exported_at = fs::metadata(&kept)
-        .and_then(|meta| meta.modified())
-        .expect("kept.txt выгружен");
+    // Время изменения выставляется явно в давнее прошлое: перезапись вернула
+    // бы текущее время, и различие не зависит ни от паузы, ни от грубости
+    // меток времени файловой системы.
+    let marked_at: SystemTime = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&kept)
+        .and_then(|file| file.set_modified(marked_at))
+        .expect("метка времени kept.txt выставлена");
+    let exported_ino = fs::metadata(&kept).expect("kept.txt выгружен").ino();
+    let exported_text = fs::read(&kept).expect("kept.txt читается");
     assert!(tree.join("gone.txt").exists(), "gone.txt не выгружен");
 
-    // Пауза делает перезапись файла заметной по времени изменения.
-    std::thread::sleep(Duration::from_millis(50));
     // Файл добавлен в индекс, но не закоммичен: без -f git rm отказывает.
     repo.git(&["rm", "-q", "-f", "gone.txt"]);
     attempt(&repo);
 
-    let again = fs::metadata(&kept)
-        .and_then(|meta| meta.modified())
-        .expect("kept.txt на месте");
-    assert_eq!(again, exported_at, "неизменённый файл перезаписан");
+    let again = fs::metadata(&kept).expect("kept.txt на месте");
+    assert_eq!(
+        again.modified().expect("время изменения"),
+        marked_at,
+        "неизменённый файл перезаписан"
+    );
+    assert_eq!(again.ino(), exported_ino, "неизменённый файл пересоздан");
+    assert_eq!(
+        fs::read(&kept).expect("kept.txt читается"),
+        exported_text,
+        "содержимое неизменённого файла изменилось"
+    );
     assert!(
         !tree.join("gone.txt").exists(),
         "удалённый файл остался в дереве коммита"

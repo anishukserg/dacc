@@ -39,7 +39,7 @@ fn planned_repo(name: &str) -> TempRepo {
         "-m",
         "Dacc-Work: w-001",
     ]);
-    std::env::set_var("DACC_EXECUTOR", "a-maintainer");
+    repo.set_executor("a-maintainer");
     repo
 }
 

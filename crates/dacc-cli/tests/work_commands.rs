@@ -52,7 +52,7 @@ fn planned_repo(name: &str) -> TempRepo {
     ]);
     // Приземление сверяется с правом landing профиля: сценарии приземляют
     // работы под профилем с полным набором прав (работа w-landing-right-enforced).
-    std::env::set_var("DACC_EXECUTOR", "a-maintainer");
+    repo.set_executor("a-maintainer");
     repo
 }
 

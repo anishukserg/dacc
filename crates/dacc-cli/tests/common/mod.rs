@@ -5,6 +5,11 @@
 //! переменных GIT_*: хук, запустивший тесты через калитку, передаёт их, и они
 //! направили бы запись во временном репозитории в индекс коммита, ради которого
 //! запущен хук.
+//!
+//! Окружение ребёнка задаётся явно, а не наследуется: глобальная и системная
+//! настройки git заменены пустыми, DACC_EXECUTOR снят и выдаётся только через
+//! `set_executor` или `tool_env`. Тесты не трогают окружение своего процесса:
+//! параллельные потоки одного процесса увидели бы чужое значение.
 
 // Каждый файл сценариев пользуется своей частью помощников.
 #![allow(dead_code)]
@@ -14,6 +19,7 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::Mutex;
 
 /// Бинарь инструмента, собранный для этих тестов.
 pub const BIN: &str = env!("CARGO_BIN_EXE_cargo-dacc");
@@ -50,6 +56,8 @@ impl Run {
 pub struct TempRepo {
     case: PathBuf,
     pub root: PathBuf,
+    /// Профиль допуска детей по умолчанию; `None` — переменная снята.
+    executor: Mutex<Option<String>>,
 }
 
 impl TempRepo {
@@ -67,12 +75,31 @@ impl TempRepo {
         let _ = fs::remove_dir_all(&case);
         let root = case.join(parent).join("repo");
         fs::create_dir_all(&root).expect("каталог сценария не создан");
-        let repo = TempRepo { case, root };
+        let repo = TempRepo {
+            case,
+            root,
+            executor: Mutex::new(None),
+        };
         repo.git(&["init", "-q"]);
         repo.git(&["config", "user.name", "selftest"]);
         repo.git(&["config", "user.email", "selftest@localhost"]);
         repo.git(&["config", "commit.gpgsign", "false"]);
         repo
+    }
+
+    /// Профиль допуска (`DACC_EXECUTOR`) для всех следующих детей: git, хуки и
+    /// инструмент. Окружение самого теста не меняется.
+    pub fn set_executor(&self, profile: &str) {
+        *self.executor.lock().expect("замок профиля") = Some(profile.to_owned());
+    }
+
+    /// Ребёнок репозитория: чистое окружение и профиль по умолчанию.
+    fn command(&self, program: &str) -> Command {
+        let mut command = clean(program);
+        if let Some(profile) = self.executor.lock().expect("замок профиля").as_deref() {
+            command.env("DACC_EXECUTOR", profile);
+        }
+        command
     }
 
     pub fn path(&self, relative: &str) -> PathBuf {
@@ -102,7 +129,8 @@ impl TempRepo {
 
     /// git в репозитории; тест падает, если git отказал.
     pub fn git(&self, args: &[&str]) -> String {
-        let output = clean("git")
+        let output = self
+            .command("git")
             .current_dir(&self.root)
             .args(args)
             .output()
@@ -117,7 +145,7 @@ impl TempRepo {
 
     /// Код возврата git без проверки успеха.
     pub fn git_code(&self, args: &[&str]) -> i32 {
-        clean("git")
+        self.command("git")
             .current_dir(&self.root)
             .args(args)
             .stdout(Stdio::null())
@@ -143,7 +171,19 @@ impl TempRepo {
 
     /// Инструмент в корне репозитория со стандартным вводом.
     pub fn tool_with_input(&self, args: &[&str], input: &str) -> Run {
-        let mut child = clean(BIN)
+        self.tool_run(args, input, &[])
+    }
+
+    /// Инструмент в корне репозитория с явным окружением ребёнка: `env`
+    /// перекрывает умолчания, например `("DACC_EXECUTOR", "a-full")`.
+    pub fn tool_env(&self, args: &[&str], env: &[(&str, &str)]) -> Run {
+        self.tool_run(args, "", env)
+    }
+
+    fn tool_run(&self, args: &[&str], input: &str, env: &[(&str, &str)]) -> Run {
+        let mut child = self
+            .command(BIN)
+            .envs(env.iter().copied())
             .current_dir(&self.root)
             .args(args)
             .stdin(Stdio::piped())
@@ -169,7 +209,8 @@ impl TempRepo {
     /// Инструмент в заданном каталоге: связанная рабочая копия — не корень
     /// репозитория.
     pub fn tool_in(&self, dir: &Path, args: &[&str]) -> Run {
-        let output = clean(BIN)
+        let output = self
+            .command(BIN)
             .current_dir(dir)
             .args(args)
             .output()
@@ -209,7 +250,10 @@ pub fn minimal_crate_files() -> [(&'static str, &'static str); 5] {
     ]
 }
 
-/// Команда без переменных GIT_* родительского процесса.
+/// Команда с явным окружением: без переменных GIT_* родительского процесса,
+/// без DACC_EXECUTOR, с пустыми глобальной и системной настройками git —
+/// ~/.gitconfig разработчика (хуки, шаблоны, ветка по умолчанию) не влияет на
+/// сценарии.
 pub fn clean(program: &str) -> Command {
     let mut command = Command::new(program);
     for (key, _) in std::env::vars_os() {
@@ -217,5 +261,10 @@ pub fn clean(program: &str) -> Command {
             command.env_remove(key);
         }
     }
+    command
+        .env_remove("DACC_EXECUTOR")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1");
     command
 }

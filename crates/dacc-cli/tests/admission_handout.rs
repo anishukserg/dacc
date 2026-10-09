@@ -45,7 +45,6 @@ fn a_work_above_the_admission_is_not_handed_out() {
 
     // Незаявленный профиль допуска не получает — допуск не берётся
     // пожеланием.
-    std::env::remove_var("DACC_EXECUTOR");
     let undeclared = repo.tool(&["work", "next"]);
     assert_eq!(undeclared.code, 1, "{}", undeclared.output());
     assert!(
@@ -61,9 +60,7 @@ fn a_work_above_the_admission_is_not_handed_out() {
 
     // Права необратимого исполнения нет: отказ называет профиль и
     // требуемое право.
-    std::env::set_var("DACC_EXECUTOR", "a-limited");
-    let refused = repo.tool(&["work", "next"]);
-    std::env::remove_var("DACC_EXECUTOR");
+    let refused = repo.tool_env(&["work", "next"], &[("DACC_EXECUTOR", "a-limited")]);
     assert_eq!(refused.code, 1, "{}", refused.output());
     assert!(
         refused.stdout.contains("admission-denied"),
@@ -78,9 +75,7 @@ fn a_work_above_the_admission_is_not_handed_out() {
     );
 
     // Контроль: тот же радиус работы берётся профилем с правом.
-    std::env::set_var("DACC_EXECUTOR", "a-full");
-    let allowed = repo.tool(&["work", "next"]);
-    std::env::remove_var("DACC_EXECUTOR");
+    let allowed = repo.tool_env(&["work", "next"], &[("DACC_EXECUTOR", "a-full")]);
     assert_eq!(allowed.code, 0, "{}", allowed.output());
     assert!(
         allowed.stdout.contains("work w-001 taken"),

@@ -52,7 +52,6 @@ fn land_requires_the_landing_right() {
     let repo = landing_repo("landing-right");
 
     // Незаявленный профиль приземлять не может.
-    std::env::remove_var("DACC_EXECUTOR");
     let undeclared = repo.tool(&["work", "land", "w-001"]);
     assert_eq!(undeclared.code, 1, "{}", undeclared.output());
     assert!(
@@ -67,9 +66,10 @@ fn land_requires_the_landing_right() {
     );
 
     // Профиль без права landing не приземляет: отказ называет профиль.
-    std::env::set_var("DACC_EXECUTOR", "a-limited");
-    let refused = repo.tool(&["work", "land", "w-001"]);
-    std::env::remove_var("DACC_EXECUTOR");
+    let refused = repo.tool_env(
+        &["work", "land", "w-001"],
+        &[("DACC_EXECUTOR", "a-limited")],
+    );
     assert_eq!(refused.code, 1, "{}", refused.output());
     assert!(
         refused.stdout.contains("landing-denied"),
@@ -80,9 +80,7 @@ fn land_requires_the_landing_right() {
 
     // Контроль: профиль с правом проходит проверку допуска — отказ уже не про
     // приземление, а про полный ярус калитки (крейта нет).
-    std::env::set_var("DACC_EXECUTOR", "a-full");
-    let allowed = repo.tool(&["work", "land", "w-001"]);
-    std::env::remove_var("DACC_EXECUTOR");
+    let allowed = repo.tool_env(&["work", "land", "w-001"], &[("DACC_EXECUTOR", "a-full")]);
     assert_eq!(allowed.code, 1, "{}", allowed.output());
     assert!(
         !allowed.stdout.contains("landing-denied"),

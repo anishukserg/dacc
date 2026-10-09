@@ -294,9 +294,10 @@ fn where_admission_matches_rights_against_the_place_radius() {
 
     // Обход: место с радиусом Persistent берётся профилем без права
     // необратимого исполнения — отказ с причиной.
-    std::env::set_var("DACC_EXECUTOR", "a-limited");
-    let refused = repo.tool(&["where", "--file", "src/lib.rs", "--format", "json"]);
-    std::env::remove_var("DACC_EXECUTOR");
+    let refused = repo.tool_env(
+        &["where", "--file", "src/lib.rs", "--format", "json"],
+        &[("DACC_EXECUTOR", "a-limited")],
+    );
     assert_eq!(refused.code, 0, "{}", refused.output());
     assert!(
         refused.stdout.contains("\"allowed\": false")
@@ -306,9 +307,10 @@ fn where_admission_matches_rights_against_the_place_radius() {
     );
 
     // Контроль: тот же радиус места берётся профилем с правом.
-    std::env::set_var("DACC_EXECUTOR", "a-full");
-    let allowed = repo.tool(&["where", "--file", "src/lib.rs", "--format", "json"]);
-    std::env::remove_var("DACC_EXECUTOR");
+    let allowed = repo.tool_env(
+        &["where", "--file", "src/lib.rs", "--format", "json"],
+        &[("DACC_EXECUTOR", "a-full")],
+    );
     assert_eq!(allowed.code, 0, "{}", allowed.output());
     assert!(
         allowed.stdout.contains("\"allowed\": true"),

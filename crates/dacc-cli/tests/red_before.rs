@@ -53,7 +53,7 @@ fn defect_repo(name: &str, with_crate: bool) -> TempRepo {
         repo.write("src/lib.rs", LIB_BEFORE);
     }
     repo.commit_work("[CHORE](cli): база", "w-001");
-    std::env::set_var("DACC_EXECUTOR", "a-maintainer");
+    repo.set_executor("a-maintainer");
     repo
 }
 
