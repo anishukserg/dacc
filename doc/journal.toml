@@ -3484,3 +3484,7 @@ work = "w-subject-axis"
 at = "2026-10-09T14:44:14Z"
 commit = "5528ed9493892eefd489be4e2d7de6a23713b509"
 tree = "2d2ad3ba86b8c0c2db705bfdb45cb73b01c6c981"
+[[events]]
+event = "closed"
+slice = "s-subject-axis"
+at = "2026-10-09T14:44:19Z"
