@@ -3182,3 +3182,7 @@ work = "w-external-discharge-inquiry"
 at = "2026-10-09T13:08:47Z"
 commit = "82e75eb71dd88fc270b4f3917533f01d01900c68"
 tree = "60e9f44209088e2d60486943383d2ba86f198d4a"
+[[events]]
+event = "closed"
+slice = "s-compile-time-checks"
+at = "2026-10-09T13:08:50Z"
