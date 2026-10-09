@@ -127,7 +127,13 @@ fn expected_errors(root: &Path) -> Vec<String> {
     let rules = dacc_rules::parse_rules(RULES).expect("правила разбираются");
     let allow_text = fs::read_to_string(root.join("member/dacc.allow")).unwrap_or_default();
     let allow = dacc_rules::parse_allow(&allow_text).expect("записи разбираются");
-    dacc_rules::check_crate(&root.join("member"), &rules, &allow).errors
+    dacc_rules::check_crate(
+        &root.join("member"),
+        Path::new("src/lib.rs"),
+        &rules,
+        &allow,
+    )
+    .errors
 }
 
 /// Сборка прошла, а в её выводе нет ни одной строки `warning:` (макрос не
@@ -265,5 +271,44 @@ fn editing_a_projection_reruns_the_check() {
     write_allow(&root, "r-file-size\tsrc/big.rs\t29\tw-split-big");
     let output = cargo_check(&root);
     assert_refused_with_verdict(&root, &output);
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Корень вне `src/`: `lib.rs` прямо в каталоге крейта (как у `dacc-doc`). Обходится весь
+/// каталог крейта, пути вердикта и записи долга — от него, без префикса `src/`.
+#[test]
+fn a_root_in_the_crate_directory_walks_the_whole_crate_directory() {
+    let root = fixture_root("crate-dir-root");
+    write_fixture(&root, Some(RULES), 5);
+    fs::remove_dir_all(root.join("member/src")).expect("src убран");
+    fs::create_dir_all(root.join("member/deep")).expect("подкаталог создан");
+    let manifest = root.join("member/Cargo.toml");
+    let mut text = fs::read_to_string(&manifest).expect("манифест прочитан");
+    text.push_str("\n[lib]\npath = \"lib.rs\"\n");
+    fs::write(&manifest, text).expect("манифест записан");
+    fs::write(
+        root.join("member/lib.rs"),
+        "dacc_rules_macro::check_crate!();\n#[path = \"deep/big.rs\"]\npub mod big;\n",
+    )
+    .expect("lib.rs записан");
+    let big: String = (0..30)
+        .map(|i| format!("pub const C{i}: u32 = {i};\n"))
+        .collect();
+    fs::write(root.join("member/deep/big.rs"), big).expect("big.rs записан");
+
+    let output = cargo_check(&root);
+    let text = stderr(&output);
+    assert!(!output.status.success(), "нарушение собралось:\n{text}");
+    assert!(
+        text.contains("error: deep/big.rs: r-file-size: 30 production lines, limit 20"),
+        "нет строки вердикта для deep/big.rs:\n{text}"
+    );
+
+    fs::write(
+        root.join("member/dacc.allow"),
+        "# порождено cargo dacc emit rules — не править\nr-file-size\tdeep/big.rs\t30\tw-split-big\n",
+    )
+    .expect("dacc.allow записан");
+    assert_builds_quietly(&cargo_check(&root));
     let _ = fs::remove_dir_all(&root);
 }

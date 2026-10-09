@@ -17,4 +17,5 @@ proc-macro = true
 workspace = true
 
 [dependencies]
+dacc-rules-macro = { workspace = true }
 dacc-core = { workspace = true }

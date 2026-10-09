@@ -7,6 +7,8 @@ dacc_work::component!("c-dacc-core",
     subsystem: taxon!(Subsystem, Methodology),
     owner: taxon!(Team, Core),
     rules: RulesEntry::Exempt {
-        reason: NonEmptyStr::new("check_crate!() is not wired yet (work w-file-size-rule)"),
+        reason: NonEmptyStr::new(
+            "dacc-core is the dependency-free base crate by design: the macro would give it a dependency (a proc-macro crate and dacc-rules)"
+        ),
     },
 );

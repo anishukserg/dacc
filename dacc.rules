@@ -1,0 +1,3 @@
+# порождено cargo dacc emit rules — не править
+r-file-size	file-lines	limit=500,test_limit=500
+r-no-part-files	no-part-files

@@ -13,8 +13,8 @@ fn main() {
         std::process::exit(1);
     }
     // Разметка живёт и в тестах инструмента, и в скане: инвариант требует
-    // якорь на исполняемый тест, а ратчет держит свой якорь в коде скана
-    // (работа w-declare-baseline).
+    // якорь на исполняемый тест, а якорь ратчета известного долга стоит на
+    // шаге калитки `rules` в коде инструмента (работа w-file-size-rule).
     let tests = manifest.parent().unwrap().join("crates/dacc-cli/tests");
     let scan = manifest.parent().unwrap().join("crates/dacc-scan/src");
     let scan_tests = manifest.parent().unwrap().join("crates/dacc-scan/tests");

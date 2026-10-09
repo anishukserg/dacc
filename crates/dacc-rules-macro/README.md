@@ -9,7 +9,8 @@ dacc::check_crate!();
 ```
 
 - **One verdict code.** The macro runs `dacc-rules` on the crate directory with the
-  workspace `dacc.rules` and the crate's `dacc.allow`; every line of the verdict becomes a
+  workspace `dacc.rules` and the crate's `dacc.allow` over the directory of the file with the
+  call (`src/`, or the crate directory for a root like `lib.rs`) and the crate's `tests/`; every line of the verdict becomes a
   `compile_error!`, word for word as the gate prints it.
 - **Strict ratchet.** A violation without an entry, a measure above the entry, a measure
   below it and a stale entry all fail the build.

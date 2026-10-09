@@ -9,7 +9,11 @@
 //! The macro reads the workspace projection `dacc.rules` (required) and the
 //! crate's own `dacc.allow` (optional, only crates with known debt have one),
 //! runs `dacc_rules::check_crate` on the crate directory, and turns every line
-//! of the verdict into a `compile_error!`. The text is the verdict of
+//! of the verdict into a `compile_error!`. The directory of the file with the
+//! call is the one walked: `src/` for `src/lib.rs`, the whole crate directory
+//! for a root such as `lib.rs` (`dacc-doc`); the crate's `tests/` is always
+//! included. The call is therefore valid only in a file directly in the crate
+//! directory or in its `src/`. The text is the verdict of
 //! `dacc-rules` verbatim, so the build and the gate say the same thing.
 //!
 //! Each projection that was read is also included with `include_bytes!`, so
@@ -101,8 +105,11 @@ fn run(report: &mut Report) {
         );
         return;
     };
-    let crate_dir = match locate::crate_dir(&call_file) {
-        Ok(dir) => dir,
+    let locate::CrateRoot {
+        dir: crate_dir,
+        root_file,
+    } = match locate::crate_root(&call_file) {
+        Ok(root) => root,
         Err(error) => {
             report.errors.push(error);
             return;
@@ -118,7 +125,7 @@ fn run(report: &mut Report) {
     let rules = read_rules(&workspace.join("dacc.rules"), report);
     let allow = read_allow(&crate_dir.join("dacc.allow"), report);
     if let (Some(rules), Some(allow)) = (rules, allow) {
-        let verdict = dacc_rules::check_crate(&crate_dir, &rules, &allow);
+        let verdict = dacc_rules::check_crate(&crate_dir, &root_file, &rules, &allow);
         report.errors.extend(verdict.errors);
     }
 }

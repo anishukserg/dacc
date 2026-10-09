@@ -14,6 +14,7 @@ categories = ["development-tools"]
 workspace = true
 
 [dependencies]
+dacc-rules-macro = { workspace = true }
 dacc-core = { workspace = true }
 dacc-derive = { workspace = true }
 chrono = { workspace = true }

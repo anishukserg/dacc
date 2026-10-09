@@ -4,10 +4,19 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+/// Где вызов: каталог крейта и корневой файл от него.
+pub(crate) struct CrateRoot {
+    pub dir: PathBuf,
+    pub root_file: PathBuf,
+}
+
 /// Каталог крейта: `CARGO_MANIFEST_DIR` (его задаёт cargo), а без него — ближайший
 /// вверх от файла вызова каталог с `Cargo.toml`. Файл вызова обязан лежать внутри
-/// каталога крейта: иначе проверялся бы чужой крейт.
-pub(crate) fn crate_dir(call_file: &Path) -> Result<PathBuf, String> {
+/// каталога крейта: иначе проверялся бы чужой крейт. Он же — корневой файл: его
+/// каталог обходит проверка, поэтому вызов допустим только в файле прямо в каталоге
+/// крейта (`lib.rs`) или прямо в его `src/` (`src/lib.rs`, `src/main.rs`); вызов из
+/// вложенного модуля молча сузил бы обход.
+pub(crate) fn crate_root(call_file: &Path) -> Result<CrateRoot, String> {
     // Путь файла вызова rustc получает от cargo относительным к своему
     // рабочему каталогу.
     let call_file = if call_file.is_absolute() {
@@ -57,9 +66,27 @@ pub(crate) fn crate_dir(call_file: &Path) -> Result<PathBuf, String> {
             canonical.display()
         ));
     }
+    let root_file = call_file
+        .strip_prefix(&canonical)
+        .map(Path::to_path_buf)
+        .map_err(|_| "check_crate! call file is outside the crate directory".to_owned())?;
+    if !root_dir_allowed(&root_file) {
+        return Err(format!(
+            "{}: check_crate! must be called in the crate root file, directly in the crate directory or its src/ — not in a nested module",
+            call_file.display()
+        ));
+    }
     // Каталог возвращается в том виде, в каком его дал cargo: от него строятся
     // пути включаемых проекций.
-    Ok(dir)
+    Ok(CrateRoot { dir, root_file })
+}
+
+/// Корневой файл лежит прямо в каталоге крейта или прямо в его `src/`.
+pub(crate) fn root_dir_allowed(root_file: &Path) -> bool {
+    match root_file.parent() {
+        Some(parent) => parent.as_os_str().is_empty() || parent == Path::new("src"),
+        None => false,
+    }
 }
 
 /// Корень рабочего пространства: ближайший вверх от крейта (включая сам крейт)

@@ -23,6 +23,7 @@ workspace = true
 # dacc-core того же рабочего пространства, оба без внешних зависимостей:
 # автомат журнала у сборки реестра и у инструмента один (решение 15).
 [dependencies]
+dacc-rules-macro = { workspace = true }
 dacc-journal = { workspace = true }
 # Макрос разметки — на зависимостях бинаря: записи инвариантов ссылаются на
 # разметку механизма инструмента живыми якорями (решение 45). dacc-derive —
@@ -34,9 +35,3 @@ dacc-derive = { workspace = true }
 # реестра (решение 60). Скан несёт разбор синтаксического дерева.
 dacc-rules = { workspace = true }
 dacc-scan = { workspace = true }
-
-# Ратчет baseline только в тестах (решение 40): механизм declare_baseline!
-# проходит через dev-зависимости сценариев.
-[dev-dependencies]
-# Ратчет baseline в сценариях (решение 40): declare_baseline! берётся из той же
-# зависимости dacc-scan.

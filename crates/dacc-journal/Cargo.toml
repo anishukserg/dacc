@@ -17,4 +17,5 @@ workspace = true
 # внешних зависимостей (решение 15): общий календарный валидатор дат для
 # времени событий. Автомат переходов у скана и инструмента по-прежнему один.
 [dependencies]
+dacc-rules-macro = { workspace = true }
 dacc-core = { workspace = true }

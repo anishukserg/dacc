@@ -7,6 +7,8 @@ dacc_work::component!("c-dacc-rules",
     subsystem: taxon!(Subsystem, Scan),
     owner: taxon!(Team, Core),
     rules: RulesEntry::Exempt {
-        reason: NonEmptyStr::new("check_crate!() is not wired yet (work w-file-size-rule)"),
+        reason: NonEmptyStr::new(
+            "dacc-rules is the verdict code that check_crate!() calls: a call in its root would be a dependency cycle (dacc-rules-macro depends on dacc-rules)"
+        ),
     },
 );

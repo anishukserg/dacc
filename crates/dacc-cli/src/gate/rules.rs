@@ -41,6 +41,9 @@ enum Entry {
 impl Gate {
     /// Шаг 6: правила проекции проходят все члены, а у не освобождённых членов
     /// в корне стоит вызов `check_crate!(`. Все нарушения — одним перечнем.
+    /// Известный долг члена сверяется строгим храповиком `dacc-rules` (решение 40):
+    /// рост меры, молчаливое уменьшение, погашенная запись остаются ошибками.
+    #[dacc_derive::doc_anchor(id = "baseline-ratchet")]
     pub(super) fn rules(&mut self) -> Result<(), Fail> {
         let rules_path = self.tree.join(RULES_FILE);
         let records = self.tree.join(&self.config.doc).join("rule");
@@ -78,7 +81,7 @@ impl Gate {
         for member in &members {
             let dir = self.tree.join(&member.dir);
             let allow = allow(&dir, &member.name)?;
-            for line in check(&dir, &rules, &allow) {
+            for line in check(&dir, &member.root, &rules, &allow) {
                 errors.push(format!("{}: {line}", member.name));
             }
             let ident = member.name.replace('-', "_");
@@ -207,9 +210,12 @@ fn allow(dir: &Path, name: &str) -> Result<Vec<AllowEntry>, Fail> {
     }
 }
 
-/// Строки вердикта `dacc-rules` для одного члена.
-fn check(dir: &Path, rules: &[Rule], allow: &[AllowEntry]) -> Vec<String> {
-    dacc_rules::check_crate(dir, rules, allow).errors
+/// Строки вердикта `dacc-rules` для одного члена; корень — из снимка. Члену без корня
+/// (`-`) остаётся обход по умолчанию: `src/` и `tests/`, а об отсутствии корня
+/// говорит проверка присутствия вызова макроса.
+fn check(dir: &Path, root: &str, rules: &[Rule], allow: &[AllowEntry]) -> Vec<String> {
+    let root = if root == "-" { "src/lib.rs" } else { root };
+    dacc_rules::check_crate(dir, Path::new(root), rules, allow).errors
 }
 
 /// Есть ли в тексте вызов `check_crate!(` вне комментариев и литералов.

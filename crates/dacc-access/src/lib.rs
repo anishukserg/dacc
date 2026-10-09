@@ -7,6 +7,9 @@
 //! roadmap and the export are generated views, not a second carrier. The
 //! serializers write the string by hand, with no external dependencies.
 
+// Правила о форме дерева проверяются при сборке крейта (решение 60, работа w-file-size-rule).
+dacc_rules_macro::check_crate!();
+
 pub mod channel;
 pub mod json;
 pub mod markdown;

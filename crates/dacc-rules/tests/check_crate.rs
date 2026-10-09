@@ -3,7 +3,7 @@
 
 use dacc_rules::{check_crate, AllowEntry, Measure, Rule, Verdict};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Крейт-фикстура; каталог удаляется вместе с ней.
@@ -29,7 +29,7 @@ impl Fixture {
     }
 
     fn check(&self, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
-        check_crate(&self.0, rules, allow)
+        check_crate(&self.0, Path::new("src/lib.rs"), rules, allow)
     }
 }
 
@@ -241,8 +241,8 @@ fn ratchet_entry_for_a_missing_file_is_an_error() {
     assert_eq!(
         v.errors,
         [
-            "build.rs: r-size: allow entry names a file that is not under src/ or tests/ — remove the entry",
-            "src/gone.rs: r-size: allow entry names a file that is not under src/ or tests/ — remove the entry",
+            "build.rs: r-size: allow entry names a file that is not among the scanned sources — remove the entry",
+            "src/gone.rs: r-size: allow entry names a file that is not among the scanned sources — remove the entry",
         ]
     );
 }
@@ -318,7 +318,12 @@ fn zero_files_is_an_error() {
     assert!(v.errors[0].starts_with(".: check: no .rs files found"));
     f.file("src/notes.txt", "x");
     assert_eq!(f.check(&size_rule(), &[]).errors.len(), 1);
-    let missing = check_crate(&f.0.join("nowhere"), &size_rule(), &[]);
+    let missing = check_crate(
+        &f.0.join("nowhere"),
+        Path::new("src/lib.rs"),
+        &size_rule(),
+        &[],
+    );
     assert_eq!(missing.errors.len(), 1);
 }
 
@@ -361,4 +366,111 @@ fn walk_covers_nested_directories_sorted_and_the_verdict_is_deterministic() {
     assert_eq!(first.errors, sorted);
     assert!(first.errors[0].starts_with("src/a/deep/er.rs:"));
     assert_eq!(first, f.check(&size_rule(), &[]));
+}
+
+// --- корневой файл вне src/ ---
+
+/// Проверка с корнем `root` (путь от каталога крейта).
+fn check_root(f: &Fixture, root: &str, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
+    check_crate(&f.0, Path::new(root), rules, allow)
+}
+
+#[test]
+fn a_root_file_in_the_crate_directory_walks_the_whole_crate_directory() {
+    let f = Fixture::new();
+    f.file("lib.rs", &lines(3))
+        .file("adr/big.rs", &lines(15))
+        .file("build.rs", &lines(11))
+        .file("tests/t.rs", &lines(21))
+        .file("notes.txt", "not rust");
+    let v = check_root(&f, "lib.rs", &size_rule(), &[]);
+    // Все четыре файла видны, пути — от каталога крейта, без префикса `src/`.
+    assert_eq!(v.files, 4);
+    assert_eq!(
+        v.errors,
+        [
+            "adr/big.rs: r-size: 15 production lines, limit 10 — fix the violation or record known debt",
+            "build.rs: r-size: 11 production lines, limit 10 — fix the violation or record known debt",
+            "tests/t.rs: r-size: 21 lines in a test file, test limit 20 — fix the violation or record known debt",
+        ]
+    );
+}
+
+#[test]
+fn a_root_in_the_crate_directory_takes_the_ratchet_with_crate_relative_paths() {
+    let f = Fixture::new();
+    f.file("lib.rs", "").file("adr/big.rs", &lines(15));
+    let ok = check_root(
+        &f,
+        "lib.rs",
+        &size_rule(),
+        &[allow("r-size", "adr/big.rs", 15)],
+    );
+    assert!(ok.is_ok(), "{:?}", ok.errors);
+    let below = check_root(
+        &f,
+        "lib.rs",
+        &size_rule(),
+        &[allow("r-size", "adr/big.rs", 16)],
+    );
+    assert_eq!(
+        below.errors,
+        ["adr/big.rs: r-size: measure 15 is below the recorded 16 — lower the allow entry to 15"]
+    );
+    // Запись в старой форме с `src/` на такой крейт — запись на отсутствующий файл.
+    let stale = check_root(
+        &f,
+        "lib.rs",
+        &size_rule(),
+        &[allow("r-size", "src/big.rs", 15)],
+    );
+    assert!(stale
+        .errors
+        .iter()
+        .any(|e| e.starts_with("src/big.rs: r-size: allow entry names a file")));
+}
+
+#[test]
+fn a_root_in_the_crate_directory_skips_target_and_nested_packages() {
+    let f = Fixture::new();
+    f.file("lib.rs", "")
+        .file("target/debug/gen.rs", &lines(99))
+        .file("inner/Cargo.toml", "[package]\n")
+        .file("inner/src/lib.rs", &lines(99))
+        .file("adr/ok.rs", &lines(3));
+    let v = check_root(&f, "lib.rs", &size_rule(), &[]);
+    assert!(v.is_ok(), "{:?}", v.errors);
+    assert_eq!(v.files, 2);
+}
+
+#[test]
+fn a_root_below_src_walks_that_directory_and_the_crate_tests() {
+    let f = Fixture::new();
+    f.file("src/lib.rs", "")
+        .file("src/bin/big.rs", &lines(15))
+        .file("tests/big.rs", &lines(21))
+        .file("build.rs", &lines(15));
+    // Корень `src/bin/x.rs` сужает обход до `src/bin`; `tests/` крейта остаётся.
+    let narrow = check_root(&f, "src/bin/x.rs", &size_rule(), &[]);
+    assert_eq!(narrow.files, 2);
+    assert!(narrow.errors.iter().all(|e| !e.starts_with("build.rs")));
+    // Обычный корень `src/lib.rs`: `build.rs` вне обхода, как и раньше.
+    let usual = check_root(&f, "src/lib.rs", &size_rule(), &[]);
+    assert_eq!(usual.files, 3);
+}
+
+#[test]
+fn a_root_outside_the_crate_directory_is_an_error() {
+    let f = Fixture::new();
+    f.file("src/lib.rs", &lines(1));
+    for root in ["../lib.rs", "/etc/lib.rs", "lib.rs/../../x.rs"] {
+        let v = check_root(&f, root, &size_rule(), &[]);
+        assert!(
+            v.errors
+                .iter()
+                .any(|e| e.contains("crate root file must be")),
+            "{root}: {:?}",
+            v.errors
+        );
+    }
 }

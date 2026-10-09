@@ -13,7 +13,7 @@ use std::path::Path;
 pub struct Verdict {
     /// Ошибки `<путь от крейта>: <правило>: <что> — <действие>`, отсортированные, без повторов.
     pub errors: Vec<String>,
-    /// Сколько файлов `.rs` просканировано в `src/` и `tests/`.
+    /// Сколько файлов `.rs` просканировано: каталог корня крейта и его `tests/`.
     pub files: usize,
 }
 
@@ -42,10 +42,21 @@ struct Violation {
     what: String,
 }
 
-/// Проверка крейта: обход `src/` и `tests/` (по имени, отсортированно), все правила, затем
-/// храповик по списку `allow`. Fail-closed: нечитаемый или неразбираемый файл и крейт без
-/// файлов — ошибки.
-pub fn check_crate(crate_dir: &Path, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
+/// Проверка крейта: обход каталога корневого файла крейта и `tests/` крейта (по имени,
+/// отсортированно), все правила, затем храповик по списку `allow`. Fail-closed: нечитаемый или
+/// неразбираемый файл и крейт без файлов — ошибки.
+///
+/// `root_file` — корневой файл крейта от `crate_dir` (`src/lib.rs`, `src/main.rs` или `lib.rs`
+/// у члена, чей корень лежит в каталоге крейта). Обходится каталог этого файла: `src/` для
+/// обычного крейта, весь каталог крейта для корня вне `src/`. Каталог `tests/` крейта
+/// добавляется, если он есть и ещё не внутри обхода. Пути в вердикте и в `allow` — от
+/// `crate_dir`.
+pub fn check_crate(
+    crate_dir: &Path,
+    root_file: &Path,
+    rules: &[Rule],
+    allow: &[AllowEntry],
+) -> Verdict {
     let mut errors = Vec::new();
     let mut ids = BTreeSet::new();
     for rule in rules {
@@ -53,10 +64,10 @@ pub fn check_crate(crate_dir: &Path, rules: &[Rule], allow: &[AllowEntry]) -> Ve
             errors.push(format!(".: {}: duplicate rule — keep one", rule.id));
         }
     }
-    let paths = walk_crate(crate_dir, &mut errors);
+    let paths = walk_crate(crate_dir, root_file, &mut errors);
     if paths.is_empty() {
         errors.push(
-            ".: check: no .rs files found in src/ or tests/ — run the check on a crate directory"
+            ".: check: no .rs files found under the crate root directory or tests/ — run the check on a crate directory"
                 .to_owned(),
         );
     }
@@ -93,14 +104,65 @@ pub fn check_crate(crate_dir: &Path, rules: &[Rule], allow: &[AllowEntry]) -> Ve
     }
 }
 
-/// Пути `.rs` под `src/` и `tests/` от каталога крейта, отсортированные.
-fn walk_crate(crate_dir: &Path, errors: &mut Vec<String>) -> Vec<String> {
+/// Пути `.rs` под каталогом корневого файла и под `tests/` от каталога крейта, отсортированные.
+fn walk_crate(crate_dir: &Path, root_file: &Path, errors: &mut Vec<String>) -> Vec<String> {
     let mut out = Vec::new();
-    for top in ["src", "tests"] {
-        walk(&crate_dir.join(top), top, true, 0, &mut out, errors);
+    // Корневой файл, не лежащий под каталогом крейта, — не крейт: обход вышел бы наружу.
+    let root_dir = match root_file.parent() {
+        Some(dir) if root_file.is_relative() && !has_parent_step(dir) => dir,
+        _ => {
+            errors.push(format!(
+                "{}: check: crate root file must be a path below the crate directory — pass `src/lib.rs`",
+                root_file.display()
+            ));
+            return out;
+        }
+    };
+    let Some(root_rel) = relative_text(root_dir) else {
+        errors.push(format!(
+            "{}: check: non-UTF-8 crate root path — rename the directory",
+            root_file.display()
+        ));
+        return out;
+    };
+    // Корень в каталоге крейта (`lib.rs`): обход охватывает и `tests/`. Иначе `tests/` крейта
+    // добавляется, если он ещё не внутри обхода.
+    walk(
+        &crate_dir.join(root_dir),
+        &root_rel,
+        true,
+        0,
+        &mut out,
+        errors,
+    );
+    let inside = root_rel.is_empty() || root_rel == "tests" || root_rel.starts_with("tests/");
+    if !inside {
+        walk(&crate_dir.join("tests"), "tests", true, 0, &mut out, errors);
     }
     out.sort();
+    out.dedup();
     out
+}
+
+/// В пути есть `..` или корень: он вышел бы из каталога крейта.
+fn has_parent_step(path: &Path) -> bool {
+    path.components().any(|c| {
+        !matches!(
+            c,
+            std::path::Component::Normal(_) | std::path::Component::CurDir
+        )
+    })
+}
+
+/// Путь с `/` без `.`-компонентов; пустая строка для `""` и `"."`.
+fn relative_text(path: &Path) -> Option<String> {
+    let mut parts = Vec::new();
+    for c in path.components() {
+        if let std::path::Component::Normal(name) = c {
+            parts.push(name.to_str()?);
+        }
+    }
+    Some(parts.join("/"))
 }
 
 fn walk(
@@ -111,9 +173,10 @@ fn walk(
     out: &mut Vec<String>,
     errors: &mut Vec<String>,
 ) {
+    let shown = if rel.is_empty() { "." } else { rel };
     if depth > 64 {
         errors.push(format!(
-            "{rel}: check: directory nesting is too deep — remove the symlink loop"
+            "{shown}: check: directory nesting is too deep — remove the symlink loop"
         ));
         return;
     }
@@ -122,7 +185,7 @@ fn walk(
         Err(e) if top && e.kind() == ErrorKind::NotFound => return,
         Err(e) => {
             errors.push(format!(
-                "{rel}: check: cannot read directory ({:?}) — fix permissions",
+                "{shown}: check: cannot read directory ({:?}) — fix permissions",
                 e.kind()
             ));
             return;
@@ -133,11 +196,15 @@ fn walk(
     for entry in entries {
         let Ok(name) = entry.file_name().into_string() else {
             errors.push(format!(
-                "{rel}: check: non-UTF-8 file name — rename the file"
+                "{shown}: check: non-UTF-8 file name — rename the file"
             ));
             continue;
         };
-        let child = format!("{rel}/{name}");
+        let child = if rel.is_empty() {
+            name.clone()
+        } else {
+            format!("{rel}/{name}")
+        };
         let path = entry.path();
         // Символьная ссылка на файл читается как файл; на каталог — отказ (возможна петля).
         let Ok(meta) = fs::metadata(&path) else {
@@ -152,6 +219,10 @@ fn walk(
                 "{child}: check: symlinked directory — replace it with a real directory"
             ));
         } else if meta.is_dir() {
+            // `target/` и вложенные пакеты — не исходники этого крейта (корень в каталоге крейта).
+            if name == "target" || path.join("Cargo.toml").is_file() {
+                continue;
+            }
             walk(&path, &child, false, depth + 1, out, errors);
         } else if name.ends_with(".rs") {
             out.push(child);
@@ -285,7 +356,7 @@ fn ratchet(
             ));
         } else {
             errors.push(format!(
-                "{path}: {rule}: allow entry names a file that is not under src/ or tests/ — remove the entry"
+                "{path}: {rule}: allow entry names a file that is not among the scanned sources — remove the entry"
             ));
         }
     }

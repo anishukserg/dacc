@@ -37,6 +37,7 @@ dependencies = [
  "chrono",
  "dacc-core",
  "dacc-knowledge",
+ "dacc-rules-macro",
  "dacc-work",
 ]
 
@@ -47,6 +48,7 @@ dependencies = [
  "dacc-derive",
  "dacc-journal",
  "dacc-rules",
+ "dacc-rules-macro",
  "dacc-scan",
 ]
 
@@ -59,6 +61,7 @@ name = "dacc-derive"
 version = "0.6.0"
 dependencies = [
  "dacc-core",
+ "dacc-rules-macro",
 ]
 
 [[package]]
@@ -70,6 +73,8 @@ dependencies = [
  "dacc-core",
  "dacc-derive",
  "dacc-knowledge",
+ "dacc-rules",
+ "dacc-rules-macro",
  "dacc-scan",
  "dacc-work",
 ]
@@ -79,6 +84,7 @@ name = "dacc-journal"
 version = "0.6.0"
 dependencies = [
  "dacc-core",
+ "dacc-rules-macro",
 ]
 
 [[package]]
@@ -88,6 +94,7 @@ dependencies = [
  "chrono",
  "dacc-core",
  "dacc-derive",
+ "dacc-rules-macro",
 ]
 
 [[package]]
@@ -109,6 +116,7 @@ dependencies = [
  "dacc-derive",
  "dacc-journal",
  "dacc-rules",
+ "dacc-rules-macro",
  "proc-macro2",
  "quote",
  "syn",
@@ -121,6 +129,7 @@ dependencies = [
  "dacc-core",
  "dacc-derive",
  "dacc-rules",
+ "dacc-rules-macro",
 ]
 
 [[package]]
@@ -130,6 +139,7 @@ dependencies = [
  "chrono",
  "dacc-core",
  "dacc-knowledge",
+ "dacc-rules-macro",
  "dacc-scan",
 ]
 
@@ -138,6 +148,7 @@ name = "demo-product"
 version = "0.6.0"
 dependencies = [
  "dacc-derive",
+ "dacc-rules-macro",
 ]
 
 [[package]]

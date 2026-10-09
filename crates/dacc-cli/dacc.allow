@@ -1,0 +1,6 @@
+# порождено cargo dacc emit rules — не править
+r-file-size	src/gate.rs	987	w-split-cli-modules
+r-file-size	src/hooks.rs	515	w-split-cli-modules
+r-file-size	src/message.rs	666	w-split-cli-modules
+r-file-size	src/work.rs	1078	w-split-cli-modules
+r-file-size	tests/work_commands.rs	626	w-split-cli-modules

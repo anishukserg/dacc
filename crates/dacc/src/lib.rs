@@ -18,6 +18,9 @@
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
 #![doc(test(attr(forbid(unstable_features))))]
 
+// Правила о форме дерева проверяются при сборке крейта (решение 60, работа w-file-size-rule).
+dacc_rules_macro::check_crate!();
+
 pub use dacc_access::{export_graph, export_slice, publish_channel, render_site, Site};
 pub use dacc_core::{
     assure, axis, date, declare_channels, declare_taxonomy, nonempty, nonempty_str, taxon,

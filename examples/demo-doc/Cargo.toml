@@ -37,6 +37,7 @@ private_intra_doc_links = "forbid"
 unescaped_backticks = "forbid"
 
 [dependencies]
+dacc-rules-macro = { workspace = true }
 dacc-core = { workspace = true }
 dacc-knowledge = { workspace = true }
 chrono = { workspace = true }
