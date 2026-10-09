@@ -351,6 +351,10 @@ mod tests {
             file: "/x/w-001.rs".into(),
         }];
         let code = emit_plan(&entries, &WORK);
+        crate::tests::assert_no_swallowed_checks("plan", &code);
+        for checks in [emit_work_checks(&entries), emit_toil_checks(&entries)] {
+            crate::tests::assert_no_swallowed_checks("plan checks", &checks);
+        }
         assert!(
             code.contains("pub const w_001: WorkRef = WorkRef::__from_scan(\"w-001\");"),
             "{code}"
@@ -373,6 +377,7 @@ mod tests {
             file: "/x/o-fix-x.rs".into(),
         }];
         let code = emit_plan(&entries, &OBLIGATIONS);
+        crate::tests::assert_no_swallowed_checks("plan obligations", &code);
         assert!(
             code.contains(
                 "pub const o_fix_x: ObligationRef = ObligationRef::__from_scan(\"o-fix-x\");"
@@ -395,6 +400,8 @@ mod tests {
             file: "/x/o-fix-x.rs".into(),
         };
         let code = emit_obligation_checks(&[entry]);
+        crate::tests::assert_no_swallowed_checks("obligation checks", &code);
+        crate::tests::assert_no_swallowed_checks("norm checks", &emit_norm_checks(true));
         assert!(
             code.contains("obligations_redeemed(ALL_OBLIGATIONS, ALL_WORK, WORK_STATES)"),
             "{code}"

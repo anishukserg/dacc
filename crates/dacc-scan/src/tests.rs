@@ -1,5 +1,26 @@
 //! Тесты скана: разметка, порождение и сверка записей.
 
+/// Охрана класса дефектов «проверка проглочена комментарием»: в порождённом
+/// модуле ни одна строка-комментарий не содержит `const _`, а каждое
+/// `const _: () = assert!` начинает свою строку (отступ допустим). Литерал `\\n` вместо `\n`
+/// склеивал комментарий с утверждением, и компилятор его не вычислял.
+pub(crate) fn assert_no_swallowed_checks(name: &str, code: &str) {
+    for (number, line) in code.lines().enumerate() {
+        assert!(
+            !(line.trim_start().starts_with("//") && line.contains("const _")),
+            "{name}:{}: a `const _` check is swallowed by a comment: {line}",
+            number + 1
+        );
+    }
+    for (offset, _) in code.match_indices("const _: () = assert!") {
+        let line_start = code[..offset].rfind('\n').map_or(0, |at| at + 1);
+        assert!(
+            code[line_start..offset].trim().is_empty(),
+            "{name}: an assertion at offset {offset} does not start its own line"
+        );
+    }
+}
+
 mod cases {
     use super::super::*;
 
@@ -62,6 +83,7 @@ mod cases {
             },
         ];
         let out = emit_refs(&ds);
+        super::assert_no_swallowed_checks("adr", &out);
         assert!(out.contains("assert!(matches!(adr_text_sql_path::DECISION.status"));
         assert!(out.contains("assert!(!matches!(adr_direct_plan::DECISION.status"));
     }
@@ -92,6 +114,7 @@ mod cases {
             file: "/x/rfc-2026-001.rs".into(),
         }];
         let out = emit_derived(&ds, &specs);
+        super::assert_no_swallowed_checks("derived", &out);
         assert!(out.contains("pub const adr_2026_002: u16 = 2;"), "{out}");
         assert!(out.contains("pub const NEXT_ADR_2026: u16 = 3;"), "{out}");
         assert!(out.contains("pub const NEXT_RFC_2026: u16 = 2;"), "{out}");
@@ -422,6 +445,14 @@ mod cases {
             "commit.rs",
         ] {
             assert!(out.join(name).is_file(), "{name} is missing");
+        }
+        // Охрана на каждом порождённом модуле раскладки, а не на избранных.
+        for entry in fs::read_dir(&out).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|ext| ext == "rs") {
+                let code = fs::read_to_string(&path).unwrap();
+                super::assert_no_swallowed_checks(&path.display().to_string(), &code);
+            }
         }
         let adr = fs::read_to_string(out.join("adr.rs")).unwrap();
         assert!(adr.contains("adr_direct_plan"), "{adr}");

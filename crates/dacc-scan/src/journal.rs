@@ -115,7 +115,7 @@ pub fn emit_journal(
     // Каждое обязательство погашено приземлённой работой — компилятор это
     // вычисляет (решение 35). Молчаливое забывание обязательства невыразимо.
     out.push_str(
-        "\n// Every obligation is redeemed by a landed work — the compiler evaluates it.\\n",
+        "\n// Every obligation is redeemed by a landed work — the compiler evaluates it.\n",
     );
     out.push_str(
         "const _: () = assert!(dacc_work::obligations_redeemed(ALL_OBLIGATIONS, ALL_WORK, WORK_STATES), \"dacc: an obligation is unredeemed: no landed work discharges it\");\n",
@@ -169,6 +169,7 @@ mod tests {
             },
         )];
         let code = emit_journal(&events, &[], &plan(&["w-001", "w-002"]));
+        crate::tests::assert_no_swallowed_checks("journal", &code);
         assert!(
             code.contains("const _: dacc_core::WorkRef = work::w_001;"),
             "{code}"
@@ -203,6 +204,7 @@ mod tests {
             reason: "line 1: expected".into(),
         };
         let code = emit_journal(&events, &[unreadable], &plan(&["w-001", "w-002"]));
+        crate::tests::assert_no_swallowed_checks("journal", &code);
         // Причина приходит из dacc-journal, префикс `journal: ` и имя файла
         // события — от скана. Граница крейтов осталась, язык стал один.
         assert!(code.contains("compile_error!(\"journal: w-001/20260911T031501Z-gate.toml: gate on work w-001 before its start\");"), "{code}");
@@ -223,8 +225,28 @@ mod tests {
             event(Subject::Slice("s-003".to_owned()), 2, Kind::Closed),
         ];
         let code = emit_journal(&events, &[], &plan(&["w-001", "w-002"]));
+        crate::tests::assert_no_swallowed_checks("journal", &code);
         assert!(code.contains("    slice::s_003,"), "{code}");
         assert!(code.contains("assert!(!w_002::WORK.slice.is(\"s-003\"), \"journal: slice s-003 is closed by event s-003/20260911T031502Z-closed.toml, but work w_002 is not finished\")"), "{code}");
         assert!(!code.contains("w_001::WORK.slice"), "{code}");
+    }
+
+    /// Проверка погашения обязательств стоит на собственной строке: литерал
+    /// `\\n` в строке комментария склеивал её с комментарием, и компилятор её
+    /// не вычислял (работа w-generated-assert-line).
+    #[test]
+    fn obligation_check_starts_its_own_line() {
+        let events = [
+            event(Subject::Obligation("o-fix-x".to_owned()), 1, Kind::Started),
+            event(Subject::Work("w-001".to_owned()), 2, Kind::Started),
+        ];
+        let code = emit_journal(&events, &[], &plan(&["w-001"]));
+        let needle = "const _: () = assert!(dacc_work::obligations_redeemed(";
+        let offset = code.find(needle).expect(&code);
+        assert!(
+            offset == 0 || code.as_bytes()[offset - 1] == b'\n',
+            "{code}"
+        );
+        crate::tests::assert_no_swallowed_checks("journal", &code);
     }
 }
