@@ -1,3 +1,4 @@
 /target
 /site/book
 **/*.rs.bk
+/.claude/
