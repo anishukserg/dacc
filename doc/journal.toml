@@ -3459,3 +3459,7 @@ event = "abandoned"
 work = "w-split-journal-event"
 at = "2026-10-09T14:31:12Z"
 reason = "event.rs в бюджете r-file-size по production-строкам (тесты внутри файла не считаются), записи известного долга у него нет — разбивать нечего"
+[[events]]
+event = "closed"
+slice = "s-structural-rules"
+at = "2026-10-09T14:31:21Z"
