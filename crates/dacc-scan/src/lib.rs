@@ -18,6 +18,7 @@
 pub mod anchors;
 pub mod baseline;
 mod bypass;
+mod debt;
 mod error;
 pub mod journal;
 pub mod plan;
@@ -636,8 +637,7 @@ pub fn emit_registry(
     out_dir: &Path,
 ) -> Result<(), ScanError> {
     bypass::check_registry_modules(registry_dir)?;
-    // Разметка кода нужна раньше остального: по ней сверяются инлайн-ссылки
-    // прозы решений и спецификаций (решение 24).
+    // Разметка кода нужна раньше: по ней сверяются инлайн-ссылки прозы (решение 24).
     let anchors = anchors::scan_anchors(src_dirs)?;
     let anchor_ids: HashSet<&str> = anchors.iter().map(|a| a.id.as_str()).collect();
     check_inline_links_in_dir(&registry_dir.join("adr"), &anchor_ids)?;
@@ -695,8 +695,8 @@ pub fn emit_registry(
 
     write_file(out_dir, "commit.rs", &rerun::commit_constant(registry_dir))?;
 
-    // Как только build.rs объявил хоть один перезапуск, Cargo перестаёт следить
-    // за всем пакетом: объявлено должно быть всё, от чего зависит порождение.
+    debt::emit(registry_dir, out_dir)?; // долг продукта (решение 62)
+                                        // Объявлено должно быть всё, от чего зависит порождение (см. `rerun`).
     for path in rerun::registry_rerun_paths(registry_dir, src_dirs) {
         rerun::declare_rerun(&path);
     }

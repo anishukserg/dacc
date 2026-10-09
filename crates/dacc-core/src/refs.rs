@@ -213,9 +213,37 @@ impl AnchorId {
     }
 }
 
+declare_ref! {
+    /// Ссылка на запись реестра долга продукта (решение 62). Несёт
+    /// идентификатор из файла `debt_ids` продукта; константы порождает скан
+    /// реестра, поэтому ссылка на несуществующий долг не компилируется.
+    DebtRef(&'static str), "\"TD-2026-0859\""
+}
+
+impl DebtRef {
+    /// Идентификатор долга, как он записан в файле продукта.
+    pub const fn as_str(self) -> &'static str {
+        self.0
+    }
+}
+
+/// Состояние записи реестра долга продукта.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DebtStatus {
+    /// Долг открыт.
+    Open,
+    /// Долг закрыт: погашение им записи известного долга — ошибка сборки.
+    Closed,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debt_ref_keeps_its_id() {
+        assert_eq!(DebtRef::__from_scan("TD-1").as_str(), "TD-1");
+    }
 
     #[test]
     fn slug_refs_keep_their_id() {

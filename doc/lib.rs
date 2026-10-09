@@ -37,6 +37,7 @@ include!(concat!(env!("OUT_DIR"), "/derived.rs"));
 include!(concat!(env!("OUT_DIR"), "/plan.rs"));
 include!(concat!(env!("OUT_DIR"), "/journal.rs"));
 include!(concat!(env!("OUT_DIR"), "/commit.rs"));
+include!(concat!(env!("OUT_DIR"), "/debt.rs"));
 
 #[cfg(test)]
 mod tests {

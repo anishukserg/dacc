@@ -37,6 +37,10 @@ pub struct Config {
     /// Корень реестра: из него выводятся таксономия, работы, срезы, журнал и
     /// манифест крейта документов.
     pub doc: String,
+    /// Плоский файл идентификаторов долга продукта (решение 62), путь от корня
+    /// репозитория; `None` — своего реестра долга у продукта нет. Файл читает
+    /// скан реестра, а не инструмент.
+    pub debt_ids: Option<String>,
     /// Типы темы — закрытый набор.
     pub commit_types: Vec<String>,
     /// Предел длины темы в знаках.
@@ -75,6 +79,7 @@ impl Default for Config {
     fn default() -> Config {
         Config {
             doc: "doc".to_owned(),
+            debt_ids: None,
             commit_types: [
                 "FEAT", "FIX", "REFACTOR", "TEST", "DOCS", "ADR", "PLAN", "CHORE",
             ]
@@ -171,7 +176,8 @@ impl Config {
                 return Err(format!("key `{key}` has an empty value"));
             }
             match key.as_str() {
-                "doc" => config.doc = directory(key, value)?,
+                "doc" => config.doc = directory(key, value, "doc")?,
+                "debt_ids" => config.debt_ids = Some(directory(key, value, "debt.ids")?),
                 "commit_types" => config.commit_types = types(key, value)?,
                 "subject_limit" => {
                     config.subject_limit = value.parse().map_err(|_| {
@@ -228,7 +234,7 @@ fn named(problem: String) -> String {
 }
 
 /// Путь каталога от корня репозитория, без хвостовых `/`.
-fn directory(key: &str, value: &str) -> Result<String, String> {
+fn directory(key: &str, value: &str, example: &str) -> Result<String, String> {
     let path = value.trim_end_matches('/');
     if path.is_empty() {
         return Err(format!("key `{key}` has an empty value"));
@@ -240,7 +246,7 @@ fn directory(key: &str, value: &str) -> Result<String, String> {
         value.starts_with(['/', '\\']) || drive || path.split(['/', '\\']).any(|part| part == "..");
     if outside {
         return Err(format!(
-            "key `{key}` takes a path inside the repository, not `{value}`; a valid entry is `doc`"
+            "key `{key}` takes a path inside the repository, not `{value}`; a valid entry is `{example}`"
         ));
     }
     Ok(path.to_owned())
@@ -330,6 +336,7 @@ mod tests {
         let config = Config::parse(concat!(
             "# раскладка продукта\n",
             "doc = \"docs/registry/\"\n",
+            "debt_ids = \"tools/debt.ids\"\n",
             "commit_types = \"FEAT CHANGE\"\n",
             "subject_limit = \"90\"\n",
             "commit_rules = \"docs/COMMITS.md\"\n",
@@ -341,6 +348,7 @@ mod tests {
         ))
         .expect("настройка разобрана");
         assert_eq!(config.doctest_floor, 5);
+        assert_eq!(config.debt_ids.as_deref(), Some("tools/debt.ids"));
         assert!(config.doctest_floor_exact, "заданный пол — точный");
         assert_eq!(config.verification_capacity, 3);
         // Команда разбивается по пробелам: первое слово — программа, остальные —
@@ -383,6 +391,15 @@ mod tests {
                 "type `feat` is not in uppercase",
             ),
             ("doc = \"/\"\n", "key `doc` has an empty value"),
+            (
+                "debt_ids = \"../debt.ids\"\n",
+                "key `debt_ids` takes a path inside the repository",
+            ),
+            (
+                "debt_ids = \"/etc/debt.ids\"\n",
+                "key `debt_ids` takes a path inside the repository",
+            ),
+            ("debt_ids = \"\"\n", "key `debt_ids` has an empty value"),
             (
                 "doctest_floor = \"половина\"\n",
                 "key `doctest_floor` takes a number of passed doctests",
