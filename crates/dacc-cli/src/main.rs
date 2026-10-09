@@ -35,6 +35,7 @@ mod journal;
 mod layout;
 mod message;
 mod metrics;
+mod platform;
 mod proof;
 mod record;
 mod version;

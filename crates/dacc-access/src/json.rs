@@ -87,7 +87,7 @@ pub fn export_graph(
             escape(s.id),
             escape(s.title.as_str()),
             escape(s.thrust.as_str()),
-            s.specification.as_str(),
+            escape(s.specification.as_str()),
             is_closed(closed, s.id),
         );
     }

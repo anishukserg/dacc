@@ -223,6 +223,16 @@ fn directory(key: &str, value: &str) -> Result<String, String> {
     if path.is_empty() {
         return Err(format!("key `{key}` has an empty value"));
     }
+    // Каталог лежит внутри репозитория: абсолютный путь, диск Windows и `..`
+    // выводили бы инструмент за его пределы.
+    let drive = path.as_bytes().get(1) == Some(&b':');
+    let outside =
+        value.starts_with(['/', '\\']) || drive || path.split(['/', '\\']).any(|part| part == "..");
+    if outside {
+        return Err(format!(
+            "key `{key}` takes a path inside the repository, not `{value}`; a valid entry is `doc`"
+        ));
+    }
     Ok(path.to_owned())
 }
 

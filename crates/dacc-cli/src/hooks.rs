@@ -10,16 +10,13 @@
 //! Файлы хуков — однострочники в `.githooks/`, вызывающие эти команды; вся
 //! логика хуков — здесь.
 
+use crate::platform::{is_null_id, make_executable, symlink};
 use crate::{gate, git, layout, message, proof};
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufRead, BufReader};
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Stdio;
-
-/// Нулевой sha: удаление ссылки или её отсутствие на удалённой стороне.
-const ZERO: &str = "0000000000000000000000000000000000000000";
 
 /// Хуки, которые пишет `hooks install`, и их вызов установленного инструмента.
 const HOOKS: [(&str, &str); 3] = [
@@ -106,7 +103,7 @@ pub fn install(args: &[OsString]) -> u8 {
         );
         let written = fs::create_dir_all(&dir)
             .and_then(|()| fs::write(&path, text))
-            .and_then(|()| fs::set_permissions(&path, fs::Permissions::from_mode(0o755)));
+            .and_then(|()| make_executable(&path));
         if let Err(error) = written {
             eprintln!("hook {name} not written: {error}");
             return 2;
@@ -228,7 +225,7 @@ fn sync(src: &Path, dst: &Path) -> io::Result<()> {
             let link = fs::read_link(entry.path())?;
             if fs::read_link(&target).ok().as_deref() != Some(link.as_path()) {
                 let _ = fs::remove_file(&target);
-                std::os::unix::fs::symlink(&link, &target)?;
+                symlink(&link, &target)?;
             }
         } else {
             copy_if_changed(&entry.path(), &target)?;
@@ -363,7 +360,7 @@ fn pre_push(input: impl BufRead) -> u8 {
         let [local_ref, local_sha, remote_ref, remote_sha] = fields.as_slice() else {
             continue;
         };
-        if *local_sha == ZERO {
+        if is_null_id(local_sha) {
             continue;
         }
         if is_archive(local_ref) || is_archive(remote_ref) {
@@ -480,7 +477,7 @@ pub(crate) fn export_commit(repo: &git::Repo, sha: &str, tree: &Path) -> Result<
 /// локальной: неизвестный диапазон не должен означать «нечего проверять».
 fn history_is_clean(repo: &git::Repo, local: &str, remote: &str, names: &[String]) -> bool {
     let range = format!("{remote}..{local}");
-    let listed = if remote == ZERO {
+    let listed = if is_null_id(remote) {
         None
     } else {
         git::read(&repo.root, &["rev-list", &range])

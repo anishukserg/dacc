@@ -8,6 +8,9 @@ use common::{Run, TempRepo};
 
 const ZERO: &str = "0000000000000000000000000000000000000000";
 
+/// Нулевой идентификатор в репозитории SHA-256: git шлёт 64 нуля.
+const ZERO_SHA256: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+
 /// Репозиторий с чистым базовым коммитом, списком внешних имён и коммитом со
 /// следом имени поверх. Возвращает репозиторий, чистую и «грязную» вершины.
 fn history_with_leak(name: &str) -> (TempRepo, String, String) {
@@ -101,4 +104,14 @@ fn every_reference_in_the_input_is_checked() {
         "{}",
         run.output()
     );
+}
+
+#[test]
+fn deleting_a_reference_in_a_sha256_repository_is_not_checked() {
+    // Удаление ссылки: локальный id нулевой, проверять нечего. В SHA-256 это
+    // 64 нуля; принятые за настоящий коммит, они дали бы отказ.
+    let (repo, _, leak) = history_with_leak("push-sha256-delete");
+    let run = push(&repo, &[("refs/heads/gone", ZERO_SHA256, leak.as_str())]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert!(!run.stderr.contains("PUSH REFUSED"), "{}", run.output());
 }

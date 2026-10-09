@@ -285,6 +285,21 @@ fn a_bad_configuration_is_a_startup_error_naming_the_file_and_the_key() {
             "commit_types = \"\"\n",
             "key `commit_types` has an empty value",
         ),
+        (
+            "config-doc-absolute",
+            "doc = \"/etc\"\n",
+            "key `doc` takes a path inside the repository",
+        ),
+        (
+            "config-doc-parent",
+            "doc = \"../outside\"\n",
+            "key `doc` takes a path inside the repository",
+        ),
+        (
+            "config-doc-parent-inside",
+            "doc = \"docs/../../outside\"\n",
+            "key `doc` takes a path inside the repository",
+        ),
     ] {
         let repo = TempRepo::new(name);
         repo.write("doc/taxonomy.rs", TAXONOMY);
