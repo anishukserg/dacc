@@ -2383,3 +2383,7 @@ tree = "e7bd63f9e273d1d450cb8e39ce93efcd8315420f"
 event = "closed"
 slice = "s-release-0-6-0"
 at = "2026-10-07T19:12:21Z"
+[[events]]
+event = "started"
+work = "w-capacity-inquiry"
+at = "2026-10-09T05:05:30Z"
