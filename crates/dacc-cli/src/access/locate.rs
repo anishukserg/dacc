@@ -1,0 +1,180 @@
+//! Компонент места в коде (работа w-where-by-component, решение 56): член
+//! рабочего пространства — по самому длинному префиксу каталога из снимка
+//! `doc/workspace.tsv`, компонент — запись `component!`, чей `member` называет
+//! этого члена. Факты берутся из реестра, а не из документов, цитирующих
+//! якоря: файл без якоря тоже получает подсистему и владельца.
+
+use super::form::subsystems_in;
+use super::records;
+use crate::config::Config;
+use crate::record;
+use std::path::Path;
+
+/// Ответ о члене, когда снимка рабочего пространства нет.
+const NO_SNAPSHOT: &str = "unknown (no workspace snapshot)";
+/// Ответ о члене, когда файл лежит вне каталогов членов.
+const NO_MEMBER: &str = "no member";
+/// Ответ о компоненте, когда записи у члена нет.
+const NO_COMPONENT: &str = "none (no component record)";
+
+/// Факты о месте из реестра: ничего не пусто, неизвестность названа словами.
+pub(super) struct Locus {
+    pub member: String,
+    pub component: String,
+    /// Подсистема компонента — первая в перечне подсистем места.
+    pub subsystem: Option<String>,
+    pub owner: String,
+    pub rules: String,
+}
+
+impl Locus {
+    /// Подсистема компонента — первая в перечне, без повторов.
+    pub(super) fn lead(&self, subsystems: &mut Vec<String>) {
+        if let Some(own) = &self.subsystem {
+            subsystems.retain(|sub| sub != own);
+            subsystems.insert(0, own.clone());
+        }
+    }
+
+    fn of_member(member: &str, component: &str, owner: &str, rules: &str) -> Locus {
+        Locus {
+            member: member.to_owned(),
+            component: component.to_owned(),
+            subsystem: None,
+            owner: owner.to_owned(),
+            rules: rules.to_owned(),
+        }
+    }
+}
+
+/// Член снимка: имя пакета и каталог от корня дерева.
+struct Member {
+    name: String,
+    dir: String,
+}
+
+/// Члены из снимка; `None` — снимка нет или он нечитаем.
+fn members(tree: &Path, config: &Config) -> Option<Vec<Member>> {
+    let text = std::fs::read_to_string(crate::workspace::path(tree, config)).ok()?;
+    Some(
+        text.lines()
+            .filter(|line| !line.starts_with('#') && !line.is_empty())
+            .filter_map(|line| {
+                let mut cells = line.split('\t');
+                let name = cells.next()?.to_owned();
+                let dir = cells.next()?.to_owned();
+                Some(Member { name, dir })
+            })
+            .collect(),
+    )
+}
+
+/// Член файла: каталог с самым длинным префиксом (`.` — корень дерева).
+fn member_of<'a>(members: &'a [Member], file: &str) -> Option<&'a Member> {
+    let file = file.trim_start_matches("./");
+    members
+        .iter()
+        .filter(|member| {
+            member.dir == "."
+                || file
+                    .strip_prefix(member.dir.as_str())
+                    .is_some_and(|rest| rest.starts_with('/'))
+        })
+        .max_by_key(|member| {
+            if member.dir == "." {
+                0
+            } else {
+                member.dir.len()
+            }
+        })
+}
+
+/// Имя из `taxon!(<kind>, X)`.
+fn taxon_name(value: &str, kind: &str) -> Option<String> {
+    let marker = format!("taxon!({kind}, ");
+    let after = &value[value.find(&marker)? + marker.len()..];
+    let name = after[..after.find(')')?].trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// Вход правил компонента: `macro` или `exempt (причина)`.
+fn rules_entry(value: &str) -> String {
+    let flat = record::flat(value);
+    if flat.contains("Exempt") {
+        match record::string_literal(value) {
+            Some(reason) => format!("exempt ({reason})"),
+            None => "exempt".to_owned(),
+        }
+    } else if flat.contains("Macro") {
+        "macro".to_owned()
+    } else {
+        "unknown (unreadable rules entry)".to_owned()
+    }
+}
+
+/// Факты о файле: член по снимку, компонент по записям `doc/component`.
+pub(super) fn locate(tree: &Path, config: &Config, file: &str) -> Locus {
+    let Some(members) = members(tree, config) else {
+        return Locus::of_member(NO_SNAPSHOT, NO_SNAPSHOT, NO_SNAPSHOT, NO_SNAPSHOT);
+    };
+    let Some(member) = member_of(&members, file) else {
+        return Locus::of_member(NO_MEMBER, "none", "none", "none");
+    };
+    let ident = member.name.replace('-', "_");
+    for (id, text) in records(&tree.join(&config.doc).join("component")) {
+        let fields = record::record_fields(&text);
+        let named = record::field_value(&fields, "member").and_then(record::last_ident);
+        if named.as_deref() != Some(ident.as_str()) {
+            continue;
+        }
+        let subsystem = record::field_value(&fields, "subsystem")
+            .and_then(|value| subsystems_in(value).into_iter().next());
+        let owner = record::field_value(&fields, "owner")
+            .and_then(|value| taxon_name(value, "Team"))
+            .unwrap_or_else(|| "unknown (unreadable owner)".to_owned());
+        let rules = record::field_value(&fields, "rules")
+            .map(rules_entry)
+            .unwrap_or_else(|| "unknown (unreadable rules entry)".to_owned());
+        let mut locus = Locus::of_member(&member.name, &id, &owner, &rules);
+        locus.subsystem = subsystem;
+        return locus;
+    }
+    Locus::of_member(&member.name, NO_COMPONENT, NO_COMPONENT, NO_COMPONENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn member(name: &str, dir: &str) -> Member {
+        Member {
+            name: name.to_owned(),
+            dir: dir.to_owned(),
+        }
+    }
+
+    /// Побеждает самый длинный префикс; соседний каталог с общим началом имени
+    /// не член.
+    #[test]
+    fn longest_member_directory_wins() {
+        let all = vec![
+            member("root", "."),
+            member("a", "crates/a"),
+            member("ab", "crates/a/nested"),
+        ];
+        assert_eq!(member_of(&all, "crates/a/src/x.rs").unwrap().name, "a");
+        assert_eq!(member_of(&all, "crates/a/nested/x.rs").unwrap().name, "ab");
+        assert_eq!(member_of(&all, "crates/ab/x.rs").unwrap().name, "root");
+        let none = vec![member("a", "crates/a")];
+        assert!(member_of(&none, "crates/ab/x.rs").is_none());
+    }
+
+    #[test]
+    fn rules_entry_reads_both_variants() {
+        assert_eq!(rules_entry("RulesEntry::Macro"), "macro");
+        assert_eq!(
+            rules_entry("RulesEntry::Exempt { reason: NonEmptyStr::new(\"later\") }"),
+            "exempt (later)"
+        );
+    }
+}

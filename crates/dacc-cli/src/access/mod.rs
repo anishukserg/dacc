@@ -11,6 +11,7 @@ pub(crate) mod admission;
 mod emit;
 mod form;
 mod help;
+mod locate;
 mod map;
 mod place;
 mod registry;

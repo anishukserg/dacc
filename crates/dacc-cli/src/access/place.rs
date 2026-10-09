@@ -3,6 +3,7 @@
 //! связанные работы.
 
 use super::form::{json_string, quoted_strings, subsystems_in, xml_string};
+use super::locate::{locate, Locus};
 use super::{records, scan_args, Work};
 use crate::format::Format;
 use crate::work::{stage_text, usage, Context, Record, Refusal};
@@ -117,6 +118,10 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         }
     }
 
+    // Компонент места из реестра: его подсистема идёт первой.
+    let locus = locate(&context.repo.root, &context.repo.config, &file);
+    locus.lead(&mut subsystems);
+
     // Допуск исполнителя (срез s-executor-admission): радиус места из
     // активных работ сверяется с правами профиля из DACC_EXECUTOR.
     let admission =
@@ -127,6 +132,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
             "{}",
             where_json(
                 &file,
+                &locus,
                 &anchors,
                 &subsystems,
                 &owners,
@@ -140,6 +146,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
             "{}",
             where_text(
                 &file,
+                &locus,
                 &anchors,
                 &subsystems,
                 &owners,
@@ -153,6 +160,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
             "{}",
             where_xml(
                 &file,
+                &locus,
                 &anchors,
                 &subsystems,
                 &owners,
@@ -235,6 +243,7 @@ const GATES: &[&str] = &["fmt", "clippy", "test", "doc", "msrv", "deny", "attack
 #[allow(clippy::too_many_arguments)]
 fn where_text(
     file: &str,
+    locus: &Locus,
     anchors: &[String],
     subsystems: &[String],
     owners: &[String],
@@ -243,13 +252,19 @@ fn where_text(
     works: &[Work],
     admission: &super::admission::Admission,
 ) -> String {
-    if anchors.is_empty() {
-        return format!("no doc_anchor markup in {file}\n");
-    }
-    let mut out = format!("file {file}\nanchors: {}\n", anchors.join(", "));
+    let mut out = format!(
+        "file {file}\nmember: {}\ncomponent: {}\n",
+        locus.member, locus.component
+    );
     if !subsystems.is_empty() {
         out.push_str(&format!("subsystems: {}\n", subsystems.join(", ")));
     }
+    out.push_str(&format!("owner: {}\nrules: {}\n", locus.owner, locus.rules));
+    if anchors.is_empty() {
+        out.push_str(&format!("no doc_anchor markup in {file}\n"));
+        return out;
+    }
+    out.push_str(&format!("anchors: {}\n", anchors.join(", ")));
     if !owners.is_empty() {
         out.push_str(&format!("owners: {}\n", owners.join(", ")));
     }
@@ -288,6 +303,7 @@ fn where_text(
 #[allow(clippy::too_many_arguments)]
 fn where_json(
     file: &str,
+    locus: &Locus,
     anchors: &[String],
     subsystems: &[String],
     owners: &[String],
@@ -297,8 +313,12 @@ fn where_json(
     admission: &super::admission::Admission,
 ) -> String {
     let mut out = format!(
-        "{{\"schema\": \"dacc-where\", \"file\": {}, \"anchors\": [",
-        json_string(file)
+        "{{\"schema\": \"dacc-where\", \"file\": {}, \"member\": {}, \"component\": {}, \"owner\": {}, \"rules\": {}, \"anchors\": [",
+        json_string(file),
+        json_string(&locus.member),
+        json_string(&locus.component),
+        json_string(&locus.owner),
+        json_string(&locus.rules)
     );
     for (i, anchor) in anchors.iter().enumerate() {
         if i > 0 {
@@ -380,6 +400,7 @@ fn where_json(
 #[allow(clippy::too_many_arguments)]
 fn where_xml(
     file: &str,
+    locus: &Locus,
     anchors: &[String],
     subsystems: &[String],
     owners: &[String],
@@ -392,15 +413,22 @@ fn where_xml(
         "<where schema=\"dacc-where\" version=\"1\" file=\"{}\">\n",
         xml_string(file)
     );
+    out.push_str(&format!(
+        "  <member name=\"{}\"/>\n  <component id=\"{}\" owner=\"{}\" rules=\"{}\"/>\n",
+        xml_string(&locus.member),
+        xml_string(&locus.component),
+        xml_string(&locus.owner),
+        xml_string(&locus.rules)
+    ));
+    for sub in subsystems {
+        out.push_str(&format!("  <subsystem name=\"{}\"/>\n", xml_string(sub)));
+    }
     if anchors.is_empty() {
         out.push_str("  <no_markup/>\n</where>\n");
         return out;
     }
     for anchor in anchors {
         out.push_str(&format!("  <anchor id=\"{}\"/>\n", xml_string(anchor)));
-    }
-    for sub in subsystems {
-        out.push_str(&format!("  <subsystem name=\"{}\"/>\n", xml_string(sub)));
     }
     for owner in owners {
         out.push_str(&format!("  <owner name=\"{}\"/>\n", xml_string(owner)));
