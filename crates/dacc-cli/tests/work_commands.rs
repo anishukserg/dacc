@@ -404,10 +404,10 @@ fn journal_write_is_locked_across_processes() {
         "Dacc-Work: w-001",
     ]);
 
-    // Лок держит живой процесс — наш собственный pid.
-    let lock = repo.path(".git/dacc-journal.lock");
+    let lock = repo.path(".git/dacc-journal.lock"); // держит живой процесс: мы сами
     std::fs::write(&lock, format!("{}", std::process::id())).unwrap();
-    let refused = repo.tool(&["work", "drop", "w-001", "--reason", "занято"]);
+    let args = ["work", "drop", "w-001", "--reason", "занято"];
+    let refused = repo.tool_env(&args, &[("DACC_JOURNAL_LOCK_WAIT", "1")]);
     assert_eq!(refused.code, 1, "{}", refused.output());
     assert!(refused.verdict().contains("lock"), "{}", refused.output());
     // Событие не потеряно и не записано: работа не тронута.

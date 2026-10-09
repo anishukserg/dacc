@@ -18,16 +18,17 @@
 
 use crate::code::{self, Code};
 use crate::format::{self, Format};
+use crate::lock::Lock;
 use crate::{git, layout, message};
 use std::ffi::OsString;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Сколько ждать блокировку по умолчанию.
-const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
+pub(crate) const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// Сколько строк отказа из журнала показывать на терминале.
 const REFUSAL_LINES: usize = 40;
@@ -388,95 +389,6 @@ fn has_error_marker(line: &str) -> bool {
                     !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
                 })
     })
-}
-
-/// Блокировка коммита: файл, созданный атомарно, с номером процесса внутри.
-/// Снимается при завершении команды; блокировку умершего процесса снимает
-/// ожидающий.
-pub(crate) struct Lock {
-    path: PathBuf,
-}
-
-impl Lock {
-    pub(crate) fn acquire(path: &Path, timeout: Duration) -> Result<Lock, String> {
-        let started = Instant::now();
-        loop {
-            match OpenOptions::new().write(true).create_new(true).open(path) {
-                Ok(mut file) => {
-                    let _ = writeln!(file, "{}", std::process::id());
-                    return Ok(Lock {
-                        path: path.to_path_buf(),
-                    });
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if holder_is_dead(path) {
-                        let _ = fs::remove_file(path);
-                        continue;
-                    }
-                }
-                Err(error) => {
-                    return Err(format!(
-                        "lock {} cannot be created: {error}",
-                        path.display()
-                    ))
-                }
-            }
-            if started.elapsed() >= timeout {
-                return Err(format!(
-                    "commit lock not acquired in {}s: {} ({})",
-                    timeout.as_secs(),
-                    describe_holder(path),
-                    path.display()
-                ));
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-    }
-}
-
-impl Drop for Lock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-    }
-}
-
-/// Сколько файл блокировки без номера процесса считается захватываемым прямо
-/// сейчас: живой процесс пишет номер сразу после атомарного создания файла.
-const PIDLESS_LOCK_GRACE: Duration = Duration::from_secs(10);
-
-/// Номер процесса из файла блокировки.
-fn holder_pid(path: &Path) -> Option<u32> {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|text| text.trim().parse().ok())
-}
-
-/// Блокировка брошена. С номером процесса — процесс завершился; без /proc это
-/// не определить, и блокировка ждёт тайм-аута. Без номера — файл старше
-/// `PIDLESS_LOCK_GRACE`: так выглядит след flock прежнего скрипта коммита или
-/// процесса, умершего между созданием файла и записью номера.
-fn holder_is_dead(path: &Path) -> bool {
-    match holder_pid(path) {
-        Some(pid) => {
-            Path::new("/proc/self").exists() && !Path::new("/proc").join(pid.to_string()).exists()
-        }
-        None => fs::metadata(path)
-            .and_then(|meta| meta.modified())
-            .ok()
-            .and_then(|modified| modified.elapsed().ok())
-            .is_some_and(|age| age > PIDLESS_LOCK_GRACE),
-    }
-}
-
-/// Кто держит блокировку — для отказа по тайм-ауту.
-fn describe_holder(path: &Path) -> String {
-    match holder_pid(path) {
-        Some(pid) => format!("held by process {pid}"),
-        None => format!(
-            "lock file without a process id is younger than {}s",
-            PIDLESS_LOCK_GRACE.as_secs()
-        ),
-    }
 }
 
 #[cfg(test)]

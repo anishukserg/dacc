@@ -36,6 +36,7 @@ mod journal;
 mod journal_merge;
 mod journal_tx;
 mod layout;
+mod lock;
 mod message;
 mod metrics;
 mod platform;

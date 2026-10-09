@@ -27,7 +27,7 @@ use crate::record::{
     anchor_list_is_empty, field_slug, field_string, field_value, flat, last_ident, obligation_ref,
     record_fields, string_literal,
 };
-use crate::{commit, config, gate, git, hooks, layout, proof};
+use crate::{commit, config, gate, git, hooks, layout, lock::Lock, proof};
 use dacc_journal::{
     fold, time, Event, Evidence, GateVerdict, Journal, Kind, Proof, Stage, Subject,
 };
@@ -945,10 +945,8 @@ pub(crate) fn message(subject: &str, body: &str, basis: &str, trailers: &[String
     text
 }
 
-/// Сколько секунд запись журнала ждёт чужой лок, прежде чем отказывать:
-/// параллельный агент получает короткое ожидание, а не мгновенный отказ
-/// (работа w-journal-transaction).
-const JOURNAL_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+/// Переменная, задающая ожидание журнального лока в секундах.
+const JOURNAL_LOCK_WAIT_VAR: &str = "DACC_JOURNAL_LOCK_WAIT";
 
 /// Дописывает события в одну запись журнала `journal.toml` и коммитит ровно её
 /// (решение 43). Решение о событиях принимается под межпроцессным локом по
@@ -969,9 +967,11 @@ pub(crate) fn record_and_commit_under_lock(
     decide: impl FnOnce() -> Result<(Vec<Event>, String), Refusal>,
 ) -> Result<u8, Refusal> {
     ensure_no_drift(repo)?;
+    // Лок держится на весь commit::run с калиткой на минуты: ожидание не
+    // короче ожидания коммита (работа w-lock-takeover).
+    let wait = Lock::wait_from_env(JOURNAL_LOCK_WAIT_VAR, commit::DEFAULT_TIMEOUT);
     let _lock =
-        crate::commit::Lock::acquire(&repo.git_dir.join(layout::JOURNAL_LOCK), JOURNAL_LOCK_WAIT)
-            .map_err(|problem| {
+        Lock::acquire(&repo.git_dir.join(layout::JOURNAL_LOCK), wait).map_err(|problem| {
             refused(
                 code::LOCK_NOT_ACQUIRED,
                 format!("journal write is locked: {problem}"),
