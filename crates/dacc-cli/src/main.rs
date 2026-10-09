@@ -22,6 +22,7 @@
 #![doc(test(attr(forbid(unstable_features))))]
 
 mod access;
+mod attributes;
 mod code;
 mod commit;
 mod config;
@@ -32,6 +33,7 @@ mod hooks;
 mod import;
 mod inquiry;
 mod journal;
+mod journal_merge;
 mod layout;
 mod message;
 mod metrics;

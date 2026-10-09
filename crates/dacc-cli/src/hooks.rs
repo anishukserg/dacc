@@ -116,7 +116,7 @@ pub fn install(args: &[OsString]) -> u8 {
         return 2;
     }
     println!("core.hooksPath = {}", layout::HOOKS_DIR);
-    0
+    crate::attributes::ensure(&repo)
 }
 
 /// pre-commit: калитка на дереве коммита, а не на рабочем дереве. При частичном
