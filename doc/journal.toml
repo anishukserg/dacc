@@ -3379,3 +3379,7 @@ work = "w-typed-discharge"
 at = "2026-10-09T14:08:23Z"
 commit = "dff5312976bf73105ec4c0fbcef1e42542b088a7"
 tree = "61dcfd3fc5eae726c065988974cdb9703e6259c5"
+[[events]]
+event = "closed"
+slice = "s-external-debt"
+at = "2026-10-09T14:08:26Z"
