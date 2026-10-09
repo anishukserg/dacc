@@ -349,8 +349,8 @@ mod cases {
             },
             ScanError::IdMismatch {
                 file: "f.rs".into(),
-                declared: 1,
-                expected: "x".into(),
+                declared: "w-b".into(),
+                expected: "w-a".into(),
             },
             ScanError::Bypass {
                 file: "f.rs".into(),

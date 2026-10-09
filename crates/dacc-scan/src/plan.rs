@@ -10,6 +10,10 @@ use crate::{ScanError, ScannedSlug};
 use dacc_core::anchor_rules::slug_ident;
 use std::{fmt::Write as _, path::Path};
 
+mod record_id;
+#[cfg(test)]
+mod record_id_tests;
+
 /// Вид реестра слоя работы и имена того, что для него порождается.
 pub struct PlanKind {
     macro_name: &'static str,
@@ -189,7 +193,15 @@ pub const ADMISSIONS: PlanKind = PlanKind {
 
 /// Сканирует каталог реестра одного вида.
 pub fn scan_plan(dir: &Path, kind: &PlanKind) -> Result<Vec<ScannedSlug>, ScanError> {
-    crate::scan_slug_dir(dir, kind.macro_name)
+    let entries = crate::scan_slug_dir(dir, kind.macro_name)?;
+    // Идентификатор-литерал записи совпадает с именем её файла: иначе `id`
+    // записи и ссылка на неё расходятся (работа w-record-id-check).
+    for entry in &entries {
+        let text =
+            std::fs::read_to_string(&entry.file).map_err(|e| ScanError::Io(e.to_string()))?;
+        record_id::check_record_id(&text, kind.macro_name, &entry.slug, &entry.file)?;
+    }
+    Ok(entries)
 }
 
 /// Порождает модули файлов, модуль констант-ссылок, сверку идентификаторов

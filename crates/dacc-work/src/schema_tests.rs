@@ -65,6 +65,34 @@ mod cases {
         assert!(!obligations_redeemed(&obligations, &work, &abandoned));
     }
 
+    /// Поиск состояния по идентификатору закрыт: неизвестный идентификатор не
+    /// считается «не брошенным». Работа, чей литерал разошёлся с именем файла,
+    /// не может исполнять норму или обязательство, будучи брошенной.
+    #[test]
+    fn an_unknown_work_id_is_not_a_live_executor() {
+        let known = [(WorkRef::__from_scan("w-001"), WorkState::Landed)];
+        assert!(not_abandoned("w-001", &known));
+        assert!(!not_abandoned("w-002", &known));
+        assert!(!not_abandoned("w-001", &[]));
+
+        let obligation = Obligation {
+            id: "o-fix-x",
+            title: NonEmptyStr::new("Перейти на …"),
+            discharge: Discharge::ByObligation,
+            criteria: dacc_core::nonempty_str!["названа мера решения"],
+        };
+        let work = WorkItem {
+            id: "w-002",
+            title: NonEmptyStr::new("Погасить o-fix-x"),
+            slice: SliceRef::__from_scan("s-003"),
+            origin: WorkOrigin::Obligation(ObligationRef::__from_scan("o-fix-x")),
+            taxon: Subsystem::Core,
+            radius: BlastRadius::Local,
+            outcome: NonEmptyStr::new("готово"),
+        };
+        assert!(!obligations_redeemed(&[&obligation], &[&work], &known));
+    }
+
     /// Работа w-discharge-predicate: обязательство погашается не только работой
     /// WorkOrigin::Obligation, но и приземлённой работой, реализующей решение
     /// или спецификацию, которую называет предикат Discharge.

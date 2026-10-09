@@ -59,7 +59,7 @@ pub enum ScanError {
     /// Имя файла не каноническое для идентификатора внутри него.
     IdMismatch {
         file: String,
-        declared: u32,
+        declared: String,
         expected: String,
     },
     /// В тексте реестра вызван конструктор, предназначенный скану.
@@ -94,7 +94,7 @@ impl ScanError {
         match self {
             Self::Io(_) => "check the path and permissions of the file",
             Self::Parse { .. } => "correct the syntax of the file",
-            Self::IdMismatch { .. } => "rename the file to match the identifier",
+            Self::IdMismatch { .. } => "make the identifier literal equal the file name",
             Self::Bypass { .. } => "reference the constant instead of calling the constructor",
             Self::Anchor { .. } => "correct the anchor id, mode or key",
             Self::InlineLink { .. } => "mark the referenced symbol with #[doc_anchor]",
@@ -112,7 +112,7 @@ impl std::fmt::Display for ScanError {
             Self::Parse { file, detail } => write!(f, "{file}: not parsed: {detail} — fix: {}", self.fix()),
             Self::IdMismatch { file, declared, expected } => write!(
                 f,
-                "{file}: identifier {declared} requires the file name {expected}.rs — fix: {}",
+                "{file}: identifier {declared:?} requires the file name {expected}.rs — fix: {}",
                 self.fix()
             ),
             Self::Bypass { file, ident } => write!(
