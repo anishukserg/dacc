@@ -3509,3 +3509,7 @@ work = "w-loosen-right"
 at = "2026-10-09T14:48:11Z"
 commit = "4044834b7f3bb54ae1e8d21b777d63a9cf38302a"
 tree = "f2967eb6edcf4280bd5a210d9d0dd9b490d379f9"
+[[events]]
+event = "closed"
+slice = "s-loosening"
+at = "2026-10-09T14:48:15Z"
