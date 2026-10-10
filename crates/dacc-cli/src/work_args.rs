@@ -14,6 +14,8 @@ use std::ffi::OsString;
 /// Флаги, после которых следующее слово — значение. `--trailer` и `--format`
 /// разбираются отдельно.
 const VALUE_FLAGS: &[&str] = &[
+    "-m",
+    "-F",
     "--reason",
     "--commit",
     "--red-before",

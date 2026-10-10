@@ -16,6 +16,9 @@ pub(super) struct Args {
     pub(super) build: Option<String>,
     pub(super) journal_only: bool,
     pub(super) full: bool,
+    /// Хэш дерева без журнала проверяемого дерева: им сверяются приземления
+    /// `self`, внесённые этим деревом (ADR-2026-063).
+    pub(super) content_hash: Option<String>,
 }
 
 impl Args {
@@ -27,6 +30,7 @@ impl Args {
             build: None,
             journal_only: false,
             full: false,
+            content_hash: None,
         };
         let mut rest = args;
         while let Some((first, tail)) = rest.split_first() {
@@ -50,6 +54,13 @@ impl Args {
                         .split_first()
                         .ok_or_else(|| start_fail("--build needs a build directory suffix"))?;
                     parsed.build = Some(build_suffix(suffix)?);
+                    rest = tail;
+                }
+                Some("--content-hash") => {
+                    let (hash, tail) = tail
+                        .split_first()
+                        .ok_or_else(|| start_fail("--content-hash needs a tree hash"))?;
+                    parsed.content_hash = Some(hash.to_string_lossy().into_owned());
                     rest = tail;
                 }
                 Some("--journal-only") => {

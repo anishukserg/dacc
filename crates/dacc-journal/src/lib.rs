@@ -19,7 +19,7 @@ pub mod proof;
 pub mod time;
 mod void;
 
-pub use event::{Event, Evidence, GateVerdict, Kind, Proof, Subject};
+pub use event::{Event, Evidence, GateVerdict, Kind, Proof, Subject, SELF_COMMIT};
 pub use fold::{fold, fold_sequence, place_appended, Journal, Stage, Violation};
 
 use std::fs;

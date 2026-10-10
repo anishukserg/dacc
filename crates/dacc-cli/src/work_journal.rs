@@ -40,6 +40,17 @@ pub(crate) fn record_and_commit_tailed(
     decide: impl FnOnce() -> Result<(Vec<Event>, String), Refusal>,
     tail: &dyn Fn() -> String,
 ) -> Result<u8, Refusal> {
+    record_and_commit_with_paths(repo, decide, tail, &[])
+}
+
+/// То же вместе с путями содержания: коммит несёт их и запись журнала
+/// (`work done`, ADR-2026-063 — приземление в одном коммите).
+pub(crate) fn record_and_commit_with_paths(
+    repo: &git::Repo,
+    decide: impl FnOnce() -> Result<(Vec<Event>, String), Refusal>,
+    tail: &dyn Fn() -> String,
+    content: &[OsString],
+) -> Result<u8, Refusal> {
     ensure_no_drift(repo)?;
     // Лок держится на весь commit::run с калиткой на минуты: ожидание не
     // короче ожидания коммита (работа w-lock-takeover).
@@ -91,12 +102,18 @@ pub(crate) fn record_and_commit_tailed(
         ));
     }
     let relative = file.strip_prefix(&repo.root).unwrap_or(&file).to_owned();
-    let args = vec![
+    let mut args = vec![
         OsString::from("-F"),
         message_file.clone().into_os_string(),
         OsString::from("--"),
         relative.as_os_str().to_owned(),
     ];
+    args.extend(
+        content
+            .iter()
+            .filter(|path| **path != relative.as_os_str())
+            .cloned(),
+    );
     let code = commit::run_tailed(&args, tail);
     let _ = fs::remove_file(&message_file);
     if code != 0 {

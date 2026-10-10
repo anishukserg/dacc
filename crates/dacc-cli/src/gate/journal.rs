@@ -1,7 +1,8 @@
 //! Шаг 3 калитки: журнал. Дописывание журнала сверяется с опорой — HEAD
 //! или ревизией `--base`: `work land --commit` приземляет и коммит, после
 //! которого журнал уже дописан, сверяя его с родителем этого коммита (работа
-//! w-land-older-commit).
+//! w-land-older-commit). Приземление `self` — в одном коммите с содержанием —
+//! сверяется в `journal_self` (ADR-2026-063).
 
 use super::{fail, start_fail, Fail, Gate};
 use crate::{git, proof};
@@ -38,6 +39,10 @@ impl Gate {
             let Kind::Landed { commit, tree, .. } = &event.kind else {
                 continue;
             };
+            // Приземление `self` сверяется с внёсшим его коммитом отдельно.
+            if event.kind.is_self_landed() {
+                continue;
+            }
             let object = format!("{commit}^{{commit}}");
             if !git::succeeds(&self.root, &["cat-file", "-e", &object]) {
                 problems.push(format!(
@@ -53,6 +58,7 @@ impl Gate {
                 ));
             }
         }
+        problems.extend(self.self_landed_problems(&events));
         if !problems.is_empty() {
             for problem in &problems {
                 println!("  journal: {problem}");

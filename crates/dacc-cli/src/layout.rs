@@ -21,6 +21,11 @@ pub const JOURNAL_LOCK: &str = "dacc-journal.lock";
 /// Сообщение коммита события журнала, в каталоге git.
 pub const JOURNAL_MESSAGE: &str = "dacc-journal-message";
 
+/// Временный индекс и сообщение приземления одним коммитом (`work done`), в
+/// каталоге git: дерево коммита собирается до коммита.
+pub const DONE_INDEX: &str = "dacc-done-index";
+pub const DONE_MESSAGE: &str = "dacc-done-message";
+
 /// Сообщение проверяемого коммита для делегированной команды, в каталоге git:
 /// в режиме `--range` сообщение берётся из git, а команде нужен файл
 /// (решение 20). Убирается сразу после запуска команды.

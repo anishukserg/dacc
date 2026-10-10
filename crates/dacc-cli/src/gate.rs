@@ -2,7 +2,7 @@
 //! вердикт.
 //!
 //! ```text
-//! cargo dacc gate [--repo <directory>] [--journal-only] [--full] [--format json|text] [<tree>]
+//! cargo dacc gate [--repo <directory>] [--journal-only] [--full] [--content-hash <hash>] [--format json|text] [<tree>]
 //! ```
 //!
 //! Хук pre-commit передаёт выгруженное дерево коммита; без аргумента
@@ -84,6 +84,7 @@ mod attacks;
 pub(crate) mod call_scan;
 mod freshness;
 mod journal;
+mod journal_self;
 mod markdown;
 mod probe;
 pub(crate) mod rules;
@@ -172,16 +173,28 @@ pub fn run_with_verdict(args: &[OsString]) -> (u8, String) {
 /// разные деревья, а общий каталог отдавал бы свежесть по временам файлов
 /// двух деревьев (работа w-gate-target-isolation).
 pub(crate) fn land_args(root: &Path, commit: &str, tree: &Path) -> Vec<OsString> {
-    vec![
+    let mut args = vec![
         OsString::from("--repo"),
         root.as_os_str().to_owned(),
         OsString::from("--full"),
         OsString::from("--base"),
         OsString::from(format!("{commit}^")),
+    ];
+    // Хэш дерева без журнала нужен сверке приземлений `self`, которые внёс сам
+    // коммит (ADR-2026-063): его нет в истории базы.
+    let journal = crate::config::Config::read_tree(root, commit).map(|config| config.journal_dir());
+    if let Some(hash) = journal
+        .ok()
+        .and_then(|journal| crate::proof::content_hash(root, &journal, commit))
+    {
+        args.extend([OsString::from("--content-hash"), OsString::from(hash)]);
+    }
+    args.extend([
         OsString::from("--build"),
         OsString::from(layout::GATE_LAND_BUILD),
         tree.as_os_str().to_owned(),
-    ]
+    ]);
+    args
 }
 
 /// Калитка для доказательства: код возврата, человекочитаемый вердикт и
@@ -220,6 +233,8 @@ struct Gate {
     config: Config,
     journal_only: bool,
     full: bool,
+    /// Хэш дерева без журнала проверяемого дерева, если вызывающий его знает.
+    content_hash: Option<String>,
     passed: usize,
     skipped: Vec<&'static str>,
 }
@@ -259,6 +274,7 @@ impl Gate {
             config,
             journal_only: args.journal_only,
             full: args.full,
+            content_hash: args.content_hash.clone(),
             passed: 0,
             skipped: Vec::new(),
         })

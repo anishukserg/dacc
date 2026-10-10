@@ -2,7 +2,7 @@
 
 use crate::code;
 use crate::work::{message, refused, short, stage_text, usage, work_number, Refusal};
-use crate::work_context::Context;
+use crate::work_context::{Context, Record};
 use crate::{config, gate, git, hooks, layout, proof};
 use dacc_journal::{time, Event, Evidence, GateVerdict, Kind, Proof, Stage, Subject};
 
@@ -18,26 +18,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
         match flag {
             "--commit" => revision = value.to_owned(),
             "--red-before" | "--mutation-proof" | "--anti-vacuum" => {
-                let build: fn(String) -> Proof = match flag {
-                    "--red-before" => Proof::RedBefore,
-                    "--mutation-proof" => Proof::MutationProof,
-                    _ => Proof::AntiVacuum,
-                };
-                let subject = value.trim().to_owned();
-                if subject.is_empty() {
-                    return Err(usage(
-                        code::PROOF_SUBJECT_REQUIRED,
-                        format!("{flag} needs a non-empty subject"),
-                    ));
-                }
-                let kind = build(subject.clone()).key();
-                if proofs.iter().any(|proof| proof.key() == kind) {
-                    return Err(usage(
-                        code::PROOF_REPEATED,
-                        format!("{flag} is stated once"),
-                    ));
-                }
-                proofs.push(build(subject));
+                proof_flag(&mut proofs, flag, value)?;
             }
             other => {
                 return Err(usage(
@@ -50,21 +31,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
     let context = Context::open_for_write()?;
     let number = work_number(id)?;
     let work = context.own_work(id)?;
-    let stage = context.journal.stage(&number);
-    if stage.is_finished() {
-        return Err(refused(
-            code::WORK_STAGE,
-            format!("work {id} is already {}", stage_text(stage)),
-        ));
-    }
-    if let Some(slice) = &work.slice {
-        if let Some(file) = context.journal.closed_slices.get(slice) {
-            return Err(refused(
-                code::SLICE_ALREADY_CLOSED,
-                format!("slice {slice} of work {id} is closed by event {file}"),
-            ));
-        }
-    }
+    let stage = ensure_landable(&context, id, &number, &work)?;
     let root = &context.repo.root;
     let object = format!("{revision}^{{commit}}");
     let commit =
@@ -95,42 +62,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
     // для коммита, ослабляющего храповик, право loosen. Проверка стоит до
     // красных прогонов: профиль без права не тратит на них время.
     crate::land_rights::check(&context.repo, id, &commit)?;
-    // Гарантия «тест падал до починки» получает исполнителя (работа
-    // w-evidence-land): дефект — происхождение Divergence — или необратимое
-    // изменение не приземляются без вида доказательства RedBefore. Если
-    // --red-before не назван, доказательство ищется само (работа
-    // w-executor-config, ADR-2026-063): красные на родителе тесты коммита.
-    let needs_red_before =
-        work.defect || matches!(work.radius.as_deref(), Some("persistent" | "irreversible"));
-    let named = proofs
-        .iter()
-        .any(|proof| matches!(proof, Proof::RedBefore(_)));
-    // RedBefore исполняется (работы w-red-before-exists, w-red-before-test и
-    // w-red-before-runs): тест дерева коммита с точным именем и атрибутом
-    // запускается на родителе с наложенными тестовыми файлами коммита и обязан
-    // не пройти там. Названный явно автопоиск пропускает.
-    for proof in &proofs {
-        if let Proof::RedBefore(subject) = proof {
-            proof::red_before_proves(&context.repo, &commit, subject)
-                .map_err(|(reason, text)| refused(reason, text))?;
-        }
-    }
-    if needs_red_before && !named {
-        let found = crate::red_detect::detect(&context.repo, &commit)
-            .map_err(|(reason, text)| refused(reason, text))?;
-        // Журнал хранит один вид RedBefore на событие: первый предмет
-        // записывается, остальные красные названы в выводе.
-        println!("red-before: detected {}", found[0]);
-        if found.len() > 1 {
-            println!(
-                "red-before: also red on the parent: {}",
-                found[1..].join(", ")
-            );
-        }
-        let all: Vec<String> = found.iter().map(|s| crate::format::string(s)).collect();
-        crate::outcome::data("red_before_detected", format!("[{}]", all.join(",")));
-        proofs.push(Proof::RedBefore(found[0].clone()));
-    }
+    resolve_proofs(&context.repo, &work, &commit, &mut proofs)?;
     let journal = context.repo.config.journal_dir();
     let tree = proof::content_hash(root, &journal, &commit).ok_or_else(|| {
         usage(
@@ -148,37 +80,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
         )
     })?;
     let area = work.area(id)?;
-    let at = time::now();
-    // Решение 42: started пишется здесь же, вместе с gate и landed — церемония
-    // перестаёт быть отдельным коммитом за событие started. Работа, начатая
-    // прежним work start, уже несёт started, и второй не пишется.
-    let mut events = Vec::new();
-    if stage == Stage::Planned {
-        events.push(Event::new(
-            Subject::Work(number.clone()),
-            at.clone(),
-            Kind::Started,
-        ));
-    }
-    events.push(Event::new(
-        Subject::Work(number.clone()),
-        at.clone(),
-        Kind::Gate {
-            gate: "commit".to_owned(),
-            tree: tree.clone(),
-            verdict,
-        },
-    ));
-    events.push(Event::new(
-        Subject::Work(number),
-        at,
-        Kind::Landed {
-            commit: commit.clone(),
-            tree,
-            evidence: Evidence::Gate,
-            proofs,
-        },
-    ));
+    let events = landing_events(&number, stage, tree, verdict, &commit, proofs);
     let message = message(
         &config::fill(&context.repo.config.subject_landed, area, id),
         &format!("{}\nCommit {}.", work.title, short(&commit)),
@@ -202,7 +104,16 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
 /// Полный ярус закрытия работы (решение 33): выгружает дерево коммита и
 /// исполняет `gate --full` — ярус коммита плюс MSRV и зависимости. Вердикт
 /// структурный и обязательно с `msrv`: ярус коммита работу не приземляет.
-fn full_gate_verdict(repo: &git::Repo, commit: &str) -> Result<GateVerdict, String> {
+pub(crate) fn full_gate_verdict(repo: &git::Repo, commit: &str) -> Result<GateVerdict, String> {
+    full_gate_run(repo, commit).map(|(verdict, _)| structured(&verdict))
+}
+
+/// То же с вердиктом калитки и его прозой: `work done` сохраняет их как
+/// доказательство для хэша дерева.
+pub(crate) fn full_gate_run(
+    repo: &git::Repo,
+    commit: &str,
+) -> Result<(gate::Verdict, String), String> {
     let tree = repo.git_dir.join(layout::COMMIT_TREE_DIR).join("land");
     hooks::export_commit(repo, commit, &tree)?;
     let args = gate::land_args(&repo.root, commit, &tree);
@@ -211,10 +122,15 @@ fn full_gate_verdict(repo: &git::Repo, commit: &str) -> Result<GateVerdict, Stri
         return Err(prose);
     }
     let verdict = structured.ok_or_else(|| "the gate returned no structured verdict".to_owned())?;
-    let Some(msrv) = verdict.msrv.clone() else {
+    if verdict.msrv.is_none() {
         return Err("the gate ran the commit tier, not the full tier — no msrv".to_owned());
-    };
-    Ok(GateVerdict::Structured {
+    }
+    Ok((verdict, prose))
+}
+
+/// Вердикт полного яруса в виде события gate.
+pub(crate) fn structured(verdict: &gate::Verdict) -> GateVerdict {
+    GateVerdict::Structured {
         passed: verdict.passed,
         total: verdict.total,
         skipped: verdict
@@ -223,6 +139,140 @@ fn full_gate_verdict(repo: &git::Repo, commit: &str) -> Result<GateVerdict, Stri
             .map(|step| step.to_string())
             .collect(),
         attacks: verdict.attacks.unwrap_or(0),
-        msrv: Some(msrv),
-    })
+        msrv: verdict.msrv.clone(),
+    }
+}
+
+/// Разбор одного флага вида доказательства: предмет непустой, вид назван один раз.
+pub(crate) fn proof_flag(proofs: &mut Vec<Proof>, flag: &str, value: &str) -> Result<(), Refusal> {
+    let build: fn(String) -> Proof = match flag {
+        "--red-before" => Proof::RedBefore,
+        "--mutation-proof" => Proof::MutationProof,
+        _ => Proof::AntiVacuum,
+    };
+    let subject = value.trim().to_owned();
+    if subject.is_empty() {
+        return Err(usage(
+            code::PROOF_SUBJECT_REQUIRED,
+            format!("{flag} needs a non-empty subject"),
+        ));
+    }
+    let kind = build(subject.clone()).key();
+    if proofs.iter().any(|proof| proof.key() == kind) {
+        return Err(usage(
+            code::PROOF_REPEATED,
+            format!("{flag} is stated once"),
+        ));
+    }
+    proofs.push(build(subject));
+    Ok(())
+}
+
+/// Работа ещё не завершена и её срез открыт; возвращает стадию работы.
+pub(crate) fn ensure_landable(
+    context: &Context,
+    id: &str,
+    number: &str,
+    work: &Record,
+) -> Result<Stage, Refusal> {
+    let stage = context.journal.stage(number);
+    if stage.is_finished() {
+        return Err(refused(
+            code::WORK_STAGE,
+            format!("work {id} is already {}", stage_text(stage)),
+        ));
+    }
+    if let Some(slice) = &work.slice {
+        if let Some(file) = context.journal.closed_slices.get(slice) {
+            return Err(refused(
+                code::SLICE_ALREADY_CLOSED,
+                format!("slice {slice} of work {id} is closed by event {file}"),
+            ));
+        }
+    }
+    Ok(stage)
+}
+
+/// Доказательства RedBefore приземления `commit`: общий путь `work land` и
+/// `work done`. Гарантия «тест падал до починки» (работа w-evidence-land):
+/// дефект — происхождение Defect — или необратимое изменение не приземляются
+/// без вида RedBefore. Названные тесты исполняются на родителе (работы
+/// w-red-before-exists, w-red-before-test и w-red-before-runs: тест с точным
+/// именем и атрибутом, тестовые файлы коммита наложены на родителя, он обязан
+/// не пройти там). Если `--red-before` не назван, доказательство ищется само
+/// (работа w-executor-config, ADR-2026-063): красные на родителе тесты коммита.
+pub(crate) fn resolve_proofs(
+    repo: &git::Repo,
+    work: &Record,
+    commit: &str,
+    proofs: &mut Vec<Proof>,
+) -> Result<(), Refusal> {
+    let needs_red_before =
+        work.defect || matches!(work.radius.as_deref(), Some("persistent" | "irreversible"));
+    let named = proofs
+        .iter()
+        .any(|proof| matches!(proof, Proof::RedBefore(_)));
+    for proof in proofs.iter() {
+        if let Proof::RedBefore(subject) = proof {
+            proof::red_before_proves(repo, commit, subject)
+                .map_err(|(reason, text)| refused(reason, text))?;
+        }
+    }
+    if needs_red_before && !named {
+        let found = crate::red_detect::detect(repo, commit)
+            .map_err(|(reason, text)| refused(reason, text))?;
+        // Журнал хранит один вид RedBefore на событие: первый предмет
+        // записывается, остальные красные названы в выводе.
+        println!("red-before: detected {}", found[0]);
+        if found.len() > 1 {
+            println!(
+                "red-before: also red on the parent: {}",
+                found[1..].join(", ")
+            );
+        }
+        let all: Vec<String> = found.iter().map(|s| crate::format::string(s)).collect();
+        crate::outcome::data("red_before_detected", format!("[{}]", all.join(",")));
+        proofs.push(Proof::RedBefore(found[0].clone()));
+    }
+    Ok(())
+}
+
+/// События приземления (решение 42): started пишется здесь же, вместе с gate и
+/// landed — церемония не стоит отдельного коммита за started. Работа, начатая
+/// прежним work start, уже несёт started, и второй не пишется. `commit` — хэш
+/// коммита или `self` (ADR-2026-063).
+pub(crate) fn landing_events(
+    number: &str,
+    stage: Stage,
+    tree: String,
+    verdict: GateVerdict,
+    commit: &str,
+    proofs: Vec<Proof>,
+) -> Vec<Event> {
+    let at = time::now();
+    let subject = || Subject::Work(number.to_owned());
+    let mut events = Vec::new();
+    if stage == Stage::Planned {
+        events.push(Event::new(subject(), at.clone(), Kind::Started));
+    }
+    events.push(Event::new(
+        subject(),
+        at.clone(),
+        Kind::Gate {
+            gate: "commit".to_owned(),
+            tree: tree.clone(),
+            verdict,
+        },
+    ));
+    events.push(Event::new(
+        subject(),
+        at,
+        Kind::Landed {
+            commit: commit.to_owned(),
+            tree,
+            evidence: Evidence::Gate,
+            proofs,
+        },
+    ));
+    events
 }

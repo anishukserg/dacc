@@ -1,4 +1,18 @@
 //! События журнала: предмет, время, вид и поля вида.
+//!
+//! Событие `landed` ссылается на коммит работы полем `commit`. Значение
+//! [`SELF_COMMIT`] (`self`) — приземление в одном коммите с содержанием
+//! (ADR-2026-063, команда `work done`): коммит с таким событием ещё не
+//! существует, когда событие пишется, поэтому назвать его хэш нельзя. Правило
+//! значения `self`:
+//!
+//! - `tree` — хэш дерева без журнала коммита, который вносит событие;
+//! - событие допустимо только с доказательством калитки (`evidence` не
+//!   `history`): работа начата, событие gate на том же дереве предшествует;
+//! - свёртка считает такое приземление обычным приземлением;
+//! - калитка сверяет `self` с историей: коммит, внёсший событие в журнал, найден
+//!   в истории, и дерево без журнала у него равно `tree`; событие, которого в
+//!   истории ещё нет, сверяется с деревом создаваемого коммита.
 
 use crate::format::{self, Record};
 pub use crate::proof::Proof;
@@ -32,6 +46,10 @@ impl Subject {
         }
     }
 }
+
+/// Значение поля `commit` приземления в одном коммите с содержанием: коммит,
+/// внёсший само событие (правило — в документации модуля).
+pub const SELF_COMMIT: &str = "self";
 
 /// Чем подтверждено приземление.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,6 +109,11 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Приземление в одном коммите с содержанием: `commit = "self"`.
+    pub fn is_self_landed(&self) -> bool {
+        matches!(self, Self::Landed { commit, .. } if commit == SELF_COMMIT)
+    }
+
     /// Имя вида в файле и в имени файла.
     pub fn name(&self) -> &'static str {
         match self {
@@ -382,16 +405,26 @@ fn parse_fields(record: &Record) -> Result<(Subject, String, Kind), String> {
                     proofs.push(build(required(key)?));
                 }
             }
+            let evidence = match record.get("evidence") {
+                None => Evidence::Gate,
+                Some("history") => Evidence::History,
+                Some(other) => {
+                    return Err(format!("field evidence is only history, not {other:?}"))
+                }
+            };
+            // `self` — приземление с доказательством калитки в собственном коммите;
+            // у восстановленного из истории коммит назван хэшем.
+            let commit = match record.get("commit") {
+                Some(SELF_COMMIT) if evidence == Evidence::Gate => SELF_COMMIT.to_owned(),
+                Some(SELF_COMMIT) => {
+                    return Err("field commit is self only with the gate evidence".to_owned())
+                }
+                _ => hash("commit")?,
+            };
             Kind::Landed {
-                commit: hash("commit")?,
+                commit,
                 tree: hash("tree")?,
-                evidence: match record.get("evidence") {
-                    None => Evidence::Gate,
-                    Some("history") => Evidence::History,
-                    Some(other) => {
-                        return Err(format!("field evidence is only history, not {other:?}"))
-                    }
-                },
+                evidence,
                 proofs,
             }
         }
@@ -685,5 +718,35 @@ mod tests {
             }
         );
         assert_eq!(read.to_text(), text);
+    }
+
+    /// Приземление в своём коммите (ADR-2026-063): `commit = "self"` читается
+    /// и пишется как есть, но только с доказательством калитки.
+    #[test]
+    fn self_landed_round_trips_and_demands_the_gate_evidence() {
+        let landed = Kind::Landed {
+            commit: SELF_COMMIT.into(),
+            tree: TREE.into(),
+            evidence: Evidence::Gate,
+            proofs: Vec::new(),
+        };
+        let written = Event::new(
+            Subject::Work("w-022".to_owned()),
+            "2026-09-11T03:15:00Z".to_owned(),
+            landed.clone(),
+        );
+        let text = written.to_text();
+        assert!(text.contains("commit = \"self\""), "{text}");
+        let read = event(&written.file, &text).unwrap();
+        assert!(read.kind.is_self_landed());
+        assert_eq!(read, written);
+
+        let history = format!("{text}evidence = \"history\"\n");
+        let error = event(&written.file, &history).unwrap_err();
+        assert!(
+            error.contains("self only with the gate evidence"),
+            "{error}"
+        );
+        assert!(!Kind::Started.is_self_landed());
     }
 }

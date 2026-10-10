@@ -285,13 +285,13 @@ pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
         command(
             "work",
-            "start <w-slug> | new <w-slug> --slice … --origin … | next | land <w-slug> [--commit <revision>] [--red-before <bin>::<fn>; omitted: found among the tests the commit adds or changes and runs red on the parent] [--mutation-proof <subject>] [--anti-vacuum <subject>] | drop <w-slug> --reason <reason> | state [<w-slug>] [--format json]",
+            "start <w-slug> | new <w-slug> --slice … --origin … | next | land <w-slug> [--commit <revision>] [--red-before <bin>::<fn>; omitted: found among the tests the commit adds or changes and runs red on the parent] [--mutation-proof <subject>] [--anti-vacuum <subject>] | done <w-slug> (-m <text>… | -F <file>) [--red-before <bin>::<fn>; omitted: found as for land] [--mutation-proof <subject>] [--anti-vacuum <subject>] [-- <paths>] | drop <w-slug> --reason <reason> | state [<w-slug>] [--format json]",
             true,
             Cost::Gate,
-            "the work ritual: admit, land (full gate tier; executor from DACC_EXECUTOR or git config dacc.executor), drop, show the state of works",
+            "the work ritual: admit, land (full gate tier; executor from DACC_EXECUTOR or git config dacc.executor), done (content and landing in one commit), drop, show the state of works",
             work::run_work,
         ),
-        &["start", "new", "next", "land", "drop", "state"],
+        &["start", "new", "next", "land", "done", "drop", "state"],
     ),
     outcome_of(
         command(

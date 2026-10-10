@@ -40,6 +40,7 @@ pub const REVISION_NOT_COMMIT: Code = "revision-not-commit";
 pub const COMMIT_NOT_ANCESTOR: Code = "commit-not-in-history";
 pub const COMMIT_NOT_BASED: Code = "commit-not-based-on-work";
 pub const TREE_NOT_READ: Code = "tree-not-read";
+pub const TREE_CHANGED: Code = "tree-changed-during-gate";
 pub const NO_PROOF: Code = "no-proof";
 pub const FULL_TIER_FAILED: Code = "full-tier-failed";
 pub const REASON_REQUIRED: Code = "reason-required";
@@ -87,6 +88,7 @@ pub const ADMISSION_DENIED: Code = "admission-denied";
 pub const LANDING_DENIED: Code = "landing-denied";
 pub const LOOSEN_DENIED: Code = "loosen-denied";
 pub const LOOSEN_UNSIGNED: Code = "loosen-unsigned";
+pub const LOOSEN_SIGN_DONE: Code = "loosen-signature-not-for-done";
 pub const NOTHING_TO_TAKE: Code = "nothing-to-take";
 pub const VOID_POSITION: Code = "void-position-invalid";
 pub const VOID_UNKNOWN_POSITION: Code = "void-unknown-position";
@@ -172,6 +174,10 @@ pub const ALL: &[(&str, &str)] = &[
         "work: the commit has no trailer for the work",
     ),
     (TREE_NOT_READ, "work: the tree of the commit cannot be read"),
+    (
+        TREE_CHANGED,
+        "work done: the listed files changed between the gate and the commit",
+    ),
     (NO_PROOF, "work: no gate proof for the tree"),
     (
         FULL_TIER_FAILED,
@@ -299,6 +305,10 @@ pub const ALL: &[(&str, &str)] = &[
     (
         LOOSEN_UNSIGNED,
         "work land: the setting requires a signed loosening commit and it is not",
+    ),
+    (
+        LOOSEN_SIGN_DONE,
+        "work done: the setting requires a signed loosening commit, which does not exist before the commit",
     ),
     (NOTHING_TO_TAKE, "work next: no admissible work"),
     (

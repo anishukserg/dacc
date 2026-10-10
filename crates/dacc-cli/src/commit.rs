@@ -39,7 +39,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 mod output;
-mod paths;
+pub(crate) mod paths;
 
 use output::Output;
 use paths::{default_paths, nested_refusal, nested_repository, removed_from_index};

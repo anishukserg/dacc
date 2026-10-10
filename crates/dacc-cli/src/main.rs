@@ -66,6 +66,7 @@ mod work;
 mod work_args;
 mod work_close;
 mod work_context;
+mod work_done;
 mod work_journal;
 mod work_land;
 mod work_new;

@@ -55,6 +55,7 @@ pub fn run_work(args: &[OsString]) -> u8 {
             ["start", id] => start(id, &trailers),
             ["next"] => crate::work_next::next(format),
             ["land", id, rest @ ..] => land(id, rest, &trailers),
+            ["done", id, rest @ ..] => crate::work_done::done(id, rest, &trailers),
             ["drop", id, "--reason", reason] => abandon(id, reason, &trailers),
             ["state"] => state(None, format),
             ["state", id] => state(Some(id), format),

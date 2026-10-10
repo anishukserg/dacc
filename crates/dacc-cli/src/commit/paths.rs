@@ -11,7 +11,7 @@ use std::process::Stdio;
 /// дерево против HEAD вместе с индексом. Переименования не склеиваются: старый
 /// путь (удаление) входит в набор наравне с новым. Неотслеживаемые файлы не
 /// входят. Сортировка и уникальность — для стабильного порядка.
-pub(super) fn default_paths(root: &Path) -> Vec<OsString> {
+pub(crate) fn default_paths(root: &Path) -> Vec<OsString> {
     let names = |args: &[&str]| -> Vec<String> {
         git::command(root)
             .args(["diff", "--name-only", "--no-renames", "-z"])
@@ -40,7 +40,7 @@ pub(super) fn default_paths(root: &Path) -> Vec<OsString> {
 /// Первый путь, лежащий во вложенном репозитории или являющийся им: он или
 /// его предок — каталог с `.git` (каталогом или файлом рабочего дерева).
 /// Сам корень не считается.
-pub(super) fn nested_repository(root: &Path, paths: &[OsString]) -> Option<String> {
+pub(crate) fn nested_repository(root: &Path, paths: &[OsString]) -> Option<String> {
     paths.iter().find_map(|path| {
         let mut prefix = PathBuf::new();
         for part in Path::new(path).components() {

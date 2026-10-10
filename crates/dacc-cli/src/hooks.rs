@@ -172,7 +172,7 @@ fn pre_commit() -> u8 {
             hash.get(..12).unwrap_or(hash)
         );
     }
-    let (code, verdict, structured) = run_gate(&repo, &tree, proven.is_some());
+    let (code, verdict, structured) = run_gate(&repo, &tree, proven.is_some(), hash.as_deref());
     if code != 0 {
         // Исход хука при `--format json`: шаг и код отказа калитки.
         if let Some((step, named)) = verdict.as_deref().and_then(crate::cause::gate_fail) {
@@ -281,10 +281,18 @@ type GateRun = (u8, Option<String>, Option<String>);
 /// Калитка из дерева коммита, если в нём есть сам инструмент: изменение правил
 /// проверяется изменёнными правилами. Иначе — калитка этого инструмента.
 /// Возвращает код, строку вердикта и структурный вердикт в JSON (решение 22).
-fn run_gate(repo: &git::Repo, tree: &Path, journal_only: bool) -> GateRun {
+fn run_gate(repo: &git::Repo, tree: &Path, journal_only: bool, hash: Option<&str>) -> GateRun {
     let mut args = vec![OsString::from("--repo"), repo.root.clone().into_os_string()];
     if journal_only {
         args.push(OsString::from("--journal-only"));
+    }
+    // Хэш дерева без журнала создаваемого коммита: по нему калитка сверяет
+    // приземления `self`, которые вносит этот коммит (ADR-2026-063).
+    // Только дереву с приземлением `self`: калитка более старого инструмента в
+    // дереве этого аргумента не знает.
+    let journal = fs::read_to_string(tree.join(repo.config.journal_file())).unwrap_or_default();
+    if let Some(hash) = hash.filter(|_| journal.contains("commit = \"self\"")) {
+        args.extend([OsString::from("--content-hash"), OsString::from(hash)]);
     }
     args.push(tree.as_os_str().to_owned());
     // Ярус коммита (решение 33): хук pre-commit исполняет только дешёвые шаги
