@@ -18,9 +18,21 @@ fn trailer<'a>(message: &'a str, key: &str) -> Option<&'a str> {
         .filter(|value| !value.is_empty())
 }
 
-/// Что делать после коммита сообщения `message`. `journal_commit` — коммит
-/// записал событие журнала, а не содержание работы.
-pub(crate) fn after_commit(message: &str, journal_commit: bool) -> Option<String> {
+/// Что коммит записал, если не содержание работы.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// Содержание: код, тесты, документы.
+    Content,
+    /// Событие журнала.
+    Journal,
+    /// Только записи работ реестра: плановый коммит основанием приземления не
+    /// служит.
+    Planning,
+}
+
+/// Что делать после коммита сообщения `message` вида `kind`.
+pub(crate) fn after_commit(message: &str, kind: Kind) -> Option<String> {
+    let journal_commit = kind == Kind::Journal;
     let context = Context::open().ok()?;
     if let Some(slice) = trailer(message, "Dacc-Slice:") {
         return context
@@ -32,7 +44,9 @@ pub(crate) fn after_commit(message: &str, journal_commit: bool) -> Option<String
     let id = trailer(message, "Dacc-Work:")?;
     let number = work_number(id).ok()?;
     let record = context.work(id).ok()?;
+    let implement = format!("implement {id}, then cargo dacc work done {id}");
     match context.journal.stage(&number) {
+        Stage::Planned | Stage::Started if kind == Kind::Planning => Some(implement),
         Stage::Planned => Some(format!("cargo dacc work land {id}")),
         Stage::Started if journal_commit => Some(format!(
             "implement {id}, commit it with the trailer \"Dacc-Work: {id}\" (cargo dacc commit -F <message-file> -- <paths>), then cargo dacc work land {id}"
@@ -49,10 +63,15 @@ pub(crate) fn after_commit(message: &str, journal_commit: bool) -> Option<String
                     && !context.journal.stage(number).is_finished()
             });
             let closed = context.journal.closed_slices.contains_key(&slice);
-            Some(if open || closed {
-                WORK_NEXT.to_owned()
-            } else {
-                format!("cargo dacc slice close {slice}")
+            if open || closed {
+                return Some(WORK_NEXT.to_owned());
+            }
+            // Закрытие среза, которое не удалось бы, не предлагается: сначала
+            // устраняется причина (та же проверка, что у `slice close`).
+            let close = format!("cargo dacc slice close {slice}");
+            Some(match crate::work_close::check_closable(&context, &slice, &slice) {
+                Ok(_) => close,
+                Err(refusal) => format!("fix {}, then {close}", refusal.reason()),
             })
         }
     }

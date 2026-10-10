@@ -181,18 +181,33 @@ pub(crate) fn done(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
         SELF_COMMIT,
         args.proofs,
     );
+    // Срез последней работы: решение о closed принимается под локом по свежей
+    // свёртке журнала, с учётом приземления этим коммитом.
+    let slice_note = std::cell::RefCell::new(String::new());
+    let mut events = events;
     let decide = || {
         // Под локом: файлы за время калитки не менялись, иначе событие
         // ссылалось бы на дерево, которого в коммите нет.
         match candidate_tree(repo, &paths) {
-            Some(now) if now == tree_id => Ok((events, text)),
-            _ => Err(refused(
-                code::TREE_CHANGED,
-                "the listed files changed between the gate and the commit",
-            )),
+            Some(now) if now == tree_id => {}
+            _ => {
+                return Err(refused(
+                    code::TREE_CHANGED,
+                    "the listed files changed between the gate and the commit",
+                ))
+            }
         }
+        if let Some(note) = autoclose(&number, work.slice.as_deref(), &mut events) {
+            *slice_note.borrow_mut() = note;
+        }
+        Ok((events, text))
     };
-    let tail = || format!("work {id} is landed by this commit (commit = {SELF_COMMIT})\n");
+    let tail = || {
+        format!(
+            "work {id} is landed by this commit (commit = {SELF_COMMIT})\n{}",
+            slice_note.borrow()
+        )
+    };
     let code = crate::work_journal::record_and_commit_with_paths(repo, decide, &tail, &paths)?;
     if code == 0 {
         crate::claims::release(repo, id);
@@ -206,6 +221,29 @@ pub(crate) fn done(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
         );
     }
     Ok(code)
+}
+
+/// Дописывает closed среза, если приземляемая работа последняя и контракт
+/// среза исполняется; возвращает строку ответа о срезе (пусто — говорить не о
+/// чем).
+fn autoclose(
+    number: &str,
+    slice: Option<&str>,
+    events: &mut Vec<dacc_journal::Event>,
+) -> Option<String> {
+    let context = crate::work::Context::open().ok()?;
+    match crate::work_close::on_landing(&context, number, slice) {
+        crate::work_close::Autoclose::NotLast => None,
+        crate::work_close::Autoclose::Close(event) => {
+            let slice = slice.unwrap_or_default();
+            events.push(event);
+            Some(format!("slice {slice} is closed by this commit\n"))
+        }
+        crate::work_close::Autoclose::Stays(reason) => {
+            let slice = slice.unwrap_or_default();
+            Some(format!("slice {slice} stays open: {reason}\n"))
+        }
+    }
 }
 
 /// Пути содержания: названные или набор по умолчанию, и запись работы, если

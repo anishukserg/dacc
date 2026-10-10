@@ -37,6 +37,41 @@ pub(crate) fn close(id: &str, trailers: &[String]) -> Result<u8, Refusal> {
     record_and_commit(&context.repo, vec![event], &message)
 }
 
+/// Что `work done` делает со срезом приземляемой работы (ADR-2026-063).
+pub(crate) enum Autoclose {
+    /// Работа не последняя в срезе, среза нет или он уже закрыт.
+    NotLast,
+    /// Работа последняя и контракт исполняется: коммит несёт это событие.
+    Close(Event),
+    /// Работа последняя, но срез закрыть нельзя: причина отказа.
+    Stays(String),
+}
+
+/// Решение о закрытии среза работы `landing` тем же коммитом, которым она
+/// приземляется. Условия — те же, что у `slice close` и `status`
+/// (`check_closable_landing`): логика не дублируется.
+pub(crate) fn on_landing(context: &Context, landing: &str, slice: Option<&str>) -> Autoclose {
+    let Some(slice) = slice else {
+        return Autoclose::NotLast;
+    };
+    match check_closable_landing(context, slice, slice, Some(landing)) {
+        Ok(_) => Autoclose::Close(Event::new(
+            Subject::Slice(slice.to_owned()),
+            time::now(),
+            Kind::Closed,
+        )),
+        Err(refusal)
+            if matches!(
+                refusal.code(),
+                code::SLICE_UNFINISHED | code::SLICE_ALREADY_CLOSED | code::WORK_NOT_IN_PLAN
+            ) =>
+        {
+            Autoclose::NotLast
+        }
+        Err(refusal) => Autoclose::Stays(refusal.reason().to_owned()),
+    }
+}
+
 /// Срез можно закрыть: он в плане, не закрыт, обязательства погашены, у него
 /// есть работы и все завершены, контракт спецификации исполняется. Те же
 /// проверки исполняет `slice close` и показывает `status`; возвращает запись
@@ -46,6 +81,17 @@ pub(crate) fn check_closable(
     id: &str,
     number: &str,
 ) -> Result<(Record, Vec<(String, Record)>), Refusal> {
+    check_closable_landing(context, id, number, None)
+}
+
+/// То же, считая работу `landing` приземлённой: `work done` решает о закрытии
+/// среза в коммите, которым приземляет последнюю работу (ADR-2026-063).
+pub(crate) fn check_closable_landing(
+    context: &Context,
+    id: &str,
+    number: &str,
+    landing: Option<&str>,
+) -> Result<(Record, Vec<(String, Record)>), Refusal> {
     let slice = context.slice(id)?;
     if let Some(file) = context.journal.closed_slices.get(number) {
         return Err(refused(
@@ -54,7 +100,7 @@ pub(crate) fn check_closable(
         ));
     }
     let all = context.works()?;
-    check_obligations(context, id, number, &all)?;
+    check_obligations(context, id, number, &all, landing)?;
     let works: Vec<(String, Record)> = all
         .into_iter()
         .filter(|(_, work)| work.slice.as_deref() == Some(number))
@@ -67,7 +113,7 @@ pub(crate) fn check_closable(
     }
     let unfinished: Vec<String> = works
         .iter()
-        .filter(|(n, _)| !context.journal.stage(n).is_finished())
+        .filter(|(n, _)| landing != Some(n.as_str()) && !context.journal.stage(n).is_finished())
         .map(|(n, _)| n.clone())
         .collect();
     if !unfinished.is_empty() {
@@ -155,6 +201,7 @@ fn check_obligations(
     id: &str,
     number: &str,
     works: &[(String, Record)],
+    landing: Option<&str>,
 ) -> Result<(), Refusal> {
     let registry = registry_obligations(&context.repo);
     for (work_id, work) in works {
@@ -169,10 +216,11 @@ fn check_obligations(
         }
         let redeemed = works.iter().any(|(other, candidate)| {
             candidate.obligation.as_deref() == Some(obligation.as_str())
-                && matches!(
-                    context.journal.stage(other),
-                    Stage::Landed | Stage::LandedFromHistory
-                )
+                && (landing == Some(other.as_str())
+                    || matches!(
+                        context.journal.stage(other),
+                        Stage::Landed | Stage::LandedFromHistory
+                    ))
         });
         if !redeemed {
             return Err(refused(
