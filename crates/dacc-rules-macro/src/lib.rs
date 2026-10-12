@@ -21,6 +21,15 @@
 //! A `dacc.allow` that does not exist yet cannot be tracked this way: adding
 //! the first one is picked up by the next rebuild of the crate.
 //!
+//! In a packaged crate the macro expands to nothing. `cargo package` always
+//! writes `Cargo.toml.orig` next to `Cargo.toml`; a source checkout never has
+//! it, and its presence marks a dependency built from a registry. The rules
+//! guard the producer's source tree, and the producer's gate enforces them
+//! before publishing; a consumer building the dependency gains nothing from
+//! judging it again, and `dacc.rules` is not in the package anyway. So the form
+//! is verified on the producer's tree at publish time, not on every build. In a
+//! source tree a missing `dacc.rules` stays a compile error.
+//!
 //! The macro never prints: no stdout, no stderr, no `cargo::warning`. It fails
 //! closed — an unreadable or malformed projection is a compile error, not a
 //! skipped check. Written on `proc_macro` alone, without `syn`.
@@ -115,6 +124,11 @@ fn run(report: &mut Report) {
             return;
         }
     };
+    // Упакованный крейт (`cargo package` кладёт `Cargo.toml.orig`) не судится:
+    // форму дерева производителя проверила его калитка при выпуске.
+    if locate::is_packaged(&crate_dir) {
+        return;
+    }
     let workspace = match locate::workspace_root(&crate_dir) {
         Ok(dir) => dir,
         Err(error) => {

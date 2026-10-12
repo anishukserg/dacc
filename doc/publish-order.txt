@@ -1,0 +1,14 @@
+# Набор публикации и порядок: по крейту в строке, зависимости раньше зависимых.
+# Решение 67. Правится вручную; тест crates/dacc-cli/tests/publish_set.rs
+# сверяет список с членами без publish = false и с графом их зависимостей.
+dacc-rules
+dacc-rules-macro
+dacc-core
+dacc-derive
+dacc-journal
+dacc-knowledge
+dacc-work
+dacc-scan
+dacc-access
+dacc
+dacc-cli

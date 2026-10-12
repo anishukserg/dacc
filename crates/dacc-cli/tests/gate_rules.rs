@@ -213,3 +213,48 @@ fn rule_records_without_the_projection_are_refused() {
     assert_eq!(run.code, 1, "{}", run.output());
     assert!(run.verdict().contains("dacc.rules"), "{}", run.output());
 }
+
+/// `Cargo.toml.orig` в каталоге члена выключает `check_crate!()` в сборке: в
+/// дереве исходников это отказ с собственным кодом, путём и строкой `fix:`.
+#[test]
+fn a_packaged_marker_in_a_member_directory_is_refused() {
+    let repo = rules_repo("gate-rules-packaged-marker");
+    repo.write(
+        "crates/beta/Cargo.toml.orig",
+        "[package]\nname = \"beta\"\n",
+    );
+    let run = repo.tool(&["gate"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.verdict()
+            .starts_with("GATE FAIL: rules: crates/beta/Cargo.toml.orig")
+            && run.verdict().ends_with("[packaged-marker-in-tree]"),
+        "{}",
+        run.output()
+    );
+    assert!(
+        run.stdout.contains(
+            "fix: remove crates/beta/Cargo.toml.orig: it marks a packaged crate and switches check_crate!() off\n"
+        ),
+        "{}",
+        run.output()
+    );
+    let json = repo.tool(&["gate", "--format", "json"]);
+    assert!(
+        json.stdout.contains("\"code\":\"packaged-marker-in-tree\""),
+        "{}",
+        json.output()
+    );
+}
+
+/// Без маркера тот же член проходит шаг: отказ вызывает именно файл.
+#[test]
+fn a_member_without_the_marker_passes_the_rules_step() {
+    let repo = rules_repo("gate-rules-no-marker");
+    let run = repo.tool(&["gate"]);
+    assert!(
+        !run.verdict().starts_with("GATE FAIL: rules"),
+        "{}",
+        run.output()
+    );
+}

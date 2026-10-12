@@ -89,6 +89,12 @@ pub(crate) fn root_dir_allowed(root_file: &Path) -> bool {
     }
 }
 
+/// Крейт собирается из пакета: `cargo package` всегда пишет в его каталог
+/// `Cargo.toml.orig`, а рабочая копия этого файла не имеет.
+pub(crate) fn is_packaged(crate_dir: &Path) -> bool {
+    crate_dir.join("Cargo.toml.orig").is_file()
+}
+
 /// Корень рабочего пространства: ближайший вверх от крейта (включая сам крейт)
 /// каталог, чей `Cargo.toml` содержит таблицу `[workspace]`; без него — каталог
 /// крейта.

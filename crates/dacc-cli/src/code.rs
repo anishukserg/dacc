@@ -52,6 +52,7 @@ pub const WORKSPACE_NOT_READ: Code = "workspace-not-read";
 pub const RULES_STALE: Code = "rules-stale";
 pub const RULES_NOT_READ: Code = "rules-not-read";
 pub const RULE_PATH_NO_MEMBER: Code = "rule-path-no-member";
+pub const PACKAGED_MARKER_IN_TREE: Code = "packaged-marker-in-tree";
 pub const KIND_UNKNOWN: Code = "kind-unknown";
 pub const CONTRACT_UNENFORCED: Code = "contract-unenforced";
 pub const RECORD_NOT_FOUND: Code = "record-not-found";
@@ -199,6 +200,10 @@ pub const ALL: &[(&str, &str)] = &[
     (
         RULE_PATH_NO_MEMBER,
         "emit: a known debt path lies in no workspace member",
+    ),
+    (
+        PACKAGED_MARKER_IN_TREE,
+        "gate: a source tree holds Cargo.toml.orig, which switches check_crate!() off",
     ),
     (KIND_UNKNOWN, "ls: the registry kind is unknown"),
     (

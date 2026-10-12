@@ -16,6 +16,11 @@ dacc::check_crate!();
   below it and a stale entry all fail the build.
 - **Edits are tracked.** The projections are included with `include_bytes!`, so rustc reruns
   the check when one changes.
+- **Packaged crates are not re-judged.** When `Cargo.toml.orig` is in the crate directory
+  (`cargo package` always writes it, a source checkout never has it), the macro expands to
+  nothing: the rules guard the producer's tree and its gate enforces them at publish time, so a
+  consumer building the dependency from a registry is never failed by it. In a source tree a
+  missing `dacc.rules` is still a compile error.
 - **Quiet and fail-closed.** No output, no `cargo::warning`; a missing or malformed
   `dacc.rules` is a compile error that says to run `cargo dacc emit rules`.
 

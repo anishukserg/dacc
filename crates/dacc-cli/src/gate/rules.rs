@@ -12,6 +12,7 @@
 
 use super::call_scan::calls_check_crate;
 use super::{fail, Fail, Gate};
+use crate::code;
 use crate::config::Config;
 use crate::record;
 use dacc_rules::{AllowEntry, Rule};
@@ -25,6 +26,10 @@ const RULES_FILE: &str = "dacc.rules";
 
 /// Список исключений в каталоге члена.
 const ALLOW_FILE: &str = "dacc.allow";
+
+/// Файл, который `cargo package` пишет в пакет: по нему `check_crate!()` узнаёт
+/// упакованный крейт и ничего не проверяет.
+const PACKAGED_MARKER: &str = "Cargo.toml.orig";
 
 /// Строка снимка: нужны имя, каталог и корневой файл цели.
 struct Member {
@@ -79,6 +84,15 @@ impl Gate {
             .map_err(|error| fail(format!("rules: {RULES_FILE}: {error}")))?;
         let members = members(&read(&snapshot)?.unwrap_or_default())?;
         let entries = components(&self.tree, &self.config)?;
+        if let Some(marker) = packaged_marker(&self.tree, &members) {
+            return Err(Fail {
+                step: format!(
+                    "rules: {marker} is in the source tree — it marks a packaged crate and switches check_crate!() off"
+                ),
+                refusal: code::PACKAGED_MARKER_IN_TREE,
+                exit_code: 1,
+            });
+        }
 
         let mut errors = Vec::new();
         for (name, lines) in judge(&self.tree, &rules, &members, &entries)? {
@@ -98,6 +112,16 @@ impl Gate {
             errors.len()
         )))
     }
+}
+
+/// Первый маркер пакета в каталоге члена: `Cargo.toml.orig` выключает
+/// `check_crate!()` в сборке (ADR-2026-067), а в дереве исходников его быть не
+/// должно. Путь — от корня дерева.
+fn packaged_marker(tree: &Path, members: &[Member]) -> Option<String> {
+    members
+        .iter()
+        .map(|member| format!("{}/{PACKAGED_MARKER}", member.dir))
+        .find(|path| tree.join(path).exists())
 }
 
 /// Записи компонентов: идентификатор члена и вход правил. Запись, которую не

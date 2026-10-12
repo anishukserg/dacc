@@ -312,3 +312,51 @@ fn a_root_in_the_crate_directory_walks_the_whole_crate_directory() {
     assert_builds_quietly(&cargo_check(&root));
     let _ = fs::remove_dir_all(&root);
 }
+
+/// Раскладка пакета: `cargo package` кладёт в каталог крейта `Cargo.toml.orig`,
+/// а у рабочей копии его не бывает.
+fn mark_as_packaged(root: &Path) {
+    fs::write(
+        root.join("member/Cargo.toml.orig"),
+        "[package]\nname = \"fixture-member\"\n",
+    )
+    .expect("Cargo.toml.orig записан");
+}
+
+/// Упакованный крейт без `dacc.rules` над ним собирается: форму его дерева
+/// судит калитка производителя при выпуске, а не сборка потребителя.
+#[test]
+fn a_packaged_crate_builds_without_the_rules_projection() {
+    let root = fixture_root("packaged");
+    write_fixture(&root, None, 30);
+    mark_as_packaged(&root);
+    assert_builds_quietly(&cargo_check(&root));
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Упакованный крейт не перепроверяется и при наличии проекции: нарушение
+/// производителя не ломает сборку потребителя.
+#[test]
+fn a_packaged_crate_is_not_judged_even_when_the_projection_is_there() {
+    let root = fixture_root("packaged-violating");
+    write_fixture(&root, Some(RULES), 30);
+    mark_as_packaged(&root);
+    assert_builds_quietly(&cargo_check(&root));
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Контроль: тот же крейт без `Cargo.toml.orig` и без `dacc.rules` по-прежнему
+/// падает с «dacc.rules not found».
+#[test]
+fn the_same_crate_in_a_source_tree_still_fails_without_the_projection() {
+    let root = fixture_root("unpackaged-control");
+    write_fixture(&root, None, 30);
+    let output = cargo_check(&root);
+    let text = stderr(&output);
+    assert!(
+        !output.status.success(),
+        "собралось без dacc.rules:\n{text}"
+    );
+    assert!(text.contains("dacc.rules not found"), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}

@@ -63,6 +63,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::RULES_STALE, Fix("cargo dacc emit rules")),
     (code::RULES_NOT_READ, No("a rule record cannot be read; the reason names the record to repair")),
     (code::RULE_PATH_NO_MEMBER, No("edit the rule record: a known debt path must lie in a workspace member")),
+    (code::PACKAGED_MARKER_IN_TREE, Derive(packaged_marker)),
     (code::KIND_UNKNOWN, Fix("cargo dacc help")),
     (code::CONTRACT_UNENFORCED, No("edit the invariant record named in the reason: Enforced status, a live enforced_by anchor and a test anchor")),
     (code::RECORD_NOT_FOUND, Fix("cargo dacc find <text>")),
@@ -209,6 +210,14 @@ pub(crate) fn exact_floor(reason: &str) -> Option<usize> {
     }
     let rest = &reason[reason.find(MARK)? + MARK.len()..];
     rest[..rest.find('"')?].parse().ok()
+}
+
+/// Путь маркера пакета из отказа «rules: <путь> is in the source tree …».
+fn packaged_marker(reason: &str) -> Option<String> {
+    let path = word_after(reason, "rules: ")?;
+    Some(format!(
+        "remove {path}: it marks a packaged crate and switches check_crate!() off"
+    ))
 }
 
 /// Исправление шага калитки по тексту отказа: пол атак, порождаемый файл,
