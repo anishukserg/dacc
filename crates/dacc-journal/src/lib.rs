@@ -154,6 +154,7 @@ mod tests {
                     tree: TREE.into(),
                     evidence: Evidence::Gate,
                     proofs: Vec::new(),
+                    executor: None,
                 },
             ),
             Event::new(
@@ -163,6 +164,7 @@ mod tests {
                     gate: "commit".into(),
                     tree: TREE.into(),
                     verdict: GateVerdict::Prose("GATE OK".into()),
+                    executor: None,
                 },
             ),
             Event::new(work, at, Kind::Started),

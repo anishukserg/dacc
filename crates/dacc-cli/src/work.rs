@@ -232,8 +232,13 @@ fn state(id: Option<&str>, format: Format) -> Result<u8, Refusal> {
         Format::Text => {
             for (number, work) in filtered {
                 let slice = work.slice.clone().unwrap_or_else(|| "s????".to_owned());
+                let by = context
+                    .journal
+                    .landed_by
+                    .get(number)
+                    .map_or_else(String::new, |profile| format!("  (landed by {profile})"));
                 println!(
-                    "{number}  {:<22}  {slice}  {}",
+                    "{number}  {:<22}  {slice}  {}{by}",
                     stage_text(context.journal.stage(number)),
                     work.title
                 );
@@ -252,8 +257,13 @@ fn state(id: Option<&str>, format: Format) -> Result<u8, Refusal> {
                 .into_iter()
                 .map(|(number, work)| {
                     let slice = work.slice.clone().unwrap_or_else(|| "s????".to_owned());
+                    let landed_by = context
+                        .journal
+                        .landed_by
+                        .get(number)
+                        .map_or_else(|| "null".to_owned(), |profile| format::string(profile));
                     format!(
-                        "{{\"id\":{},\"state\":{},\"slice\":{},\"title\":{}}}",
+                        "{{\"id\":{},\"state\":{},\"slice\":{},\"title\":{},\"landed_by\":{landed_by}}}",
                         format::string(number),
                         format::string(stage_text(context.journal.stage(number))),
                         format::string(&slice),

@@ -57,6 +57,7 @@ fn metrics() -> Result<u8, Refusal> {
     for event in file_events.iter().chain(&dir_events) {
         kinds[kind_index(&event.kind)] += 1;
     }
+    let landings = landings_by_executor(file_events.iter().chain(&dir_events));
 
     // Drift-индекс (гипотеза H1 решения 52): тот же счётчик, что и у команды
     // drift, — осиротевшие якоря, на которые не ссылается ни одна запись.
@@ -81,8 +82,65 @@ fn metrics() -> Result<u8, Refusal> {
         "journal: {} started, {} gate, {} landed, {} abandoned, {} closed, {} void",
         kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5]
     );
+    println!("landings by executor: {}", landings.text());
     println!("drift: {drift} orphaned anchors");
+    crate::outcome::data("landings_by_executor", landings.json());
     Ok(0)
+}
+
+/// Приземления по исполнителям (w-landing-executor, тезис 4 DACC.md): события
+/// landed, сгруппированные по профилю. Прежние события профиля не называют, их
+/// число — отдельная строка, а не выдуманный исполнитель.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Landings {
+    named: std::collections::BTreeMap<String, usize>,
+    unnamed: usize,
+}
+
+fn landings_by_executor<'a>(events: impl Iterator<Item = &'a dacc_journal::Event>) -> Landings {
+    let mut landings = Landings::default();
+    for event in events {
+        if let Kind::Landed { executor, .. } = &event.kind {
+            match executor {
+                Some(profile) => *landings.named.entry(profile.clone()).or_default() += 1,
+                None => landings.unnamed += 1,
+            }
+        }
+    }
+    landings
+}
+
+impl Landings {
+    /// Строка для людей: `a-x 2, unnamed 5`; нет приземлений — `none`.
+    fn text(&self) -> String {
+        let mut parts: Vec<String> = self
+            .named
+            .iter()
+            .map(|(profile, count)| format!("{profile} {count}"))
+            .collect();
+        if self.unnamed > 0 {
+            parts.push(format!("unnamed {}", self.unnamed));
+        }
+        if parts.is_empty() {
+            "none".to_owned()
+        } else {
+            parts.join(", ")
+        }
+    }
+
+    /// Объект `{"executors":{"a-x":2},"unnamed":5}`.
+    fn json(&self) -> String {
+        let named: Vec<String> = self
+            .named
+            .iter()
+            .map(|(profile, count)| format!("{}:{count}", crate::format::string(profile)))
+            .collect();
+        format!(
+            "{{\"executors\":{{{}}},\"unnamed\":{}}}",
+            named.join(","),
+            self.unnamed
+        )
+    }
 }
 
 /// Число коммитов, несущих основание: запись с трейлером Dacc-Work или
@@ -147,5 +205,29 @@ mod tests {
             "\u{1e}ghi\n[FEAT](cli): z\n"
         );
         assert_eq!(basis_commits(log), 2);
+    }
+
+    /// Приземления считаются по исполнителям; прежние события без профиля
+    /// идут отдельным числом.
+    #[test]
+    fn landings_are_counted_per_executor() {
+        let landed = |executor: Option<&str>| {
+            dacc_journal::Event::new(
+                dacc_journal::Subject::Work("w-1".to_owned()),
+                "2026-09-11T03:15:00Z".to_owned(),
+                Kind::Landed {
+                    commit: "a".repeat(40),
+                    tree: "a".repeat(40),
+                    evidence: dacc_journal::Evidence::Gate,
+                    proofs: Vec::new(),
+                    executor: executor.map(str::to_owned),
+                },
+            )
+        };
+        let events = [landed(Some("a-x")), landed(Some("a-x")), landed(None)];
+        let landings = landings_by_executor(events.iter());
+        assert_eq!(landings.text(), "a-x 2, unnamed 1");
+        assert_eq!(landings.json(), "{\"executors\":{\"a-x\":2},\"unnamed\":1}");
+        assert_eq!(landings_by_executor([].iter()).text(), "none");
     }
 }

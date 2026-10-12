@@ -285,6 +285,7 @@ mod cases {
                     gate: "commit".into(),
                     tree: "a".repeat(40),
                     verdict: dacc_journal::GateVerdict::Prose("ok".into()),
+                    executor: None,
                 },
             ),
             dacc_journal::Event::new(

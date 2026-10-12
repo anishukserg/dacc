@@ -124,6 +124,7 @@ pub const LOOSENING_UNSTATED: Code = "loosening-unstated";
 
 // Калитка.
 pub const STEP_FAILED: Code = "step-failed";
+pub const JOURNAL_EXECUTOR: Code = "journal-executor-unknown";
 pub const START_ERROR: Code = "start-error";
 
 /// Реестр всех кодов с их смыслом. Каждый код встречается ровно один раз;
@@ -419,6 +420,10 @@ pub const ALL: &[(&str, &str)] = &[
         "message: the commit loosens the ratchet without a Dacc-Loosen reason",
     ),
     (STEP_FAILED, "gate: a step failed"),
+    (
+        JOURNAL_EXECUTOR,
+        "gate: a new journal event names no executor or one with no admission record",
+    ),
     (START_ERROR, "gate: the gate cannot start"),
 ];
 

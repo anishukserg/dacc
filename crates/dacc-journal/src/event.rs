@@ -89,6 +89,9 @@ pub enum Kind {
         gate: String,
         tree: String,
         verdict: GateVerdict,
+        /// Профиль исполнителя (тезис 4 DACC.md). Прежние события его не
+        /// несут, и это не ошибка; новые пишут его всегда.
+        executor: Option<String>,
     },
     Landed {
         commit: String,
@@ -96,6 +99,9 @@ pub enum Kind {
         evidence: Evidence,
         /// Анти-вакуумные виды доказательства в порядке ключей события.
         proofs: Vec<Proof>,
+        /// Профиль исполнителя, приземлившего работу; прежние события его не
+        /// несут.
+        executor: Option<String>,
     },
     Abandoned {
         reason: String,
@@ -199,6 +205,7 @@ impl Event {
                 gate,
                 tree,
                 verdict,
+                executor,
             } => {
                 fields.push(("gate".to_owned(), gate.clone()));
                 fields.push(("tree".to_owned(), tree.clone()));
@@ -224,12 +231,16 @@ impl Event {
                         }
                     }
                 }
+                if let Some(executor) = executor {
+                    fields.push(("executor".to_owned(), executor.clone()));
+                }
             }
             Kind::Landed {
                 commit,
                 tree,
                 evidence,
                 proofs,
+                executor,
             } => {
                 fields.push(("commit".to_owned(), commit.clone()));
                 fields.push(("tree".to_owned(), tree.clone()));
@@ -240,6 +251,9 @@ impl Event {
                     if let Some(proof) = proofs.iter().find(|proof| proof.key() == key) {
                         fields.push((key.to_owned(), proof.subject().to_owned()));
                     }
+                }
+                if let Some(executor) = executor {
+                    fields.push(("executor".to_owned(), executor.clone()));
                 }
             }
             Kind::Abandoned { reason } => fields.push(("reason".to_owned(), reason.clone())),
@@ -283,6 +297,7 @@ fn parse_fields(record: &Record) -> Result<(Subject, String, Kind), String> {
             "work",
             &[
                 "gate", "tree", "verdict", "passed", "total", "skipped", "attacks", "msrv",
+                "executor",
             ],
         ),
         "landed" => (
@@ -294,6 +309,7 @@ fn parse_fields(record: &Record) -> Result<(Subject, String, Kind), String> {
                 "red_before",
                 "mutation_proof",
                 "anti_vacuum",
+                "executor",
             ],
         ),
         "abandoned" => ("work", &["reason"]),
@@ -369,10 +385,26 @@ fn parse_fields(record: &Record) -> Result<(Subject, String, Kind), String> {
             ))
         }
     };
+    // Профиль исполнителя необязателен: прежние события его не несут. Но
+    // присутствующий ключ несёт непустое значение без пробелов.
+    let executor = || match record.get("executor") {
+        None => Ok(None),
+        Some(_) => {
+            let value = required("executor")?;
+            if value.trim() == value && !value.contains(char::is_whitespace) {
+                Ok(Some(value))
+            } else {
+                Err(format!(
+                    "field executor is a profile slug without spaces, not {value:?}"
+                ))
+            }
+        }
+    };
     let kind = match name {
         "started" => Kind::Started,
         "gate" => Kind::Gate {
             gate: required("gate")?,
+            executor: executor()?,
             tree: hash("tree")?,
             verdict: match record.get("verdict") {
                 Some(verdict) => GateVerdict::Prose(verdict.to_owned()),
@@ -426,6 +458,7 @@ fn parse_fields(record: &Record) -> Result<(Subject, String, Kind), String> {
                 tree: hash("tree")?,
                 evidence,
                 proofs,
+                executor: executor()?,
             }
         }
         "abandoned" => Kind::Abandoned {
@@ -483,6 +516,7 @@ mod tests {
                     gate: "commit".into(),
                     tree: TREE.into(),
                     verdict: GateVerdict::Prose("GATE OK (11 из 11)".into()),
+                    executor: None,
                 },
             ),
             (
@@ -497,6 +531,7 @@ mod tests {
                         attacks: 20,
                         msrv: Some("1.83.0".to_owned()),
                     },
+                    executor: None,
                 },
             ),
             (
@@ -506,6 +541,7 @@ mod tests {
                     tree: TREE.into(),
                     evidence: Evidence::History,
                     proofs: Vec::new(),
+                    executor: None,
                 },
             ),
             (
@@ -538,6 +574,7 @@ mod tests {
                 gate: "commit".into(),
                 tree: TREE.into(),
                 verdict: GateVerdict::Prose("GATE OK (11 из 11)".into()),
+                executor: None,
             }
         );
 
@@ -555,6 +592,7 @@ mod tests {
                     attacks: 20,
                     msrv: Some("1.83.0".to_owned()),
                 },
+                executor: None,
             }
         );
     }
@@ -577,6 +615,7 @@ mod tests {
                     attacks: 20,
                     msrv: None,
                 },
+                executor: None,
             }
         );
         assert_eq!(read.to_text(), structured);
@@ -630,6 +669,7 @@ mod tests {
             tree: TREE.into(),
             evidence: Evidence::Gate,
             proofs: Vec::new(),
+            executor: None,
         };
         let events = [
             Event::new(
@@ -670,6 +710,7 @@ mod tests {
                 Proof::MutationProof("gate step tests".to_owned()),
                 Proof::AntiVacuum("27 attacks found a subject".to_owned()),
             ],
+            executor: None,
         };
         let written = Event::new(
             Subject::Work("w-022".to_owned()),
@@ -715,6 +756,7 @@ mod tests {
                 tree: TREE.into(),
                 evidence: Evidence::History,
                 proofs: Vec::new(),
+                executor: None,
             }
         );
         assert_eq!(read.to_text(), text);
@@ -729,6 +771,7 @@ mod tests {
             tree: TREE.into(),
             evidence: Evidence::Gate,
             proofs: Vec::new(),
+            executor: None,
         };
         let written = Event::new(
             Subject::Work("w-022".to_owned()),
@@ -748,5 +791,42 @@ mod tests {
             "{error}"
         );
         assert!(!Kind::Started.is_self_landed());
+    }
+    /// Профиль исполнителя (работа w-landing-executor): gate и landed несут
+    /// его плоским полем и читают его обратно; прежние события без поля
+    /// читаются без правки; пустой или составной профиль отвергается.
+    #[test]
+    fn executor_round_trips_and_stays_optional() {
+        let at = "2026-09-11T03:15:00Z".to_owned();
+        for kind in [
+            Kind::Gate {
+                gate: "commit".into(),
+                tree: TREE.into(),
+                verdict: GateVerdict::Prose("GATE OK".into()),
+                executor: Some("a-x".into()),
+            },
+            Kind::Landed {
+                commit: TREE.into(),
+                tree: TREE.into(),
+                evidence: Evidence::Gate,
+                proofs: Vec::new(),
+                executor: Some("a-x".into()),
+            },
+        ] {
+            let written = Event::new(Subject::Work("w-022".to_owned()), at.clone(), kind);
+            let text = written.to_text();
+            assert!(text.ends_with("executor = \"a-x\"\n"), "{text}");
+            assert_eq!(event(&written.file, &text).unwrap(), written);
+        }
+        let old = "event = \"landed\"\nwork = \"w-022\"\nat = \"2026-09-11T03:15:00Z\"\ncommit = \"0123456789abcdef0123456789abcdef01234567\"\ntree = \"0123456789abcdef0123456789abcdef01234567\"\n";
+        let file = "w-022/20260911T031500Z-landed.toml";
+        assert!(matches!(
+            event(file, old).unwrap().kind,
+            Kind::Landed { executor: None, .. }
+        ));
+        for bad in ["executor = \"\"\n", "executor = \"a x\"\n"] {
+            let error = event(file, &format!("{old}{bad}")).unwrap_err();
+            assert!(error.contains("executor"), "{bad}: {error}");
+        }
     }
 }

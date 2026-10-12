@@ -48,6 +48,9 @@ pub struct Journal {
     /// Стадия каждого обязательства (решение 35): `Landed`, если приземлена
     /// работа с происхождением `WorkOrigin::Obligation`, иначе `Planned`.
     pub obligations: BTreeMap<String, Stage>,
+    /// Профиль, приземливший работу, по событию landed. Прежние события
+    /// профиля не называют, и такой работы здесь нет.
+    pub landed_by: BTreeMap<String, String>,
 }
 
 impl Journal {
@@ -222,6 +225,7 @@ fn advance_work(journal: &mut Journal, work: &str, event: &Event) -> Result<(), 
             Kind::Landed {
                 evidence: Evidence::Gate,
                 tree,
+                executor,
                 ..
             },
             Stage::Started,
@@ -234,6 +238,9 @@ fn advance_work(journal: &mut Journal, work: &str, event: &Event) -> Result<(), 
                 return Err(format!(
                     "landing of work {id} without proof: no gate event with tree {tree}"
                 ));
+            }
+            if let Some(executor) = executor {
+                journal.landed_by.insert(work.to_owned(), executor.clone());
             }
             Stage::Landed
         }
@@ -298,6 +305,7 @@ mod tests {
             gate: "commit".into(),
             tree: tree.into(),
             verdict: GateVerdict::Prose("GATE OK".into()),
+            executor: None,
         }
     }
 
@@ -307,6 +315,7 @@ mod tests {
             tree: tree.into(),
             evidence,
             proofs: Vec::new(),
+            executor: None,
         }
     }
 
@@ -430,5 +439,35 @@ mod tests {
                 .any(|v| v.reason.contains("no journal events")),
             "{violations:?}"
         );
+    }
+    /// Свёртка называет исполнителя приземления; прежнее событие без него
+    /// работу в `landed_by` не вносит.
+    #[test]
+    fn the_fold_names_who_landed() {
+        let named = |executor: Option<&str>| {
+            [
+                work(1, Kind::Started),
+                work(2, gate(TREE_A)),
+                work(
+                    3,
+                    Kind::Landed {
+                        commit: TREE_A.into(),
+                        tree: TREE_A.into(),
+                        evidence: Evidence::Gate,
+                        proofs: Vec::new(),
+                        executor: executor.map(str::to_owned),
+                    },
+                ),
+            ]
+        };
+        let (journal, violations) = fold(&named(Some("a-x")), &[], &[]);
+        assert!(violations.is_empty(), "{violations:?}");
+        assert_eq!(
+            journal.landed_by.get("w-022").map(String::as_str),
+            Some("a-x")
+        );
+        let (old, violations) = fold(&named(None), &[], &[]);
+        assert!(violations.is_empty(), "{violations:?}");
+        assert!(old.landed_by.is_empty());
     }
 }

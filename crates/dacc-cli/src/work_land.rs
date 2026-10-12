@@ -61,7 +61,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
     // Права профиля (w-landing-right-enforced, w-loosen-right): приземление и,
     // для коммита, ослабляющего храповик, право loosen. Проверка стоит до
     // красных прогонов: профиль без права не тратит на них время.
-    crate::land_rights::check(&context.repo, id, &commit)?;
+    let executor = crate::land_rights::check(&context.repo, id, &commit)?;
     resolve_proofs(&context.repo, &work, &commit, &mut proofs)?;
     let journal = context.repo.config.journal_dir();
     let tree = proof::content_hash(root, &journal, &commit).ok_or_else(|| {
@@ -80,7 +80,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
         )
     })?;
     let area = work.area(id)?;
-    let events = landing_events(&number, stage, tree, verdict, &commit, proofs);
+    let events = landing_events(&number, stage, tree, verdict, &commit, proofs, &executor);
     let message = message(
         &config::fill(&context.repo.config.subject_landed, area, id),
         &format!("{}\nCommit {}.", work.title, short(&commit)),
@@ -240,7 +240,8 @@ pub(crate) fn resolve_proofs(
 /// События приземления (решение 42): started пишется здесь же, вместе с gate и
 /// landed — церемония не стоит отдельного коммита за started. Работа, начатая
 /// прежним work start, уже несёт started, и второй не пишется. `commit` — хэш
-/// коммита или `self` (ADR-2026-063).
+/// коммита или `self` (ADR-2026-063). `executor` — профиль, чьи права на
+/// приземление проверены: gate и landed называют его (w-landing-executor).
 pub(crate) fn landing_events(
     number: &str,
     stage: Stage,
@@ -248,6 +249,7 @@ pub(crate) fn landing_events(
     verdict: GateVerdict,
     commit: &str,
     proofs: Vec<Proof>,
+    executor: &str,
 ) -> Vec<Event> {
     let at = time::now();
     let subject = || Subject::Work(number.to_owned());
@@ -262,6 +264,7 @@ pub(crate) fn landing_events(
             gate: "commit".to_owned(),
             tree: tree.clone(),
             verdict,
+            executor: Some(executor.to_owned()),
         },
     ));
     events.push(Event::new(
@@ -272,6 +275,7 @@ pub(crate) fn landing_events(
             tree,
             evidence: Evidence::Gate,
             proofs,
+            executor: Some(executor.to_owned()),
         },
     ));
     events

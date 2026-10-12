@@ -133,6 +133,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::LOOSENING_UNSTATED, Fix("add the trailer \"Dacc-Loosen: <reason>\" to the message")),
     // Калитка.
     (code::STEP_FAILED, Derive(gate_step)),
+    (code::JOURNAL_EXECUTOR, Fix("land the work with cargo dacc work land or work done under a declared profile (dacc.executor or DACC_EXECUTOR) that has doc/admission/<profile>.rs in the commit before")),
     (code::START_ERROR, No("the gate cannot start; the reason names the missing file or tool")),
 ];
 

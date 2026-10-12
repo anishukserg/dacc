@@ -1,0 +1,166 @@
+//! Исполнитель в новых событиях журнала (работа w-landing-executor, тезис 4
+//! DACC.md): события gate и landed называют профиль, чьи права проверил
+//! `work land` или `work done`. Калитка не знает, какой профиль объявил
+//! автор коммита, и права за него не пересчитывает; она проверяет то, что
+//! видит дерево: исполнитель нового события — запись допуска (`admission/`) в
+//! дереве опоры, то есть до коммита. Выдуманное имя журнал не принимает.
+//! Права профиля на приземление решает запись допуска при самом приземлении.
+//!
+//! Новое событие — запись `journal.toml` с номером, которого в опоре нет.
+//! Прежние события исполнителя не несут и не проверяются; новое приземление,
+//! восстановленное из истории (`evidence = "history"`), его не несёт тоже.
+
+use super::Gate;
+use crate::git;
+use dacc_journal::{Event, Evidence, Kind};
+use std::collections::BTreeSet;
+use std::fs;
+
+impl Gate {
+    /// Проблемы исполнителя среди новых событий gate и landed проверяемого дерева.
+    pub(super) fn executor_problems(&self, events: &[Event]) -> Vec<String> {
+        let known = self.base_entries();
+        let fresh: Vec<&Event> = events
+            .iter()
+            .filter(|event| entry_number(event).is_some_and(|number| number >= known))
+            .collect();
+        if fresh.iter().all(|event| !names_executor(&event.kind)) {
+            return Vec::new();
+        }
+        let profiles = self.admission_profiles();
+        let mut problems = Vec::new();
+        for event in fresh {
+            let Some(executor) = executor_of(&event.kind) else {
+                continue;
+            };
+            match executor {
+                Some(name) if profiles.contains(name) => {}
+                Some(name) => problems.push(format!(
+                    "{}: the executor {name} has no admission record in the tree before the commit",
+                    event.file
+                )),
+                None if exempt(&event.kind) => {}
+                None => problems.push(format!(
+                    "{}: a new {} event names no executor",
+                    event.file,
+                    event.kind.name()
+                )),
+            }
+        }
+        problems
+    }
+
+    /// Число записей `journal.toml` в опоре; нет опоры или файла — ноль.
+    fn base_entries(&self) -> usize {
+        let journal = self.config.journal_file();
+        git::read(&self.root, &["show", &format!("{}:{journal}", self.base)])
+            .and_then(|text| dacc_journal::format::parse_events(&text).ok())
+            .map_or(0, |records| records.len())
+    }
+
+    /// Профили записей допуска до коммита: дерево опоры, а без опоры (первый
+    /// коммит) — проверяемое дерево, раньше которого ничего нет.
+    fn admission_profiles(&self) -> BTreeSet<String> {
+        let dir = format!("{}/admission/", self.config.doc);
+        let object = format!("{}^{{commit}}", self.base);
+        let listing = if git::succeeds(&self.root, &["rev-parse", "--verify", "-q", &object]) {
+            git::read(
+                &self.root,
+                &["ls-tree", "--name-only", &self.base, "--", &dir],
+            )
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|path| path.strip_prefix(&dir))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+        } else {
+            fs::read_dir(self.tree.join(&dir))
+                .map(|entries| {
+                    entries
+                        .flatten()
+                        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        listing
+            .iter()
+            .filter_map(|name| name.strip_suffix(".rs"))
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+/// Номер записи `journal.toml#N`; у файла прежнего формата номера нет.
+fn entry_number(event: &Event) -> Option<usize> {
+    event.file.strip_prefix("journal.toml#")?.parse().ok()
+}
+
+/// Вид события несёт исполнителя: gate и landed.
+fn names_executor(kind: &Kind) -> bool {
+    matches!(kind, Kind::Gate { .. } | Kind::Landed { .. })
+}
+
+/// Исполнитель события: `None` — вид исполнителя не несёт, `Some(None)` —
+/// несёт, но не назван.
+fn executor_of(kind: &Kind) -> Option<Option<&str>> {
+    match kind {
+        Kind::Gate { executor, .. } | Kind::Landed { executor, .. } => Some(executor.as_deref()),
+        _ => None,
+    }
+}
+
+/// Приземление из истории восстанавливает прошлое: исполнителя в нём нет.
+fn exempt(kind: &Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Landed {
+            evidence: Evidence::History,
+            ..
+        }
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dacc_journal::{GateVerdict, Subject};
+
+    fn landed(executor: Option<&str>, evidence: Evidence) -> Kind {
+        Kind::Landed {
+            commit: "a".repeat(40),
+            tree: "a".repeat(40),
+            evidence,
+            proofs: Vec::new(),
+            executor: executor.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn only_gate_and_landed_carry_an_executor() {
+        let gate = Kind::Gate {
+            gate: "commit".into(),
+            tree: "a".repeat(40),
+            verdict: GateVerdict::Prose("ok".into()),
+            executor: Some("a-x".into()),
+        };
+        assert_eq!(executor_of(&gate), Some(Some("a-x")));
+        assert_eq!(executor_of(&Kind::Started), None);
+        assert_eq!(
+            executor_of(&landed(None, Evidence::Gate)),
+            Some(None),
+            "a landing without a name is a problem for the gate"
+        );
+        assert!(exempt(&landed(None, Evidence::History)));
+        assert!(!exempt(&landed(None, Evidence::Gate)));
+    }
+
+    #[test]
+    fn entries_are_numbered_by_position() {
+        let at = "2026-09-11T03:15:00Z".to_owned();
+        let mut event = Event::new(Subject::Work("w-1".to_owned()), at, Kind::Started);
+        assert_eq!(entry_number(&event), None);
+        event.file = "journal.toml#12".to_owned();
+        assert_eq!(entry_number(&event), Some(12));
+    }
+}

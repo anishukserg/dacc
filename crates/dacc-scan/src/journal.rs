@@ -166,6 +166,7 @@ mod tests {
                 tree: TREE.into(),
                 evidence: Evidence::History,
                 proofs: Vec::new(),
+                executor: None,
             },
         )];
         let code = emit_journal(&events, &[], &plan(&["w-001", "w-002"]));
@@ -197,6 +198,7 @@ mod tests {
                 gate: "commit".into(),
                 tree: TREE.into(),
                 verdict: GateVerdict::Prose("ok".into()),
+                executor: None,
             },
         )];
         let unreadable = Violation {

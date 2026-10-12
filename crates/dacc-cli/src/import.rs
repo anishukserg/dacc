@@ -212,6 +212,7 @@ fn import(
                 tree,
                 evidence: Evidence::History,
                 proofs: Vec::new(),
+                executor: None,
             },
         ));
         imported.insert(number.clone());

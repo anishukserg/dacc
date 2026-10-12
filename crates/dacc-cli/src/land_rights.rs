@@ -29,7 +29,10 @@ use crate::work::{refused, short, usage, Refusal};
 const NAMED: usize = 5;
 
 /// Права на приземление коммита `commit` работы `id`; первый же отказ — итог.
-pub(crate) fn check(repo: &Repo, id: &str, commit: &str) -> Result<(), Refusal> {
+/// Успех возвращает профиль, чьи права проверены: журнал называет его
+/// исполнителем события (w-landing-executor). Профиль непуст — незаявленный
+/// профиль права не получает.
+pub(crate) fn check(repo: &Repo, id: &str, commit: &str) -> Result<String, Refusal> {
     let doc = repo.root.join(&repo.config.doc);
     let before = records_before(repo, commit)?;
     let landing = admission::right(&doc, before.clone(), "landing");
@@ -53,7 +56,7 @@ pub(crate) fn check(repo: &Repo, id: &str, commit: &str) -> Result<(), Refusal> 
         )
     })?;
     if knobs.is_empty() {
-        return Ok(());
+        return Ok(landing.profile);
     }
     let loosen = admission::right(&doc, before, "loosen");
     if !loosen.allowed {
@@ -79,7 +82,7 @@ pub(crate) fn check(repo: &Repo, id: &str, commit: &str) -> Result<(), Refusal> 
             ),
         ));
     }
-    Ok(())
+    Ok(landing.profile)
 }
 
 /// Права в силе перед коммитом: у корневого коммита родителя нет, и он не

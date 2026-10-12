@@ -65,6 +65,7 @@ fn law_fold_keeps_finished_on_extension() {
                 gate: "commit".into(),
                 tree: TREE.into(),
                 verdict: GateVerdict::Prose("GATE OK".into()),
+                executor: None,
             },
         ),
         Event::new(
@@ -75,6 +76,7 @@ fn law_fold_keeps_finished_on_extension() {
                 tree: TREE.into(),
                 evidence: Evidence::Gate,
                 proofs: Vec::new(),
+                executor: None,
             },
         ),
     ];

@@ -193,7 +193,7 @@ fn attempt(
     check_message(root, &commit)?;
 
     // Права профиля и ослабление храповика — относительно HEAD, родителя.
-    land_rights::check(repo, id, &commit).map_err(|refusal| {
+    let executor = land_rights::check(repo, id, &commit).map_err(|refusal| {
         // Подписать коммит, которого ещё нет, нельзя: подписанное ослабление
         // приземляется парой commit и work land.
         if refusal.code() == code::LOOSEN_UNSIGNED {
@@ -234,6 +234,7 @@ fn attempt(
         structured(&verdict),
         SELF_COMMIT,
         args.proofs,
+        &executor,
     );
     // Срез последней работы: решение о closed принимается под локом по свежей
     // свёртке журнала, с учётом приземления этим коммитом.

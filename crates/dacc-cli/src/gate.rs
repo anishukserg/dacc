@@ -90,6 +90,7 @@ pub(crate) mod debt_capacity;
 mod freshness;
 pub(crate) mod intake;
 mod journal;
+mod journal_executor;
 mod journal_self;
 mod markdown;
 mod probe;

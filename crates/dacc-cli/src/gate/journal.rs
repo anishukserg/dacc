@@ -5,7 +5,7 @@
 //! сверяется в `journal_self` (ADR-2026-063).
 
 use super::{fail, start_fail, Fail, Gate};
-use crate::{git, proof};
+use crate::{code, git, proof};
 use dacc_journal::Kind;
 use std::fs;
 use std::path::PathBuf;
@@ -59,11 +59,20 @@ impl Gate {
             }
         }
         problems.extend(self.self_landed_problems(&events));
+        let executors = self.executor_problems(&events);
+        for problem in problems.iter().chain(&executors) {
+            println!("  journal: {problem}");
+        }
         if !problems.is_empty() {
-            for problem in &problems {
-                println!("  journal: {problem}");
-            }
             return Err(fail("journal differs from history (decision 15)"));
+        }
+        if !executors.is_empty() {
+            // Одна причина — свой код и исправление (w-landing-executor).
+            return Err(Fail {
+                step: "journal names an executor with no admission record".to_owned(),
+                refusal: code::JOURNAL_EXECUTOR,
+                exit_code: 1,
+            });
         }
         self.passed += 1;
         Ok(())
