@@ -33,7 +33,7 @@ use dacc_journal::format;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
-use values::{command, commit_ref, directory, template, types};
+use values::{command, commit_ref, debt_capacity, directory, template, types};
 
 /// Настройка продукта; умолчания — соглашения DACC.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +79,9 @@ pub struct Config {
     /// приземления (граница старой истории, ADR-2026-061); `None` — границы нет.
     /// Значение — ревизия, а не разрешённый хэш: разрешает её проверка прав.
     pub admission_approved_through: Option<String>,
+    /// Ёмкость долга (ADR-2026-065): сколько записей `known` во всех `rule!`
+    /// допустимо; `None` — предела нет, проверки нет.
+    pub debt_capacity: Option<usize>,
     /// Команда проекта, выполняемая шагом калитки; `None` — шага нет.
     pub gate_command: Option<Vec<String>>,
     /// Команда проекта, проверяющая форму темы; `None` — форму проверяет сам
@@ -114,6 +117,7 @@ impl Default for Config {
             verification_capacity: 1,
             loosen_requires_signature: false,
             admission_approved_through: None,
+            debt_capacity: None,
             gate_command: None,
             message_command: None,
             regen_command: None,
@@ -233,6 +237,7 @@ impl Config {
                 "admission_approved_through" => {
                     config.admission_approved_through = Some(commit_ref(key, value)?);
                 }
+                "debt_capacity" => config.debt_capacity = Some(debt_capacity(key, value)?),
                 "gate_command" => config.gate_command = Some(command(key, value)?),
                 "message_command" => config.message_command = Some(command(key, value)?),
                 "regen_command" => config.regen_command = Some(command(key, value)?),
@@ -443,6 +448,22 @@ mod tests {
             let problem = Config::parse(&format!("admission_approved_through = \"{text}\"\n"))
                 .expect_err(text);
             assert!(problem.contains("takes a commit hash"), "{text}: {problem}");
+        }
+    }
+
+    /// Ёмкость долга — неотрицательное число; нет ключа — предела нет.
+    #[test]
+    fn the_debt_capacity_is_a_count() {
+        let capacity = |text: &str| Config::parse(&format!("debt_capacity = \"{text}\"\n"));
+        assert_eq!(capacity("20").expect("число").debt_capacity, Some(20));
+        assert_eq!(capacity("0").expect("нуль").debt_capacity, Some(0));
+        assert_eq!(Config::default().debt_capacity, None);
+        for text in ["много", "-1", "2.5"] {
+            let problem = capacity(text).expect_err(text);
+            assert!(
+                problem.contains("key `debt_capacity` takes a number"),
+                "{text}: {problem}"
+            );
         }
     }
 

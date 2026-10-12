@@ -53,6 +53,7 @@ impl Gate {
     #[dacc_derive::doc_anchor(id = "baseline-ratchet")]
     #[dacc_derive::governed_by("adr-2026-060")]
     pub(super) fn rules(&mut self) -> Result<(), Fail> {
+        self.debt_capacity()?;
         let rules_path = self.tree.join(RULES_FILE);
         let records = self.tree.join(&self.config.doc).join("rule");
         if !rules_path.is_file() {

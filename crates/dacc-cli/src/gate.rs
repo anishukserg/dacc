@@ -82,6 +82,7 @@
 mod args;
 mod attacks;
 pub(crate) mod call_scan;
+pub(crate) mod debt_capacity;
 mod freshness;
 mod journal;
 mod journal_self;

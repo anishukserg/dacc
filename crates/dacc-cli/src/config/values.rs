@@ -80,3 +80,11 @@ pub(super) fn commit_ref(key: &str, value: &str) -> Result<String, String> {
     }
     Ok(value.to_owned())
 }
+
+/// Ёмкость долга: неотрицательное целое, число записей известного долга.
+/// Нуль допустим — долга нет совсем.
+pub(super) fn debt_capacity(key: &str, value: &str) -> Result<usize, String> {
+    value.parse().map_err(|_| {
+        format!("key `{key}` takes a number of known debt entries, not `{value}`; a valid entry is `20`")
+    })
+}

@@ -53,6 +53,7 @@ pub const RULES_STALE: Code = "rules-stale";
 pub const RULES_NOT_READ: Code = "rules-not-read";
 pub const RULE_PATH_NO_MEMBER: Code = "rule-path-no-member";
 pub const PACKAGED_MARKER_IN_TREE: Code = "packaged-marker-in-tree";
+pub const DEBT_OVER_CAPACITY: Code = "debt-over-capacity";
 pub const KIND_UNKNOWN: Code = "kind-unknown";
 pub const CONTRACT_UNENFORCED: Code = "contract-unenforced";
 pub const RECORD_NOT_FOUND: Code = "record-not-found";
@@ -207,6 +208,10 @@ pub const ALL: &[(&str, &str)] = &[
     (
         PACKAGED_MARKER_IN_TREE,
         "gate: a source tree holds Cargo.toml.orig, which switches check_crate!() off",
+    ),
+    (
+        DEBT_OVER_CAPACITY,
+        "gate: the known debt of all rule records exceeds debt_capacity",
     ),
     (KIND_UNKNOWN, "ls: the registry kind is unknown"),
     (

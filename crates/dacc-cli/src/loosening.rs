@@ -9,6 +9,7 @@
 //! - вызов `check_crate!(` пропал из корня члена рабочего пространства;
 //! - компонент переведён с `RulesEntry::Macro` на `RulesEntry::Exempt`;
 //! - `doctest_floor` в `dacc.toml` снижен;
+//! - `debt_capacity` в `dacc.toml` вырос или снят (добавление — ужесточение);
 //! - право записи `admission!` стало true или появился профиль с правом.
 //!
 //! Ужесточение свободно. Ослабляющий коммит несёт трейлер
@@ -27,6 +28,7 @@
 
 mod admission;
 mod cutoff;
+mod debt_capacity;
 mod grants;
 
 pub(crate) use cutoff::resolve as resolve_cutoff;
@@ -215,6 +217,7 @@ fn knobs(dir: &Path, tree: &str, parent: &str, config: &Config) -> Result<Vec<St
             ));
         }
         out.extend(cutoff::knobs(dir, &old, config));
+        out.extend(debt_capacity::knobs(&old, config));
     }
     Ok(out)
 }

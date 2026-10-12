@@ -344,6 +344,8 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     let (flight, land) = in_flight(&context)?;
     let stale = stale(&context);
     let rules = rules(&context);
+    let (debt_line, debt_json) =
+        crate::gate::debt_capacity::status(&context.repo.root, &context.repo.config);
     let (slices, close) = slices_ready(&context)?;
 
     // Приоритет следующего шага: исправить устаревшее, разобрать грязный
@@ -374,7 +376,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     if scan.format == Format::Json {
         let more = |all: usize, n: usize| all - n;
         println!(
-            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"stale\": {}, \"rules\": {}, \"slices_ready\": {}}}, \"next\": {}, \"items\": {total}, \"verdict\": {}}}",
+            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"debt\": {}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"stale\": {}, \"rules\": {}, \"slices_ready\": {}}}, \"next\": {}, \"items\": {total}, \"verdict\": {}}}",
             json_list(&flight, shown[0]),
             json_list(&stale.items, shown[1]),
             rules.checked,
@@ -382,6 +384,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
             rules.members,
             rules.violations,
             json_list(&rules.items, shown[2]),
+            debt_json,
             json_list(&slices, shown[3]),
             more(flight.len(), shown[0]),
             more(stale.items.len(), shown[1]),
@@ -397,6 +400,9 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     text_section(&mut out, "stale", "none", &stale.items, shown[1]);
     text_section(&mut out, "rules", &rules.note, &rules.items, shown[2]);
     text_section(&mut out, "slices ready to close", "none", &slices, shown[3]);
+    if let Some(line) = debt_line {
+        out.push_str(&format!("{line}\n"));
+    }
     out.push_str(&format!("next: {next}\n{verdict}\n"));
     print!("{out}");
     Ok(0)

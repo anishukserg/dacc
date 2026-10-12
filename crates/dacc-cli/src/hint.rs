@@ -64,6 +64,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::RULES_NOT_READ, No("a rule record cannot be read; the reason names the record to repair")),
     (code::RULE_PATH_NO_MEMBER, No("edit the rule record: a known debt path must lie in a workspace member")),
     (code::PACKAGED_MARKER_IN_TREE, Derive(packaged_marker)),
+    (code::DEBT_OVER_CAPACITY, Fix("discharge debt, or raise debt_capacity as a loosening with Dacc-Loosen")),
     (code::KIND_UNKNOWN, Fix("cargo dacc help")),
     (code::CONTRACT_UNENFORCED, No("edit the invariant record named in the reason: Enforced status, a live enforced_by anchor and a test anchor")),
     (code::RECORD_NOT_FOUND, Fix("cargo dacc find <text>")),
