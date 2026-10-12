@@ -3,7 +3,10 @@
 //! Атаки на эти правила и их контроли — [`crate::attacks`].
 
 use chrono::NaiveDate;
-use dacc_core::{axis::Subsystem, AdrRef, AnchorId, Channel, NonEmpty, NonEmptyStr, RfcRef, Taxon};
+use dacc_core::{
+    axis::Subsystem, AdmissionRef, AdrRef, AnchorId, Channel, NonEmpty, NonEmptyStr, RfcRef, Taxon,
+    WorkRef,
+};
 
 /// Статус документа.
 ///
@@ -180,7 +183,12 @@ pub enum Enforced {
     },
 }
 
-/// Независимое чтение (решение 46): угол, находки и их судьба.
+/// Независимое чтение (решение 46) работы (решение 66): угол, находки и их
+/// судьба, проверенная работа и проверяющий.
+///
+/// `work` и `reviewer` — типизированные ссылки: проверка несуществующей работы
+/// или неизвестным профилем не собирается. Приземление работы берёт проверку
+/// из таблицы `REVIEW_LINKS`, которую порождает скан (см. [`ReviewLink`]).
 #[derive(Debug)]
 pub struct Review {
     pub id: &'static str,
@@ -188,12 +196,94 @@ pub struct Review {
     pub title: NonEmptyStr,
     /// Угол, под которым читали, — граница чтения на записи.
     pub angle: NonEmptyStr,
-    /// Каждая находка и что с ней стало.
-    pub findings: NonEmpty<NonEmptyStr>,
+    /// Проверенная работа.
+    pub work: WorkRef,
+    /// Кто проверял: профиль допуска или посторонний. Независимость решают
+    /// профили, а не свободный текст `authors`.
+    pub reviewer: Reviewer,
+    /// Каждая находка и её состояние. Пустой список — чистая проверка.
+    pub findings: &'static [Finding],
     /// Кто читал; для вердикта — читатель, не пишущий других записей.
     pub authors: NonEmpty<NonEmptyStr>,
     /// Когда чтение состоялось.
     pub decided_at: NaiveDate,
+}
+
+impl Review {
+    /// Есть ли находка в состоянии «открыта»: открытая находка — отказ
+    /// приземления (решение 66).
+    pub const fn has_open_findings(&self) -> bool {
+        let mut i = 0;
+        while i < self.findings.len() {
+            if matches!(self.findings[i].state, FindingState::Open) {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+}
+
+/// Проверяющий. Запись не приписывает проверку профилю, которым проверяющий
+/// не был: чтение стороннего человека или агента вне реестра допуска —
+/// `Outside`, и честная история сохраняется.
+///
+/// Посторонний не имеет профиля допуска, поэтому приземление (`REVIEW_LINKS`
+/// несёт для него `reviewer: None`) его проверкой независимость не засчитывает:
+/// сравнивать его с автором и приземляющим нечем.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reviewer {
+    /// Проверял исполнитель с профилем допуска.
+    Profile(AdmissionRef),
+    /// Проверял тот, у кого профиля допуска нет.
+    Outside { name: NonEmptyStr },
+}
+
+impl Reviewer {
+    /// Профиль проверяющего; у постороннего его нет.
+    pub const fn profile(&self) -> Option<AdmissionRef> {
+        match self {
+            Reviewer::Profile(profile) => Some(*profile),
+            Reviewer::Outside { .. } => None,
+        }
+    }
+}
+
+/// Находка проверки: текст и состояние.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Finding {
+    pub text: NonEmptyStr,
+    pub state: FindingState,
+}
+
+/// Состояние находки. «Решена» несёт пояснение — как именно: решённая находка
+/// без пояснения невыразима.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FindingState {
+    Open,
+    Resolved { note: NonEmptyStr },
+}
+
+/// Строка таблицы связей проверок: то, что приземлению нужно знать о записи
+/// `review!`, без текстов. Скан порождает `REVIEW_LINKS` — по строке на запись.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReviewLink {
+    pub work: WorkRef,
+    /// Профиль проверяющего; `None` у постороннего — независимость такая
+    /// проверка не засчитывает.
+    pub reviewer: Option<AdmissionRef>,
+    pub has_open_findings: bool,
+}
+
+impl ReviewLink {
+    /// Строка таблицы для записи; `const`, потому что таблица — `static`.
+    pub const fn of(review: &Review) -> Self {
+        Self {
+            work: review.work,
+            reviewer: review.reviewer.profile(),
+            has_open_findings: review.has_open_findings(),
+        }
+    }
 }
 
 /// Гарантия: обещание, атакующий тест и позитивный контроль одной записью

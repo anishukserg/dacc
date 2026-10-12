@@ -14,6 +14,7 @@ mod intake;
 mod record_id;
 #[cfg(test)]
 mod record_id_tests;
+mod review;
 
 /// Вид реестра слоя работы и имена того, что для него порождается.
 pub struct PlanKind {
@@ -237,6 +238,7 @@ pub const INTAKES: PlanKind = PlanKind {
 };
 
 pub(crate) use intake::{emit_intake_checks, scan_intakes, DIR as INTAKE_DIR};
+pub(crate) use review::emit_review_links;
 
 /// Сканирует каталог реестра одного вида.
 pub fn scan_plan(dir: &Path, kind: &PlanKind) -> Result<Vec<ScannedSlug>, ScanError> {

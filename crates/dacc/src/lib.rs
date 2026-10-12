@@ -35,7 +35,8 @@ pub use dacc_journal::{
 };
 pub use dacc_knowledge::{
     adr, guarantee, invariant, review, rfc, ArchitectureDecision, Breaking, DocStatus,
-    DomainSpecification, Enforced, Guarantee, Invariant, InvariantStatus, Review,
+    DomainSpecification, Enforced, Finding, FindingState, Guarantee, Invariant, InvariantStatus,
+    Review, ReviewLink, Reviewer,
 };
 pub use dacc_rules_macro::check_crate;
 pub use dacc_scan::{

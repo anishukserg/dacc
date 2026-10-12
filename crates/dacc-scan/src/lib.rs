@@ -109,6 +109,7 @@ pub fn emit_registry(
     code.push_str(&plan::emit_plan(&upgrades, &plan::UPGRADES));
     code.push_str(&plan::emit_plan(&invariants, &plan::INVARIANTS));
     code.push_str(&plan::emit_plan(&reviews, &plan::REVIEWS));
+    code.push_str(&plan::emit_review_links(&reviews));
     code.push_str(&plan::emit_plan(&guarantees, &plan::GUARANTEES));
     code.push_str(&plan::emit_plan(&levels, &plan::LEVELS));
     code.push_str(&plan::emit_plan(&admissions, &plan::ADMISSIONS));
