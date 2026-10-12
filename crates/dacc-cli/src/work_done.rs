@@ -3,7 +3,7 @@
 //! ```text
 //! cargo dacc work done <w-slug> (-m <text>… | -F <file>) [--red-before <subject>]
 //!     [--mutation-proof <subject>] [--anti-vacuum <subject>] [--trailer <trailer>]…
-//!     [--format json|text] [-- <paths>]
+//!     [--no-regen] [--format json|text] [-- <paths>]
 //! ```
 //!
 //! Команда заменяет пару `commit` и `work land`. Дерево будущего коммита —
@@ -19,8 +19,15 @@
 //! записывается для этого хэша, поэтому хук pre-commit второй раз содержание не
 //! проверяет, а сверяет только журнал. Захват работы снимается.
 //!
+//! Порождённое порождается само (модуль `regen`): устаревшие AGENTS.md, снимок
+//! рабочего пространства и проекции правил перепорождаются до сборки дерева и
+//! входят в коммит; пол атак ниже числа прошедших поднимается и калитка
+//! повторяется. `--no-regen` оставляет прежний отказ полного яруса.
+//!
 //! Любой отказ до коммита не оставляет следов: журнал не тронут, индекс чист,
 //! коммита нет. Последняя строка — `COMMIT OK <sha>` или `WORK REFUSED: <reason>`.
+
+mod candidate;
 
 use crate::code;
 use crate::commit::paths::{default_paths, nested_repository};
@@ -28,12 +35,12 @@ use crate::work::{refused, usage, work_number, Refusal};
 use crate::work_land::{
     ensure_landable, full_gate_run, landing_events, proof_flag, resolve_proofs, structured,
 };
-use crate::{git, land_rights, layout, message, proof};
+use crate::{git, land_rights, layout, proof, regen};
+use candidate::{candidate_commit, candidate_tree, check_message};
 use dacc_journal::{Proof, SELF_COMMIT};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
 /// Разобранные аргументы команды.
 struct Args {
@@ -41,6 +48,8 @@ struct Args {
     proofs: Vec<Proof>,
     /// Пути после `--`; пусто — набор по умолчанию.
     paths: Vec<OsString>,
+    /// `--no-regen`: порождённое не перепорождается.
+    no_regen: bool,
 }
 
 /// Откуда берётся сообщение коммита.
@@ -54,10 +63,15 @@ impl Args {
         let (mut inline, mut file, mut proofs) = (Vec::new(), None, Vec::new());
         let mut words = flags.iter();
         let mut paths = Vec::new();
+        let mut no_regen = false;
         while let Some(&flag) = words.next() {
             if flag == "--" {
                 paths = words.by_ref().map(OsString::from).collect();
                 break;
+            }
+            if flag == regen::NO_REGEN {
+                no_regen = true;
+                continue;
             }
             let value = words
                 .next()
@@ -96,6 +110,7 @@ impl Args {
             message,
             proofs,
             paths,
+            no_regen,
         })
     }
 
@@ -112,8 +127,39 @@ impl Args {
     }
 }
 
-/// `cargo dacc work done`.
+/// `cargo dacc work done`. Полный ярус отказал единственным «атак больше
+/// точного пола» — пол поднимается в `dacc.toml`, файл входит в коммит, команда
+/// повторяется; дальнейший отказ возвращает `dacc.toml` как был.
 pub(crate) fn done(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, Refusal> {
+    let first = Args::parse(flags)?;
+    let refusal = match attempt(id, flags, trailers, &[]) {
+        Err(refusal) if refusal.code() == code::FULL_TIER_FAILED => refusal,
+        other => return other,
+    };
+    if first.no_regen {
+        return Err(refusal);
+    }
+    let Ok(repo) = git::Repo::discover(Path::new(".")) else {
+        return Err(refusal);
+    };
+    let Some(raised) = regen::raise_floor(&repo, refusal.reason(), &first.paths) else {
+        return Err(refusal);
+    };
+    regen::announce(&[regen::Raised::path()]);
+    let retried = attempt(id, flags, trailers, &[regen::Raised::path()]);
+    if retried.as_ref().map_or(true, |code| *code != 0) {
+        raised.restore();
+    }
+    retried
+}
+
+/// Одна попытка приземления; `extra` — пути, добавленные командой сверх названных.
+fn attempt(
+    id: &str,
+    flags: &[&str],
+    trailers: &[String],
+    extra: &[PathBuf],
+) -> Result<u8, Refusal> {
     let mut args = Args::parse(flags)?;
     let context = crate::work::Context::open_for_write()?;
     let repo = &context.repo;
@@ -121,8 +167,16 @@ pub(crate) fn done(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
     let number = work_number(id)?;
     let work = context.own_work(id)?;
     let stage = ensure_landable(&context, id, &number, &work)?;
+    let regenerated = if args.no_regen {
+        Vec::new()
+    } else {
+        regen::regenerate_derived(repo, &repo.config)
+    };
+    regen::announce(&regenerated);
     let text = with_trailers(&args.text()?, id, trailers)?;
-    let paths = content_paths(&context, id, &args.paths)?;
+    let mut paths = content_paths(&context, id, &args.paths)?;
+    regen::include(&mut paths, &regenerated);
+    regen::include(&mut paths, extra);
 
     // Дерево и висячий коммит будущего коммита работы; сообщение проверено
     // тем же правилом, что и хук commit-msg по индексу.
@@ -208,7 +262,13 @@ pub(crate) fn done(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
             slice_note.borrow()
         )
     };
-    let code = crate::work_journal::record_and_commit_with_paths(repo, decide, &tail, &paths)?;
+    let code = crate::work_journal::record_and_commit_with_paths(
+        repo,
+        decide,
+        &tail,
+        &paths,
+        args.no_regen,
+    )?;
     if code == 0 {
         crate::claims::release(repo, id);
         crate::outcome::data(
@@ -324,92 +384,6 @@ fn with_trailers(text: &str, id: &str, extra: &[String]) -> Result<String, Refus
 fn trailer_like(line: &str) -> bool {
     line.split_once(": ")
         .is_some_and(|(key, _)| !key.is_empty() && !key.contains(' '))
-}
-
-/// Дерево будущего коммита: HEAD с путями из рабочего дерева, во временном
-/// индексе. `None` — git отказал.
-fn candidate_tree(repo: &git::Repo, paths: &[OsString]) -> Option<String> {
-    let index = repo.git_dir.join(layout::DONE_INDEX);
-    let _ = fs::remove_file(&index);
-    let run = |args: &[&str], paths: &[OsString]| {
-        git::command(&repo.root)
-            .env("GIT_INDEX_FILE", &index)
-            .args(args)
-            .args(paths)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
-    };
-    let built = run(&["read-tree", "HEAD"], &[]) && run(&["add", "-A", "--"], paths);
-    let tree = built
-        .then(|| {
-            git::command(&repo.root)
-                .env("GIT_INDEX_FILE", &index)
-                .arg("write-tree")
-                .stderr(Stdio::null())
-                .output()
-                .ok()
-                .filter(|out| out.status.success())
-                .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-        })
-        .flatten();
-    let _ = fs::remove_file(&index);
-    tree
-}
-
-/// Висячий коммит дерева будущего коммита поверх HEAD с сообщением из файла.
-/// Тот же дерево, что и у HEAD, — отказ: коммитить нечего.
-fn candidate_commit(
-    repo: &git::Repo,
-    paths: &[OsString],
-    message: &Path,
-) -> Result<(String, String), Refusal> {
-    let root = repo.root.as_path();
-    let tree = candidate_tree(repo, paths).ok_or_else(|| {
-        refused(
-            code::GIT_ADD_FAILED,
-            "git add failed on the listed paths: the tree of the future commit is not built",
-        )
-    })?;
-    if git::read(root, &["rev-parse", "HEAD^{tree}"]).as_deref() == Some(tree.as_str()) {
-        return Err(refused(
-            code::NOTHING_TO_COMMIT,
-            "nothing to commit in the listed paths",
-        ));
-    }
-    let commit = git::command(root)
-        .args(["commit-tree", &tree, "-p", "HEAD", "-F"])
-        .arg(message)
-        .stderr(Stdio::null())
-        .output()
-        .ok()
-        .filter(|out| out.status.success())
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-        .ok_or_else(|| {
-            usage(
-                code::TREE_NOT_READ,
-                "git commit-tree did not create the commit object of the future tree",
-            )
-        })?;
-    Ok((tree, commit))
-}
-
-/// Проверка сообщения по дереву будущего коммита: форма темы, основание,
-/// допрос и ослабление храповика — всё, что хук commit-msg проверит по индексу.
-fn check_message(root: &Path, commit: &str) -> Result<(), Refusal> {
-    let checked = message::check_commit(root, commit)
-        .map_err(|problem| usage(code::MESSAGE_CONFIG, problem))?;
-    let Some(first) = checked.problems.first() else {
-        return Ok(());
-    };
-    let more = checked.problems.len() - 1;
-    let reason = if more > 0 {
-        format!("{} (and {more} more)", first.text)
-    } else {
-        first.text.clone()
-    };
-    Err(refused(first.code, reason))
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 //! Коммит по решению 8.
 //!
 //! ```text
-//! cargo dacc commit (-F <message> | -m <text>…) [--log <file>] [--timeout <seconds>] [--format json|text] [-- <paths…>]
+//! cargo dacc commit (-F <message> | -m <text>…) [--log <file>] [--timeout <seconds>] [--no-regen] [--format json|text] [-- <paths…>]
 //! ```
 //!
 //! Сообщение — файл `-F` или повторяемый `-m`, как в git: части склеиваются
@@ -31,18 +31,18 @@ use crate::code::{self, Code};
 use crate::format::{self, Format};
 use crate::lock::Lock;
 use crate::render::Report;
-use crate::{cause, git, layout, message, next_step, outcome};
+use crate::{cause, git, layout, message, next_step, outcome, regen};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::Duration;
 
 mod output;
 pub(crate) mod paths;
+mod stage;
 
 use output::Output;
-use paths::{default_paths, nested_refusal, nested_repository, removed_from_index};
+use paths::{default_paths, nested_refusal, nested_repository};
 
 /// Сколько ждать блокировку по умолчанию.
 pub(crate) const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
@@ -139,6 +139,8 @@ struct Args {
     log: Option<PathBuf>,
     timeout: Duration,
     paths: Vec<OsString>,
+    /// `--no-regen`: порождённое не перепорождается, калитка судит как есть.
+    no_regen: bool,
 }
 
 impl Args {
@@ -147,6 +149,7 @@ impl Args {
         let mut inline: Vec<String> = Vec::new();
         let mut log = None;
         let mut timeout = DEFAULT_TIMEOUT;
+        let mut no_regen = false;
         let mut rest = args;
         loop {
             match rest {
@@ -179,6 +182,10 @@ impl Args {
                     })?;
                     format::parse(value)
                         .map_err(|problem| refuse(2, code::FORMAT_CHOICE, problem))?;
+                    rest = tail;
+                }
+                [flag, tail @ ..] if flag.to_str() == Some(regen::NO_REGEN) => {
+                    no_regen = true;
                     rest = tail;
                 }
                 [separator, tail @ ..] if separator.to_str() == Some("--") => {
@@ -241,6 +248,7 @@ impl Args {
             log,
             timeout,
             paths: rest.to_vec(),
+            no_regen,
         })
     }
 }
@@ -360,83 +368,52 @@ fn commit(args: &Args) -> Result<(String, Vec<OsString>), Refusal> {
     let _lock = Lock::acquire(&repo.git_dir.join(layout::COMMIT_LOCK), args.timeout)
         .map_err(|problem| refuse(3, code::LOCK_NOT_ACQUIRED, problem))?;
 
+    // Порождённое порождается само: перепорождение до набора путей, чтобы
+    // изменённые генераторами файлы вошли и в набор по умолчанию.
+    let regenerated = if args.no_regen {
+        Vec::new()
+    } else {
+        regen::regenerate_derived(&repo, &repo.config)
+    };
     // Без путей — изменённые и удалённые отслеживаемые файлы (под блокировкой,
     // чтобы набор не менялся между выбором и коммитом).
-    let paths: Vec<OsString> = if args.paths.is_empty() {
-        let defaults = default_paths(root);
-        if defaults.is_empty() {
+    let mut paths: Vec<OsString> = if args.paths.is_empty() {
+        default_paths(root)
+    } else {
+        args.paths.clone()
+    };
+    regen::include(&mut paths, &regenerated);
+    if args.paths.is_empty() {
+        if paths.is_empty() {
             return Err(refuse(
                 2,
                 code::NO_PATHS_LISTED,
                 "no paths listed and no modified tracked files to commit by default",
             ));
         }
-        if let Some(nested) = nested_repository(root, &defaults) {
+        if let Some(nested) = nested_repository(root, &paths) {
             return Err(nested_refusal(&nested));
         }
-        defaults
-    } else {
-        args.paths.clone()
-    };
-
-    // Путь, удалённый через `git rm`, уже убран и из рабочего дерева, и из
-    // индекса: git add по нему не находит ничего и отказывает. Его удаление уже
-    // в индексе, поэтому в git add он не передаётся, а в коммит — передаётся.
-    let to_add: Vec<&OsString> = paths
-        .iter()
-        .filter(|path| !removed_from_index(root, path))
-        .collect();
-    if !to_add.is_empty() {
-        let mut add = git::command(root);
-        add.args(["add", "-A", "--"]).args(&to_add);
-        if !output.run(&mut add) {
-            let mut refusal = refuse(
-                1,
-                code::GIT_ADD_FAILED,
-                "git add failed on the listed paths",
-            );
-            refusal.lines = cause::evidence(&output.text());
-            return Err(refusal);
-        }
     }
-    let staged = git::command(root)
-        .args(["diff", "--cached", "--quiet", "--"])
-        .args(&paths)
-        .status();
-    if staged.is_ok_and(|status| status.code() == Some(0)) {
-        return Err(refuse(
-            code::EXIT_NOTHING_TO_COMMIT,
-            code::NOTHING_TO_COMMIT,
-            "nothing to commit in the listed paths",
-        ));
-    }
+    regen::announce(&regenerated);
 
-    let mut commit = git::command(root);
-    commit
-        .args(["commit", "--only", "--cleanup=strip", "-F"])
-        .arg(&message_path)
-        .arg("--")
-        .args(&paths);
-    if !output.run(&mut commit) {
-        let _ = git::command(root)
-            .args(["reset", "-q", "--"])
-            .args(&paths)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        // Причина — в выводе хука: последняя строка калитки или первая причина
-        // проверки сообщения; без неё остаётся общий отказ.
-        let text = output.text();
-        let mut refusal = match cause::from_output(&text) {
-            Some(found) => refuse(4, found.code, found.reason),
-            None => refuse(
-                4,
-                code::COMMIT_FAILED,
-                "git commit created no commit: a hook refused or git itself failed (see the output)",
-            ),
+    // Единственный отказ калитки «атак больше точного пола» — ужесточение:
+    // пол поднимается в `dacc.toml`, файл входит в коммит, попытка повторяется.
+    let mut raised: Option<regen::Raised> = None;
+    while let Err(refusal) = stage::attempt(root, &output, &paths, &message_path) {
+        let found = match raised {
+            None if !args.no_regen => regen::raise_floor(&repo, &output.text(), &paths),
+            _ => None,
         };
-        refusal.lines = cause::evidence(&text);
-        return Err(refusal);
+        let Some(floor) = found else {
+            if let Some(floor) = &raised {
+                floor.restore();
+            }
+            return Err(refusal);
+        };
+        regen::include(&mut paths, &[regen::Raised::path()]);
+        regen::announce(&[regen::Raised::path()]);
+        raised = Some(floor);
     }
     // Действующий набор путей (явный или по умолчанию) уходит вызывающему: по
     // нему определяется следующий шаг ритуала.

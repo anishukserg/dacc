@@ -187,6 +187,38 @@ pub fn stale_message(paths: &[String]) -> String {
     format!("{} stale: run cargo dacc emit rules", paths.join(", "))
 }
 
+/// Записывает свежие проекции и убирает лишние; возвращает изменённые пути от
+/// корня дерева. Лишний `dacc.allow` убирается, если его породил инструмент;
+/// чужой — отказ, чтобы порождение не стирало написанное руками.
+pub fn write(root: &Path, fresh: &Fresh) -> Result<Vec<String>, Refusal> {
+    let mut changed = Vec::new();
+    for path in unexpected(root, fresh) {
+        let file = root.join(&path);
+        let generated = fs::read_to_string(&file)
+            .is_ok_and(|text| text.starts_with(dacc_rules::PROJECTION_HEADER));
+        if !generated {
+            return Err(refused(
+                code::RULES_STALE,
+                format!("{path} is not a generated projection: remove it by hand"),
+            ));
+        }
+        fs::remove_file(&file).map_err(|error| {
+            refused(code::FILE_NOT_READ, format!("{path} not removed: {error}"))
+        })?;
+        changed.push(path);
+    }
+    for (path, text) in &fresh.files {
+        if fs::read_to_string(root.join(path)).ok().as_ref() == Some(text) {
+            continue;
+        }
+        fs::write(root.join(path), text).map_err(|error| {
+            refused(code::FILE_NOT_READ, format!("{path} not written: {error}"))
+        })?;
+        changed.push(path.clone());
+    }
+    Ok(changed)
+}
+
 /// `emit rules [--check]`. Журнал не сворачивается: проекции от него не зависят.
 pub fn run(check: bool) -> Result<u8, Refusal> {
     let repo = crate::git::Repo::discover(Path::new("."))
@@ -200,31 +232,8 @@ pub fn run(check: bool) -> Result<u8, Refusal> {
         println!("rule projections are fresh");
         return Ok(0);
     }
-    // Лишний `dacc.allow` убирается, если его породил инструмент; чужой —
-    // отказ, чтобы порождение не стирало написанное руками.
-    for path in unexpected(&repo.root, &fresh) {
-        let file = repo.root.join(&path);
-        let generated = fs::read_to_string(&file)
-            .is_ok_and(|text| text.starts_with(dacc_rules::PROJECTION_HEADER));
-        if !generated {
-            return Err(refused(
-                code::RULES_STALE,
-                format!("{path} is not a generated projection: remove it by hand"),
-            ));
-        }
-        fs::remove_file(&file).map_err(|error| {
-            refused(code::FILE_NOT_READ, format!("{path} not removed: {error}"))
-        })?;
+    for path in write(&repo.root, &fresh)? {
         crate::outcome::changed(&path);
-    }
-    for (path, text) in &fresh.files {
-        if fs::read_to_string(repo.root.join(path)).ok().as_ref() == Some(text) {
-            continue;
-        }
-        fs::write(repo.root.join(path), text).map_err(|error| {
-            refused(code::FILE_NOT_READ, format!("{path} not written: {error}"))
-        })?;
-        crate::outcome::changed(path);
     }
     println!("{} rule projections written", fresh.files.len());
     Ok(0)

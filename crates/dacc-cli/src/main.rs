@@ -59,6 +59,7 @@ mod platform;
 mod proof;
 mod record;
 mod red_detect;
+mod regen;
 mod render;
 mod rules_emit;
 mod version;

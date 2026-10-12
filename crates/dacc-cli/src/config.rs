@@ -13,7 +13,8 @@
 //! вывода не настраиваются.
 //!
 //! Значение-команда — `gate_command` и `message_command` — делегирует проверку
-//! проекту: DACC запускает её и считает её вердикт своим.
+//! проекту: DACC запускает её и считает её вердикт своим. `regen_command`
+//! делегирует проекту перепорождение его собственных порождённых файлов.
 //!
 //! Настройка читается из того же дерева, что и проверяемое: калитка — из
 //! проверяемого дерева, проверка сообщения — из индекса или из дерева коммита,
@@ -76,6 +77,10 @@ pub struct Config {
     /// Команда проекта, проверяющая форму темы; `None` — форму проверяет сам
     /// DACC.
     pub message_command: Option<Vec<String>>,
+    /// Команда проекта, перепорождающая его собственные порождённые файлы
+    /// (сайт, схемы): её запускает коммит перед набором путей, а изменённые ею
+    /// файлы входят в коммит; `None` — проект своих порождённых файлов не имеет.
+    pub regen_command: Option<Vec<String>>,
 }
 
 impl Default for Config {
@@ -103,6 +108,7 @@ impl Default for Config {
             loosen_requires_signature: false,
             gate_command: None,
             message_command: None,
+            regen_command: None,
         }
     }
 }
@@ -218,6 +224,7 @@ impl Config {
                 }
                 "gate_command" => config.gate_command = Some(command(key, value)?),
                 "message_command" => config.message_command = Some(command(key, value)?),
+                "regen_command" => config.regen_command = Some(command(key, value)?),
                 // Переименованный ключ отказывается явно, без псевдонима: проект
                 // переносит настройку осознанно (см. `upgrade!` u-0-7-0).
                 "wip_limit" => {
@@ -355,6 +362,7 @@ mod tests {
             "loosen_requires_signature = \"true\"\n",
             "gate_command = \"make  check --all\"\n",
             "message_command = \"scripts/commit-msg\"\n",
+            "regen_command = \"cargo run -q --bin export\"\n",
         ))
         .expect("настройка разобрана");
         assert_eq!(config.doctest_floor, 5);
@@ -372,6 +380,14 @@ mod tests {
         assert_eq!(
             config.message_command.as_deref(),
             Some(["scripts/commit-msg".to_owned()].as_slice())
+        );
+        assert_eq!(
+            config.regen_command.as_deref(),
+            Some(
+                ["cargo", "run", "-q", "--bin", "export"]
+                    .map(str::to_owned)
+                    .as_slice()
+            )
         );
         assert_eq!(config.work_dir(), "docs/registry/work");
         assert_eq!(config.journal_dir(), "docs/registry/journal");
@@ -427,6 +443,10 @@ mod tests {
             (
                 "message_command = \"\"\n",
                 "key `message_command` has an empty value",
+            ),
+            (
+                "regen_command = \" \"\n",
+                "key `regen_command` has an empty value",
             ),
             (
                 "subject_landed = \"[PLAN]({scope}): {work} landed\"\n",

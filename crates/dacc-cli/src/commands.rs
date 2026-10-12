@@ -107,7 +107,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
         command(
             "commit",
-            "(-F <message-file> | -m <text>…) [--log <file>] [--timeout <seconds>] [--format json] [-- <paths…>]",
+            "(-F <message-file> | -m <text>…) [--log <file>] [--timeout <seconds>] [--no-regen] [--format json] [-- <paths…>]",
             true,
             Cost::Commit,
             "commit the listed paths (default: changed tracked files; untracked only when named) under the message rules and the hooks",
@@ -285,7 +285,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
         command(
             "work",
-            "start <w-slug> | new <w-slug> --slice … --origin … | next | land <w-slug> [--commit <revision>] [--red-before <bin>::<fn>; omitted: found among the tests the commit adds or changes and runs red on the parent] [--mutation-proof <subject>] [--anti-vacuum <subject>] | done <w-slug> (-m <text>… | -F <file>) [--red-before <bin>::<fn>; omitted: found as for land] [--mutation-proof <subject>] [--anti-vacuum <subject>] [-- <paths>] | drop <w-slug> --reason <reason> | state [<w-slug>] [--format json]",
+            "start <w-slug> | new <w-slug> --slice … --origin … | next | land <w-slug> [--commit <revision>] [--red-before <bin>::<fn>; omitted: found among the tests the commit adds or changes and runs red on the parent] [--mutation-proof <subject>] [--anti-vacuum <subject>] | done <w-slug> (-m <text>… | -F <file>) [--red-before <bin>::<fn>; omitted: found as for land] [--mutation-proof <subject>] [--anti-vacuum <subject>] [--no-regen] [-- <paths>] | drop <w-slug> --reason <reason> | state [<w-slug>] [--format json]",
             true,
             Cost::Gate,
             "the work ritual: admit, land (full gate tier; executor from DACC_EXECUTOR or git config dacc.executor), done (content and landing in one commit), drop, show the state of works",

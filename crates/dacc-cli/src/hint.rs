@@ -199,15 +199,26 @@ fn journal_dirty(reason: &str) -> Option<String> {
     Some(command.to_owned())
 }
 
+/// Число из отказа «атак прошло больше точного пола»: `set doctest_floor = "N"`.
+/// Только отказ «выше пола»: «ниже пола» числа для записи не несёт. Это же число
+/// берёт коммит, поднимая пол сам (модуль `regen`).
+pub(crate) fn exact_floor(reason: &str) -> Option<usize> {
+    const MARK: &str = "set doctest_floor = \"";
+    if !reason.contains("above the exact floor") {
+        return None;
+    }
+    let rest = &reason[reason.find(MARK)? + MARK.len()..];
+    rest[..rest.find('"')?].parse().ok()
+}
+
 /// Исправление шага калитки по тексту отказа: пол атак, порождаемый файл,
 /// форматирование. Чужой шаг (clippy, тесты) механического исправления не имеет.
 fn gate_step(reason: &str) -> Option<String> {
-    if let Some(at) = reason.find("set doctest_floor = \"") {
-        let rest = &reason[at..];
-        let close =
-            rest["set doctest_floor = \"".len()..].find('"')? + "set doctest_floor = \"".len();
-        let value = &rest[..=close];
-        return Some(format!("{value} in {}", crate::layout::CONFIG));
+    if let Some(floor) = exact_floor(reason) {
+        return Some(format!(
+            "set doctest_floor = \"{floor}\" in {}",
+            crate::layout::CONFIG
+        ));
     }
     if let Some(command) = word_after(reason, "run cargo dacc emit ") {
         return Some(format!("cargo dacc emit {command}"));

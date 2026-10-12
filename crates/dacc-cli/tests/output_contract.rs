@@ -48,7 +48,13 @@ fn position(run: &Run, prefix: &str) -> usize {
 /// `commit -F <сообщение> -- <пути>`.
 fn commit(repo: &TempRepo, message: &str, paths: &[&str]) -> Run {
     let file = repo.outside("message.txt", message);
-    let mut args = vec!["commit", "-F", file.to_str().expect("путь в UTF-8"), "--"];
+    let mut args = vec![
+        "commit",
+        "--no-regen",
+        "-F",
+        file.to_str().expect("путь в UTF-8"),
+        "--",
+    ];
     args.extend_from_slice(paths);
     repo.tool(&args)
 }

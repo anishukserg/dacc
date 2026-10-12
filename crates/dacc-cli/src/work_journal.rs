@@ -40,7 +40,7 @@ pub(crate) fn record_and_commit_tailed(
     decide: impl FnOnce() -> Result<(Vec<Event>, String), Refusal>,
     tail: &dyn Fn() -> String,
 ) -> Result<u8, Refusal> {
-    record_and_commit_with_paths(repo, decide, tail, &[])
+    record_and_commit_with_paths(repo, decide, tail, &[], false)
 }
 
 /// То же вместе с путями содержания: коммит несёт их и запись журнала
@@ -50,6 +50,7 @@ pub(crate) fn record_and_commit_with_paths(
     decide: impl FnOnce() -> Result<(Vec<Event>, String), Refusal>,
     tail: &dyn Fn() -> String,
     content: &[OsString],
+    no_regen: bool,
 ) -> Result<u8, Refusal> {
     ensure_no_drift(repo)?;
     // Лок держится на весь commit::run с калиткой на минуты: ожидание не
@@ -114,6 +115,9 @@ pub(crate) fn record_and_commit_with_paths(
             .filter(|path| **path != relative.as_os_str())
             .cloned(),
     );
+    if no_regen {
+        args.push(OsString::from(crate::regen::NO_REGEN));
+    }
     let code = commit::run_tailed(&args, tail);
     let _ = fs::remove_file(&message_file);
     if code != 0 {
