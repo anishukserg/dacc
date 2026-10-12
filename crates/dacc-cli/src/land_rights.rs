@@ -7,6 +7,14 @@
 //! профиль с правом. Настройка `loosen_requires_signature` дополнительно
 //! требует подписанного коммита (`git verify-commit`) — даже при праве.
 //!
+//! Права решают по дереву родителя приземляемого коммита
+//! (l-admission-self-grant): профиль, выдавший право себе самим коммитом,
+//! этим коммитом права не получает. `work land` берёт `commit^`, `work done` —
+//! HEAD, родителя будущего коммита; у корневого коммита родителя нет, и он не
+//! приземляется: доверять его собственному дереву нельзя. Что такое права в
+//! силе, решает `admission::rights_in_force`: выдача права, не приземлённая
+//! держателем права, в силе не считается.
+//!
 //! Профиль объявляет сам исполнитель (`DACC_EXECUTOR`): право не аттестует,
 //! кто исполнил. Подпись — единственная часть проверки, которую профиль не
 //! подделывает словом.
@@ -23,7 +31,8 @@ const NAMED: usize = 5;
 /// Права на приземление коммита `commit` работы `id`; первый же отказ — итог.
 pub(crate) fn check(repo: &Repo, id: &str, commit: &str) -> Result<(), Refusal> {
     let doc = repo.root.join(&repo.config.doc);
-    let landing = admission::landing(&doc);
+    let before = records_before(repo, commit)?;
+    let landing = admission::right(&doc, before.clone(), "landing");
     if !landing.allowed {
         return Err(refused(
             code::LANDING_DENIED,
@@ -46,7 +55,7 @@ pub(crate) fn check(repo: &Repo, id: &str, commit: &str) -> Result<(), Refusal> 
     if knobs.is_empty() {
         return Ok(());
     }
-    let loosen = admission::right(&doc, "loosen");
+    let loosen = admission::right(&doc, before, "loosen");
     if !loosen.allowed {
         return Err(refused(
             code::LOOSEN_DENIED,
@@ -71,6 +80,23 @@ pub(crate) fn check(repo: &Repo, id: &str, commit: &str) -> Result<(), Refusal> 
         ));
     }
     Ok(())
+}
+
+/// Права в силе перед коммитом: у корневого коммита родителя нет, и он не
+/// приземляется, остальные читают [`admission::rights_in_force`] на `commit^`.
+fn records_before(repo: &Repo, commit: &str) -> Result<admission::Records, Refusal> {
+    let parent = format!("{commit}^");
+    let exists = format!("{parent}^{{commit}}");
+    if !git::succeeds(&repo.root, &["rev-parse", "--verify", "-q", &exists]) {
+        return Err(refused(
+            code::ROOT_NOT_LANDED,
+            format!(
+                "commit {} has no parent: the rights in force before it cannot be read, and a root commit is not landed",
+                short(commit)
+            ),
+        ));
+    }
+    admission::rights_in_force(repo, &parent)
 }
 
 /// Профиль для текста отказа: незаявленный называется `none`.

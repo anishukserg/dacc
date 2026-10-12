@@ -8,7 +8,8 @@
 //! - параметр меры в `dacc.rules` вырос, мера сменилась или правило исчезло;
 //! - вызов `check_crate!(` пропал из корня члена рабочего пространства;
 //! - компонент переведён с `RulesEntry::Macro` на `RulesEntry::Exempt`;
-//! - `doctest_floor` в `dacc.toml` снижен.
+//! - `doctest_floor` в `dacc.toml` снижен;
+//! - право записи `admission!` стало true или появился профиль с правом.
 //!
 //! Ужесточение свободно. Ослабляющий коммит несёт трейлер
 //! `Dacc-Loosen: <причина>`; без него (или с пустой причиной) — отказ
@@ -23,6 +24,13 @@
 //! коммиту, чей Cargo.lock закрепляет dacc-work версии не ниже 0.7.0. Нет
 //! Cargo.lock, записи или читаемой версии — правило применяется. Коммит,
 //! который создаётся, судится без условий.
+
+mod admission;
+mod cutoff;
+mod grants;
+
+pub(crate) use cutoff::resolve as resolve_cutoff;
+pub(crate) use grants::unlanded_grant;
 
 use crate::code;
 use crate::config::Config;
@@ -112,6 +120,33 @@ pub fn commit_knobs(dir: &Path, commit: &str) -> Result<Vec<String>, String> {
     knobs(dir, commit, &parent, &config)
 }
 
+/// Расширения прав профилей и переносы границы одобренных выдач в одном
+/// коммите относительно первого родителя; пусто — коммит права не расширяет или
+/// сравнивать не с чем (корень, слияние).
+fn grant_knobs(dir: &Path, commit: &str, config: &Config) -> Result<Vec<String>, String> {
+    let Some(parent) = parent_of(dir, commit) else {
+        return Ok(Vec::new());
+    };
+    let sides = Sides {
+        dir,
+        now: commit,
+        parent: &parent,
+    };
+    let changed = changed_paths(dir, commit)?;
+    let mut out = admission::knobs(&sides, config, &changed);
+    if changed.iter().any(|path| path == crate::layout::CONFIG) {
+        // Настройка давней ревизии могла не разбираться (ключ, переименованный
+        // позже): такая ревизия границы не задаёт.
+        if let (Ok(old), Ok(new)) = (
+            Config::read_tree(dir, &parent),
+            Config::read_tree(dir, commit),
+        ) {
+            out.extend(cutoff::knobs(dir, &old, &new));
+        }
+    }
+    Ok(out)
+}
+
 /// Ревизия родителя; `None` — сравнивать не с чем: нет родителя или коммит —
 /// слияние.
 fn parent_of(dir: &Path, tree: &str) -> Option<String> {
@@ -168,6 +203,7 @@ fn knobs(dir: &Path, tree: &str, parent: &str, config: &Config) -> Result<Vec<St
     }
     out.extend(component_knobs(&sides, config, &changed));
     out.extend(call_knobs(&sides, config, &changed));
+    out.extend(admission::knobs(&sides, config, &changed));
     if changed.iter().any(|path| path == crate::layout::CONFIG) {
         // Пол родителя, не заданный явно, — умолчание, а не принятый предел:
         // его первая явная запись ничего не снижает.
@@ -178,6 +214,7 @@ fn knobs(dir: &Path, tree: &str, parent: &str, config: &Config) -> Result<Vec<St
                 old.doctest_floor, config.doctest_floor
             ));
         }
+        out.extend(cutoff::knobs(dir, &old, config));
     }
     Ok(out)
 }

@@ -10,6 +10,7 @@ use work_support::*;
 #[test]
 fn start_land_drop_and_close_write_events_and_commit_them() {
     let repo = planned_repo("work-lifecycle");
+    with_parent(&repo);
     // Решение 42: work start больше не пишет отдельный коммит — событие started
     // появляется в коммите work land.
     let run = repo.tool(&["work", "start", "w-001"]);

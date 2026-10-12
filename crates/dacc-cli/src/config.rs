@@ -26,11 +26,14 @@
 //! отказ с именем ключа. Негодная настройка — ошибка запуска команды, а не
 //! отказ проверки: инструмент не работает по испорченной настройке.
 
+mod values;
+
 use crate::{git, layout};
 use dacc_journal::format;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
+use values::{command, commit_ref, directory, template, types};
 
 /// Настройка продукта; умолчания — соглашения DACC.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +75,10 @@ pub struct Config {
     /// Ослабляющий храповик коммит приземляется только подписанным
     /// (`git verify-commit`), даже при праве loosen (ADR-2026-061).
     pub loosen_requires_signature: bool,
+    /// Коммит, по который выдачи прав профилям считаются одобренными без
+    /// приземления (граница старой истории, ADR-2026-061); `None` — границы нет.
+    /// Значение — ревизия, а не разрешённый хэш: разрешает её проверка прав.
+    pub admission_approved_through: Option<String>,
     /// Команда проекта, выполняемая шагом калитки; `None` — шага нет.
     pub gate_command: Option<Vec<String>>,
     /// Команда проекта, проверяющая форму темы; `None` — форму проверяет сам
@@ -106,6 +113,7 @@ impl Default for Config {
             doctest_floor_exact: false,
             verification_capacity: 1,
             loosen_requires_signature: false,
+            admission_approved_through: None,
             gate_command: None,
             message_command: None,
             regen_command: None,
@@ -222,6 +230,9 @@ impl Config {
                         format!("key `{key}` takes `true` or `false`, not `{value}`; a valid entry is `true`")
                     })?;
                 }
+                "admission_approved_through" => {
+                    config.admission_approved_through = Some(commit_ref(key, value)?);
+                }
                 "gate_command" => config.gate_command = Some(command(key, value)?),
                 "message_command" => config.message_command = Some(command(key, value)?),
                 "regen_command" => config.regen_command = Some(command(key, value)?),
@@ -247,75 +258,6 @@ pub fn fill(template: &str, scope: &str, id: &str) -> String {
 /// Имя файла настройки в тексте ошибки: ошибка называет файл, а не только ключ.
 fn named(problem: String) -> String {
     format!("{}: {problem}", layout::CONFIG)
-}
-
-/// Путь каталога от корня репозитория, без хвостовых `/`.
-fn directory(key: &str, value: &str, example: &str) -> Result<String, String> {
-    let path = value.trim_end_matches('/');
-    if path.is_empty() {
-        return Err(format!("key `{key}` has an empty value"));
-    }
-    // Каталог лежит внутри репозитория: абсолютный путь, диск Windows и `..`
-    // выводили бы инструмент за его пределы.
-    let drive = path.as_bytes().get(1) == Some(&b':');
-    let outside =
-        value.starts_with(['/', '\\']) || drive || path.split(['/', '\\']).any(|part| part == "..");
-    if outside {
-        return Err(format!(
-            "key `{key}` takes a path inside the repository, not `{value}`; a valid entry is `{example}`"
-        ));
-    }
-    Ok(path.to_owned())
-}
-
-/// Набор типов темы через пробел; тип пишется прописными латинскими буквами —
-/// иначе тема с ним не совпала бы ни с одним типом набора.
-fn types(key: &str, value: &str) -> Result<Vec<String>, String> {
-    let types: Vec<String> = value.split_whitespace().map(str::to_owned).collect();
-    if types.is_empty() {
-        return Err(format!("key `{key}` names no subject type"));
-    }
-    if let Some(kind) = types
-        .iter()
-        .find(|kind| !kind.bytes().all(|b| b.is_ascii_uppercase()))
-    {
-        return Err(format!(
-            "key `{key}`: type `{kind}` is not in uppercase Latin letters"
-        ));
-    }
-    Ok(types)
-}
-
-/// Команда проекта: разбивается по пробелам, первое слово — программа,
-/// остальные — её аргументы.
-///
-/// Оболочка не запускается: `&&`, `|`, перенаправления и кавычки в значении не
-/// работают — они стали бы обычными аргументами программы. Составную проверку
-/// проект прячет в свой скрипт и называет здесь его.
-fn command(key: &str, value: &str) -> Result<Vec<String>, String> {
-    let words: Vec<String> = value.split_whitespace().map(str::to_owned).collect();
-    if words.is_empty() {
-        return Err(format!("key `{key}` has an empty value"));
-    }
-    Ok(words)
-}
-
-/// Шаблон темы: подстановки только `{scope}` и `{id}`. Неизвестная осталась бы
-/// в теме буквально, и служебный коммит ушёл бы в историю с `{work}` в теме.
-fn template(key: &str, value: &str) -> Result<String, String> {
-    let mut rest = value;
-    while let Some(at) = rest.find('{') {
-        let (name, tail) = rest[at + 1..]
-            .split_once('}')
-            .ok_or_else(|| format!("key `{key}`: `{{` without `}}`"))?;
-        if name != "scope" && name != "id" {
-            return Err(format!(
-                "key `{key}`: unknown substitution `{{{name}}}` — only `{{scope}}` and `{{id}}`"
-            ));
-        }
-        rest = tail;
-    }
-    Ok(value.to_owned())
 }
 
 #[cfg(test)]
@@ -485,6 +427,22 @@ mod tests {
         ] {
             let problem = Config::parse(text).expect_err(text);
             assert!(problem.contains(valid), "{text}: {problem}");
+        }
+    }
+
+    /// Граница одобренных выдач прав — шестнадцатеричная ссылка на коммит.
+    #[test]
+    fn the_approval_boundary_is_a_hexadecimal_commit() {
+        let config = Config::parse("admission_approved_through = \"f5b4196\"\n").expect("ключ");
+        assert_eq!(
+            config.admission_approved_through.as_deref(),
+            Some("f5b4196")
+        );
+        assert_eq!(Config::default().admission_approved_through, None);
+        for text in ["zzzz", "abc", "main"] {
+            let problem = Config::parse(&format!("admission_approved_through = \"{text}\"\n"))
+                .expect_err(text);
+            assert!(problem.contains("takes a commit hash"), "{text}: {problem}");
         }
     }
 

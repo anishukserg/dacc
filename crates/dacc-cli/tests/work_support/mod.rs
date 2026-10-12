@@ -55,6 +55,16 @@ pub fn planned_repo(name: &str) -> TempRepo {
     repo
 }
 
+/// Коммит поверх базы: корневой коммит не приземляется, у него нет родителя,
+/// по дереву которого читаются права (l-admission-self-grant).
+pub fn with_parent(repo: &TempRepo) {
+    repo.write(
+        "doc/journal/README.md",
+        "журнал\n\nЖурнал ведёт инструмент.\n",
+    );
+    repo.commit_work("[CHORE](cli): журнал", "w-001");
+}
+
 /// Минимальный крейт, на котором полный ярус калитки проходит.
 pub fn minimal_crate(repo: &TempRepo) {
     for (path, text) in common::minimal_crate_files() {

@@ -35,8 +35,17 @@ pub fn done_repo(name: &str) -> TempRepo {
             .replace("loosen: false", "loosen: true"),
     );
     minimal_crate(&repo);
-    repo.commit_work("[CHORE](cli): база с крейтом", "w-001");
+    fold_into_root(&repo);
     repo
+}
+
+/// Профили и крейт входят в корневой коммит: выдача прав после корня должна
+/// быть приземлена держателем права (l-admission-self-grant), а в корне права
+/// — начало истории. Хук не пропускает пополнение корня как расширение прав,
+/// поэтому пополнение идёт мимо него.
+pub fn fold_into_root(repo: &TempRepo) {
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "--amend", "--no-edit", "--no-verify"]);
 }
 
 /// Содержание работы w-002: функция и тест на неё.

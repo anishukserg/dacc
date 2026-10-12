@@ -88,6 +88,9 @@ pub const CLAIM_CONTENDED: Code = "claim-contended";
 pub const ADMISSION_DENIED: Code = "admission-denied";
 pub const LANDING_DENIED: Code = "landing-denied";
 pub const LOOSEN_DENIED: Code = "loosen-denied";
+pub const UNLANDED_GRANT: Code = "unlanded-grant";
+pub const ROOT_NOT_LANDED: Code = "root-not-landed";
+pub const APPROVED_THROUGH_UNRESOLVED: Code = "approved-through-unresolved";
 pub const LOOSEN_UNSIGNED: Code = "loosen-unsigned";
 pub const LOOSEN_SIGN_DONE: Code = "loosen-signature-not-for-done";
 pub const NOTHING_TO_TAKE: Code = "nothing-to-take";
@@ -306,6 +309,18 @@ pub const ALL: &[(&str, &str)] = &[
     (
         LOOSEN_DENIED,
         "work land: the commit loosens the ratchet and the profile lacks the loosen right",
+    ),
+    (
+        UNLANDED_GRANT,
+        "the rights in force include a widening of rights that no holder of the right landed",
+    ),
+    (
+        APPROVED_THROUGH_UNRESOLVED,
+        "the admission_approved_through boundary names no commit of the repository",
+    ),
+    (
+        ROOT_NOT_LANDED,
+        "work land: a root commit has no parent tree to read the rights in force from",
     ),
     (
         LOOSEN_UNSIGNED,

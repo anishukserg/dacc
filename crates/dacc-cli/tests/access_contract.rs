@@ -289,8 +289,10 @@ fn where_admission_matches_rights_against_the_place_radius() {
         "doc/admission/a-full.rs",
         "dacc_work::admission!(\"a-full\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"Полный\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
     );
+    // Профили входят в корневой коммит: выдача прав после корня должна быть
+    // приземлена держателем права (l-admission-self-grant).
     repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "-m", "[CHORE](cli): профили допуска"]);
+    repo.git(&["commit", "-q", "--amend", "--no-edit", "--no-verify"]);
 
     // Обход: место с радиусом Persistent берётся профилем без права
     // необратимого исполнения — отказ с причиной.

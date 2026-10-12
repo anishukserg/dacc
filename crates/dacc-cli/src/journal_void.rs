@@ -94,7 +94,9 @@ fn void(
     let repo = git::Repo::discover(Path::new("."))
         .map_err(|problem| usage(code::REPO_DISCOVER, problem))?;
     // Отмена скрывает событие от свёртки — право приземления, а не авторства.
-    let landing = crate::access::admission::landing(&repo.root.join(&repo.config.doc));
+    let records = crate::access::admission::rights_in_force(&repo, "HEAD")?;
+    let landing =
+        crate::access::admission::right(&repo.root.join(&repo.config.doc), records, "landing");
     if !landing.allowed {
         let profile = if landing.profile.is_empty() {
             "none".to_owned()

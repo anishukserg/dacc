@@ -96,8 +96,10 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
             // Допуск выдачи (гипотеза H3, решение 52): радиус выдаваемой работы
             // сверяется с правами профиля исполнителя — работа выше допуска не
             // выдаётся, и отказ называет профиль и требуемое право.
+            let records = crate::access::admission::rights_in_force(&context.repo, "HEAD")?;
             let admission = crate::access::admission::handout(
                 &context.repo.root.join(&context.repo.config.doc),
+                records,
                 work.radius.as_deref(),
             );
             if !admission.allowed {

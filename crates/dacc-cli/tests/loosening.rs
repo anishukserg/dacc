@@ -35,6 +35,22 @@ fn component(member: &str, rules: &str) -> String {
     )
 }
 
+/// Права профиля допуска в порядке записи: авторство, приземление,
+/// необратимое исполнение, loosen.
+const RIGHTS: [&str; 4] = ["authorship", "landing", "irreversible", "loosen"];
+
+/// Запись профиля допуска `id`; `held` — какие из четырёх прав выданы.
+fn admission(id: &str, held: [bool; 4]) -> String {
+    let rights: String = RIGHTS
+        .iter()
+        .zip(held)
+        .map(|(name, held)| format!("        {name}: {held},\n"))
+        .collect();
+    format!(
+        "dacc_work::admission!(\"{id}\",\n    identity: Identity::Agent {{\n        name: NonEmptyStr::new(\"Агент\"),\n        model: NonEmptyStr::new(\"m\"),\n    }},\n    rights: Rights {{\n{rights}    }},\n);\n"
+    )
+}
+
 const EXEMPT: &str =
     "RulesEntry::Exempt {\n        reason: NonEmptyStr::new(\"not wired yet\"),\n    }";
 const WITH_CALL: &str = "//! Член.\ndacc::check_crate!();\n";
@@ -67,6 +83,8 @@ fn base(name: &str) -> TempRepo {
     );
     repo.write("doc/component/c-a.rs", &component("a", "RulesEntry::Macro"));
     repo.write("doc/component/c-b.rs", &component("b", EXEMPT));
+    repo.write("doc/admission/a-x.rs", &admission("a-x", [false; 4]));
+    repo.write("doc/admission/a-y.rs", &admission("a-y", [true; 4]));
     repo.executable(
         "hooks/commit-msg",
         &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
@@ -307,6 +325,57 @@ fn a_lowered_doctest_floor_is_a_loosening() {
         &["47", "40"],
     );
     tightening("tighten-floor", &one("dacc.toml", floor(50)));
+}
+
+/// Право профиля, ставшее true, — ручка по каждому праву отдельно: профиль не
+/// выдаёт себе права обычным коммитом (l-admission-self-grant).
+#[test]
+fn a_widened_admission_right_is_a_loosening() {
+    for (index, right) in RIGHTS.iter().enumerate() {
+        let mut held = [false; 4];
+        held[index] = true;
+        loosening(
+            &format!("loosen-admission-{right}"),
+            &one("doc/admission/a-x.rs", admission("a-x", held)),
+            &format!("admission a-x: {right}"),
+            &["doc/admission/a-x.rs"],
+        );
+    }
+}
+
+/// Новый профиль с любым правом — расширение; без прав — нет.
+#[test]
+fn a_new_admission_with_rights_is_a_loosening() {
+    for (index, right) in RIGHTS.iter().enumerate() {
+        let mut held = [false; 4];
+        held[index] = true;
+        loosening(
+            &format!("loosen-admission-new-{right}"),
+            &one("doc/admission/a-new.rs", admission("a-new", held)),
+            &format!("admission a-new: {right}"),
+            &["doc/admission/a-new.rs"],
+        );
+    }
+    tightening(
+        "tighten-admission-new-bare",
+        &one("doc/admission/a-new.rs", admission("a-new", [false; 4])),
+    );
+}
+
+/// Право, ставшее false, и удалённый профиль — ужесточение.
+#[test]
+fn a_narrowed_admission_right_is_a_tightening() {
+    tightening(
+        "tighten-admission-loosen",
+        &one(
+            "doc/admission/a-y.rs",
+            admission("a-y", [true, true, true, false]),
+        ),
+    );
+    tightening(
+        "tighten-admission-all",
+        &one("doc/admission/a-y.rs", admission("a-y", [false; 4])),
+    );
 }
 
 /// Несколько ручек в одном коммите называются все, одной причиной.

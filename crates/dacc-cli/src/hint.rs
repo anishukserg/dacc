@@ -99,6 +99,9 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::ADMISSION_DENIED, Fix(EXECUTOR)),
     (code::LANDING_DENIED, Fix(EXECUTOR)),
     (code::LOOSEN_DENIED, Fix(EXECUTOR)),
+    (code::UNLANDED_GRANT, Derive(unlanded_grant)),
+    (code::APPROVED_THROUGH_UNRESOLVED, Fix("set admission_approved_through in dacc.toml to an existing commit of this repository (git rev-parse <commit>); moving it is a loosening landed by a profile holding loosen")),
+    (code::ROOT_NOT_LANDED, No("a root commit has no parent whose tree holds the rights in force; land a later commit of the work")),
     (code::LOOSEN_SIGN_DONE, Fix("use cargo dacc commit and then cargo dacc work land when loosen_requires_signature is set")),
     (code::LOOSEN_UNSIGNED, Fix("sign the loosening commit (git commit --amend -S) and repeat the landing")),
     (code::NOTHING_TO_TAKE, No("every planned work is finished, claimed or in a closed slice; add works to the plan")),
@@ -191,6 +194,14 @@ fn wip_limit(reason: &str) -> Option<String> {
 fn claimed(reason: &str) -> Option<String> {
     let owner = reason.split_once("claimed by the worktree ")?.1.trim();
     Some(format!("continue in the owning worktree: cd {owner}"))
+}
+
+/// Работа невыполненной выдачи прав из текста причины: «commit … of work w-x».
+fn unlanded_grant(reason: &str) -> Option<String> {
+    let work = word_after(reason, " of work ").unwrap_or("<w-slug>");
+    Some(format!(
+        "land {work} with a profile holding loosen, or revert the grant"
+    ))
 }
 
 /// `git checkout -- <журнал>` из текста причины: команда стоит в обратных кавычках.
@@ -311,6 +322,14 @@ mod tests {
             )
             .as_deref(),
             Some("continue in the owning worktree: cd /tmp/other")
+        );
+        assert_eq!(
+            fix(
+                code::UNLANDED_GRANT,
+                "unlanded grant: commit abc of work w-grant widens admission a-x: loosen granted (doc/admission/a-x.rs)"
+            )
+            .as_deref(),
+            Some("land w-grant with a profile holding loosen, or revert the grant")
         );
         assert_eq!(
             fix(code::WIP_LIMIT, "the verification capacity 1 is reached: w-a, w-b is in flight; land or drop a work first").as_deref(),

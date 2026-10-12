@@ -4,9 +4,89 @@
 //! действительно исполнил, — допуск сверяет права, а не подпись.
 
 use super::form::{json_string, quoted_strings, xml_string};
-use super::{records, Work};
+use super::Work;
+use crate::code;
+use crate::config::Config;
+use crate::git::{self, Repo};
+use crate::loosening;
 use crate::record;
+use crate::work::{refused, short, usage, Refusal};
 use std::path::Path;
+
+/// Записи профилей: slug и текст записи.
+pub(crate) type Records = Vec<(String, String)>;
+
+/// Права в силе в коммите `at` (l-admission-self-grant): записи каталога
+/// `admission/` в дереве `at`, при условии что каждое расширение прав в
+/// истории `at` приземлено. Это единственный источник прав для всех проверок —
+/// приземления, выдачи работы, отмены журнала и допуска места; рабочее дерево
+/// прав не решает.
+///
+/// Расширение прав (`loosening::grant_knobs`) в коммите X считается одобренным,
+/// если журнал в `at` содержит приземление X (`commit = <хэш>`), X сам внёс
+/// приземление `commit = "self"`, либо X — корневой коммит или не младше коммита,
+/// впервые внёсшего событие журнала в историю (до журнала приземлять было нечем:
+/// это начало истории). Иначе отказ `unlanded-grant` называет коммит, его работу и
+/// ручку: профиль не пользуется правом, которое не одобрил никто с правом, хотя
+/// бы коммит с ним уже в истории.
+///
+/// Модель угроз. Профиль исполнителя объявлен (`DACC_EXECUTOR`, `git config
+/// dacc.executor`), а не аттестован: любой может назваться чужим профилем. Защита
+/// не криптографическая. Она в том, что каждое расширение прав названо (трейлер
+/// `Dacc-Loosen`) и одобрено приземлением от профиля, у которого право записано
+/// на момент приземления, а след остаётся в журнале. Подпись коммита
+/// (`loosen_requires_signature`) — единственная часть, которую слово не подделывает.
+///
+/// `at` — ревизия, дерево которой читается: для приземления коммита это его
+/// родитель, для остальных проверок — `HEAD`. Нет такой ревизии — нет и записей.
+pub(crate) fn rights_in_force(repo: &Repo, at: &str) -> Result<Records, Refusal> {
+    let root = repo.root.as_path();
+    let exists = format!("{at}^{{commit}}");
+    if !git::succeeds(root, &["rev-parse", "--verify", "-q", &exists]) {
+        return Ok(Vec::new());
+    }
+    let cutoff = approved_through(repo, at)?;
+    let profile = crate::executor::profile(&repo.root.join(&repo.config.doc));
+    match loosening::unlanded_grant(
+        root,
+        at,
+        &repo.config,
+        cutoff.as_deref(),
+        profile.as_deref(),
+    ) {
+        Ok(None) => {}
+        Ok(Some(grant)) => {
+            return Err(refused(
+                code::UNLANDED_GRANT,
+                format!(
+                    "unlanded grant: commit {} of work {} widens {}: the rights it grants are not in force until a profile holding the right lands it",
+                    short(&grant.commit),
+                    grant.work,
+                    grant.knob
+                ),
+            ));
+        }
+        Err(error) => {
+            return Err(usage(
+                code::TREE_NOT_READ,
+                format!("the rights in force at {at} cannot be computed: {error}"),
+            ));
+        }
+    }
+    let dir = format!("{}/admission/", repo.config.doc);
+    let listing = git::read(root, &["ls-tree", "--name-only", at, "--", &dir]);
+    let mut records: Records = listing
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|path| {
+            let slug = path.strip_prefix(&dir)?.strip_suffix(".rs")?;
+            let text = git::read(root, &["show", &format!("{at}:{path}")])?;
+            Some((slug.to_owned(), text))
+        })
+        .collect();
+    records.sort();
+    Ok(records)
+}
 
 /// Вердикт допуска: профиль, идентичность, требуемое право, разрешение и
 /// причина — с причиной и в отказе.
@@ -19,10 +99,22 @@ pub(crate) struct Admission {
     pub(crate) reason: String,
 }
 
+/// Отказ допуска, когда права в силе не вычислить: причина в тексте вердикта.
+pub(super) fn denied(reason: &str) -> Admission {
+    Admission {
+        declared: false,
+        profile: String::new(),
+        identity: String::new(),
+        required: "authorship",
+        allowed: false,
+        reason: reason.to_owned(),
+    }
+}
+
 /// Допуск выдачи работы (гипотеза H3, решение 52): радиус самой работы
 /// сверяется с правами профиля тем же вердиктом, что и место в where.
 /// Незаявленный профиль допуска не получает — допуск не берётся пожеланием.
-pub(crate) fn handout(doc: &Path, radius: Option<&str>) -> Admission {
+pub(crate) fn handout(doc: &Path, records: Records, radius: Option<&str>) -> Admission {
     let work = Work {
         id: String::new(),
         title: String::new(),
@@ -31,7 +123,7 @@ pub(crate) fn handout(doc: &Path, radius: Option<&str>) -> Admission {
         radius: radius.map(str::to_owned),
         state: "planned".to_owned(),
     };
-    let mut admission = verdict(doc, &[work]);
+    let mut admission = verdict(doc, records, &[work]);
     if !admission.declared {
         admission.required = required_right(radius);
     }
@@ -47,17 +139,37 @@ fn required_right(radius: Option<&str>) -> &'static str {
     }
 }
 
-/// Допуск приземления (работа w-landing-right-enforced): право `landing`
-/// профиля исполнителя — отдельное право, не сводимое к авторству или
-/// необратимому исполнению. Незаявленный профиль приземлять не может.
-pub(crate) fn landing(doc: &Path) -> Admission {
-    right(doc, "landing")
+/// Граница одобренных выдач из `dacc.toml` дерева `at`, разрешённая в полный
+/// хэш; `None` — границы нет. Значение, которое не разрешается в коммит, —
+/// отказ со своим кодом: не «ничего не одобрено» и не «одобрено всё».
+fn approved_through(repo: &Repo, at: &str) -> Result<Option<String>, Refusal> {
+    let root = repo.root.as_path();
+    let config = Config::read_tree(root, at).map_err(|error| {
+        usage(
+            code::TREE_NOT_READ,
+            format!("the settings at {at} cannot be read: {error}"),
+        )
+    })?;
+    let Some(value) = config.admission_approved_through else {
+        return Ok(None);
+    };
+    loosening::resolve_cutoff(root, &value)
+        .map(Some)
+        .ok_or_else(|| {
+            refused(
+                code::APPROVED_THROUGH_UNRESOLVED,
+                format!(
+                    "admission_approved_through = {value} in dacc.toml at {at} names no commit of this repository"
+                ),
+            )
+        })
 }
 
-/// Допуск по праву записи профиля исполнителя (работа w-loosen-right): право
-/// `name` в `rights` — `landing` или `loosen`. Незаявленный профиль не
-/// получает ни одного.
-pub(crate) fn right(doc: &Path, name: &'static str) -> Admission {
+/// Допуск по праву записи профиля исполнителя (работы w-loosen-right,
+/// w-landing-right-enforced): право `name` в `rights` — `landing` или `loosen`.
+/// Незаявленный профиль не получает ни одного. Записи — права в силе
+/// ([`rights_in_force`]), не рабочее дерево (l-admission-self-grant).
+pub(crate) fn right(doc: &Path, records: Records, name: &'static str) -> Admission {
     let Some(profile) = crate::executor::profile(doc) else {
         return Admission {
             declared: false,
@@ -70,7 +182,7 @@ pub(crate) fn right(doc: &Path, name: &'static str) -> Admission {
         };
     };
     let mut record_text = None;
-    for (id, text) in records(&doc.join("admission")) {
+    for (id, text) in records {
         if id == profile {
             record_text = Some(text);
         }
@@ -117,7 +229,7 @@ pub(crate) fn right(doc: &Path, name: &'static str) -> Admission {
 /// работ, право берётся из профиля. Место без активных работ радиуса не
 /// требует; незаявленный профиль допуска не получает — допуск не берётся
 /// пожеланием.
-pub(super) fn verdict(doc: &Path, works: &[Work]) -> Admission {
+pub(super) fn verdict(doc: &Path, records: Records, works: &[Work]) -> Admission {
     let Some(profile) = crate::executor::profile(doc) else {
         return Admission {
             declared: false,
@@ -130,7 +242,7 @@ pub(super) fn verdict(doc: &Path, works: &[Work]) -> Admission {
         };
     };
     let mut record_text = None;
-    for (id, text) in records(&doc.join("admission")) {
+    for (id, text) in records {
         if id == profile {
             record_text = Some(text);
         }

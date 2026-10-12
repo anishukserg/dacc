@@ -83,6 +83,13 @@ fn external_names_are_seen_from_a_linked_worktree() {
 #[test]
 fn the_full_gate_lands_work_from_a_linked_worktree() {
     let repo = planned_repo("worktree-land");
+    // Корневой коммит не приземляется: у него нет родителя, по дереву которого
+    // читаются права (l-admission-self-grant).
+    repo.write(
+        "doc/journal/README.md",
+        "журнал\n\nЖурнал ведёт инструмент.\n",
+    );
+    repo.commit_work("[CHORE](cli): журнал", "w-001");
     let tree = worktree(&repo, "wt-land");
 
     let run = repo.tool_in(&tree, &["work", "start", "w-001"]);

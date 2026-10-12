@@ -229,3 +229,77 @@ fn done_refuses_a_signature_requirement_with_a_fix() {
         run.output()
     );
 }
+
+/// Права решают по HEAD, родителю будущего коммита: профиль, выдавший себе
+/// loosen в том же коммите работы, этим коммитом права не получает.
+#[test]
+fn done_does_not_trust_a_self_granted_loosen_right() {
+    let repo = done_repo("done-self-grant");
+    let before = head(&repo);
+    let journal = journal_at_head(&repo);
+    repo.write(
+        "doc/admission/a-plain.rs",
+        &PLAIN_PROFILE.replace("loosen: false", "loosen: true"),
+    );
+    let run = repo.tool_env(
+        &[
+            "work",
+            "done",
+            "w-002",
+            "-m",
+            "[CHORE](cli): себе право",
+            "--trailer",
+            "Dacc-Loosen: осознанное решение",
+            "--",
+            "doc/admission/a-plain.rs",
+        ],
+        &[("DACC_EXECUTOR", "a-plain")],
+    );
+    assert_refused_untouched(&repo, &run, &before, &journal);
+    assert!(run.stdout.contains("loosen-denied"), "{}", run.output());
+    assert!(
+        run.stdout.contains("admission a-plain: loosen"),
+        "{}",
+        run.output()
+    );
+}
+
+/// Выдача права коммитом A, не приземлённым держателем права, не действует и
+/// для `work done` в коммите B.
+#[test]
+fn done_does_not_use_an_unlanded_grant() {
+    let repo = done_repo("done-unlanded-grant");
+    repo.write(
+        "doc/admission/a-plain.rs",
+        &PLAIN_PROFILE.replace("loosen: false", "loosen: true"),
+    );
+    repo.git(&["add", "-A"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "-m",
+        "[CHORE](cli): себе право",
+        "-m",
+        "Dacc-Work: w-001\nDacc-Loosen: осознанное решение",
+    ]);
+    let before = head(&repo);
+    let journal = journal_at_head(&repo);
+    repo.write("dacc.allow", "r-file-size\tsrc/big.rs\t600\tw-001\n");
+    let run = repo.tool_env(
+        &[
+            "work",
+            "done",
+            "w-002",
+            "-m",
+            "[CHORE](cli): долг",
+            "--trailer",
+            "Dacc-Loosen: осознанное решение",
+            "--",
+            "dacc.allow",
+        ],
+        &[("DACC_EXECUTOR", "a-plain")],
+    );
+    assert_refused_untouched(&repo, &run, &before, &journal);
+    assert!(run.stdout.contains("unlanded-grant"), "{}", run.output());
+    assert!(run.stdout.contains("w-001"), "{}", run.output());
+}

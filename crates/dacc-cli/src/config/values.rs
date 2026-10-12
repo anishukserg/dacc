@@ -1,0 +1,82 @@
+//! Разбор значений ключей `dacc.toml`: путь, набор типов, команда, шаблон темы.
+
+/// Путь каталога от корня репозитория, без хвостовых `/`.
+pub(super) fn directory(key: &str, value: &str, example: &str) -> Result<String, String> {
+    let path = value.trim_end_matches('/');
+    if path.is_empty() {
+        return Err(format!("key `{key}` has an empty value"));
+    }
+    // Каталог лежит внутри репозитория: абсолютный путь, диск Windows и `..`
+    // выводили бы инструмент за его пределы.
+    let drive = path.as_bytes().get(1) == Some(&b':');
+    let outside =
+        value.starts_with(['/', '\\']) || drive || path.split(['/', '\\']).any(|part| part == "..");
+    if outside {
+        return Err(format!(
+            "key `{key}` takes a path inside the repository, not `{value}`; a valid entry is `{example}`"
+        ));
+    }
+    Ok(path.to_owned())
+}
+
+/// Набор типов темы через пробел; тип пишется прописными латинскими буквами —
+/// иначе тема с ним не совпала бы ни с одним типом набора.
+pub(super) fn types(key: &str, value: &str) -> Result<Vec<String>, String> {
+    let types: Vec<String> = value.split_whitespace().map(str::to_owned).collect();
+    if types.is_empty() {
+        return Err(format!("key `{key}` names no subject type"));
+    }
+    if let Some(kind) = types
+        .iter()
+        .find(|kind| !kind.bytes().all(|b| b.is_ascii_uppercase()))
+    {
+        return Err(format!(
+            "key `{key}`: type `{kind}` is not in uppercase Latin letters"
+        ));
+    }
+    Ok(types)
+}
+
+/// Команда проекта: разбивается по пробелам, первое слово — программа,
+/// остальные — её аргументы.
+///
+/// Оболочка не запускается: `&&`, `|`, перенаправления и кавычки в значении не
+/// работают — они стали бы обычными аргументами программы. Составную проверку
+/// проект прячет в свой скрипт и называет здесь его.
+pub(super) fn command(key: &str, value: &str) -> Result<Vec<String>, String> {
+    let words: Vec<String> = value.split_whitespace().map(str::to_owned).collect();
+    if words.is_empty() {
+        return Err(format!("key `{key}` has an empty value"));
+    }
+    Ok(words)
+}
+
+/// Шаблон темы: подстановки только `{scope}` и `{id}`. Неизвестная осталась бы
+/// в теме буквально, и служебный коммит ушёл бы в историю с `{work}` в теме.
+pub(super) fn template(key: &str, value: &str) -> Result<String, String> {
+    let mut rest = value;
+    while let Some(at) = rest.find('{') {
+        let (name, tail) = rest[at + 1..]
+            .split_once('}')
+            .ok_or_else(|| format!("key `{key}`: `{{` without `}}`"))?;
+        if name != "scope" && name != "id" {
+            return Err(format!(
+                "key `{key}`: unknown substitution `{{{name}}}` — only `{{scope}}` and `{{id}}`"
+            ));
+        }
+        rest = tail;
+    }
+    Ok(value.to_owned())
+}
+
+/// Ссылка на коммит: шестнадцатеричная сокращённая или полная запись хэша.
+/// Существование коммита проверяет проверка прав, а не разбор настройки.
+pub(super) fn commit_ref(key: &str, value: &str) -> Result<String, String> {
+    let hex = (4..=64).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_hexdigit());
+    if !hex {
+        return Err(format!(
+            "key `{key}` takes a commit hash in hexadecimal, not `{value}`; a valid entry is `f5b4196`"
+        ));
+    }
+    Ok(value.to_owned())
+}

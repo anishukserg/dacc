@@ -42,6 +42,20 @@ fn landing_repo(name: &str) -> TempRepo {
         "-m",
         "Dacc-Work: w-001",
     ]);
+    // Корневой коммит не приземляется: права читаются по дереву родителя.
+    repo.write(
+        "doc/journal/README.md",
+        "журнал\n\nЖурнал ведёт инструмент.\n",
+    );
+    repo.git(&["add", "-A"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "-m",
+        "[CHORE](cli): журнал",
+        "-m",
+        "Dacc-Work: w-001",
+    ]);
     repo
 }
 

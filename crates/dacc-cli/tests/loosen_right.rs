@@ -38,11 +38,16 @@ fn repo(name: &str) -> TempRepo {
         "doc/slice/s-001.rs",
         "dacc_work::slice!(1,\n    title: NonEmptyStr::new(\"Первый срез\"),\n    specification: crate::rfc::rfc_001,\n);\n",
     );
-    for number in 1..=3 {
+    for number in 1..=4 {
         repo.write(&format!("doc/work/w-00{number}.rs"), &work(number));
     }
     repo.write("doc/admission/a-plain.rs", &profile("a-plain", false));
     repo.write("doc/admission/a-loosener.rs", &profile("a-loosener", true));
+    repo.write("doc/admission/a-other.rs", &profile("a-other", false));
+    repo.write(
+        "doc/admission/a-nolanding.rs",
+        &profile("a-nolanding", false).replace("landing: true", "landing: false"),
+    );
     repo.write("doc/journal/README.md", "журнал\n");
     repo.executable(
         "hooks/commit-msg",
@@ -69,6 +74,18 @@ fn loosening_commit(repo: &TempRepo, work: &str, signed: bool) {
     }
     args.extend(["-m", "[CHORE](cli): долг", "-m", &trailers]);
     repo.git(&args);
+}
+
+/// Коммит работы `work`, расширяющий права профиля `target` до loosen: запись
+/// перезаписана с правом, трейлер `Dacc-Loosen` назван.
+fn widening_commit(repo: &TempRepo, work: &str, target: &str) {
+    repo.write(
+        &format!("doc/admission/{target}.rs"),
+        &profile(target, true),
+    );
+    repo.git(&["add", "-A"]);
+    let trailers = format!("Dacc-Work: {work}\nDacc-Loosen: осознанное решение");
+    repo.git(&["commit", "-q", "-m", "[CHORE](cli): права", "-m", &trailers]);
 }
 
 /// Настройка требует подпись. Файл остаётся в рабочем дереве, вне коммита
@@ -152,4 +169,245 @@ fn a_signed_loosening_commit_lands_under_the_setting() {
     let run = land(&repo, "w-002", "a-loosener");
     assert_eq!(run.code, 0, "{}", run.output());
     assert!(run.verdict().starts_with("COMMIT OK "), "{}", run.output());
+}
+
+/// Расширение прав профиля — ручка ослабления (w-admission-loosen): с
+/// трейлером коммит проходит хук, но приземляет его только профиль с правом.
+#[test]
+fn a_profile_without_the_right_does_not_land_a_widened_admission() {
+    let repo = repo("loosen-admission-denied");
+    widening_commit(&repo, "w-002", "a-other");
+    let run = land(&repo, "w-002", "a-plain");
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(run.stdout.contains("loosen-denied"), "{}", run.output());
+    assert!(run.stdout.contains("a-plain"), "{}", run.output());
+    assert!(
+        run.stdout.contains("admission a-other: loosen"),
+        "{}",
+        run.output()
+    );
+}
+
+#[test]
+fn a_profile_with_the_right_lands_a_widened_admission() {
+    let repo = repo("loosen-admission-allowed");
+    widening_commit(&repo, "w-002", "a-other");
+    let run = land(&repo, "w-002", "a-loosener");
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert!(run.verdict().starts_with("COMMIT OK "), "{}", run.output());
+}
+
+/// Права решают по дереву родителя приземляемого коммита
+/// (l-admission-self-grant): профиль, выдавший право себе коммитом, этим
+/// коммитом права не получает.
+#[test]
+fn a_profile_does_not_land_its_own_self_grant() {
+    let repo = repo("loosen-admission-self");
+    widening_commit(&repo, "w-002", "a-plain");
+    let run = land(&repo, "w-002", "a-plain");
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(run.stdout.contains("loosen-denied"), "{}", run.output());
+    assert!(
+        run.stdout.contains("admission a-plain: loosen"),
+        "{}",
+        run.output()
+    );
+}
+
+/// То же для права приземления: профиль без него не приземляет коммит, который
+/// выдаёт его ему самому.
+#[test]
+fn a_profile_does_not_land_a_self_granted_landing_right() {
+    let repo = repo("loosen-admission-self-landing");
+    repo.write(
+        "doc/admission/a-nolanding.rs",
+        &profile("a-nolanding", false),
+    );
+    repo.git(&["add", "-A"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "-m",
+        "[CHORE](cli): себе право",
+        "-m",
+        "Dacc-Work: w-002\nDacc-Loosen: осознанное решение",
+    ]);
+    let run = land(&repo, "w-002", "a-nolanding");
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(run.stdout.contains("landing-denied"), "{}", run.output());
+}
+
+/// Корневой коммит родителя не имеет: права до него читать не из чего.
+#[test]
+fn a_root_commit_is_not_landed_for_lack_of_a_parent() {
+    let repo = repo("loosen-admission-root");
+    let root = repo.git(&["rev-list", "--max-parents=0", "HEAD"]);
+    let run = repo.tool_env(
+        &["work", "land", "w-001", "--commit", root.trim()],
+        &[("DACC_EXECUTOR", "a-loosener")],
+    );
+    assert_ne!(run.code, 0, "{}", run.output());
+    assert!(run.stdout.contains("root-not-landed"), "{}", run.output());
+}
+
+/// Права в силе только после приземления выдавшего их коммита: профиль,
+/// выдавший себе право (коммит A, не приземлён), не пользуется им в коммите B
+/// (l-admission-self-grant).
+#[test]
+fn a_profile_does_not_use_an_unlanded_grant() {
+    let repo = repo("loosen-unlanded-grant");
+    widening_commit(&repo, "w-002", "a-plain");
+    loosening_commit(&repo, "w-003", false);
+    let run = land(&repo, "w-003", "a-plain");
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(run.stdout.contains("unlanded-grant"), "{}", run.output());
+    assert!(run.stdout.contains("w-002"), "{}", run.output());
+    assert!(
+        run.stdout.contains("admission a-plain: loosen"),
+        "{}",
+        run.output()
+    );
+    assert!(
+        run.stdout
+            .contains("land w-002 with a profile holding loosen"),
+        "{}",
+        run.output()
+    );
+}
+
+/// Выдача, приземлённая держателем права, действует: профиль, получивший
+/// loosen приземлённым коммитом, приземляет ослабление сам.
+#[test]
+fn a_landed_grant_is_in_force() {
+    let repo = repo("loosen-landed-grant");
+    widening_commit(&repo, "w-002", "a-plain");
+    let run = land(&repo, "w-002", "a-loosener");
+    assert_eq!(run.code, 0, "{}", run.output());
+    loosening_commit(&repo, "w-003", false);
+    let run = land(&repo, "w-003", "a-plain");
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert!(run.verdict().starts_with("COMMIT OK "), "{}", run.output());
+}
+
+/// dacc.toml с границей одобренных выдач прав на коммите `commit`.
+fn cutoff_text(commit: &str) -> String {
+    format!("doctest_floor = \"0\"\nadmission_approved_through = \"{commit}\"\n")
+}
+
+/// Коммит работы `work`, переносящий границу на `commit`; трейлер `Dacc-Loosen`
+/// назван: перенос границы вперёд — ослабление.
+fn cutoff_commit(repo: &TempRepo, work: &str, commit: &str) {
+    repo.write("dacc.toml", &cutoff_text(commit));
+    repo.git(&["add", "-A"]);
+    let trailers = format!("Dacc-Work: {work}\nDacc-Loosen: осознанное решение");
+    repo.git(&[
+        "commit",
+        "-q",
+        "-m",
+        "[CHORE](cli): граница",
+        "-m",
+        &trailers,
+    ]);
+}
+
+/// Путь команды commit: хук проверяет индекс; `trailer` — трейлер причины.
+fn tool_commit(repo: &TempRepo, trailer: Option<&str>) -> common::Run {
+    let extra = trailer.map(|t| format!("{t}\n")).unwrap_or_default();
+    let text = format!("[CHORE](cli): граница\n\nDacc-Work: w-001\n{extra}");
+    let file = repo.outside("cutoff-message.txt", &text);
+    repo.tool(&[
+        "commit",
+        "--no-regen",
+        "-F",
+        file.to_str().expect("путь в UTF-8"),
+        "--",
+        "dacc.toml",
+    ])
+}
+
+/// Граница одобренных выдач (admission_approved_through) одобряет старую
+/// выдачу: после её приземления держателем права профиль пользуется правом.
+#[test]
+fn the_cutoff_approves_an_old_unlanded_grant() {
+    let repo = repo("cutoff-approves");
+    widening_commit(&repo, "w-002", "a-plain");
+    let grant = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    cutoff_commit(&repo, "w-003", &grant);
+    let run = land(&repo, "w-003", "a-loosener");
+    assert_eq!(run.code, 0, "{}", run.output());
+    loosening_commit(&repo, "w-004", false);
+    let run = land(&repo, "w-004", "a-plain");
+    assert_eq!(run.code, 0, "{}", run.output());
+}
+
+/// Перенос границы вперёд без причины отвергается хуком.
+#[test]
+fn moving_the_cutoff_without_a_trailer_is_a_loosening() {
+    let repo = repo("cutoff-loosening");
+    let base = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.write("dacc.toml", &cutoff_text(&base));
+    let run = tool_commit(&repo, None);
+    assert_eq!(run.code, 4, "{}", run.output());
+    let out = run.output();
+    assert!(out.contains("loosening-unstated"), "{out}");
+    assert!(out.contains("admission_approved_through moved"), "{out}");
+    let run = tool_commit(&repo, Some("Dacc-Loosen: осознанное решение"));
+    assert_eq!(run.code, 0, "{}", run.output());
+}
+
+/// Перенос границы назад — ужесточение; вперёд снова — ослабление.
+#[test]
+fn moving_the_cutoff_backward_is_a_tightening() {
+    let repo = repo("cutoff-backward");
+    let older = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.write("src/lib.rs", &format!("{LIB}\n// правка\n"));
+    repo.commit_work("[CHORE](cli): правка", "w-001");
+    let newer = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.write("dacc.toml", &cutoff_text(&newer));
+    let run = tool_commit(&repo, Some("Dacc-Loosen: осознанное решение"));
+    assert_eq!(run.code, 0, "{}", run.output());
+    repo.write("dacc.toml", &cutoff_text(&older));
+    let run = tool_commit(&repo, None);
+    assert_eq!(run.code, 0, "{}", run.output());
+    repo.write("dacc.toml", &cutoff_text(&newer));
+    let run = tool_commit(&repo, None);
+    assert_eq!(run.code, 4, "{}", run.output());
+}
+
+/// Перенос границы сам расширение: пока его коммит не приземлён, граница не
+/// одобряет ничего, и профиль выданным себе правом не пользуется.
+#[test]
+fn an_unlanded_cutoff_move_does_not_approve() {
+    let repo = repo("cutoff-unlanded");
+    widening_commit(&repo, "w-002", "a-plain");
+    let grant = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    cutoff_commit(&repo, "w-003", &grant);
+    loosening_commit(&repo, "w-004", false);
+    let run = land(&repo, "w-004", "a-plain");
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(run.stdout.contains("unlanded-grant"), "{}", run.output());
+    assert!(run.stdout.contains("w-003"), "{}", run.output());
+    assert!(
+        run.stdout.contains("admission_approved_through"),
+        "{}",
+        run.output()
+    );
+}
+
+/// Граница, которую не разрешить в коммит, — отказ со своим кодом, а не
+/// «ничего не одобрено» и не «одобрено всё».
+#[test]
+fn an_unresolvable_cutoff_is_refused_with_its_own_code() {
+    let repo = repo("cutoff-unresolved");
+    cutoff_commit(&repo, "w-002", "deadbeef");
+    let run = land(&repo, "w-002", "a-loosener");
+    assert_eq!(run.code, 0, "{}", run.output());
+    loosening_commit(&repo, "w-003", false);
+    let run = land(&repo, "w-003", "a-loosener");
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.stdout.contains("approved-through-unresolved"),
+        "{}",
+        run.output()
+    );
 }

@@ -124,8 +124,11 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
 
     // Допуск исполнителя (срез s-executor-admission): радиус места из
     // активных работ сверяется с правами профиля из DACC_EXECUTOR.
-    let admission =
-        super::admission::verdict(&context.repo.root.join(&context.repo.config.doc), &works);
+    let doc = context.repo.root.join(&context.repo.config.doc);
+    let admission = match super::admission::rights_in_force(&context.repo, "HEAD") {
+        Ok(records) => super::admission::verdict(&doc, records, &works),
+        Err(refusal) => super::admission::denied(refusal.reason()),
+    };
 
     match scan.format {
         Format::Json => println!(
