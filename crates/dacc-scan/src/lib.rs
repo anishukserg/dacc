@@ -100,6 +100,7 @@ pub fn emit_registry(
     let levels = plan::scan_plan(&registry_dir.join("level"), &plan::LEVELS)?;
     let admissions = plan::scan_plan(&registry_dir.join("admission"), &plan::ADMISSIONS)?;
     let components = component::scan(registry_dir)?;
+    let intakes = plan::scan_intakes(registry_dir)?;
     let mut code = plan::emit_plan(&thrusts, &plan::THRUSTS);
     code.push_str(&plan::emit_plan(&slices, &plan::SLICES));
     code.push_str(&plan::emit_plan(&work, &plan::WORK));
@@ -112,10 +113,12 @@ pub fn emit_registry(
     code.push_str(&plan::emit_plan(&levels, &plan::LEVELS));
     code.push_str(&plan::emit_plan(&admissions, &plan::ADMISSIONS));
     code.push_str(&plan::emit_plan(&components, &plan::COMPONENTS));
+    code.push_str(&plan::emit_plan(&intakes, &plan::INTAKES));
     code.push_str(&plan::emit_work_checks(&work));
     code.push_str(&plan::emit_toil_checks(&work));
     code.push_str(&plan::emit_obligation_checks(&obligations));
     code.push_str(&plan::emit_limitation_checks(&limitations));
+    code.push_str(&plan::emit_intake_checks(&intakes));
     code.push_str(&plan::emit_norm_checks(
         !work.is_empty() || !obligations.is_empty(),
     ));

@@ -107,6 +107,9 @@ pub(crate) fn directives(config: &crate::config::Config) -> String {
          \x20 violated }` — no `limitation!` record is needed (that record is for\n\
          \x20 limitations you want listed): `cargo dacc work new <w-slug> --origin\n\
          \x20 defect --rfc <rfc-slug> --violated \"<the broken promise>\" …`.\n\
+         - A work grown from an `intake!` record takes `--origin request --intake\n\
+         \x20 <i-slug>`; an intake with outcome `BecameWork` must point back at that\n\
+         \x20 work, or the registry does not compile.\n\
          - `cargo dacc work land <w-slug>` lands with a proof on the tree; a defect\n\
          \x20 fix — the Defect or Divergence origin — or an irreversible change lands\n\
          \x20 only with `--red-before <test>`; `--mutation-proof <check>` and\n\

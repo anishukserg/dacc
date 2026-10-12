@@ -65,6 +65,11 @@ pub(crate) fn registry_rerun_paths(registry_dir: &Path, src_dirs: &[&Path]) -> V
     if components.is_dir() {
         paths.push(components);
     }
+    // Каталог входящих необязателен по той же причине, что и компонентов.
+    let intakes = registry_dir.join(crate::plan::INTAKE_DIR);
+    if intakes.is_dir() {
+        paths.push(intakes);
+    }
     paths.extend(src_dirs.iter().map(|dir| dir.to_path_buf()));
     paths.extend(head_rerun_paths(registry_dir));
     paths

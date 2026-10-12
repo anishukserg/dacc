@@ -18,3 +18,8 @@ dacc-rules-macro = { workspace = true }
 dacc-derive = { workspace = true }
 dacc-core = { workspace = true }
 dacc-rules = { workspace = true }
+
+[dev-dependencies]
+# Только тесты и атаки: `date!` раскрывается в `chrono::NaiveDate` в крейте
+# вызывающего. Типа `NaiveDate` в схеме нет, потребителей зависимость не касается.
+chrono = { workspace = true }

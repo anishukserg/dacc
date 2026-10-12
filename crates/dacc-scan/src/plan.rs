@@ -10,6 +10,7 @@ use crate::{ScanError, ScannedSlug};
 use dacc_core::anchor_rules::slug_ident;
 use std::{fmt::Write as _, path::Path};
 
+mod intake;
 mod record_id;
 #[cfg(test)]
 mod record_id_tests;
@@ -219,6 +220,23 @@ pub const COMPONENTS: PlanKind = PlanKind {
     lower: "component",
     plural: "components",
 };
+
+/// Реестр входящих: заявки, вопросы, наблюдения и предложения со сроком и
+/// исходом (решение 65).
+pub const INTAKES: PlanKind = PlanKind {
+    macro_name: "intake",
+    module: "intake",
+    reference: "IntakeRef",
+    record: "Intake",
+    crate_name: "dacc_work",
+    item: "INTAKE",
+    all: "ALL_INTAKES",
+    noun: "Intake",
+    lower: "intake",
+    plural: "intakes",
+};
+
+pub(crate) use intake::{emit_intake_checks, scan_intakes, DIR as INTAKE_DIR};
 
 /// Сканирует каталог реестра одного вида.
 pub fn scan_plan(dir: &Path, kind: &PlanKind) -> Result<Vec<ScannedSlug>, ScanError> {

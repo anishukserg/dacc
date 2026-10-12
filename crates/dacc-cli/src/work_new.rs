@@ -43,6 +43,8 @@ enum Origin {
     },
     Retirement(String),
     Obligation(String),
+    /// Работа из входящей заявки (решение 65): slug записи `intake!`.
+    Request(String),
     Toil(String),
 }
 
@@ -58,6 +60,7 @@ struct OriginArgs {
     superseded: Option<String>,
     justification: Option<String>,
     violated: Option<String>,
+    intake: Option<String>,
 }
 
 /// `cargo dacc work new <w-slug> --slice <s-slug> --title … --outcome …
@@ -163,6 +166,7 @@ impl WorkSpec {
         let mut superseded = None;
         let mut justification = None;
         let mut violated = None;
+        let mut intake = None;
         let mut cycles = 1u32;
 
         let mut iter = words.iter();
@@ -188,6 +192,7 @@ impl WorkSpec {
                 "--superseded" => superseded = Some(value("--superseded")?.clone()),
                 "--justification" => justification = Some(value("--justification")?.clone()),
                 "--violated" => violated = Some(value("--violated")?.clone()),
+                "--intake" => intake = Some(value("--intake")?.clone()),
                 "--cycles" => {
                     let raw = value("--cycles")?;
                     cycles = raw
@@ -238,6 +243,7 @@ impl WorkSpec {
                 superseded,
                 justification,
                 violated,
+                intake,
             },
         )?;
 
@@ -313,6 +319,9 @@ impl WorkSpec {
                 "WorkOrigin::Obligation(crate::obligation::{})",
                 ident(obligation)
             ),
+            Origin::Request(intake) => {
+                format!("WorkOrigin::Request(crate::intake::{})", ident(intake))
+            }
             Origin::Toil(justification) => format!(
                 "WorkOrigin::Toil {{ justification: NonEmptyStr::new({}) }}",
                 rust_string(justification)
@@ -383,13 +392,16 @@ fn parse_origin(
                 .clone()
                 .ok_or_else(|| usage(code::USAGE, "--origin retirement needs --superseded <adr-slug>"))?,
         )),
+        Some("request") => Ok(Origin::Request(args.intake.clone().ok_or_else(|| {
+            usage(code::USAGE, "--origin request needs --intake <i-slug>")
+        })?)),
         Some("toil") => Ok(Origin::Toil(args.justification.clone().ok_or_else(|| {
             usage(code::USAGE, "--origin toil needs --justification")
         })?)),
         Some(other) => Err(usage(
             code::USAGE,
             format!(
-                "--origin is decision, specification, divergence, defect, inquiry, retirement, obligation or toil, not {other}"
+                "--origin is decision, specification, divergence, defect, request, inquiry, retirement, obligation or toil, not {other}"
             ),
         )),
         None => Err(usage(code::USAGE, "--origin is required")),

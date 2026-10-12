@@ -39,6 +39,7 @@ const VALUE_FLAGS: &[&str] = &[
     "--superseded",
     "--justification",
     "--violated",
+    "--intake",
     "--cycles",
 ];
 

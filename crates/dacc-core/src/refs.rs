@@ -162,6 +162,12 @@ declare_ref! {
     RuleRef(&'static str), "\"r-file-size\""
 }
 
+declare_ref! {
+    /// Ссылка на входящую заявку intake! (решение 65). Несёт slug из имени
+    /// файла (`i-pilot-watchlist`).
+    IntakeRef(&'static str), "\"i-pilot-watchlist\""
+}
+
 macro_rules! slug_ref {
     ($($name:ident),*) => {$(
         impl $name {
@@ -208,7 +214,8 @@ slug_ref!(
     AdmissionRef,
     MemberRef,
     ComponentRef,
-    RuleRef
+    RuleRef,
+    IntakeRef
 );
 
 impl AnchorId {

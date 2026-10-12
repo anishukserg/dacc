@@ -20,11 +20,15 @@ dacc_rules_macro::check_crate!();
 pub mod attacks;
 mod component;
 pub mod guarantee_attacks;
+mod intake;
+pub mod intake_attacks;
 pub mod roadmap;
 mod rule;
 mod schema;
 
 pub use component::{Component, RulesEntry};
+pub use dacc_core::date::CalendarDate;
+pub use intake::{due_not_before_opened, intakes_reconciled, Intake, IntakeKind, IntakeOutcome};
 pub use rule::{debt_is_open, rule_discharges_live, DebtDischarge, Known, Rule};
 
 pub use schema::{

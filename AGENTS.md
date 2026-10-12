@@ -30,6 +30,9 @@ this file is fresh. Do not edit it by hand — the generator is the source.
   violated }` — no `limitation!` record is needed (that record is for
   limitations you want listed): `cargo dacc work new <w-slug> --origin
   defect --rfc <rfc-slug> --violated "<the broken promise>" …`.
+- A work grown from an `intake!` record takes `--origin request --intake
+  <i-slug>`; an intake with outcome `BecameWork` must point back at that
+  work, or the registry does not compile.
 - `cargo dacc work land <w-slug>` lands with a proof on the tree; a defect
   fix — the Defect or Divergence origin — or an irreversible change lands
   only with `--red-before <test>`; `--mutation-proof <check>` and

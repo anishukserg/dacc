@@ -34,6 +34,51 @@ pub const fn is_valid_ymd(year: i32, month: u32, day: u32) -> bool {
     month >= 1 && month <= 12 && day >= 1 && day <= days_in_month(year, month)
 }
 
+/// Календарная дата без зависимостей: год, месяц, день существующей даты.
+///
+/// Нужна там, где дату сравнивают в `const`-контексте: `chrono::NaiveDate`
+/// не отдаёт год, месяц и день константной функцией на минимальной версии
+/// `chrono` рабочего пространства, а проверка срока записи должна быть
+/// ошибкой компиляции. Значение строит [`CalendarDate::new`]; несуществующая
+/// дата — ошибка вычисления константы, как у макроса `date!`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CalendarDate {
+    year: i32,
+    month: u32,
+    day: u32,
+}
+
+impl CalendarDate {
+    /// Дата; несуществующая дата не вычисляется в константе.
+    pub const fn new(year: i32, month: u32, day: u32) -> Self {
+        assert!(is_valid_ymd(year, month, day), "dacc: некорректная дата");
+        Self { year, month, day }
+    }
+
+    pub const fn year(self) -> i32 {
+        self.year
+    }
+
+    pub const fn month(self) -> u32 {
+        self.month
+    }
+
+    pub const fn day(self) -> u32 {
+        self.day
+    }
+
+    /// Эта дата не позже `other` (лексикографически по году, месяцу, дню).
+    pub const fn is_not_after(self, other: Self) -> bool {
+        if self.year != other.year {
+            return self.year < other.year;
+        }
+        if self.month != other.month {
+            return self.month < other.month;
+        }
+        self.day <= other.day
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,5 +117,23 @@ mod tests {
         for ok in [(2024, 2, 29), (2026, 2, 28), (2026, 12, 31), (2026, 1, 1)] {
             assert!(is_valid_ymd(ok.0, ok.1, ok.2), "{ok:?}");
         }
+    }
+
+    #[test]
+    fn calendar_dates_order_by_year_month_day() {
+        const A: CalendarDate = CalendarDate::new(2026, 10, 1);
+        const B: CalendarDate = CalendarDate::new(2026, 10, 15);
+        const C: CalendarDate = CalendarDate::new(2027, 1, 1);
+        const D: CalendarDate = CalendarDate::new(2026, 12, 1);
+        assert!(A.is_not_after(A) && A.is_not_after(B) && B.is_not_after(C));
+        assert!(!B.is_not_after(A) && !C.is_not_after(D) && D.is_not_after(C));
+        assert_eq!((A.year(), A.month(), A.day()), (2026, 10, 1));
+    }
+
+    #[test]
+    fn calendar_dates_reject_impossible_days() {
+        let result = std::panic::catch_unwind(|| CalendarDate::new(2026, 2, 29));
+        assert!(result.is_err());
+        assert_eq!(CalendarDate::new(2024, 2, 29).day(), 29);
     }
 }

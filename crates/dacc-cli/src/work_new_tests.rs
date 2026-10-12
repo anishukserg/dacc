@@ -63,6 +63,15 @@ fn renders_an_obligation_work_file() {
 }
 
 #[test]
+fn renders_a_request_work_file() {
+    let text = spec(Origin::Request("i-ask".to_owned())).render();
+    assert!(
+        text.contains("origin: WorkOrigin::Request(crate::intake::i_ask),"),
+        "{text}"
+    );
+}
+
+#[test]
 fn renders_a_defect_work_file() {
     let text = spec(Origin::Defect {
         rfc: "rfc-2026-002".to_owned(),

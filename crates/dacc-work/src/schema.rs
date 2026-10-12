@@ -2,8 +2,8 @@
 //! реестров; правило, выразимое типом, валидатором не проверяется.
 
 use dacc_core::{
-    axis::Subsystem, AdrRef, BlastRadius, LimitationRef, NonEmpty, NonEmptyStr, ObligationRef,
-    RfcRef, SliceRef, SupersededRef, Taxon, ThrustRef, WorkRef,
+    axis::Subsystem, AdrRef, BlastRadius, IntakeRef, LimitationRef, NonEmpty, NonEmptyStr,
+    ObligationRef, RfcRef, SliceRef, SupersededRef, Taxon, ThrustRef, WorkRef,
 };
 use std::num::NonZeroU16;
 
@@ -224,6 +224,11 @@ pub enum WorkOrigin {
         specification: RfcRef,
         violated: NonEmptyStr,
     },
+    /// Работа, выросшая из входящей заявки (решение 65): ссылка на запись
+    /// [`Intake`](crate::Intake) вместо основания по умолчанию — Toil. Это не
+    /// дефект: приземляется с обычным доказательством. Исход заявки сверяет
+    /// [`intakes_reconciled`](crate::intakes_reconciled).
+    Request(IntakeRef),
     /// Снятие неопределённости. Поля, объявляющего приземление кода, нет:
     /// исследование, уезжающее в main, невыразимо.
     Inquiry {
