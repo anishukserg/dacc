@@ -12,7 +12,9 @@
 //! - `debt_capacity` в `dacc.toml` вырос или снят (добавление — ужесточение);
 //! - право записи `admission!` стало true или появился профиль с правом;
 //! - срок заявки `intake!` продлён (`due` позже прежнего) или открытая запись
-//!   заявки удалена (открытая заявка уходит из реестра только исходом).
+//!   заявки удалена (открытая заявка уходит из реестра только исходом);
+//! - объявленный уровень подсистемы в `level!` понижен или запись уровня
+//!   удалена (повышение свободно: калитка потребует выполненных требований).
 //!
 //! Ужесточение свободно. Ослабляющий коммит несёт трейлер
 //! `Dacc-Loosen: <причина>`; без него (или с пустой причиной) — отказ
@@ -33,6 +35,7 @@ mod cutoff;
 mod debt_capacity;
 mod grants;
 mod intake;
+mod level;
 
 pub(crate) use cutoff::resolve as resolve_cutoff;
 pub(crate) use grants::unlanded_grant;
@@ -210,6 +213,7 @@ fn knobs(dir: &Path, tree: &str, parent: &str, config: &Config) -> Result<Vec<St
     out.extend(call_knobs(&sides, config, &changed));
     out.extend(admission::knobs(&sides, config, &changed));
     out.extend(intake::knobs(&sides, config, &changed));
+    out.extend(level::knobs(&sides, config, &changed));
     if changed.iter().any(|path| path == crate::layout::CONFIG) {
         // Пол родителя, не заданный явно, — умолчание, а не принятый предел:
         // его первая явная запись ничего не снижает.

@@ -8,7 +8,6 @@ use crate::format::Format;
 use crate::work::{usage, Context, Refusal};
 use crate::{code, record};
 use dacc_journal::Stage;
-use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
@@ -175,80 +174,6 @@ fn anchors_in(text: &str, out: &mut Vec<String>) {
     }
 }
 
-/// `cargo dacc conformance [--format json]` — число решений и работ на каждую
-/// подсистему таксономии. Формальный уровень L0–L4 остаётся отдельным
-/// механизмом объявления.
-pub(super) fn conformance(args: &[OsString]) -> Result<u8, Refusal> {
-    let scan = scan_args(args, "conformance [--format json]")?;
-    reject_extra(&scan, "conformance [--format json]")?;
-    let context = Context::open()?;
-    let root = &context.repo.root;
-    let doc = &context.repo.config.doc;
-
-    let mut decisions = BTreeMap::<String, usize>::new();
-    let mut works = BTreeMap::<String, usize>::new();
-    for (_, text) in records(&root.join(format!("{doc}/adr"))) {
-        for sub in subsystems_in(&record::field_text(&text, "subsystems").unwrap_or_default()) {
-            *decisions.entry(sub.to_lowercase()).or_default() += 1;
-        }
-    }
-    for (_, entry) in context.works()? {
-        if let Some(area) = entry.area {
-            *works.entry(area).or_default() += 1;
-        }
-    }
-    let mut levels = BTreeMap::<String, String>::new();
-    for (_, text) in records(&root.join(format!("{doc}/level"))) {
-        if let Some(subs) = record::field_text(&text, "subsystem") {
-            let level = record::field_text(&text, "level")
-                .and_then(|value| value.rsplit("::").next().map(str::to_owned))
-                .unwrap_or_else(|| "-".to_owned());
-            for sub in subsystems_in(&subs) {
-                levels.insert(sub.to_lowercase(), level.clone());
-            }
-        }
-    }
-    let mut subsystems: Vec<String> = decisions.keys().chain(works.keys()).cloned().collect();
-    subsystems.sort();
-    subsystems.dedup();
-
-    match scan.format {
-        Format::Xml => Err(usage(
-            code::FORMAT_CHOICE,
-            "xml is supported by map and where",
-        )),
-        Format::Json => {
-            let mut out = String::from("{\"schema\": \"dacc-conformance\", \"subsystems\": [");
-            for (i, sub) in subsystems.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                out.push_str(&format!(
-                    "{{\"name\": {}, \"level\": {}, \"decisions\": {}, \"works\": {}}}",
-                    json_string(sub),
-                    json_string(levels.get(sub).map(String::as_str).unwrap_or("-")),
-                    decisions.get(sub).copied().unwrap_or(0),
-                    works.get(sub).copied().unwrap_or(0)
-                ));
-            }
-            out.push_str("]}\n");
-            println!("{out}");
-            Ok(0)
-        }
-        Format::Text => {
-            for sub in &subsystems {
-                println!(
-                    "{sub} [{}]: {} decisions, {} works",
-                    levels.get(sub).map(String::as_str).unwrap_or("-"),
-                    decisions.get(sub).copied().unwrap_or(0),
-                    works.get(sub).copied().unwrap_or(0)
-                );
-            }
-            Ok(0)
-        }
-    }
-}
-
 /// `cargo dacc survey [--emit <path>]` — обследование проекта: крейты,
 /// исходники, якоря, bus-factor по вкладам и счётчики записей реестра.
 /// Ничего не меняет.
@@ -356,28 +281,11 @@ fn subjects(rule_dir: &Path) -> String {
     out
 }
 
-fn reject_extra(scan: &Scan, accepted: &str) -> Result<(), Refusal> {
+pub(super) fn reject_extra(scan: &Scan, accepted: &str) -> Result<(), Refusal> {
     if scan.position.is_some() || scan.status.is_some() || scan.file.is_some() || scan.check {
         return Err(usage(code::USAGE, accepted.to_owned()));
     }
     Ok(())
-}
-
-/// Имена подсистем из поля `&[taxon!(Subsystem, X), …]`.
-fn subsystems_in(value: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut rest = value;
-    let marker = "taxon!(Subsystem, ";
-    while let Some(at) = rest.find(marker) {
-        let after = &rest[at + marker.len()..];
-        let Some(end) = after.find(')') else { break };
-        let name = after[..end].trim().to_owned();
-        if !name.is_empty() && !out.contains(&name) {
-            out.push(name);
-        }
-        rest = &after[end + 1..];
-    }
-    out
 }
 
 /// Bus-factor по git-истории: наименьшее число авторов, держащих больше

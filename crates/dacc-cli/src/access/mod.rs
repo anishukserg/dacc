@@ -8,10 +8,12 @@
 //! [`scan_args`], [`crate::format::string`], [`crate::record`].
 
 pub(crate) mod admission;
+mod conformance;
 mod emit;
 mod form;
 mod governed;
 mod help;
+mod level_report;
 mod locate;
 mod map;
 mod place;
@@ -101,7 +103,7 @@ pub fn run_drift(args: &[OsString]) -> u8 {
 
 /// `cargo dacc conformance [--format json]` — счётчик по подсистемам.
 pub fn run_conformance(args: &[OsString]) -> u8 {
-    finish_json(peek_format(args), report::conformance(args))
+    finish_json(peek_format(args), conformance::run(args))
 }
 
 /// `cargo dacc survey [--emit <path>]` — обследование проекта.

@@ -34,7 +34,7 @@ impl Subject {
 /// Шаги калитки в порядке выполнения: номер совпадает с перечнем в
 /// документации модуля `gate`. Шаг 5 — снимок рабочего пространства вместе с
 /// проекциями правил.
-pub(crate) const STEPS: [(&str, Subject); 17] = [
+pub(crate) const STEPS: [(&str, Subject); 18] = [
     ("external-names", Subject::Form),
     ("markdown-links", Subject::Form),
     ("journal", Subject::Transition),
@@ -42,6 +42,7 @@ pub(crate) const STEPS: [(&str, Subject); 17] = [
     ("workspace", Subject::Form),
     ("rules", Subject::Form),
     ("intake", Subject::Transition),
+    ("levels", Subject::Form),
     ("project-command", Subject::Behaviour),
     ("fmt", Subject::Form),
     ("clippy", Subject::Form),

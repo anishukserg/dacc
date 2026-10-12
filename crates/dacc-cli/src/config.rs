@@ -72,6 +72,9 @@ pub struct Config {
     /// Проверочная ёмкость (ADR-54): сколько работ может быть взято в работу
     /// одновременно; равна лимиту незавершённой работы напрямую.
     pub verification_capacity: usize,
+    /// Ключ `verification_capacity` задан явно: уровень L4 требует ёмкость,
+    /// названную проектом, а не умолчание.
+    pub verification_capacity_set: bool,
     /// Ослабляющий храповик коммит приземляется только подписанным
     /// (`git verify-commit`), даже при праве loosen (ADR-2026-061).
     pub loosen_requires_signature: bool,
@@ -115,6 +118,7 @@ impl Default for Config {
             doctest_floor: 20,
             doctest_floor_exact: false,
             verification_capacity: 1,
+            verification_capacity_set: false,
             loosen_requires_signature: false,
             admission_approved_through: None,
             debt_capacity: None,
@@ -223,6 +227,7 @@ impl Config {
                     config.verification_capacity = value.parse().map_err(|_| {
                         format!("key `{key}` takes a number of works in flight, not `{value}`; a valid entry is `1`")
                     })?;
+                    config.verification_capacity_set = true;
                     if config.verification_capacity == 0 {
                         return Err(format!(
                             "key `{key}` takes a number above zero, not `{value}`; a valid entry is `1`"
