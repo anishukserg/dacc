@@ -12,6 +12,8 @@ pub(super) struct Args {
     pub(super) repo: Option<PathBuf>,
     pub(super) tree: Option<PathBuf>,
     pub(super) base: Option<String>,
+    /// Коммит, чья дата коммитера судит сроки заявок; без него — опора.
+    pub(super) at: Option<String>,
     /// Суффикс основного каталога сборки; без него — `target/gate`.
     pub(super) build: Option<String>,
     pub(super) journal_only: bool,
@@ -27,6 +29,7 @@ impl Args {
             repo: None,
             tree: None,
             base: None,
+            at: None,
             build: None,
             journal_only: false,
             full: false,
@@ -47,6 +50,13 @@ impl Args {
                         .split_first()
                         .ok_or_else(|| start_fail("--base needs a revision"))?;
                     parsed.base = Some(rev.to_string_lossy().into_owned());
+                    rest = tail;
+                }
+                Some("--at") => {
+                    let (rev, tail) = tail
+                        .split_first()
+                        .ok_or_else(|| start_fail("--at needs a revision"))?;
+                    parsed.at = Some(rev.to_string_lossy().into_owned());
                     rest = tail;
                 }
                 Some("--build") => {

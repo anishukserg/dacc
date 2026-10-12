@@ -35,7 +35,7 @@ fn help_lists_gate_steps_each_with_a_subject() {
         help.output()
     );
     let steps = help.stdout.matches("\"subject\": \"").count();
-    assert_eq!(steps, 16, "шагов с предметом: {steps}\n{}", help.output());
+    assert_eq!(steps, 17, "шагов с предметом: {steps}\n{}", help.output());
     for subject in ["form", "behaviour", "transition"] {
         assert!(
             help.stdout.contains(&format!("\"subject\": \"{subject}\"")),
@@ -69,7 +69,7 @@ fn survey_prints_the_subjects_section() {
     assert!(out.contains("rule records (form): 1"), "{out}");
     assert!(out.contains("gate steps, form: 9"), "{out}");
     assert!(out.contains("gate steps, behaviour: 6"), "{out}");
-    assert!(out.contains("gate steps, transition: 1"), "{out}");
+    assert!(out.contains("gate steps, transition: 2"), "{out}");
     assert!(out.contains("form outside the compiler:"), "{out}");
     assert!(out.contains("markdown-links"), "{out}");
     assert!(out.contains("deny"), "{out}");

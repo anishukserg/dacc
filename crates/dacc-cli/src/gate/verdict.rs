@@ -160,13 +160,14 @@ mod tests {
             msrv_attacks: Some(20),
             journal_only: false,
         };
+        // Число шагов — длина таблицы: новый шаг не ломает снимок формы.
         assert_eq!(
             verdict.text(),
-            "GATE OK (11 of 16, 2 not run; attacks 20, on 1.83.0 — 20; not run: external names, markdown links)"
+            format!("GATE OK (11 of {DACC_TOTAL}, 2 not run; attacks 20, on 1.83.0 — 20; not run: external names, markdown links)")
         );
         assert_eq!(
             verdict.json(),
-            "{\"ok\":true,\"passed\":11,\"total\":16,\"attacks\":20,\"msrv\":\"1.83.0\",\"msrv_attacks\":20,\"skipped\":[\"external names\",\"markdown links\"]}"
+            format!("{{\"ok\":true,\"passed\":11,\"total\":{DACC_TOTAL},\"attacks\":20,\"msrv\":\"1.83.0\",\"msrv_attacks\":20,\"skipped\":[\"external names\",\"markdown links\"]}}")
         );
     }
 
@@ -183,13 +184,14 @@ mod tests {
             msrv_attacks: None,
             journal_only: false,
         };
+        let total = DACC_TOTAL - FULL_TIER_STEPS;
         assert_eq!(
             verdict.text(),
-            "GATE OK (8 of 13, 1 not run; attacks 20; not run: external names)"
+            format!("GATE OK (8 of {total}, 1 not run; attacks 20; not run: external names)")
         );
         assert_eq!(
             verdict.json(),
-            "{\"ok\":true,\"passed\":8,\"total\":13,\"attacks\":20,\"skipped\":[\"external names\"]}"
+            format!("{{\"ok\":true,\"passed\":8,\"total\":{total},\"attacks\":20,\"skipped\":[\"external names\"]}}")
         );
     }
 

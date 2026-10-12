@@ -1,8 +1,10 @@
 //! `cargo dacc status [--format json]` — положение одним вызовом (ADR-2026-064,
 //! работа w-status-command): работы и захваты в полёте, устаревшее, нарушения
-//! правил, срезы к закрытию и одна следующая команда. Команда только читает и
+//! правил, заявки у срока, срезы к закрытию и одна следующая команда. Команда только читает и
 //! не дублирует проверки: свежесть берётся у `emit`, правила — у калитки,
 //! грязный журнал — у транзакции журнала, захваты — у `claims`.
+
+mod intake;
 
 use super::form::{json_string, STATE_LIMIT};
 use super::{records, scan_args};
@@ -347,6 +349,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     let (debt_line, debt_json) =
         crate::gate::debt_capacity::status(&context.repo.root, &context.repo.config);
     let (slices, close) = slices_ready(&context)?;
+    let (intakes, expired) = intake::items(&context.repo.root, &context.repo.config);
 
     // Приоритет следующего шага: исправить устаревшее, разобрать грязный
     // журнал, исправить нарушения правил (приземление их не пройдёт; калитка
@@ -356,10 +359,11 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         .clone()
         .or_else(|| stale.journal.clone())
         .or_else(|| (!rules.items.is_empty()).then(|| "cargo dacc gate".to_owned()))
+        .or_else(|| (expired > 0).then(|| intake::FIX.to_owned()))
         .or(land)
         .or(close)
         .unwrap_or_else(|| "cargo dacc work next".to_owned());
-    let total = flight.len() + stale.items.len() + rules.items.len() + slices.len();
+    let total = flight.len() + stale.items.len() + rules.items.len() + intakes.len() + slices.len();
     let verdict = if total == 0 {
         "STATUS OK (clean)".to_owned()
     } else {
@@ -368,15 +372,16 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
 
     let mut budget = STATE_LIMIT.saturating_sub(OVERHEAD);
     let shown = [
-        fit(&flight, &mut budget, 4),
-        fit(&stale.items, &mut budget, 3),
-        fit(&rules.items, &mut budget, 2),
+        fit(&flight, &mut budget, 5),
+        fit(&stale.items, &mut budget, 4),
+        fit(&rules.items, &mut budget, 3),
+        fit(&intakes, &mut budget, 2),
         fit(&slices, &mut budget, 1),
     ];
     if scan.format == Format::Json {
         let more = |all: usize, n: usize| all - n;
         println!(
-            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"debt\": {}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"stale\": {}, \"rules\": {}, \"slices_ready\": {}}}, \"next\": {}, \"items\": {total}, \"verdict\": {}}}",
+            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"debt\": {}, \"intakes\": {}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"stale\": {}, \"rules\": {}, \"intakes\": {}, \"slices_ready\": {}}}, \"next\": {}, \"items\": {total}, \"verdict\": {}}}",
             json_list(&flight, shown[0]),
             json_list(&stale.items, shown[1]),
             rules.checked,
@@ -385,11 +390,13 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
             rules.violations,
             json_list(&rules.items, shown[2]),
             debt_json,
-            json_list(&slices, shown[3]),
+            json_list(&intakes, shown[3]),
+            json_list(&slices, shown[4]),
             more(flight.len(), shown[0]),
             more(stale.items.len(), shown[1]),
             more(rules.items.len(), shown[2]),
-            more(slices.len(), shown[3]),
+            more(intakes.len(), shown[3]),
+            more(slices.len(), shown[4]),
             json_string(&next),
             json_string(&verdict),
         );
@@ -399,7 +406,8 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     text_section(&mut out, "in flight", "none", &flight, shown[0]);
     text_section(&mut out, "stale", "none", &stale.items, shown[1]);
     text_section(&mut out, "rules", &rules.note, &rules.items, shown[2]);
-    text_section(&mut out, "slices ready to close", "none", &slices, shown[3]);
+    text_section(&mut out, "intakes", "none", &intakes, shown[3]);
+    text_section(&mut out, "slices ready to close", "none", &slices, shown[4]);
     if let Some(line) = debt_line {
         out.push_str(&format!("{line}\n"));
     }

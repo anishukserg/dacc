@@ -42,6 +42,7 @@ impl Gate {
         self.workspace()?;
         self.rules_projections()?;
         self.rules()?;
+        self.intake_ttl()?;
         // Команда проекта — до шагов cargo и вместо шести из них (решение 28).
         let delegated = self.config.gate_command.is_some();
         self.project_command()?;

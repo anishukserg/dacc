@@ -252,7 +252,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
         command(
             "gate",
-            "[--repo <directory>] [--journal-only] [--full] [--format json] [<tree>]",
+            "[--repo <directory>] [--journal-only] [--full] [--base <revision>] [--at <revision>] [--format json] [<tree>]",
             false,
             Cost::Gate,
             "run the gate steps on a tree and answer with the structured verdict",
