@@ -1,9 +1,9 @@
-# Moving a project from DACC 0.5.2 to 0.7.0
+# Moving a project from DACC 0.5.2 to 1.0.0
 
 Rehearsed twice on clones of the nerpa pilot, with the DACC tree standing in for
-0.7.0: first at 3d55075 from the commit where nerpa stood on 0.5.2 (602389b),
+1.0.0: first at 3d55075 from the commit where nerpa stood on 0.5.2 (602389b),
 then, after the defects of that run were fixed, at cb54f4b from its real 0.6.0
-state (53f90ab), following only what `cargo dacc upgrade 0.5.2 0.7.0` prints and
+state (53f90ab), following only what `cargo dacc upgrade 0.5.2 1.0.0` prints and
 this page. The second run ended with nerpa's own gate green, the bootstrap
 landing done, and two works landed with `work done` after it. The AngaraERP
 pilot was read, not migrated: the "before" of the lint script, the obligations
@@ -16,11 +16,11 @@ The records behind it are `doc/upgrade/u-*.rs`; when a step here disagrees with
 ## 0. Get the steps
 
 ```
-cargo dacc upgrade 0.5.2 0.7.0
+cargo dacc upgrade 0.5.2 1.0.0
 ```
 
 prints every step between the releases, grouped by release (records for the
-coming release are labelled 0.7.0). Work through the lines in the order below,
+coming release are labelled 1.0.0). Work through the lines in the order below,
 not in the order printed.
 
 ## 1. Order of work

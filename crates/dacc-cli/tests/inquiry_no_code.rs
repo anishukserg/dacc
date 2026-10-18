@@ -23,7 +23,7 @@ fn repo_with_works(name: &str) -> TempRepo {
     repo.write("doc/taxonomy.rs", TAXONOMY);
     repo.write("doc/work/w-inq.rs", INQUIRY);
     repo.write("doc/work/w-dec.rs", DECISION);
-    repo.write("Cargo.lock", &lock("0.7.0"));
+    repo.write("Cargo.lock", &lock("1.0.0"));
     repo.executable(
         "hooks/commit-msg",
         &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
@@ -152,7 +152,7 @@ fn range_checks_a_root_commit_and_a_custom_registry_dir() {
     repo.write("dacc.toml", "doc = \"registry\"\n");
     repo.write("registry/taxonomy.rs", TAXONOMY);
     repo.write("registry/work/w-inq.rs", INQUIRY);
-    repo.write("Cargo.lock", &lock("0.7.0-dev"));
+    repo.write("Cargo.lock", &lock("1.0.0-dev"));
     repo.write("doc/notes.rs", "// не реестр\n");
     let root = commit_raw(&repo, &message("ADR", &["w-inq"]));
     let run = repo.tool(&["msg-check", "--range", "HEAD"]);
@@ -179,7 +179,7 @@ fn range_accepts_a_root_commit_of_registry_only() {
 }
 
 /// Диапазон не судит историю задним числом: коммит, чей Cargo.lock закрепляет
-/// dacc-work ниже 0.7.0, правилом не затрагивается; то же нарушение при 0.7.0
+/// dacc-work ниже 1.0.0, правилом не затрагивается; то же нарушение при 1.0.0
 /// отказывается, а дерево без Cargo.lock судится (отказ закрыт).
 #[test]
 fn range_judges_only_commits_pinning_the_rule_version() {
@@ -192,7 +192,7 @@ fn range_judges_only_commits_pinning_the_rule_version() {
     let run = repo.tool(&["msg-check", "--range", &format!("{base}..HEAD")]);
     assert_eq!(run.code, 0, "{}", run.output());
 
-    repo.write("Cargo.lock", &lock("0.7.0"));
+    repo.write("Cargo.lock", &lock("1.0.0"));
     repo.write("crates/x/src/lib.rs", "pub fn g() {}\n");
     let pinned = commit_raw(&repo, &message("ADR", &["w-inq"]));
     let run = repo.tool(&["msg-check", "--range", &format!("{base}..HEAD")]);

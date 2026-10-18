@@ -135,17 +135,19 @@ fn a_landing_written_by_a_merge_commit_is_refused() {
     assert_rechecked(&range_gate(&repo, &start, "HEAD"), "landing-denied");
 }
 
-/// Закрепляет в Cargo.lock версию dacc-work коммитом работы w-001.
-fn pin(repo: &TempRepo, version: &str) {
+/// Cargo.lock крейта-основы с закреплённой версией dacc-work.
+fn lock_pinning(version: &str) -> String {
     let lock = common::minimal_crate_files()
         .into_iter()
         .find(|(path, _)| *path == "Cargo.lock")
         .map(|(_, text)| text)
         .expect("Cargo.lock крейта");
-    repo.write(
-        "Cargo.lock",
-        &format!("{lock}\n[[package]]\nname = \"dacc-work\"\nversion = \"{version}\"\n"),
-    );
+    format!("{lock}\n[[package]]\nname = \"dacc-work\"\nversion = \"{version}\"\n")
+}
+
+/// Закрепляет в Cargo.lock версию dacc-work коммитом работы w-001.
+fn pin(repo: &TempRepo, version: &str) {
+    repo.write("Cargo.lock", &lock_pinning(version));
     repo.write("pin.txt", &format!("{version}\n"));
     repo.commit_work("[CHORE](cli): версия инструмента", "w-001");
 }
@@ -167,16 +169,20 @@ fn pinned_range(name: &str, version: &str) -> (TempRepo, String, String) {
 }
 
 /// Диапазон судит коммит, лишь если тот закрепляет dacc-work не ниже версии
-/// правила (`version::NEXT_RELEASE`, 0.7.0): правило не имеет обратной силы, и
+/// правила (`version::NEXT_RELEASE`, 1.0.0): правило не имеет обратной силы, и
 /// первая отправка после его появления не наказывает приземления, которые ему
 /// предшествовали. Хук pre-commit судит создаваемый коммит всегда.
 #[test]
 fn a_range_commit_pinning_the_tool_below_the_rule_is_not_judged() {
-    let (repo, start, work) = pinned_range("range-pin-old", env!("CARGO_PKG_VERSION"));
+    let (repo, start, work) = pinned_range("range-pin-old", "0.6.0");
     assert_passes(&range_gate(&repo, &start, "HEAD"));
 
-    // Тот же журнал в создаваемом коммите того же дерева судится.
+    // Тот же журнал в создаваемом коммите того же дерева судится. Создаваемый
+    // коммит делает текущий инструмент и закрепляет его версию (иначе калитка
+    // откажет раньше, tool-version-drift): версия выпуска правила и версия
+    // инструмента совпали, поэтому судится он без условий.
     repo.git(&["checkout", "-q", &work]);
+    repo.write("Cargo.lock", &lock_pinning(env!("CARGO_PKG_VERSION")));
     let tree = tree_of(&repo, "HEAD");
     forge(
         &repo,
@@ -188,6 +194,6 @@ fn a_range_commit_pinning_the_tool_below_the_rule_is_not_judged() {
 /// Контроль: тот же коммит, закрепляющий версию правила, судится.
 #[test]
 fn a_range_commit_pinning_the_rule_version_is_judged() {
-    let (repo, start, _) = pinned_range("range-pin-new", "0.7.0");
+    let (repo, start, _) = pinned_range("range-pin-new", "1.0.0");
     assert_rechecked(&range_gate(&repo, &start, "HEAD"), "landing-denied");
 }

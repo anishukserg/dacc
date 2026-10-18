@@ -200,7 +200,7 @@ fn a_landing_made_before_the_rule_is_published() {
     let run = push(&repo, &[("refs/heads/master", tip.as_str(), base.as_str())]);
     assert_eq!(run.code, 0, "{}", run.output());
 
-    let (repo, base, tip) = forged_landing("push-at-rule", "a-nolanding", Some("0.7.0"));
+    let (repo, base, tip) = forged_landing("push-at-rule", "a-nolanding", Some("1.0.0"));
     let run = push(&repo, &[("refs/heads/master", tip.as_str(), base.as_str())]);
     assert_eq!(run.code, 1, "{}", run.output());
     assert!(run.stderr.contains("[landing-denied]"), "{}", run.output());

@@ -66,12 +66,12 @@ fn floor(value: usize) -> String {
 
 /// Репозиторий-основа: правила, долг члена `a` (мера 600), член `a` с вызовом
 /// макроса и компонентом Macro, член `b` без вызова и с освобождением, пол 47,
-/// Cargo.lock с dacc-work 0.7.0. Основа коммитится через хук commit-msg.
+/// Cargo.lock с dacc-work 1.0.0. Основа коммитится через хук commit-msg.
 fn base(name: &str) -> TempRepo {
     let repo = TempRepo::new(name);
     repo.write("doc/taxonomy.rs", TAXONOMY);
     repo.write("doc/work/w-dec.rs", WORK);
-    repo.write("Cargo.lock", &lock("0.7.0"));
+    repo.write("Cargo.lock", &lock("1.0.0"));
     repo.write("dacc.toml", &floor(47));
     repo.write("dacc.rules", &rules(500, true));
     repo.write("crates/a/dacc.allow", &allow(600));
@@ -397,7 +397,7 @@ fn a_root_commit_loosens_nothing() {
     let repo = TempRepo::new("loosen-root");
     repo.write("doc/taxonomy.rs", TAXONOMY);
     repo.write("doc/work/w-dec.rs", WORK);
-    repo.write("Cargo.lock", &lock("0.7.0"));
+    repo.write("Cargo.lock", &lock("1.0.0"));
     repo.write("dacc.rules", &rules(500, true));
     repo.write("crates/a/dacc.allow", &allow(600));
     commit_raw(&repo, None);
@@ -406,7 +406,7 @@ fn a_root_commit_loosens_nothing() {
 }
 
 /// Диапазон не судит историю задним числом: коммит, чей Cargo.lock закрепляет
-/// dacc-work ниже 0.7.0, правилом не затрагивается; при 0.7.0 тот же переход
+/// dacc-work ниже 1.0.0, правилом не затрагивается; при 1.0.0 тот же переход
 /// отказывается. Создаваемый коммит судится без условий (проверено выше).
 #[test]
 fn range_judges_only_commits_pinning_the_rule_version() {
@@ -420,7 +420,7 @@ fn range_judges_only_commits_pinning_the_rule_version() {
     assert_eq!(run.code, 0, "{}", run.output());
 
     let mid = head(&repo);
-    repo.write("Cargo.lock", &lock("0.7.0"));
+    repo.write("Cargo.lock", &lock("1.0.0"));
     repo.write("dacc.toml", &floor(30));
     commit_raw(&repo, None);
     let run = range(&repo, &mid);

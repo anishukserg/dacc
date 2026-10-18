@@ -257,10 +257,10 @@ impl Config {
                 "regen_command" => config.regen_command = Some(command(key, value)?),
                 "derived_paths" => config.derived_paths = paths(key, value, "site/src")?,
                 // Переименованный ключ отказывается явно, без псевдонима: проект
-                // переносит настройку осознанно (см. `upgrade!` u-0-7-0).
+                // переносит настройку осознанно (см. `upgrade!` u-1-0-0).
                 "wip_limit" => {
                     return Err(
-                        "key `wip_limit` was renamed to `verification_capacity` (0.7.0)".to_owned(),
+                        "key `wip_limit` was renamed to `verification_capacity` (1.0.0)".to_owned(),
                     );
                 }
                 _ => return Err(format!("unknown key `{key}`")),

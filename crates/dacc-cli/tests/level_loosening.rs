@@ -9,7 +9,7 @@ use common::{Run, TempRepo};
 
 const TAXONOMY: &str = "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli, Work],\n}\n";
 const WORK: &str = "dacc_work::work!(\"w-dec\",\n    title: NonEmptyStr::new(\"Решение\"),\n    origin: WorkOrigin::Decision { adr: crate::adr::a_x },\n);\n";
-const LOCK: &str = "version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"0.7.0\"\n";
+const LOCK: &str = "version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"1.0.0\"\n";
 
 fn record(subsystem: &str, level: &str) -> String {
     format!(

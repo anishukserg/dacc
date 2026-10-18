@@ -179,7 +179,7 @@ fn a_hook_refusal_surfaces_the_hook_code() {
     );
     repo.write(
         "Cargo.lock",
-        "version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"0.7.0\"\n",
+        "version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"1.0.0\"\n",
     );
     repo.write("dacc.toml", "doctest_floor = \"47\"\n");
     repo.executable(

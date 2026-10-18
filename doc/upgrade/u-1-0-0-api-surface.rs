@@ -1,8 +1,8 @@
 use dacc_core::NonEmptyStr;
 
-dacc_work::upgrade!("u-0-7-0-api-surface",
+dacc_work::upgrade!("u-1-0-0-api-surface",
     from: NonEmptyStr::new("0.6.0"),
-    to: NonEmptyStr::new("0.7.0"),
+    to: NonEmptyStr::new("1.0.0"),
     subject: NonEmptyStr::new(
         "dacc_core::BreakingRef and dacc_core::GateRef are removed (the scan never generated them); dacc_scan::ScanError is #[non_exhaustive] and its Parse variant now carries `position: Option<Position>` and the record path instead of the bare module stem"
     ),
