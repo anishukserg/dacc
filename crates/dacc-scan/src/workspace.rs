@@ -26,6 +26,38 @@ pub(crate) struct Member {
     pub(crate) dir: String,
 }
 
+/// Виды зависимости, которые называет снимок (решение 68): обычная, build и dev.
+const KINDS: [&str; 3] = ["normal", "build", "dev"];
+
+/// Поле `deps=`: записи через запятую, каждая `имя:вид`. Запись прежнего формата
+/// — имя без вида — принимается: устаревшим снимок называет шаг калитки
+/// `workspace` с лечением `cargo dacc emit workspace`, а сборка реестра не
+/// должна падать раньше этого шага. Вид вне `KINDS`, пустое имя и пустая запись
+/// — отказ.
+fn check_deps(field: &str) -> Result<(), String> {
+    let list = field.strip_prefix("deps=").unwrap_or(field);
+    if list.is_empty() {
+        return Ok(());
+    }
+    for entry in list.split(',') {
+        if entry.is_empty() {
+            return Err("empty dependency in `deps=`".to_owned());
+        }
+        let Some((name, kind)) = entry.split_once(':') else {
+            continue;
+        };
+        if name.is_empty() {
+            return Err(format!("dependency without a name in `{entry}`"));
+        }
+        if !KINDS.contains(&kind) {
+            return Err(format!(
+                "unknown dependency kind `{kind}` for `{name}` (normal, build or dev)"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Имя константы члена: имя пакета без дефисов. Допустимое имя пакета cargo
 /// — буквы, цифры, `-` и `_`, не с цифры — даёт допустимый идентификатор;
 /// ключевые слова cargo отвергает сам.
@@ -44,8 +76,8 @@ fn ident_of(name: &str) -> Result<String, String> {
 }
 
 /// Разбор текста снимка. Строка — шесть полей через табуляцию: имя, каталог,
-/// корень цели и три поля `ключ=значение`; комментарии `#` и пустые строки
-/// пропускаются. Неверная форма и два члена с одной константой — отказ.
+/// корень цели и три поля `ключ=значение`, где `deps=` несёт зависимости с
+/// видом (`имя:вид`); комментарии `#` и пустые строки пропускаются. Неверная форма и два члена с одной константой — отказ.
 pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
     let mut members: Vec<Member> = Vec::new();
     for (number, line) in text.lines().enumerate() {
@@ -65,6 +97,7 @@ pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
                 return Err(at(format!("expected a `{key}` field, found `{field}`")));
             }
         }
+        check_deps(deps).map_err(at)?;
         let ident = ident_of(name).map_err(at)?;
         if ident == "ALL" {
             return Err(at(
@@ -129,7 +162,7 @@ mod tests {
     use super::*;
 
     const SNAPSHOT: &str = "# порождено cargo dacc emit workspace — не править\n\
-        dacc-cli\tcrates/dacc-cli\tsrc/main.rs\tlints=workspace\tbuild=no\tdeps=dacc-core,dacc-journal\n\
+        dacc-cli\tcrates/dacc-cli\tsrc/main.rs\tlints=workspace\tbuild=no\tdeps=dacc-core:normal,dacc-journal:dev\n\
         dacc-doc\tdoc\tlib.rs\tlints=own\tbuild=yes\tdeps=\n";
 
     #[test]
@@ -161,6 +194,37 @@ mod tests {
             "{code}"
         );
         assert!(!code.contains("pub const dacc"), "{code}");
+    }
+
+    /// Снимок прежнего формата (зависимости без вида) читается: устаревшим его
+    /// называет шаг калитки `workspace` с лечением `emit workspace`, а сборка
+    /// реестра не должна падать раньше этого шага.
+    #[test]
+    fn a_snapshot_without_dependency_kinds_is_still_read() {
+        let old = "# порождено cargo dacc emit workspace — не править\n\
+            dacc-cli\tcrates/dacc-cli\tsrc/main.rs\tlints=workspace\tbuild=no\tdeps=dacc-core,dacc-journal\n\
+            dacc-doc\tdoc\tlib.rs\tlints=own\tbuild=yes\tdeps=\n";
+        let members = parse(old, "workspace.tsv").unwrap();
+        assert_eq!(members, parse(SNAPSHOT, "workspace.tsv").unwrap());
+    }
+
+    #[test]
+    fn dependency_kinds_are_normal_build_or_dev() {
+        let line = |deps: &str| format!("a\ta\ts\tlints=own\tbuild=no\tdeps={deps}\n");
+        for deps in ["", "b:normal", "b:build,c:dev", "b:normal,b:dev"] {
+            assert!(parse(&line(deps), "workspace.tsv").is_ok(), "{deps}");
+        }
+        for (deps, needle) in [
+            ("b:peer", "unknown dependency kind `peer`"),
+            ("b:", "unknown dependency kind ``"),
+            (":dev", "dependency without a name"),
+            ("b:dev:build", "unknown dependency kind `dev:build`"),
+            ("b,,c", "empty dependency"),
+        ] {
+            let error = parse(&line(deps), "workspace.tsv").unwrap_err().to_string();
+            assert!(error.contains(needle), "{deps}: {error}");
+            assert!(error.contains("line 1"), "{deps}: {error}");
+        }
     }
 
     #[test]

@@ -1,0 +1,10 @@
+use dacc_core::NonEmptyStr;
+
+dacc_work::upgrade!("u-1-1-0-snapshot-dep-kinds",
+    from: NonEmptyStr::new("1.0.0"),
+    to: NonEmptyStr::new("1.1.0"),
+    subject: NonEmptyStr::new("doc/workspace.tsv names the kind of every dependency: the deps= field lists the dependencies on members of the same workspace as <name>:<kind>, kind is normal, build or dev (for example deps=dacc-core:normal,dacc-journal:dev); a dependency declared in several kinds is one entry per kind, entries are ordered by name and then normal, build, dev; external crates are not in the snapshot; the header of the file describes the format; the snapshot of 1.0.0 (names without kinds, a one-line header) is stale"),
+    how: NonEmptyStr::new(
+        "run cargo dacc emit workspace and commit doc/workspace.tsv (cargo dacc commit regenerates the file itself); until then the gate step workspace and cargo dacc status report the old snapshot as stale with this fix, and the scan still reads the old form, so the registry builds before the regeneration; a script of the project that reads deps= splits an entry at the colon: the name before it, the kind after it; nothing else in the project changes"
+    ),
+);

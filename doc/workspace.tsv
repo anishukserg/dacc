@@ -1,15 +1,18 @@
 # порождено cargo dacc emit workspace — не править
-dacc	crates/dacc	src/lib.rs	lints=workspace	build=no	deps=dacc-access,dacc-core,dacc-journal,dacc-knowledge,dacc-rules-macro,dacc-scan,dacc-work
-dacc-access	crates/dacc-access	src/lib.rs	lints=workspace	build=no	deps=dacc-core,dacc-knowledge,dacc-rules-macro,dacc-work
-dacc-cli	crates/dacc-cli	src/main.rs	lints=workspace	build=no	deps=dacc-derive,dacc-journal,dacc-rules,dacc-rules-macro,dacc-scan
+# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>
+# deps= — зависимости от членов этого же пространства через запятую, каждая <имя>:<вид>; вид — normal, build или dev
+# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev; сторонние крейты в снимок не входят
+dacc	crates/dacc	src/lib.rs	lints=workspace	build=no	deps=dacc-access:normal,dacc-core:normal,dacc-journal:normal,dacc-knowledge:normal,dacc-rules-macro:normal,dacc-scan:normal,dacc-work:normal
+dacc-access	crates/dacc-access	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-knowledge:normal,dacc-rules-macro:normal,dacc-work:normal
+dacc-cli	crates/dacc-cli	src/main.rs	lints=workspace	build=no	deps=dacc-derive:normal,dacc-journal:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:normal
 dacc-core	crates/dacc-core	src/lib.rs	lints=workspace	build=no	deps=
-dacc-derive	crates/dacc-derive	src/lib.rs	lints=workspace	build=no	deps=dacc-core,dacc-rules-macro
-dacc-journal	crates/dacc-journal	src/lib.rs	lints=workspace	build=no	deps=dacc-core,dacc-rules-macro
-dacc-knowledge	crates/dacc-knowledge	src/lib.rs	lints=workspace	build=no	deps=dacc-core,dacc-derive,dacc-rules-macro
+dacc-derive	crates/dacc-derive	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-rules-macro:normal
+dacc-journal	crates/dacc-journal	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-rules-macro:normal
+dacc-knowledge	crates/dacc-knowledge	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-rules-macro:normal
 dacc-rules	crates/dacc-rules	src/lib.rs	lints=workspace	build=no	deps=
-dacc-rules-macro	crates/dacc-rules-macro	src/lib.rs	lints=workspace	build=no	deps=dacc-rules
-dacc-scan	crates/dacc-scan	src/lib.rs	lints=workspace	build=no	deps=dacc-core,dacc-derive,dacc-journal,dacc-rules,dacc-rules-macro
-dacc-work	crates/dacc-work	src/lib.rs	lints=workspace	build=no	deps=dacc-core,dacc-derive,dacc-rules,dacc-rules-macro
-dacc-doc	doc	lib.rs	lints=own	build=yes	deps=dacc-access,dacc-core,dacc-derive,dacc-knowledge,dacc-rules,dacc-rules-macro,dacc-scan,dacc-work
-demo-doc	examples/demo-doc	lib.rs	lints=own	build=yes	deps=dacc-core,dacc-knowledge,dacc-rules-macro,dacc-scan
-demo-product	examples/demo-product	src/lib.rs	lints=workspace	build=no	deps=dacc-derive,dacc-rules-macro
+dacc-rules-macro	crates/dacc-rules-macro	src/lib.rs	lints=workspace	build=no	deps=dacc-rules:normal
+dacc-scan	crates/dacc-scan	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-journal:normal,dacc-rules:dev,dacc-rules-macro:normal
+dacc-work	crates/dacc-work	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-rules:normal,dacc-rules-macro:normal
+dacc-doc	doc	lib.rs	lints=own	build=yes	deps=dacc-access:normal,dacc-core:normal,dacc-derive:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:build,dacc-work:normal
+demo-doc	examples/demo-doc	lib.rs	lints=own	build=yes	deps=dacc-core:normal,dacc-knowledge:normal,dacc-rules-macro:normal,dacc-scan:build
+demo-product	examples/demo-product	src/lib.rs	lints=workspace	build=no	deps=dacc-derive:normal,dacc-rules-macro:normal

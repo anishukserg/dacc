@@ -12,7 +12,7 @@ const ACTIVE: &str = "dacc_knowledge::adr!(status: DocStatus::Active,);";
 /// Снимок из двух членов: `alpha` и `beta-two`.
 const SNAPSHOT: &str = "# порождено cargo dacc emit workspace — не править\n\
     alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n\
-    beta-two\tcrates/beta-two\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=alpha\n";
+    beta-two\tcrates/beta-two\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=alpha:normal\n";
 
 /// Запись component! для члена; путь члена — через модуль `workspace`.
 fn record(id: &str, ident: &str) -> String {

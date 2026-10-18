@@ -1,7 +1,8 @@
 //! Снимок рабочего пространства (решение 56, работа w-workspace-snapshot):
 //! `doc/workspace.tsv` — члены, наследование линтов, build-скрипт и внутренние
-//! зависимости. Наблюдение отделено от суда: здесь только наблюдение, а судит
-//! компилятор в реестровом крейте, куда скан превращает снимок в константы.
+//! зависимости с их видом. Наблюдение отделено от суда: здесь только
+//! наблюдение, а судит компилятор в реестровом крейте, куда скан превращает
+//! снимок в константы.
 //!
 //! Источники — `cargo metadata --no-deps --offline` (имена, каталоги, цели,
 //! зависимости) и текст манифеста каждого члена (то, чего метаданные не несут:
@@ -11,8 +12,20 @@
 //! Формат строки — раздел 8 технического проекта правил о форме дерева:
 //!
 //! ```text
-//! <имя>\t<каталог>\t<корень цели>\tlints=<workspace|own|none>\tbuild=<yes|no>\tdeps=<имена через запятую>
+//! <имя>\t<каталог>\t<корень цели>\tlints=<workspace|own|none>\tbuild=<yes|no>\tdeps=<зависимости через запятую>
 //! ```
+//!
+//! Зависимость — `<имя>:<вид>`, вид — `normal`, `build` или `dev` (решение 68,
+//! работа w-snapshot-dep-kinds): граф судится по видам, и зависимость `dev`
+//! не цикл сборки. Зависимость в нескольких видах — по записи на вид; порядок
+//! записей — имя, затем `normal`, `build`, `dev`. В снимок входят только
+//! зависимости от членов этого же рабочего пространства; сторонние крейты не
+//! входят (их имена может добавить отдельная работа, не меняя этих записей).
+//! Формат объясняет и заголовок самого файла.
+//!
+//! Снимок прежнего формата — зависимости без вида, заголовок в одну строку —
+//! этот модуль не разбирает: свежесть сверяется текстом, и такой снимок просто
+//! устарел, а лечит его `cargo dacc emit workspace`.
 
 use crate::config::Config;
 use crate::json_read::{self, Value};
@@ -28,8 +41,50 @@ pub fn path(tree: &Path, config: &Config) -> PathBuf {
     tree.join(&config.doc).join(FILE)
 }
 
-/// Первая строка снимка.
-const HEADER: &str = "# порождено cargo dacc emit workspace — не править\n";
+/// Заголовок снимка: пометка о порождении и описание формата. Строки с `#`
+/// читатели пропускают.
+const HEADER: &str = "# порождено cargo dacc emit workspace — не править\n\
+# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>\n\
+# deps= — зависимости от членов этого же пространства через запятую, каждая <имя>:<вид>; вид — normal, build или dev\n\
+# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev; сторонние крейты в снимок не входят\n";
+
+/// Вид зависимости в манифесте. Порядок вариантов — порядок записей снимка.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    /// `[dependencies]`.
+    Normal,
+    /// `[build-dependencies]`.
+    Build,
+    /// `[dev-dependencies]`.
+    Dev,
+}
+
+impl Kind {
+    /// Имя вида в снимке.
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Normal => "normal",
+            Kind::Build => "build",
+            Kind::Dev => "dev",
+        }
+    }
+
+    /// Вид зависимости из метаданных: поле `kind` — `null` у обычной, иначе
+    /// `"build"` или `"dev"`. Незнакомый вид — отказ, а не молчаливая подмена.
+    fn of(dependency: &Value) -> Result<Kind, String> {
+        let kind = dependency
+            .get("kind")
+            .ok_or_else(|| "cargo metadata: a dependency has no `kind`".to_owned())?;
+        if kind.is_null() {
+            return Ok(Kind::Normal);
+        }
+        match kind.as_str() {
+            Some("build") => Ok(Kind::Build),
+            Some("dev") => Ok(Kind::Dev),
+            _ => Err("cargo metadata: unknown dependency `kind`".to_owned()),
+        }
+    }
+}
 
 /// Член рабочего пространства, как он попадает в снимок.
 struct Member {
@@ -38,7 +93,7 @@ struct Member {
     root: String,
     lints: &'static str,
     build: bool,
-    deps: Vec<String>,
+    deps: Vec<(String, Kind)>,
 }
 
 /// Текст снимка для рабочего пространства в `tree`. Ошибка — причина, по
@@ -86,10 +141,19 @@ fn table(members: &[Member]) -> String {
             member.root,
             member.lints,
             if member.build { "yes" } else { "no" },
-            member.deps.join(",")
+            deps_field(&member.deps)
         ));
     }
     out
+}
+
+/// Записи `имя:вид` через запятую; порядок и уникальность — на вызывающем.
+fn deps_field(deps: &[(String, Kind)]) -> String {
+    let entries: Vec<String> = deps
+        .iter()
+        .map(|(name, kind)| format!("{name}:{}", kind.name()))
+        .collect();
+    entries.join(",")
 }
 
 fn text<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -147,8 +211,11 @@ fn members(metadata: &Value) -> Result<Vec<Member>, String> {
             let dep = text(dependency, "name")?;
             // Путевая зависимость (без источника) от члена того же пространства.
             let local = dependency.get("source").is_some_and(Value::is_null);
-            if local && names.contains(&dep) && !deps.iter().any(|known| known == dep) {
-                deps.push(dep.to_owned());
+            if local && names.contains(&dep) {
+                let entry = (dep.to_owned(), Kind::of(dependency)?);
+                if !deps.contains(&entry) {
+                    deps.push(entry);
+                }
             }
         }
         deps.sort();
@@ -311,6 +378,30 @@ mod tests {
         );
         assert_eq!(header("[[bin]]").as_deref(), Some("bin"));
         assert_eq!(header("name = 1"), None);
+    }
+
+    #[test]
+    fn the_kind_of_a_dependency_comes_from_the_metadata_field() {
+        let kind = |text: &str| Kind::of(&json_read::parse(text).unwrap());
+        assert_eq!(kind(r#"{"name": "a", "kind": null}"#), Ok(Kind::Normal));
+        assert_eq!(kind(r#"{"name": "a", "kind": "build"}"#), Ok(Kind::Build));
+        assert_eq!(kind(r#"{"name": "a", "kind": "dev"}"#), Ok(Kind::Dev));
+        // Незнакомый или отсутствующий вид — отказ, а не молчаливая подмена.
+        assert!(kind(r#"{"name": "a", "kind": "peer"}"#).is_err());
+        assert!(kind(r#"{"name": "a"}"#).is_err());
+    }
+
+    #[test]
+    fn entries_are_ordered_by_name_then_normal_build_dev() {
+        let mut deps = vec![
+            ("b".to_owned(), Kind::Dev),
+            ("a".to_owned(), Kind::Dev),
+            ("a".to_owned(), Kind::Normal),
+            ("a".to_owned(), Kind::Build),
+        ];
+        deps.sort();
+        assert_eq!(deps_field(&deps), "a:normal,a:build,a:dev,b:dev");
+        assert_eq!(deps_field(&[]), "");
     }
 
     #[test]
