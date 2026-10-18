@@ -26,44 +26,66 @@ fn upgrade(from: Option<&str>, to: Option<&str>) -> Result<u8, Refusal> {
     let context = Context::open()?;
     let dir = context.repo.root.join(context.repo.config.upgrade_dir());
     let records = read_upgrades(&dir)?;
-    let mut grouped = std::collections::BTreeMap::<&str, Vec<&UpgradeRecord>>::new();
-    for record in &records {
-        if to.is_some_and(|to| record.to.as_str() != to)
-            || from.is_some_and(|from| record.from.as_str() != from)
-        {
-            continue;
-        }
-        grouped.entry(record.to.as_str()).or_default().push(record);
-    }
-    if grouped.is_empty() {
+    let selected: Vec<&UpgradeRecord> = records
+        .iter()
+        .filter(|record| in_range(record, from, to))
+        .collect();
+    if selected.is_empty() {
         let target = to.map_or("the registry".to_owned(), str::to_string);
         println!("no upgrade steps for {target}");
         return Ok(0);
     }
-    for (version, steps) in grouped {
-        println!("Upgrade to {version}:");
-        for step in steps {
-            println!("  {}: {}", step.subject, step.how);
+    let mut current = None;
+    for step in selected {
+        if current != Some(step.to.as_str()) {
+            println!("Upgrade to {}:", step.to);
+            current = Some(step.to.as_str());
         }
+        println!("  {}: {}", step.subject, step.how);
     }
     Ok(0)
 }
 
+/// Шаг записи лежит в диапазоне выпусков (from, to]. Без `from` берётся
+/// точное совпадение с `to`, без `to` — весь реестр.
+fn in_range(record: &UpgradeRecord, from: Option<&str>, to: Option<&str>) -> bool {
+    let step = version_key(&record.to);
+    match (from, to) {
+        (Some(from), Some(to)) => step > version_key(from) && step <= version_key(to),
+        (Some(from), None) => step > version_key(from),
+        (None, Some(to)) => record.to == to,
+        (None, None) => true,
+    }
+}
+
+/// Числовой ключ версии: `0.10.0` позже `0.7.0`. Нечисловой остаток
+/// компоненты (`1-rc1`) отбрасывается.
+fn version_key(version: &str) -> Vec<u64> {
+    version
+        .split('.')
+        .map(|part| {
+            let digits: String = part.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse().unwrap_or(0)
+        })
+        .collect()
+}
+
 /// Запись инструкции повышения версии, прочитанная из текста файла `u-*.rs`.
 struct UpgradeRecord {
-    from: String,
     to: String,
     subject: String,
     how: String,
+    /// Имя файла записи: порядок записей внутри выпуска.
+    file: String,
 }
 
 impl UpgradeRecord {
-    fn parse(text: &str) -> Option<UpgradeRecord> {
+    fn parse(text: &str, file: &str) -> Option<UpgradeRecord> {
         Some(UpgradeRecord {
-            from: field_string(text, "from")?,
             to: field_string(text, "to")?,
             subject: field_string(text, "subject")?,
             how: field_string(text, "how")?,
+            file: file.to_owned(),
         })
     }
 }
@@ -86,11 +108,13 @@ fn read_upgrades(dir: &Path) -> Result<Vec<UpgradeRecord>, Refusal> {
             continue;
         }
         let text = fs::read_to_string(entry.path()).unwrap_or_default();
-        if let Some(record) = UpgradeRecord::parse(&text) {
+        if let Some(record) = UpgradeRecord::parse(&text, &name) {
             records.push(record);
         }
     }
-    records.sort_by(|a, b| a.to.cmp(&b.to).then_with(|| a.subject.cmp(&b.subject)));
+    // Порядок записей — по имени файла; сортировка по версии устойчива.
+    records.sort_by(|a, b| a.file.cmp(&b.file));
+    records.sort_by_key(|record| version_key(&record.to));
     Ok(records)
 }
 
@@ -103,9 +127,9 @@ mod tests {
     fn upgrade_record_parses_fields() {
         let record = UpgradeRecord::parse(
             "dacc_work::upgrade!(\"u-x\",\n    from: NonEmptyStr::new(\"0.3.0\"),\n    to: NonEmptyStr::new(\"0.4.0\"),\n    subject: NonEmptyStr::new(\"s\"),\n    how: NonEmptyStr::new(\"h\"),\n);",
+            "u-x.rs",
         )
         .unwrap();
-        assert_eq!(record.from, "0.3.0");
         assert_eq!(record.to, "0.4.0");
         assert_eq!(record.subject, "s");
         assert_eq!(record.how, "h");
