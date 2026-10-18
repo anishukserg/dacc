@@ -11,7 +11,7 @@
 use dacc_rules::{MeasureBuf, MeasureSchema, Ty, Value};
 use syn::{Expr, ExprLit, Ident, Lit, Member};
 
-use super::{last_ident, number, parent_ident, tokens};
+use super::{count, last_ident, number, parent_ident, tokens};
 use crate::ScanError;
 
 /// Имя и параметры меры в формате проекции из выражения `Measure::…`.
@@ -76,6 +76,7 @@ fn literal_of(
     let what = format!("parameter `{key}`");
     match ty {
         Ty::Num => number(&what, expr, fail).map(Value::Num),
+        Ty::Count => count(&what, expr, fail).map(Value::Num),
         Ty::Flag => match expr {
             Expr::Lit(ExprLit {
                 lit: Lit::Bool(flag),

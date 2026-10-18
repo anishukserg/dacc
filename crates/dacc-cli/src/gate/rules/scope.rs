@@ -75,6 +75,19 @@ mod tests {
         }
     }
 
+    fn marker_rule(id: &str, scope: &[&str]) -> Rule {
+        Rule {
+            id: id.to_owned(),
+            measure: MeasureBuf::MarkerNear {
+                pattern: "unsafe {".to_owned(),
+                marker: "SAFETY:".to_owned(),
+                window: 2,
+                scope: scope.iter().map(|g| (*g).to_owned()).collect(),
+                production_only: true,
+            },
+        }
+    }
+
     fn size_rule() -> Rule {
         Rule {
             id: "r-size".to_owned(),
@@ -93,15 +106,19 @@ mod tests {
             pattern_rule("r-typo", &["src/qeury/**", "!src/gen/**"]),
             pattern_rule("r-absent", &["src/**"]),
             size_rule(),
+            marker_rule("r-marker-live", &["src/**"]),
+            marker_rule("r-marker-typo", &["src/ffi/**", "!src/ffi/gen/**"]),
         ];
         let scanned = BTreeMap::from([
             ("r-live".to_owned(), 2),
             ("r-typo".to_owned(), 0),
             ("r-size".to_owned(), 0),
+            ("r-marker-live".to_owned(), 1),
+            ("r-marker-typo".to_owned(), 0),
         ]);
         let empty = empty_scopes(&rules, &scanned);
         let names: Vec<&str> = empty.iter().map(|e| e.rule.as_str()).collect();
-        assert_eq!(names, ["r-typo", "r-absent"]);
+        assert_eq!(names, ["r-typo", "r-absent", "r-marker-typo"]);
         assert_eq!(
             empty[0].line(),
             "r-typo: the scope `src/qeury/**`, `!src/gen/**` matches no file the rule scans in any member — correct the scope or remove the rule"
@@ -109,6 +126,11 @@ mod tests {
         assert_eq!(
             empty[0].reason(),
             "rules: the scope `src/qeury/**`, `!src/gen/**` of the rule r-typo matches no file the rule scans in any member"
+        );
+        // Правило с пометкой называет область тем же текстом.
+        assert_eq!(
+            empty[2].line(),
+            "r-marker-typo: the scope `src/ffi/**`, `!src/ffi/gen/**` matches no file the rule scans in any member — correct the scope or remove the rule"
         );
     }
 }

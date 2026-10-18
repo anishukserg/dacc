@@ -27,7 +27,21 @@ fn the_schema_names_every_kind_once_with_its_parameters() {
             "no-part-files",
             "test-locality",
             "pub-mod-count",
-            "forbidden-pattern"
+            "forbidden-pattern",
+            "marker-near"
+        ]
+    );
+    let marker = schema("marker-near");
+    assert_eq!(marker.variant, "MarkerNear");
+    let params: Vec<(&str, Ty)> = marker.params.iter().map(|p| (p.name, p.ty)).collect();
+    assert_eq!(
+        params,
+        [
+            ("pattern", Ty::Text),
+            ("marker", Ty::Text),
+            ("window", Ty::Count),
+            ("scope", Ty::List),
+            ("production_only", Ty::Flag)
         ]
     );
     let forbidden = schema("forbidden-pattern");
@@ -201,6 +215,39 @@ fn numbers_stay_canonical_and_measures_without_parameters_take_none() {
         .parse("max=1")
         .expect_err("params")
         .contains("unexpected parameters"));
+}
+
+/// Число, у которого ноль — значение, пишется и читается так же, как предел: различие только в
+/// записи реестра, где ноль предела отвергается (`dacc-scan`).
+#[test]
+fn a_count_is_written_like_a_limit_and_zero_is_a_value() {
+    let marker = schema("marker-near");
+    let values = [
+        text("unsafe {"),
+        text("SAFETY:"),
+        Value::Num(0),
+        list(&["src/**"]),
+        Value::Flag(true),
+    ];
+    let line = marker.render(&values);
+    assert_eq!(
+        line,
+        "pattern=unsafe {,marker=SAFETY:,window=0,scope=src/**,production_only=true"
+    );
+    assert_eq!(marker.parse(&line), Ok(values.to_vec()));
+    for params in [
+        "pattern=Rc,marker=X,window=00,scope=src/**,production_only=true",
+        "pattern=Rc,marker=X,window=-1,scope=src/**,production_only=true",
+        "pattern=Rc,marker=X,window=,scope=src/**,production_only=true",
+    ] {
+        assert!(
+            marker
+                .parse(params)
+                .expect_err(params)
+                .contains("canonical number"),
+            "{params}"
+        );
+    }
 }
 
 #[test]

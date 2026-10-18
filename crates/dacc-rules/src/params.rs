@@ -1,12 +1,13 @@
 //! Параметры меры в проекции `dacc.rules`: типы значений, схема мер и экранирование (§4).
 //!
 //! Третье поле строки `dacc.rules` — `ключ=значение` через запятую. Ключ и порядок ключей
-//! задаёт схема меры; в тексте порядок любой, при выводе — порядок схемы. У значения четыре
-//! типа, и они общие для всех мер, нынешних и будущих:
+//! задаёт схема меры; в тексте порядок любой, при выводе — порядок схемы. У значения пять
+//! типов, и они общие для всех мер, нынешних и будущих:
 //!
 //! | тип | запись | пример |
 //! |---|---|---|
-//! | [`Ty::Num`] | каноническое десятичное число | `limit=500` |
+//! | [`Ty::Num`] | каноническое десятичное число, предел | `limit=500` |
+//! | [`Ty::Count`] | каноническое десятичное число, ноль — значение | `window=0` |
 //! | [`Ty::Flag`] | `true` или `false` | `production_only=true` |
 //! | [`Ty::Text`] | текст с экранированием | `pattern=std::env::var` |
 //! | [`Ty::List`] | элементы через `;`, каждый с экранированием | `scope=src/**;!src/gen/**` |
@@ -23,9 +24,13 @@
 /// Тип значения параметра.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ty {
-    /// Каноническое десятичное число. У числовых параметров больше значит мягче: рост — ручка
-    /// ослабления.
+    /// Каноническое десятичное число — предел. Больше значит мягче: рост — ручка ослабления.
+    /// Запись реестра с нулевым пределом отвергается: нулевой предел ничего не выражает.
     Num,
+    /// Каноническое десятичное число, у которого ноль — значение (`window=0` — только строки
+    /// вхождения). Запись текста та же, что у [`Ty::Num`]; запись реестра ноль принимает. Что в
+    /// изменении числа мягче, говорит сама мера.
+    Count,
     /// `true` или `false`.
     Flag,
     /// Текст.
@@ -94,6 +99,18 @@ pub(crate) const FORBIDDEN_PATTERN: MeasureSchema = MeasureSchema {
     ],
 };
 
+pub(crate) const MARKER_NEAR: MeasureSchema = MeasureSchema {
+    variant: "MarkerNear",
+    kind: "marker-near",
+    params: &[
+        param("pattern", Ty::Text),
+        param("marker", Ty::Text),
+        param("window", Ty::Count),
+        param("scope", Ty::List),
+        param("production_only", Ty::Flag),
+    ],
+};
+
 /// Все меры. Новая мера добавляется строкой здесь, вариантом `MeasureOf` и ветками проверки.
 pub const SCHEMA: &[MeasureSchema] = &[
     FILE_LINES,
@@ -102,6 +119,7 @@ pub const SCHEMA: &[MeasureSchema] = &[
     TEST_LOCALITY,
     PUB_MOD_COUNT,
     FORBIDDEN_PATTERN,
+    MARKER_NEAR,
 ];
 
 /// Значение параметра.
@@ -188,7 +206,7 @@ fn render_value(value: &Value) -> String {
 
 fn parse_value(ty: Ty, key: &str, raw: &str) -> Result<Value, String> {
     match ty {
-        Ty::Num => parse_number(key, raw).map(Value::Num),
+        Ty::Num | Ty::Count => parse_number(key, raw).map(Value::Num),
         Ty::Flag => match raw {
             "true" => Ok(Value::Flag(true)),
             "false" => Ok(Value::Flag(false)),

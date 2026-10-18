@@ -4,7 +4,7 @@
 //! вердикт у них один и тот же. Состав:
 //!
 //! - [`Measure`] — что измеряет правило; конструируется в `const`-контексте. У мер есть параметры
-//!   четырёх типов (число, флаг, текст, список — [`Ty`]); схема мер [`SCHEMA`] одна для разбора,
+//!   пяти типов (предел, число, флаг, текст, список — [`Ty`]); схема мер [`SCHEMA`] одна для разбора,
 //!   вывода проекции и скана записей. Разобранный вид — [`MeasureBuf`], ослабление параметра
 //!   называет [`MeasureBuf::loosened_by`];
 //! - [`Rule`], [`AllowEntry`] и разбор/вывод проекций `dacc.rules` и `dacc.allow`;
@@ -31,6 +31,21 @@
 //!     forbidden.params(),
 //!     "pattern=std::env::var,scope=src/**;!src/settings/**,production_only=true"
 //! );
+//!
+//! // Мера с пометкой рядом: у каждого `unsafe {` в пределах двух строк есть комментарий
+//! // с текстом `SAFETY:`; известный долг файла — число вхождений без пометки.
+//! let marker = Measure::MarkerNear {
+//!     pattern: "unsafe {",
+//!     marker: "SAFETY:",
+//!     window: 2,
+//!     scope: &["src/**"],
+//!     production_only: true,
+//! };
+//! assert_eq!(marker.kind(), "marker-near");
+//! assert_eq!(
+//!     marker.params(),
+//!     "pattern=unsafe {,marker=SAFETY:,window=2,scope=src/**,production_only=true"
+//! );
 //! ```
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
@@ -42,10 +57,14 @@ mod forbidden;
 mod glob;
 #[cfg(test)]
 mod glob_tests;
+mod judge;
 mod lexer;
 mod loosen;
 #[cfg(test)]
 mod loosen_tests;
+mod marker;
+#[cfg(test)]
+mod marker_tests;
 mod measure;
 #[cfg(test)]
 mod param_tests;

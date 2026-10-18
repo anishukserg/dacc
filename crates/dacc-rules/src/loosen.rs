@@ -11,6 +11,15 @@
 //! - область: добавленный включающий шаблон и снятое исключение — шире;
 //! - шаблон: не часть прежнего — мягче (короче или тот же шаблон строже или равен);
 //! - вид меры сменился — мягче: параметры разных мер не сравниваются.
+//!
+//! Только у `MarkerNear`:
+//!
+//! - окно: больше — мягче (пометка дальше от вхождения засчитывается);
+//! - пометка: мягче любая смена, кроме одной, направление которой доказано. Пометка — подстрока
+//!   текста комментария, поэтому новая пометка, содержащая прежнюю как подстроку, годится только
+//!   комментариям, что годны и прежней, и строже или равна ей; строка пометки при этом та же, ведь
+//!   в пометке нет перевода строки. Любая другая смена (другой текст, короче, другой регистр)
+//!   сравнению не поддаётся и считается мягче.
 
 use crate::glob::widened;
 use crate::measure::{MeasureBuf, MeasureOf};
@@ -32,6 +41,34 @@ fn knob(knob: &'static str, detail: String) -> Loosening {
 /// Рост числового параметра.
 fn raised(name: &str, old: usize, new: usize) -> Option<Loosening> {
     (new > old).then(|| knob("limit raised", format!("{name} {old} -> {new}")))
+}
+
+/// Шаблон лексем изменён на тот, что ловит меньше (общее правило мер с шаблоном).
+fn pattern_knob(old: &str, new: &str) -> Option<Loosening> {
+    (!is_stricter_or_equal(new, old)).then(|| {
+        knob(
+            "pattern changed",
+            format!("`{}` -> `{}`", shown(old), shown(new)),
+        )
+    })
+}
+
+/// Область шире прежней, по одной ручке на каждое добавление или снятое исключение.
+fn scope_knobs(old: &[String], new: &[String]) -> impl Iterator<Item = Loosening> {
+    widened(old, new)
+        .into_iter()
+        .map(|detail| knob("scope widened", detail))
+}
+
+/// `production_only` из false в true: тестовый код выпал из проверки.
+fn production_only_knob(old: bool, new: bool) -> Option<Loosening> {
+    (!old && new).then(|| knob("production_only enabled", "false -> true".to_owned()))
+}
+
+/// Пометка изменена на ту, что не является расширением прежней: новая, содержащая прежнюю
+/// подстрокой, принимает подмножество принимаемого прежней (см. описание выше).
+fn marker_knob(old: &str, new: &str) -> Option<Loosening> {
+    (!new.contains(old)).then(|| knob("marker changed", format!("`{old}` -> `{new}`")))
 }
 
 impl MeasureBuf {
@@ -70,21 +107,38 @@ impl MeasureBuf {
                     production_only: new_production_only,
                 },
             ) => {
-                let mut out = Vec::new();
-                if !is_stricter_or_equal(new_pattern, pattern) {
-                    out.push(knob(
-                        "pattern changed",
-                        format!("`{}` -> `{}`", shown(pattern), shown(new_pattern)),
-                    ));
-                }
+                let mut out: Vec<Loosening> =
+                    pattern_knob(pattern, new_pattern).into_iter().collect();
+                out.extend(scope_knobs(scope, new_scope));
+                out.extend(production_only_knob(*production_only, *new_production_only));
+                out
+            }
+            (
+                MeasureOf::MarkerNear {
+                    pattern,
+                    marker,
+                    window,
+                    scope,
+                    production_only,
+                },
+                MeasureOf::MarkerNear {
+                    pattern: new_pattern,
+                    marker: new_marker,
+                    window: new_window,
+                    scope: new_scope,
+                    production_only: new_production_only,
+                },
+            ) => {
+                let mut out: Vec<Loosening> =
+                    pattern_knob(pattern, new_pattern).into_iter().collect();
+                out.extend(marker_knob(marker, new_marker));
                 out.extend(
-                    widened(scope, new_scope)
-                        .into_iter()
-                        .map(|detail| knob("scope widened", detail)),
+                    (new_window > window).then(|| {
+                        knob("window widened", format!("window {window} -> {new_window}"))
+                    }),
                 );
-                if !production_only && *new_production_only {
-                    out.push(knob("production_only enabled", "false -> true".to_owned()));
-                }
+                out.extend(scope_knobs(scope, new_scope));
+                out.extend(production_only_knob(*production_only, *new_production_only));
                 out
             }
             // Меры без параметров равны сами себе (отсёк `==` выше), а разные виды не сравниваются.

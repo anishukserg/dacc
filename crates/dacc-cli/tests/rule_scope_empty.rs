@@ -21,9 +21,27 @@ fn record(scope: &[&str], production_only: bool) -> String {
     )
 }
 
+/// Запись правила `MarkerNear` с областью `scope` под тем же идентификатором `r-env`: проверки
+/// отказа общие с `ForbiddenPattern`.
+fn marker_record(scope: &[&str], production_only: bool) -> String {
+    let globs: Vec<String> = scope.iter().map(|glob| format!("{glob:?}")).collect();
+    format!(
+        "dacc_work::rule!(\"r-env\",\n    origin: crate::adr::adr_2026_068,\n    \
+         measure: dacc_rules::Measure::MarkerNear {{\n        pattern: \"unsafe {{\",\n        \
+         marker: \"SAFETY:\",\n        window: 2,\n        scope: &[{}],\n        \
+         production_only: {production_only},\n    }},\n    known: &[],\n);\n",
+        globs.join(", ")
+    )
+}
+
 /// Два члена с вызовом макроса, правило с областью `scope`, снимок и проекции. Файл в `src/query/`
 /// лежит у `alpha` и, если `in_beta`, у `beta`; тестовый файл — в `tests/` у `alpha`.
 fn repo(name: &str, scope: &[&str], production_only: bool, in_beta: bool) -> TempRepo {
+    repo_with(name, &record(scope, production_only), in_beta)
+}
+
+/// То же с готовой записью правила `r-env`.
+fn repo_with(name: &str, record_text: &str, in_beta: bool) -> TempRepo {
     let repo = TempRepo::new(name);
     repo.write("doc/journal/README.md", "журнал\n");
     repo.write(
@@ -45,7 +63,7 @@ fn repo(name: &str, scope: &[&str], production_only: bool, in_beta: bool) -> Tem
         repo.write("crates/beta/src/query/plan.rs", "//! Plan.\nfn plan() {}\n");
     }
     repo.write("crates/alpha/tests/it.rs", "//! Test.\nfn it() {}\n");
-    repo.write("doc/rule/r-env.rs", &record(scope, production_only));
+    repo.write("doc/rule/r-env.rs", record_text);
     // Команда проекта заменяет шаги cargo: сценарии ждут отказ на шаге `rules` либо проход мимо.
     repo.write("dacc.toml", "gate_command = \"true\"\n");
     for target in ["workspace", "rules"] {
@@ -239,4 +257,81 @@ fn another_violation_does_not_hide_an_empty_scope() {
         "{}",
         run.output()
     );
+}
+
+// --- MarkerNear (работа w-rule-marker-near): та же пустота, тот же отказ ---
+
+/// Опечатка в области правила `MarkerNear` выключила бы его так же молча: калитка отказывает тем
+/// же кодом, называет правило и область, а `status` — то же нарушение. Контроль: верная область.
+#[test]
+fn a_typo_in_the_scope_of_a_marker_rule_is_refused() {
+    let scope = ["src/qeury/**", "!src/gen/**"];
+    let typo = repo_with(
+        "scope-empty-marker-typo",
+        &marker_record(&scope, true),
+        false,
+    );
+    assert_scope_empty(&typo.tool(&["gate"]), &scope);
+    let json = typo.tool(&["gate", "--format", "json"]);
+    assert!(
+        json.stdout.contains("\"code\":\"rule-scope-empty\""),
+        "{}",
+        json.output()
+    );
+    let run = status(&typo);
+    assert!(
+        run.stdout.contains("r-env: the scope `src/qeury/**`"),
+        "{}",
+        run.output()
+    );
+
+    let fine = repo_with(
+        "scope-empty-marker-control",
+        &marker_record(&["src/query/**"], true),
+        false,
+    );
+    assert_rules_step_passes(&fine.tool(&["gate"]));
+    assert!(
+        status(&fine)
+            .stdout
+            .contains("rules: ok (2 members checked)"),
+        "status of the control"
+    );
+}
+
+/// Правило `MarkerNear` не смотрит тестовые файлы при `production_only`: область из одних
+/// тестовых файлов пуста, а без `production_only` — нет.
+#[test]
+fn a_marker_scope_that_selects_only_test_files_is_empty_under_production_only() {
+    let scope = ["tests/**"];
+    let strict = repo_with(
+        "scope-empty-marker-tests-only",
+        &marker_record(&scope, true),
+        false,
+    );
+    assert_scope_empty(&strict.tool(&["gate"]), &scope);
+    let lax = repo_with(
+        "scope-empty-marker-tests-scanned",
+        &marker_record(&scope, false),
+        false,
+    );
+    assert_rules_step_passes(&lax.tool(&["gate"]));
+}
+
+/// Достаточно одного члена, как у `ForbiddenPattern`.
+#[test]
+fn a_marker_scope_that_matches_a_file_in_one_member_only_passes() {
+    let scope = ["src/query/plan.rs"];
+    let one = repo_with(
+        "scope-empty-marker-one-member",
+        &marker_record(&scope, true),
+        true,
+    );
+    assert_rules_step_passes(&one.tool(&["gate"]));
+    let none = repo_with(
+        "scope-empty-marker-no-member",
+        &marker_record(&scope, true),
+        false,
+    );
+    assert_scope_empty(&none.tool(&["gate"]), &scope);
 }

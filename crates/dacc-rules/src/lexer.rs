@@ -1,5 +1,6 @@
 //! Собственный лексер по тексту: ровно столько Rust, сколько нужно, чтобы не путать код со
-//! строками и комментариями. Литералы и комментарии не дают токенов с содержимым; ошибка
+//! строками и комментариями. Литералы и комментарии не дают токенов с содержимым; комментарии
+//! лексер отдаёт отдельным списком [`Comment`] (мера `MarkerNear` ищет в них пометку); ошибка
 //! (незакрытая строка или комментарий) — отказ, а не догадка.
 
 /// Токен: идентификатор (в том числе сырой `r#x`), знак, литерал целиком или время жизни.
@@ -19,22 +20,42 @@ pub(crate) struct Token<'a> {
     pub end: usize,
 }
 
+/// Комментарий: строчный `//`, `///`, `//!` или блочный `/* */`, `/** */`, `/*! */` (вложенный
+/// блочный входит в охватывающий целиком). Документирующий комментарий — тот же комментарий:
+/// лексер их не различает.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Comment<'a> {
+    /// Строка (с 1), на которой комментарий начинается.
+    pub line: usize,
+    /// Текст между ограничителями: без начальных `//` или `/*` и без конечных `*/`. Третий знак
+    /// документирующего комментария (`/`, `!`, `*`) остаётся в тексте. В строчном комментарии
+    /// перевода строки нет, в блочном он может быть.
+    pub body: &'a str,
+}
+
 struct Lexer<'a> {
     text: &'a str,
     b: &'a [u8],
     i: usize,
     line: usize,
     out: Vec<Token<'a>>,
+    comments: Vec<Comment<'a>>,
 }
 
 /// Разбор текста в токены. Ошибка — незакрытая строка, символ или блочный комментарий.
 pub(crate) fn tokenize(text: &str) -> Result<Vec<Token<'_>>, String> {
+    lex(text).map(|(toks, _)| toks)
+}
+
+/// Разбор текста в токены и комментарии, в порядке следования. Ошибки те же, что у [`tokenize`].
+pub(crate) fn lex(text: &str) -> Result<(Vec<Token<'_>>, Vec<Comment<'_>>), String> {
     let mut lx = Lexer {
         text,
         b: text.as_bytes(),
         i: 0,
         line: 1,
         out: Vec::new(),
+        comments: Vec::new(),
     };
     if text.starts_with('\u{feff}') {
         lx.i = '\u{feff}'.len_utf8();
@@ -48,7 +69,7 @@ pub(crate) fn tokenize(text: &str) -> Result<Vec<Token<'_>>, String> {
     while lx.i < lx.b.len() {
         lx.step()?;
     }
-    Ok(lx.out)
+    Ok((lx.out, lx.comments))
 }
 
 fn is_ident_start(c: u8) -> bool {
@@ -90,9 +111,14 @@ impl<'a> Lexer<'a> {
             }
             b' ' | b'\t' | b'\r' | 0x0b | 0x0c => self.i += 1,
             b'/' if self.at(1) == b'/' => {
+                let from = self.i + 2;
                 while self.i < self.b.len() && self.b[self.i] != b'\n' {
                     self.i += 1;
                 }
+                self.comments.push(Comment {
+                    line,
+                    body: &self.text[from..self.i],
+                });
             }
             b'/' if self.at(1) == b'*' => self.block_comment()?,
             b'"' => {
@@ -117,6 +143,7 @@ impl<'a> Lexer<'a> {
     /// Блочный комментарий с вложенностью; незакрытый — ошибка.
     fn block_comment(&mut self) -> Result<(), String> {
         let start = self.line;
+        let from = self.i + 2;
         let mut depth = 0usize;
         while self.i < self.b.len() {
             match (self.b[self.i], self.at(1)) {
@@ -128,6 +155,10 @@ impl<'a> Lexer<'a> {
                     depth -= 1;
                     self.i += 2;
                     if depth == 0 {
+                        self.comments.push(Comment {
+                            line: start,
+                            body: &self.text[from..self.i - 2],
+                        });
                         return Ok(());
                     }
                 }

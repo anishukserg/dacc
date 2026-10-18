@@ -201,6 +201,17 @@ fn tokens(expr: &impl ToTokens) -> String {
 
 /// Положительное целое число из литерала. Всё, что не литерал, и ноль — отказ.
 fn number(what: &str, expr: &Expr, fail: &dyn Fn(String) -> ScanError) -> Result<usize, ScanError> {
+    let value = count(what, expr, fail)?;
+    if value == 0 {
+        return Err(fail(format!(
+            "{what} is zero: a zero measure expresses nothing"
+        )));
+    }
+    Ok(value)
+}
+
+/// Целое число из литерала; ноль — значение. Всё, что не литерал, — отказ.
+fn count(what: &str, expr: &Expr, fail: &dyn Fn(String) -> ScanError) -> Result<usize, ScanError> {
     let Expr::Lit(ExprLit {
         lit: Lit::Int(int), ..
     }) = expr
@@ -210,15 +221,8 @@ fn number(what: &str, expr: &Expr, fail: &dyn Fn(String) -> ScanError) -> Result
             tokens(expr)
         )));
     };
-    let value: usize = int
-        .base10_parse()
-        .map_err(|_| fail(format!("{what} is not a number in range: `{int}`")))?;
-    if value == 0 {
-        return Err(fail(format!(
-            "{what} is zero: a zero measure expresses nothing"
-        )));
-    }
-    Ok(value)
+    int.base10_parse()
+        .map_err(|_| fail(format!("{what} is not a number in range: `{int}`")))
 }
 
 /// Записи известного долга из выражения `&[Known { … }, …]`.

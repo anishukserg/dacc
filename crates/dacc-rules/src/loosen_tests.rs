@@ -138,3 +138,186 @@ fn every_loosened_parameter_is_named_in_one_call() {
         ]
     );
 }
+
+// --- MarkerNear: окно, пометка, шаблон, область и флаг (работа w-rule-marker-near) ---
+
+fn marker_near(
+    pattern: &str,
+    marker: &str,
+    window: usize,
+    scope: &str,
+    production_only: bool,
+) -> MeasureBuf {
+    measure(
+        "marker-near",
+        &format!(
+            "pattern={pattern},marker={marker},window={window},scope={scope},production_only={production_only}"
+        ),
+    )
+}
+
+fn safety(marker: &str, window: usize) -> MeasureBuf {
+    marker_near("unsafe {", marker, window, "src/**", true)
+}
+
+#[test]
+fn a_wider_window_is_a_loosening_and_a_narrower_one_is_not() {
+    let old = safety("SAFETY:", 2);
+    assert_eq!(
+        knobs(&old, &safety("SAFETY:", 5)),
+        ["window widened: window 2 -> 5"]
+    );
+    assert_eq!(
+        knobs(&old, &safety("SAFETY:", 3)),
+        ["window widened: window 2 -> 3"]
+    );
+    assert!(knobs(&old, &safety("SAFETY:", 1)).is_empty());
+    assert!(knobs(&old, &safety("SAFETY:", 0)).is_empty());
+    assert!(knobs(&old, &old).is_empty());
+}
+
+#[test]
+fn a_marker_that_is_not_an_extension_of_the_old_one_is_a_loosening() {
+    let old = safety("SAFETY:", 2);
+    // Другой текст, короче, другой регистр, сдвиг: комментарий, годный новой пометке, старой
+    // может не нести.
+    for (new, shown) in [
+        ("JUSTIFIED:", "`SAFETY:` -> `JUSTIFIED:`"),
+        ("SAFETY", "`SAFETY:` -> `SAFETY`"),
+        ("safety:", "`SAFETY:` -> `safety:`"),
+        ("AFETY:", "`SAFETY:` -> `AFETY:`"),
+    ] {
+        assert_eq!(
+            knobs(&old, &safety(new, 2)),
+            [format!("marker changed: {shown}")],
+            "{new}"
+        );
+    }
+    // Пометка, содержащая прежнюю, годна лишь тем комментариям, что годны и прежней: строже.
+    for stricter in [
+        "SAFETY: invariant",
+        "SAFETY::",
+        "x SAFETY: y",
+        "SAFETY:SAFETY:",
+    ] {
+        assert!(knobs(&old, &safety(stricter, 2)).is_empty(), "{stricter}");
+    }
+}
+
+/// Направление смены пометки доказано, а не угадано: пометка, не вызывающая ручку, принимает
+/// только комментарии, которые принимала прежняя. Сверка с перебором на малом алфавите.
+#[test]
+fn a_marker_change_without_a_knob_never_accepts_more_comments() {
+    const MARKERS: [&str; 7] = ["a", "b", "aa", "ab", "ba", "bb", "aba"];
+    let mut texts = vec![String::new()];
+    for _ in 0..5 {
+        let longer: Vec<String> = texts
+            .iter()
+            .flat_map(|t| ['a', 'b', ' '].map(|c| format!("{t}{c}")))
+            .collect();
+        texts.extend(longer);
+        texts.sort();
+        texts.dedup();
+    }
+    for old in MARKERS {
+        for new in MARKERS {
+            if !knobs(&safety(old, 2), &safety(new, 2)).is_empty() {
+                continue;
+            }
+            for text in &texts {
+                assert!(
+                    !text.contains(new) || text.contains(old),
+                    "`{old}` -> `{new}` has no knob but accepts `{text}`"
+                );
+            }
+        }
+    }
+    // Контроль перебора: смена без ручки есть, и ручка есть там, где принято бы больше.
+    assert!(knobs(&safety("a", 2), &safety("ab", 2)).is_empty());
+    assert!(!knobs(&safety("ab", 2), &safety("a", 2)).is_empty());
+}
+
+#[test]
+fn the_pattern_of_a_marker_rule_follows_the_forbidden_pattern_rule() {
+    let old = safety("SAFETY:", 2);
+    let with = |pattern: &str| marker_near(pattern, "SAFETY:", 2, "src/**", true);
+    assert_eq!(
+        knobs(&old, &with("unsafe fn")),
+        ["pattern changed: `unsafe{` -> `unsafe fn`"]
+    );
+    assert_eq!(
+        knobs(&old, &with("unsafe {}")),
+        ["pattern changed: `unsafe{` -> `unsafe{}`"]
+    );
+    // Короче или то же самое — ловит не меньше.
+    for stricter in ["unsafe", "unsafe{", "{", "unsafe  {"] {
+        assert!(knobs(&old, &with(stricter)).is_empty(), "{stricter}");
+    }
+}
+
+#[test]
+fn the_scope_and_the_flag_of_a_marker_rule_follow_the_forbidden_pattern_rule() {
+    let old = marker_near(
+        "unsafe {",
+        "SAFETY:",
+        2,
+        "src/ffi/**;!src/ffi/gen/**",
+        false,
+    );
+    let with = |scope: &str, production_only: bool| {
+        marker_near("unsafe {", "SAFETY:", 2, scope, production_only)
+    };
+    assert_eq!(
+        knobs(&old, &with("src/ffi/**;src/io/**;!src/ffi/gen/**", false)),
+        ["scope widened: added `src/io/**`"]
+    );
+    assert_eq!(
+        knobs(&old, &with("src/ffi/**", false)),
+        ["scope widened: removed the exclusion `src/ffi/gen/**`"]
+    );
+    assert!(knobs(
+        &old,
+        &with("src/ffi/**;!src/ffi/gen/**;!src/ffi/old/**", false)
+    )
+    .is_empty());
+    assert_eq!(
+        knobs(&old, &with("src/ffi/a.rs;!src/ffi/gen/**", false)),
+        ["scope widened: added `src/ffi/a.rs`"]
+    );
+    assert_eq!(
+        knobs(&old, &with("src/ffi/**;!src/ffi/gen/**", true)),
+        ["production_only enabled: false -> true"]
+    );
+    assert!(knobs(&with("src/ffi/**", true), &with("src/ffi/**", false)).is_empty());
+}
+
+#[test]
+fn every_loosened_parameter_of_a_marker_rule_is_named_in_schema_order() {
+    let old = marker_near("unsafe {", "SAFETY:", 2, "src/ffi/**", false);
+    let new = marker_near("unsafe fn", "JUSTIFIED:", 4, "src/**", true);
+    let names: Vec<&str> = old.loosened_by(&new).into_iter().map(|l| l.knob).collect();
+    assert_eq!(
+        names,
+        [
+            "pattern changed",
+            "marker changed",
+            "window widened",
+            "scope widened",
+            "production_only enabled"
+        ]
+    );
+}
+
+#[test]
+fn a_marker_rule_and_a_forbidden_rule_are_different_measures() {
+    let marker = safety("SAFETY:", 2);
+    let forbidden = forbidden("unsafe {", "src/**", true);
+    assert_eq!(
+        knobs(&forbidden, &marker),
+        ["measure changed: forbidden-pattern -> marker-near"]
+    );
+    assert_eq!(
+        knobs(&marker, &forbidden),
+        ["measure changed: marker-near -> forbidden-pattern"]
+    );
+}

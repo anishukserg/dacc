@@ -4,7 +4,7 @@
 //! `#[cfg(test)]` никогда не выходит за ограждающую группу скобок, поэтому `cfg(test)` на поле
 //! структуры не съедает остаток файла.
 
-use crate::lexer::{tokenize, Tok, Token};
+use crate::lexer::{lex, Comment, Tok, Token};
 
 /// Итог разбора одного файла.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,11 +43,13 @@ pub(crate) fn test_path(rel_path: &str) -> bool {
     parts.contains(&"tests") || name == "tests.rs" || name.ends_with("_tests.rs")
 }
 
-/// Файл, разобранный целиком: итог разбора, токены и пометка токенов тестового кода.
+/// Файл, разобранный целиком: итог разбора, токены, комментарии и пометка токенов тестового кода.
 pub(crate) struct Parsed<'a> {
     pub analysis: Analysis,
     /// Токены файла без комментариев; литералы — токены без содержимого.
     pub toks: Vec<Token<'a>>,
+    /// Комментарии файла в порядке следования; строка в комментарии — не токен.
+    pub comments: Vec<Comment<'a>>,
     /// `skip[i]` — токен `i` внутри элемента под `#[cfg(test)]`.
     skip: Vec<bool>,
 }
@@ -66,7 +68,7 @@ pub(crate) fn analyze(text: &str) -> Result<Analysis, String> {
 
 /// Полный разбор файла: то же, что `analyze`, и токены с пометкой тестового кода.
 pub(crate) fn parse_file(text: &str) -> Result<Parsed<'_>, String> {
-    let toks = tokenize(text)?;
+    let (toks, comments) = lex(text)?;
     let close = match_delims(&toks)?;
     let total = text.lines().count();
     let mut st = Scan {
@@ -91,6 +93,7 @@ pub(crate) fn parse_file(text: &str) -> Result<Parsed<'_>, String> {
     Ok(Parsed {
         analysis,
         toks,
+        comments,
         skip,
     })
 }

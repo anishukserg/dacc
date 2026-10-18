@@ -1,6 +1,6 @@
 //! Проверка крейта и строгий двусторонний храповик (§5).
 
-use crate::forbidden::Forbidden;
+use crate::judge::Judge;
 use crate::measure::{MeasureBuf, MeasureOf};
 use crate::project::{AllowEntry, Rule};
 use crate::scan::{parse_file, test_path, Analysis};
@@ -39,8 +39,9 @@ impl Verdict {
 struct Source {
     rel: String,
     analysis: Analysis,
-    /// Строки вхождений по правилам (индекс — как у списка правил); `None` — правило с шаблоном
-    /// этот файл не смотрит (вне области, тестовый при `production_only`) или это не такое правило.
+    /// Строки нарушений по правилам (индекс — как у списка правил): вхождения запрещённого шаблона
+    /// или вхождения шаблона без пометки; `None` — правило с шаблоном этот файл не смотрит (вне
+    /// области, тестовый при `production_only`) или это не такое правило.
     hits: Vec<Option<Vec<usize>>>,
 }
 
@@ -75,10 +76,10 @@ pub fn check_crate(
     }
     // Меры с шаблоном разбираются один раз на правило. Негодная мера (правило собрано руками, а не
     // разбором проекции) — ошибка, а не молчаливый пропуск проверки.
-    let mut judges: Vec<Option<Forbidden>> = Vec::with_capacity(rules.len());
+    let mut judges: Vec<Option<Judge>> = Vec::with_capacity(rules.len());
     let mut unusable = BTreeSet::new();
     for rule in rules {
-        match Forbidden::compile(&rule.measure) {
+        match Judge::compile(&rule.measure) {
             Ok(judge) => judges.push(judge),
             Err(error) => {
                 errors.push(format!(
@@ -276,11 +277,7 @@ fn walk(
     }
 }
 
-fn read_source(
-    crate_dir: &Path,
-    rel: &str,
-    judges: &[Option<Forbidden>],
-) -> Result<Source, String> {
+fn read_source(crate_dir: &Path, rel: &str, judges: &[Option<Judge>]) -> Result<Source, String> {
     let text = fs::read_to_string(crate_dir.join(rel)).map_err(|e| {
         format!(
             "cannot read file ({:?}) — fix permissions or encoding",
@@ -310,7 +307,7 @@ fn read_source(
 fn violations(
     index: usize,
     rule: &Rule,
-    judge: Option<&Forbidden>,
+    judge: Option<&Judge>,
     sources: &[Source],
 ) -> Vec<Violation> {
     let mut out = Vec::new();
@@ -330,7 +327,7 @@ fn violations(
 fn violation_of(
     measure: &MeasureBuf,
     index: usize,
-    judge: Option<&Forbidden>,
+    judge: Option<&Judge>,
     s: &Source,
 ) -> Option<(usize, String)> {
     let name = s.rel.rsplit('/').next().unwrap_or("");
@@ -358,7 +355,7 @@ fn violation_of(
             let n = a.pub_mods;
             (root && n > max).then(|| (n, format!("{n} `pub mod` declarations, max {max}")))
         }
-        MeasureOf::ForbiddenPattern { .. } => {
+        MeasureOf::ForbiddenPattern { .. } | MeasureOf::MarkerNear { .. } => {
             let lines = s.hits.get(index)?.as_ref()?;
             if lines.is_empty() {
                 return None;

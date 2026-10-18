@@ -1,0 +1,96 @@
+//! Меры, которые судят вхождения шаблона лексем в файлах области, и то, что у них общее
+//! (решение 68): область, `production_only`, строки нарушений в сообщении.
+//!
+//! [`Judge`] — разобранная мера такого рода, разобранная один раз на правило, а не на файл. Мера
+//! файла у каждого судьи — число нарушений (вхождений), поэтому известный долг записывается
+//! числом и подчиняется одному храповику (`check.rs`). Новая мера с шаблоном добавляет вариант
+//! сюда и модуль рядом с `forbidden.rs` и `marker.rs`.
+
+use crate::forbidden::Forbidden;
+use crate::glob::Scope;
+use crate::marker::Marker;
+use crate::measure::MeasureBuf;
+use crate::scan::Parsed;
+
+/// Сколько номеров строк называет сообщение, прежде чем свернуть остаток.
+const NAMED_LINES: usize = 10;
+
+/// Область меры и ограничение тестовым кодом: какие файлы мера смотрит.
+pub(crate) struct Scoped {
+    scope: Scope,
+    production_only: bool,
+}
+
+impl Scoped {
+    pub(crate) fn new(scope: &[String], production_only: bool) -> Result<Scoped, String> {
+        Ok(Scoped {
+            scope: Scope::parse(scope)?,
+            production_only,
+        })
+    }
+
+    /// Не искать в тестовом коде.
+    pub(crate) fn production_only(&self) -> bool {
+        self.production_only
+    }
+
+    /// Мера смотрит файл `rel` (от каталога крейта): он в области и не тестовый при
+    /// `production_only`.
+    pub(crate) fn sees(&self, rel: &str, test_path: bool, file: &Parsed<'_>) -> bool {
+        self.scope.contains(rel)
+            && !(self.production_only && (test_path || file.analysis.whole_file_test))
+    }
+}
+
+/// «line 3», «lines 2, 5» и «lines 2, …, 11, and 2 more»: строки нарушений в сообщении.
+pub(crate) fn lines_phrase(lines: &[usize]) -> String {
+    let named: Vec<String> = lines
+        .iter()
+        .take(NAMED_LINES)
+        .map(usize::to_string)
+        .collect();
+    let more = lines.len().saturating_sub(NAMED_LINES);
+    let (noun, tail) = (
+        if lines.len() == 1 { "line" } else { "lines" },
+        if more > 0 {
+            format!(", and {more} more")
+        } else {
+            String::new()
+        },
+    );
+    format!("{noun} {}{tail}", named.join(", "))
+}
+
+/// Разобранная мера, которая судит вхождения шаблона.
+pub(crate) enum Judge {
+    Forbidden(Forbidden),
+    Marker(Marker),
+}
+
+impl Judge {
+    /// `Ok(None)` — мера не судит вхождения шаблона; ошибка — параметры не разбираются (правило,
+    /// собранное руками, а не разбором проекции).
+    pub(crate) fn compile(measure: &MeasureBuf) -> Result<Option<Judge>, String> {
+        if let Some(judge) = Forbidden::compile(measure)? {
+            return Ok(Some(Judge::Forbidden(judge)));
+        }
+        Ok(Marker::compile(measure)?.map(Judge::Marker))
+    }
+
+    /// Строки нарушений в файле `rel` (от каталога крейта). `None` — правило файл не смотрит:
+    /// он вне области либо тестовый при `production_only`. `Some(пусто)` — смотрит, нарушений нет.
+    pub(crate) fn hits(&self, rel: &str, test_path: bool, file: &Parsed<'_>) -> Option<Vec<usize>> {
+        match self {
+            Judge::Forbidden(judge) => judge.hits(rel, test_path, file),
+            Judge::Marker(judge) => judge.hits(rel, test_path, file),
+        }
+    }
+
+    /// Описание нарушения для вердикта: шаблон и строки.
+    pub(crate) fn describe(&self, lines: &[usize]) -> String {
+        match self {
+            Judge::Forbidden(judge) => judge.describe(lines),
+            Judge::Marker(judge) => judge.describe(lines),
+        }
+    }
+}

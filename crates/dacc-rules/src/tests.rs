@@ -7,7 +7,7 @@ use crate::{
     AllowEntry, Measure, MeasureBuf, MeasureSchema, Rule, PROJECTION_HEADER,
 };
 
-const ALL: [Measure; 6] = [
+const ALL: [Measure; 7] = [
     Measure::FileLines {
         limit: 500,
         test_limit: 1000,
@@ -19,6 +19,13 @@ const ALL: [Measure; 6] = [
     Measure::ForbiddenPattern {
         pattern: "std::env::var",
         scope: &["src/**", "!src/gen/**"],
+        production_only: true,
+    },
+    Measure::MarkerNear {
+        pattern: "unsafe {",
+        marker: "SAFETY:",
+        window: 2,
+        scope: &["src/**"],
         production_only: true,
     },
 ];
@@ -41,7 +48,8 @@ fn kinds_are_the_projection_names() {
             "no-part-files",
             "test-locality",
             "pub-mod-count",
-            "forbidden-pattern"
+            "forbidden-pattern",
+            "marker-near"
         ]
     );
 }
@@ -59,6 +67,10 @@ fn every_measure_round_trips_through_kind_and_params() {
     assert_eq!(
         ALL[5].params(),
         "pattern=std::env::var,scope=src/**;!src/gen/**,production_only=true"
+    );
+    assert_eq!(
+        ALL[6].params(),
+        "pattern=unsafe {,marker=SAFETY:,window=2,scope=src/**,production_only=true"
     );
 }
 
@@ -85,6 +97,8 @@ fn every_measure_agrees_with_its_schema() {
 fn only_measures_with_a_scope_name_one() {
     assert_eq!(ALL[5].scope(), Some(vec!["src/**", "!src/gen/**"]));
     assert_eq!(buf(ALL[5]).scope(), Some(vec!["src/**", "!src/gen/**"]));
+    assert_eq!(ALL[6].scope(), Some(vec!["src/**"]));
+    assert_eq!(buf(ALL[6]).scope(), Some(vec!["src/**"]));
     for m in &ALL[..5] {
         assert_eq!(m.scope(), None, "{m:?}");
     }
@@ -95,6 +109,7 @@ fn only_measures_with_a_scope_name_one() {
 fn the_registry_form_is_copy_and_the_parsed_form_owns_its_text() {
     fn copy<T: Copy>(_: T) {}
     copy(ALL[5]);
+    copy(ALL[6]);
     const F: Measure = Measure::ForbiddenPattern {
         pattern: "Rc",
         scope: &["src/**"],
@@ -141,6 +156,13 @@ fn params_may_come_in_any_order() {
             "forbidden-pattern",
             "pattern=Rc,scope=src/**,production_only=false"
         )
+    );
+    assert_eq!(
+        MeasureBuf::parse(
+            "marker-near",
+            "window=2,production_only=true,scope=src/**,marker=SAFETY:,pattern=unsafe {"
+        ),
+        MeasureBuf::parse("marker-near", &ALL[6].params())
     );
 }
 
@@ -211,6 +233,7 @@ fn sample_rules() -> Vec<Rule> {
         "r-locality",
         "r-pub-mod",
         "r-env",
+        "r-safety",
     ]
     .iter()
     .zip(ALL)
@@ -232,8 +255,11 @@ fn rules_render_matches_the_spec_and_round_trips() {
         Some("r-file-size\tfile-lines\tlimit=500,test_limit=1000")
     );
     assert_eq!(lines.next(), Some("r-no-mod-rs\tno-mod-rs"));
-    assert!(text.ends_with(
+    assert!(text.contains(
         "r-env\tforbidden-pattern\tpattern=std::env::var,scope=src/**;!src/gen/**,production_only=true\n"
+    ));
+    assert!(text.ends_with(
+        "r-safety\tmarker-near\tpattern=unsafe {,marker=SAFETY:,window=2,scope=src/**,production_only=true\n"
     ));
     assert_eq!(parse_rules(&text), Ok(rules));
     assert_eq!(parse_rules(&render_rules(&[])), Ok(Vec::new()));
@@ -282,6 +308,8 @@ fn rules_reject_bad_lines_with_the_line_number() {
         ("r-a\tbogus\n", "unknown measure"),
         ("r-a\tforbidden-pattern\n", "line 1"),
         ("r-a\tforbidden-pattern\tpattern=Rc\n", "missing parameter"),
+        ("r-a\tmarker-near\n", "line 1"),
+        ("r-a\tmarker-near\tpattern=Rc\n", "missing parameter"),
         ("r-a\tno-mod-rs\nr-a\tno-part-files\n", "duplicate rule"),
         ("r-a\tno-mod-rs\n\nr-b\tno-mod-rs\n", "line 2"),
         ("r-a\tfile-lines\tlimit=1\n", "missing parameter"),

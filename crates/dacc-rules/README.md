@@ -8,8 +8,12 @@ never disagree.
   part files, inline test modules, `pub mod` count, and a forbidden token pattern
   (`ForbiddenPattern { pattern, scope, production_only }`: matched on lexer tokens outside
   comments and strings, in files selected by path globs, with known debt as a count per
-  file). It is `Copy` and can be built in a `const` context; the parsed form of a projection
-  is `MeasureBuf`, and `MeasureBuf::loosened_by` names what a change of a parameter loosens.
+  file), and a marker near a pattern (`MarkerNear { pattern, marker, window, scope,
+  production_only }`: every occurrence of the pattern needs a comment holding the marker text
+  within `window` lines before or after it; a marker in a string or an attribute does not
+  count; known debt is the count of unmarked occurrences per file). It is `Copy` and can be
+  built in a `const` context; the parsed form of a projection is `MeasureBuf`, and
+  `MeasureBuf::loosened_by` names what a change of a parameter loosens.
 - **`production_lines`** — an own lexer: strings, raw strings, characters and nested
   comments are skipped correctly, and items under `#[cfg(test)]` are not counted.
 - **`parse_rules` / `parse_allow`** — the `dacc.rules` and `dacc.allow` projections.

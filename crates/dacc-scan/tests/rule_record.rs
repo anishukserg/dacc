@@ -3,12 +3,13 @@
 //! `ALL_RULES`, а `rules::scan_rules` отдаёт данные для проекций.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use dacc_scan::rules::{scan_rules, ScannedKnown, ScannedRule};
 
-const ACTIVE: &str = "dacc_knowledge::adr!(status: DocStatus::Active,);";
-const WORK: &str = "dacc_work::work!(\"w-split-gate\", title: NonEmptyStr::new(\"x\"),);";
+#[path = "support/rule_fixture.rs"]
+mod rule_fixture;
+use rule_fixture::{assert_refused, emit, entry, fixture, rule, NO_MOD_RS};
 
 const FILE_SIZE: &str = r#"
 dacc_work::rule!("r-file-size",
@@ -28,56 +29,6 @@ dacc_work::rule!("r-file-size",
     ],
 );
 "#;
-
-const NO_MOD_RS: &str = r#"
-dacc_work::rule!("r-no-mod-rs",
-    origin: crate::adr::adr_direct_plan,
-    measure: dacc_rules::Measure::NoModRs,
-    known: &[],
-);
-"#;
-
-/// Реестр с каталогами записей; `rule/` создаётся, только если есть записи.
-fn fixture(tag: &str, rules: &[(&str, &str)]) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("dacc-scan-rule")
-        .join(format!("{tag}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
-    for dir in [
-        "adr",
-        "rfc",
-        "thrust",
-        "slice",
-        "work",
-        "obligation",
-        "limitation",
-        "upgrade",
-        "invariant",
-        "review",
-        "guarantee",
-        "level",
-        "admission",
-        "journal",
-        "out",
-    ] {
-        fs::create_dir_all(root.join(dir)).expect("каталог создан");
-    }
-    fs::write(root.join("adr/adr-direct-plan.rs"), ACTIVE).expect("решение записано");
-    fs::write(root.join("work/w-split-gate.rs"), WORK).expect("работа записана");
-    if !rules.is_empty() {
-        fs::create_dir_all(root.join("rule")).expect("каталог правил создан");
-    }
-    for (name, text) in rules {
-        fs::write(root.join("rule").join(name), text).expect("правило записано");
-    }
-    root
-}
-
-fn emit(root: &Path) -> Result<String, dacc_scan::ScanError> {
-    let out = root.join("out");
-    dacc_scan::emit_registry(root, &[], &out)?;
-    Ok(fs::read_to_string(out.join("plan.rs")).expect("plan.rs порождён"))
-}
 
 fn two_rules(tag: &str) -> PathBuf {
     fixture(
@@ -188,36 +139,6 @@ fn missing_or_empty_rule_dir_is_an_empty_registry() {
     fs::create_dir_all(empty.join("rule")).expect("пустой каталог создан");
     assert!(scan_rules(&empty).expect("пустой каталог").is_empty());
     emit(&empty).expect("реестр с пустым каталогом отвергнут");
-}
-
-/// Отказ называет файл правила и причину — и скан данных, и порождение.
-fn assert_refused(tag: &str, text: &str, reason: &str) {
-    let root = fixture(tag, &[("r-x.rs", text)]);
-    let file = root.join("rule/r-x.rs").display().to_string();
-    for (what, result) in [
-        ("scan_rules", scan_rules(&root).map(|_| String::new())),
-        ("emit_registry", emit(&root)),
-    ] {
-        let err = result.expect_err(&format!("{what}: негодное правило принято"));
-        let message = err.to_string();
-        assert!(message.contains(&file), "{what}: нет «{file}»: {message}");
-        assert!(
-            message.contains(reason),
-            "{what}: нет «{reason}»: {message}"
-        );
-    }
-}
-
-fn rule(measure: &str, known: &str) -> String {
-    format!(
-        "dacc_work::rule!(\"r-x\", origin: crate::adr::adr_direct_plan, measure: {measure}, known: &[{known}],);"
-    )
-}
-
-fn entry(path: &str, measure: &str, work: &str) -> String {
-    format!(
-        "dacc_work::Known {{ path: \"{path}\", measure: {measure}, discharge: dacc_work::DebtDischarge::ByWork(crate::work::{work}) }},"
-    )
 }
 
 const FILE_LINES: &str = "dacc_rules::Measure::FileLines { limit: 500, test_limit: 1000 }";

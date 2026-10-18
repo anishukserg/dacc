@@ -6,7 +6,8 @@
 //!
 //! - строка `dacc.allow` добавлена или её мера выросла;
 //! - параметр меры в `dacc.rules` вырос, мера сменилась или правило исчезло; у меры с шаблоном —
-//!   область шире, шаблон ловит меньше, `production_only` стал true (ручки называет мера,
+//!   область шире, шаблон ловит меньше, `production_only` стал true; у `MarkerNear` ещё окно
+//!   шире и пометка, не продолжающая прежнюю (ручки называет мера,
 //!   `dacc_rules::MeasureBuf::loosened_by`);
 //! - вызов `check_crate!(` пропал из корня члена рабочего пространства;
 //! - компонент переведён с `RulesEntry::Macro` на `RulesEntry::Exempt`;
@@ -266,7 +267,8 @@ fn allow_knobs(sides: &Sides, path: &str) -> Result<Vec<String>, String> {
 
 /// Правила `dacc.rules`: удалённые и с ослабленной мерой. Что в мере ослабляет правило, говорит
 /// сама мера (`MeasureBuf::loosened_by`): выросший предел, другой вид меры, область шире, шаблон,
-/// который ловит меньше, `production_only` из false в true.
+/// который ловит меньше, `production_only` из false в true, у `MarkerNear` — окно шире и другая
+/// пометка.
 fn rules_knobs(sides: &Sides, path: &str) -> Result<Vec<String>, String> {
     let read = |text: Option<String>| {
         dacc_rules::parse_rules(&text.unwrap_or_default())

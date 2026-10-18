@@ -287,3 +287,85 @@ fn emit_rules_refuses_a_bad_pattern_by_file_and_parameter() {
     );
     assert!(!repo.path("dacc.rules").exists());
 }
+
+/// Запись правила `MarkerNear` с одним долгом числом вхождений без пометки.
+fn marker_record(known_path: &str, count: usize) -> String {
+    format!(
+        "dacc_work::rule!(\"r-safety\",\n    origin: crate::adr::adr_direct_plan,\n    \
+         measure: dacc_rules::Measure::MarkerNear {{\n        pattern: \"unsafe {{\",\n        \
+         marker: \"SAFETY:\",\n        window: 2,\n        scope: &[\"src/**\", \"!src/gen/**\"],\n        \
+         production_only: true,\n    }},\n    \
+         known: &[\n        dacc_work::Known {{\n            path: \"{known_path}\",\n            \
+         measure: {count},\n            discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_gate),\n        \
+         }},\n    ],\n);\n"
+    )
+}
+
+/// Правило с пометкой порождается строкой с типизированными значениями (число окна, текст
+/// пометки, список области, флаг); долг — числом вхождений без пометки в `dacc.allow` члена.
+/// Правка пометки, окна, шаблона, области или флага делает проекции устаревшими.
+#[test]
+fn emit_rules_writes_a_marker_rule_and_its_counts() {
+    let repo = rules_repo("emit-rules-marker");
+    repo.write(
+        "doc/rule/r-safety.rs",
+        &marker_record("crates/alpha/src/ffi.rs", 12),
+    );
+    let run = repo.tool(&["emit", "rules"]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert_eq!(
+        read(&repo, "dacc.rules"),
+        format!(
+            "{HEADER}r-file-size\tfile-lines\tlimit=500,test_limit=1000\n\
+             r-safety\tmarker-near\tpattern=unsafe {{,marker=SAFETY:,window=2,scope=src/**;!src/gen/**,production_only=true\n"
+        )
+    );
+    assert_eq!(
+        read(&repo, "crates/alpha/dacc.allow"),
+        format!("{HEADER}r-file-size\tsrc/big.rs\t1148\tw-split-gate\nr-safety\tsrc/ffi.rs\t12\tw-split-gate\n")
+    );
+    let check = repo.tool(&["emit", "rules", "--check"]);
+    assert_eq!(check.code, 0, "{}", check.output());
+    for (what, from, to) in [
+        ("pattern", "pattern: \"unsafe {\"", "pattern: \"unsafe fn\""),
+        ("marker", "marker: \"SAFETY:\"", "marker: \"JUSTIFIED:\""),
+        ("window", "window: 2", "window: 3"),
+        ("scope", "!src/gen/**", "!src/other/**"),
+        ("flag", "production_only: true", "production_only: false"),
+    ] {
+        let edited = marker_record("crates/alpha/src/ffi.rs", 12).replace(from, to);
+        assert_ne!(
+            edited,
+            marker_record("crates/alpha/src/ffi.rs", 12),
+            "{what}"
+        );
+        repo.write("doc/rule/r-safety.rs", &edited);
+        let stale = repo.tool(&["emit", "rules", "--check"]);
+        assert_eq!(stale.code, 1, "{what}: {}", stale.output());
+        assert!(
+            stale.output().contains("rules-stale"),
+            "{what}: {}",
+            stale.output()
+        );
+    }
+}
+
+/// Негодная пометка в записи останавливает порождение с именем файла и параметра `marker`.
+#[test]
+fn emit_rules_refuses_a_bad_marker_by_file_and_parameter() {
+    let repo = rules_repo("emit-rules-marker-bad");
+    for (name, marker) in [("empty", ""), ("delimiter", "// SAFETY:")] {
+        let bad = marker_record("crates/alpha/src/ffi.rs", 1)
+            .replace("marker: \"SAFETY:\"", &format!("marker: {marker:?}"));
+        repo.write("doc/rule/r-safety.rs", &bad);
+        let run = repo.tool(&["emit", "rules"]);
+        assert_eq!(run.code, 1, "{name}: {}", run.output());
+        assert!(run.output().contains("r-safety.rs"), "{}", run.output());
+        assert!(
+            run.output().contains("parameter `marker`"),
+            "{name}: {}",
+            run.output()
+        );
+        assert!(!repo.path("dacc.rules").exists(), "{name}");
+    }
+}

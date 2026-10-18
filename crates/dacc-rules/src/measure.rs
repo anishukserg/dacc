@@ -13,6 +13,7 @@
 //! веткой проверки в `check.rs` и веткой `loosened_by`.
 
 use crate::glob::Scope;
+use crate::marker::check_marker;
 use crate::params::{self, MeasureSchema, Value};
 use crate::pattern::Pattern;
 use std::fmt::Debug;
@@ -76,6 +77,22 @@ pub enum MeasureOf<S: Storage> {
         /// Не искать в тестовом коде (по определению лексера: `#[cfg(test)]`, `tests/`, …).
         production_only: bool,
     },
+    /// У каждого вхождения шаблона лексем в файлах области есть комментарий с пометкой в пределах
+    /// `window` строк до и после вхождения, включая его строки. Пометка — подстрока текста
+    /// комментария, а не строки; мера файла — число вхождений без пометки, и известный долг
+    /// записывается им же. Что считается комментарием и как считается близость — в `marker.rs`.
+    MarkerNear {
+        /// Шаблон лексем, у которого должна быть пометка, например `unsafe {`.
+        pattern: S::Str,
+        /// Текст пометки, например `SAFETY:`; ищется в тексте комментариев.
+        marker: S::Str,
+        /// Сколько строк до и после вхождения просматривается; `0` — только строки вхождения.
+        window: usize,
+        /// Шаблоны путей от корня крейта; `!` в начале — исключение.
+        scope: S::List,
+        /// Не требовать пометку в тестовом коде (по определению лексера).
+        production_only: bool,
+    },
 }
 
 /// Мера в виде записи реестра.
@@ -94,11 +111,12 @@ impl<S: Storage> MeasureOf<S> {
             MeasureOf::TestLocality => &params::TEST_LOCALITY,
             MeasureOf::PubModCount { .. } => &params::PUB_MOD_COUNT,
             MeasureOf::ForbiddenPattern { .. } => &params::FORBIDDEN_PATTERN,
+            MeasureOf::MarkerNear { .. } => &params::MARKER_NEAR,
         }
     }
 
     /// Имя меры в проекции: `file-lines`, `no-mod-rs`, `no-part-files`, `test-locality`,
-    /// `pub-mod-count`, `forbidden-pattern`.
+    /// `pub-mod-count`, `forbidden-pattern`, `marker-near`.
     pub const fn kind(&self) -> &'static str {
         self.schema().kind
     }
@@ -126,6 +144,25 @@ impl<S: Storage> MeasureOf<S> {
                 ),
                 Value::Flag(*production_only),
             ],
+            MeasureOf::MarkerNear {
+                pattern,
+                marker,
+                window,
+                scope,
+                production_only,
+            } => vec![
+                Value::Text(pattern.as_ref().to_owned()),
+                Value::Text(marker.as_ref().to_owned()),
+                Value::Num(*window),
+                Value::List(
+                    scope
+                        .as_ref()
+                        .iter()
+                        .map(|g| g.as_ref().to_owned())
+                        .collect(),
+                ),
+                Value::Flag(*production_only),
+            ],
         }
     }
 
@@ -134,7 +171,7 @@ impl<S: Storage> MeasureOf<S> {
     /// выбирает ни одного файла.
     pub fn scope(&self) -> Option<Vec<&str>> {
         match self {
-            MeasureOf::ForbiddenPattern { scope, .. } => {
+            MeasureOf::ForbiddenPattern { scope, .. } | MeasureOf::MarkerNear { scope, .. } => {
                 Some(scope.as_ref().iter().map(AsRef::as_ref).collect())
             }
             MeasureOf::FileLines { .. }
@@ -146,7 +183,8 @@ impl<S: Storage> MeasureOf<S> {
     }
 
     /// Параметры в формате проекции: `limit=500,test_limit=1000`, `max=22`,
-    /// `pattern=Rc,scope=src/**,production_only=true`; у мер без параметров — пустая строка.
+    /// `pattern=Rc,scope=src/**,production_only=true`, `pattern=unsafe {,marker=SAFETY:,window=2,
+    /// scope=src/**,production_only=true` (в одну строку); у мер без параметров — пустая строка.
     pub fn params(&self) -> String {
         self.schema().render(&self.to_values())
     }
@@ -191,18 +229,46 @@ impl MeasureOf<Owned> {
                 scope: scope.clone(),
                 production_only: *production_only,
             }),
+            (
+                "marker-near",
+                [Value::Text(pattern), Value::Text(marker), Value::Num(window), Value::List(scope), Value::Flag(production_only)],
+            ) => Ok(MeasureOf::MarkerNear {
+                pattern: pattern.clone(),
+                marker: marker.clone(),
+                window: *window,
+                scope: scope.clone(),
+                production_only: *production_only,
+            }),
             (kind, _) => Err(format!(
                 "measure `{kind}` cannot be built from its parameters: the schema and the measure disagree"
             )),
         }
     }
 
-    /// Проверка параметров, которую не выразить типом: шаблон лексем и область разбираются.
-    /// Проверяет и разбор проекции, и проверка крейта — правило, собранное руками, не обходит её.
+    /// Проверка параметров, которую не выразить типом: шаблон лексем, пометка и область
+    /// разбираются. Проверяет и разбор проекции, и проверка крейта — правило, собранное руками, не
+    /// обходит её.
     pub fn validate(&self) -> Result<(), String> {
-        if let MeasureOf::ForbiddenPattern { pattern, scope, .. } = self {
-            Pattern::parse(pattern).map_err(|e| format!("parameter `pattern`: {e}"))?;
-            Scope::parse(scope).map_err(|e| format!("parameter `scope`: {e}"))?;
+        match self {
+            MeasureOf::ForbiddenPattern { pattern, scope, .. } => {
+                Pattern::parse(pattern).map_err(|e| format!("parameter `pattern`: {e}"))?;
+                Scope::parse(scope).map_err(|e| format!("parameter `scope`: {e}"))?;
+            }
+            MeasureOf::MarkerNear {
+                pattern,
+                marker,
+                scope,
+                ..
+            } => {
+                Pattern::parse(pattern).map_err(|e| format!("parameter `pattern`: {e}"))?;
+                check_marker(marker).map_err(|e| format!("parameter `marker`: {e}"))?;
+                Scope::parse(scope).map_err(|e| format!("parameter `scope`: {e}"))?;
+            }
+            MeasureOf::FileLines { .. }
+            | MeasureOf::NoModRs
+            | MeasureOf::NoPartFiles
+            | MeasureOf::TestLocality
+            | MeasureOf::PubModCount { .. } => {}
         }
         Ok(())
     }

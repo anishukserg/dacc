@@ -101,6 +101,16 @@ impl Pattern {
     /// (по определению лексера); вхождение целиком лежит в искомой части файла и не мостит
     /// вырезанный элемент.
     pub(crate) fn occurrences(&self, file: &Parsed<'_>, production_only: bool) -> Vec<usize> {
+        self.spans(file, production_only)
+            .into_iter()
+            .map(|(first, _)| first)
+            .collect()
+    }
+
+    /// Строки (с 1) первого и последнего токена каждого вхождения: те же вхождения, что у
+    /// [`Pattern::occurrences`], вместе с концом. Вхождение, разбросанное по строкам, занимает
+    /// все строки между этими двумя.
+    pub(crate) fn spans(&self, file: &Parsed<'_>, production_only: bool) -> Vec<(usize, usize)> {
         let n = self.syms.len();
         let mut lines = Vec::new();
         let mut i = 0;
@@ -115,7 +125,7 @@ impl Pattern {
                 same && !(production_only && file.is_test(i + k))
             });
             if found {
-                lines.push(file.toks[i].line);
+                lines.push((file.toks[i].line, file.toks[i + n - 1].end));
                 i += n;
             } else {
                 i += 1;
