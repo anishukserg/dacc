@@ -25,7 +25,19 @@
 //! - порождённые файлы проекта: `derived_paths` из `dacc.toml` дерева родителя
 //!   приземляемого коммита. Читается из родителя, как записи проверок, поэтому
 //!   правка в самом коммите ничего не прощает, а новый путь — ручка ослабления
-//!   храповика (`loosening/derived_paths.rs`).
+//!   храповика (`loosening/derived_paths.rs`);
+//! - подъём точного пола атак: `dacc.toml` приземляемого коммита отличается от
+//!   `dacc.toml` проверенного только значением `doctest_floor`, и оно больше.
+//!   `work done` поднимает пол сам, когда это единственный отказ калитки
+//!   ([`crate::regen`]), уже после того, как проверяющий прочитал коммит с новыми
+//!   атаками; подъём — ужесточение, и обесценивать проверку ему нечем. Оба файла
+//!   разбираются как настройка и сравниваются по значениям, не по строкам
+//!   ([`floor_only_raised`]): иной ключ, пониженный или впервые заданный пол,
+//!   нечитаемый файл и правка без подъёма (комментарий, порядок строк) остаются
+//!   расхождением в `dacc.toml`. Комментарий и порядок строк при подъёме смысла
+//!   не несут и в сравнение не входят. В отличие от `derived_paths`, оба файла
+//!   читаются из деревьев коммитов, но прощается лишь равенство всех значений,
+//!   кроме подъёма, поэтому коммит не прощает себе ничего сверх него.
 //!
 //! Предел. Перебазирование на основу, которая сдвинулась в путях вне перечня
 //! (чужая работа изменила код), даёт расхождение: проверка не читала этого
@@ -47,6 +59,7 @@
 use crate::code::{self, Code};
 use crate::config::Config;
 use crate::git::{self, Repo};
+use crate::layout;
 use crate::record::{field_value, flat, record_fields, string_literal};
 use crate::work::short;
 
@@ -174,15 +187,51 @@ pub(crate) fn judge(repo: &Repo, commit: &str, text: &str, ignored: &Ignored) ->
             short(&reviewed)
         )));
     };
-    let differing: Vec<&String> = changed.iter().filter(|p| !ignored.covers(p)).collect();
+    let mut differing: Vec<&String> = changed.iter().filter(|p| !ignored.covers(p)).collect();
+    if differing.iter().any(|path| *path == layout::CONFIG)
+        && floor_only_raised(
+            &Config::read_tree(&repo.root, &reviewed),
+            &Config::read_tree(&repo.root, commit),
+        )
+    {
+        differing.retain(|path| *path != layout::CONFIG);
+    }
     if differing.is_empty() {
         return Ok(());
     }
     Err(Gap::Stale(format!(
-        "reads commit {}, and the landed tree differs from it in {} (the review records, the journal and derived files are ignored)",
+        "reads commit {}, and the landed tree differs from it in {} (the review records, the journal, derived files and a raised doctest_floor are ignored)",
         short(&reviewed),
         named_paths(&differing)
     )))
+}
+
+/// `dacc.toml` приземляемого коммита (`landing`) отличается от `dacc.toml`
+/// проверенного (`reviewed`) только подъёмом точного `doctest_floor`.
+/// Нечитаемая настройка (`Err`) подъёмом не считается. Нет файла в дереве —
+/// умолчания, а их пол не точный: появление `dacc.toml` с полом подъёмом не
+/// считается тоже.
+///
+/// Сравнение — по значениям: `landing` равен `reviewed` с подставленным полом
+/// `landing`. Новое поле [`Config`] попадает в сравнение само (`PartialEq`
+/// выведен), а не перечнем ключей, который устарел бы молча. Побайтовое
+/// сравнение «всего, кроме строки пола» тоже безопасно, но считало бы
+/// расхождением комментарий и порядок строк, а разбор уже есть и строг (повтор
+/// ключа и неизвестный ключ — ошибка).
+pub(crate) fn floor_only_raised(
+    reviewed: &Result<Config, String>,
+    landing: &Result<Config, String>,
+) -> bool {
+    let (Ok(reviewed), Ok(landing)) = (reviewed, landing) else {
+        return false;
+    };
+    let same_but_floor = Config {
+        doctest_floor: landing.doctest_floor,
+        ..reviewed.clone()
+    };
+    reviewed.doctest_floor_exact
+        && landing.doctest_floor > reviewed.doctest_floor
+        && same_but_floor == *landing
 }
 
 /// Пути, в которых деревья коммитов различаются; `None` — git не прочитал.
@@ -319,6 +368,57 @@ mod tests {
         ] {
             assert!(!ignored.covers(counted), "{counted}");
         }
+    }
+
+    fn exact(floor: usize) -> Config {
+        Config {
+            doctest_floor: floor,
+            doctest_floor_exact: true,
+            ..Config::default()
+        }
+    }
+
+    #[test]
+    fn only_a_higher_exact_floor_is_forgiven() {
+        let raised = |before: Config, after: Config| floor_only_raised(&Ok(before), &Ok(after));
+        assert!(raised(exact(3), exact(4)));
+        assert!(raised(exact(0), exact(70)));
+        // Не подъём: тот же пол, пониженный пол.
+        assert!(!raised(exact(3), exact(3)));
+        assert!(!raised(exact(4), exact(3)));
+        // Пол не был точным: нижняя граница не ужесточается подъёмом, а ключ
+        // впервые заданный — иная правка настройки.
+        assert!(!raised(Config::default(), exact(25)));
+        // Подъём вместе с любой иной правкой остаётся расхождением.
+        for other in [
+            Config {
+                commit_rules: "иные правила".to_owned(),
+                ..exact(4)
+            },
+            Config {
+                derived_paths: vec!["gen".to_owned()],
+                ..exact(4)
+            },
+            Config {
+                debt_capacity: Some(9),
+                ..exact(4)
+            },
+            Config {
+                verification_capacity: 5,
+                ..exact(4)
+            },
+            Config {
+                regen_command: Some(vec!["true".to_owned()]),
+                ..exact(4)
+            },
+        ] {
+            assert!(!raised(exact(3), other.clone()), "{other:?}");
+        }
+        // Нечитаемая настройка с любой стороны подъёмом не считается.
+        let broken = || Err("dacc.toml: unknown key `x`".to_owned());
+        assert!(!floor_only_raised(&broken(), &Ok(exact(4))));
+        assert!(!floor_only_raised(&Ok(exact(3)), &broken()));
+        assert!(!floor_only_raised(&broken(), &broken()));
     }
 
     #[test]
