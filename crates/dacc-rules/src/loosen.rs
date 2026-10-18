@@ -30,6 +30,7 @@
 //!   в пометке нет перевода строки. Любая другая смена (другой текст, короче, другой регистр)
 //!   сравнению не поддаётся и считается мягче.
 
+use crate::build_scripts;
 use crate::edges;
 use crate::glob::widened;
 use crate::inventory::Mode;
@@ -170,6 +171,12 @@ impl MeasureBuf {
                     ..
                 },
             ) => edges::loosenings((from, to, kinds), (new_from, new_to, new_kinds)),
+            (
+                MeasureOf::BuildScripts { allowed },
+                MeasureOf::BuildScripts {
+                    allowed: new_allowed,
+                },
+            ) => build_scripts::widened(allowed, new_allowed),
             (MeasureOf::Acyclic { kinds }, MeasureOf::Acyclic { kinds: new_kinds }) => {
                 edges::narrowed(kinds, new_kinds).into_iter().collect()
             }

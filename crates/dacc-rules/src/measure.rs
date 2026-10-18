@@ -13,6 +13,7 @@
 //! веткой проверки в `check.rs` и веткой `loosened_by`.
 
 use crate::attr;
+use crate::build_scripts;
 use crate::edges;
 use crate::glob::Scope;
 use crate::inventory::Mode;
@@ -148,6 +149,14 @@ pub enum MeasureOf<S: Storage> {
         /// Виды `normal`, `build`, `dev`, рёбра которых образуют проверяемый граф; пусто — все.
         kinds: S::List,
     },
+    /// Build-скрипт разрешён только членам рабочего пространства, названным в `allowed`; у остальных
+    /// членов снимка `build=no`. Пустой перечень — build-скриптов нет ни у кого. Мера графа: её судит
+    /// скан реестра по снимку (`is_graph`), а не `check_crate`; области и долга нет — перечень сам
+    /// есть перечень разрешений. Имена и ослабление — в `build_scripts.rs`.
+    BuildScripts {
+        /// Имена пакетов членов, у которых build-скрипт разрешён.
+        allowed: S::List,
+    },
 }
 
 /// Мера в виде записи реестра.
@@ -172,6 +181,7 @@ impl<S: Storage> MeasureOf<S> {
             MeasureOf::LintsInherited => &params::LINTS_INHERITED,
             MeasureOf::BannedEdges { .. } => &params::BANNED_EDGES,
             MeasureOf::Acyclic { .. } => &params::ACYCLIC,
+            MeasureOf::BuildScripts { .. } => &params::BUILD_SCRIPTS,
         }
     }
 
@@ -245,6 +255,13 @@ impl<S: Storage> MeasureOf<S> {
                 ),
                 Value::Text(reason.as_ref().to_owned()),
             ],
+            MeasureOf::BuildScripts { allowed } => vec![Value::List(
+                allowed
+                    .as_ref()
+                    .iter()
+                    .map(|name| name.as_ref().to_owned())
+                    .collect(),
+            )],
             MeasureOf::Acyclic { kinds } => vec![Value::List(
                 kinds
                     .as_ref()
@@ -290,7 +307,8 @@ impl<S: Storage> MeasureOf<S> {
             | MeasureOf::RequiredAttr { .. }
             | MeasureOf::LintsInherited
             | MeasureOf::BannedEdges { .. }
-            | MeasureOf::Acyclic { .. } => None,
+            | MeasureOf::Acyclic { .. }
+            | MeasureOf::BuildScripts { .. } => None,
         }
     }
 
@@ -301,7 +319,10 @@ impl<S: Storage> MeasureOf<S> {
     pub const fn is_graph(&self) -> bool {
         matches!(
             self,
-            MeasureOf::LintsInherited | MeasureOf::BannedEdges { .. } | MeasureOf::Acyclic { .. }
+            MeasureOf::LintsInherited
+                | MeasureOf::BannedEdges { .. }
+                | MeasureOf::Acyclic { .. }
+                | MeasureOf::BuildScripts { .. }
         )
     }
 
@@ -378,6 +399,9 @@ impl MeasureOf<Owned> {
             ("acyclic", [Value::List(kinds)]) => Ok(MeasureOf::Acyclic {
                 kinds: kinds.clone(),
             }),
+            ("build-scripts", [Value::List(allowed)]) => Ok(MeasureOf::BuildScripts {
+                allowed: allowed.clone(),
+            }),
             (
                 "banned-edges",
                 [Value::Text(from), Value::Text(to), Value::List(kinds), Value::Text(reason)],
@@ -438,6 +462,7 @@ impl MeasureOf<Owned> {
                 reason,
             } => edges::check(from, to, kinds, reason)?,
             MeasureOf::Acyclic { kinds } => edges::check_kinds(kinds)?,
+            MeasureOf::BuildScripts { allowed } => build_scripts::check(allowed)?,
         }
         Ok(())
     }

@@ -21,6 +21,7 @@ pub mod attacks;
 mod component;
 mod graph;
 pub mod graph_attacks;
+pub mod graph_build_attacks;
 pub mod guarantee_attacks;
 mod intake;
 pub mod intake_attacks;
@@ -32,8 +33,8 @@ mod schema;
 pub use component::{Component, RulesEntry};
 pub use dacc_core::date::CalendarDate;
 pub use graph::{
-    edge_not_banned, graph_is_acyclic, lints_inherited_or_known, lints_known_still_needed, DepKind,
-    Lints,
+    build_allowance_needed, build_script_allowed, edge_not_banned, graph_is_acyclic,
+    lints_inherited_or_known, lints_known_still_needed, DepKind, Lints,
 };
 pub use intake::{
     due_not_before_opened, intakes_reconciled, Intake, IntakeKind, IntakeOutcome, KnowledgeRef,

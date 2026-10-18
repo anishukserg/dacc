@@ -153,6 +153,12 @@ pub(crate) const ACYCLIC: MeasureSchema = MeasureSchema {
     params: &[param("kinds", Ty::List)],
 };
 
+pub(crate) const BUILD_SCRIPTS: MeasureSchema = MeasureSchema {
+    variant: "BuildScripts",
+    kind: "build-scripts",
+    params: &[param("allowed", Ty::List)],
+};
+
 /// Все меры. Новая мера добавляется строкой здесь, вариантом `MeasureOf` и ветками проверки.
 pub const SCHEMA: &[MeasureSchema] = &[
     FILE_LINES,
@@ -167,6 +173,7 @@ pub const SCHEMA: &[MeasureSchema] = &[
     LINTS_INHERITED,
     BANNED_EDGES,
     ACYCLIC,
+    BUILD_SCRIPTS,
 ];
 
 /// Значение параметра.

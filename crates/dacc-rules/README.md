@@ -27,7 +27,10 @@ never disagree.
   forbidden in the listed kinds, an empty list is every kind; the reason is required; another
   graph measure, judged by the registry scan, with no known debt), and an acyclic member graph
   (`Acyclic { kinds }`: the graph of the workspace members over the dependencies of the listed
-  kinds has no cycle, an empty list is every kind; a graph measure too, with no known debt).
+  kinds has no cycle, an empty list is every kind; a graph measure too, with no known debt),
+  and build scripts only for named members (`BuildScripts { allowed }`: a member of the snapshot
+  with `build=yes` must be named in `allowed`, a named member without a build script is a stale
+  permission; an empty list allows none; the list is the permission, so no known debt).
   It is `Copy` and can be
   built in a `const` context; the parsed form of a projection is `MeasureBuf`, and
   `MeasureBuf::loosened_by` names what a change of a parameter loosens.

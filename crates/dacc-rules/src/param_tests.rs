@@ -33,7 +33,8 @@ fn the_schema_names_every_kind_once_with_its_parameters() {
             "pattern-inventory",
             "lints-inherited",
             "banned-edges",
-            "acyclic"
+            "acyclic",
+            "build-scripts"
         ]
     );
     // Инвентарь вхождений: параметры те же типы, что у запрещённого шаблона, и режим текстом.

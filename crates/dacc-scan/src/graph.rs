@@ -1,8 +1,9 @@
 //! Граф рабочего пространства в сборке реестра (решение 68, срез s-workspace-graph): записи
 //! `rule!` с мерами графа судятся по снимку `workspace.tsv`, а не крейтом — крейт видит только
 //! себя. Скан читает снимок и порождает утверждения `const _: () = assert!(…)`: на каждого члена
-//! (`LintsInherited`), на каждое ребро между двумя членами (`BannedEdges`, `graph/edges.rs`) или одно
-//! на весь граф (`Acyclic`, `graph/cycles.rs`); вычисляет их компилятор над записью правила
+//! (`LintsInherited`, `BuildScripts` — `graph/scripts.rs`), на каждое ребро между двумя членами
+//! (`BannedEdges`, `graph/edges.rs`) или одно на весь граф (`Acyclic`, `graph/cycles.rs`); вычисляет их
+//! компилятор над записью правила
 //! (`<ident>::RULE`), поэтому нарушение — ошибка E0080 сборки реестра, а не находка отдельной
 //! программы.
 //!
@@ -17,6 +18,7 @@
 
 mod cycles;
 mod edges;
+mod scripts;
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -52,6 +54,13 @@ pub(crate) fn check_known(
         MeasureOf::BannedEdges { .. } => match known.first() {
             Some(entry) => Err(fail(format!(
                 "a banned-edges rule has no known debt, found `{}`: remove the dependency, or narrow or remove the rule",
+                entry.path
+            ))),
+            None => Ok(()),
+        },
+        MeasureOf::BuildScripts { .. } => match known.first() {
+            Some(entry) => Err(fail(format!(
+                "a build-scripts rule has no known debt, found `{}`: the allowed list is the list of permissions, add the member to it or remove its build script",
                 entry.path
             ))),
             None => Ok(()),
@@ -104,6 +113,9 @@ pub(crate) fn emit_checks(registry_dir: &Path, rules: &[ScannedRule]) -> Result<
             MeasureOf::BannedEdges {
                 from, to, reason, ..
             } => edges::checks(rule, (&from, &to, &reason), &members, &snapshot, &mut out)?,
+            MeasureOf::BuildScripts { allowed } => {
+                scripts::checks(rule, &allowed, &members, &snapshot, &mut out)?
+            }
             MeasureOf::Acyclic { kinds } => {
                 cycles::checks(rule, &kinds, &members, &snapshot, &mut out)?
             }

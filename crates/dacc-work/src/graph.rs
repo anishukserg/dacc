@@ -118,6 +118,39 @@ pub const fn edge_not_banned(rule: &Rule, from: &str, to: &str, kind: DepKind) -
     true
 }
 
+/// Имя есть в перечне: сравнение целиком.
+const fn names_contain(list: &[&str], name: &str) -> bool {
+    let mut i = 0;
+    while i < list.len() {
+        if slug_eq(list[i], name) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Член соблюдает правило BuildScripts: у него нет build-скрипта либо он назван в перечне `allowed`.
+/// Имя сравнивается целиком. Суждение закрыто: правило с мерой другого вида не оправдывает никого.
+/// Скан порождает утверждение на каждого члена снимка.
+pub const fn build_script_allowed(rule: &Rule, member: &str, has_build_script: bool) -> bool {
+    let Measure::BuildScripts { allowed } = &rule.measure else {
+        return false;
+    };
+    !has_build_script || names_contain(allowed, member)
+}
+
+/// Разрешение члену ещё нужно: он не назван в перечне либо у него есть build-скрипт. Названный член
+/// без build-скрипта — устаревшее разрешение: храповик двусторонний, и пока оно в перечне, скрипт
+/// вернулся бы без ручки. Суждение закрыто, как у `build_script_allowed`. Скан порождает утверждение
+/// на каждого названного в перечне члена.
+pub const fn build_allowance_needed(rule: &Rule, member: &str, has_build_script: bool) -> bool {
+    let Measure::BuildScripts { allowed } = &rule.measure else {
+        return false;
+    };
+    has_build_script || !names_contain(allowed, member)
+}
+
 /// Вид входит в проверку правила: перечень пуст (все виды) или называет его.
 const fn kind_counts(kinds: &[&str], kind: DepKind) -> bool {
     if kinds.is_empty() {

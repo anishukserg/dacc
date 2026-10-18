@@ -95,6 +95,15 @@
 //! };
 //! assert_eq!(cycles.params(), "kinds=normal;build");
 //! assert!(cycles.is_graph());
+//!
+//! // Build-скрипты только у названных членов: у остальных членов снимка `build=no`. Пустой
+//! // список — build-скриптов нет ни у кого; перечень сам есть перечень разрешений, долга нет.
+//! let scripts = Measure::BuildScripts {
+//!     allowed: &["dacc-doc", "demo-doc"],
+//! };
+//! assert_eq!(scripts.kind(), "build-scripts");
+//! assert_eq!(scripts.params(), "allowed=dacc-doc;demo-doc");
+//! assert!(scripts.is_graph());
 //! assert_eq!(
 //!     edge.params(),
 //!     "from=dacc-core,to=dacc-cli,kinds=,reason=the core stays below the tool"
@@ -108,6 +117,9 @@
 mod attr;
 #[cfg(test)]
 mod attr_tests;
+mod build_scripts;
+#[cfg(test)]
+mod build_scripts_tests;
 mod check;
 mod edges;
 #[cfg(test)]

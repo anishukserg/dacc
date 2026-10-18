@@ -371,3 +371,75 @@ fn the_cycle_judgement_is_a_const_function() {
         &[("a", "b", DepKind::Normal), ("b", "a", DepKind::Normal)]
     ));
 }
+
+// --- BuildScripts ---
+
+fn scripts_rule(allowed: &'static [&'static str]) -> Rule {
+    rule(Measure::BuildScripts { allowed }, &[])
+}
+
+/// Член без build-скрипта правило не касается; с build-скриптом он должен быть назван в перечне.
+#[test]
+fn a_build_script_is_allowed_only_to_a_named_member() {
+    let rule = scripts_rule(&["dacc-doc", "demo-doc"]);
+    assert!(build_script_allowed(&rule, "dacc-doc", true));
+    assert!(build_script_allowed(&rule, "demo-doc", true));
+    assert!(!build_script_allowed(&rule, "dacc-cli", true));
+    // Без build-скрипта нарушать нечего, назван член или нет.
+    assert!(build_script_allowed(&rule, "dacc-cli", false));
+    assert!(build_script_allowed(&rule, "dacc-doc", false));
+}
+
+/// Имя сравнивается целиком, а не по префиксу или вхождению.
+#[test]
+fn the_name_is_compared_whole() {
+    let rule = scripts_rule(&["dacc-doc"]);
+    for name in ["dacc", "dacc-doc2", "dacc-do", "Dacc-doc", "xdacc-doc", ""] {
+        assert!(!build_script_allowed(&rule, name, true), "{name:?}");
+    }
+}
+
+/// Пустой перечень — build-скриптов нет ни у кого.
+#[test]
+fn an_empty_list_allows_no_build_script() {
+    let rule = scripts_rule(&[]);
+    assert!(!build_script_allowed(&rule, "dacc-doc", true));
+    assert!(build_script_allowed(&rule, "dacc-doc", false));
+}
+
+/// Двусторонний храповик: разрешение члену без build-скрипта устарело; разрешение члену, у которого
+/// он есть, и отсутствие разрешения — не устарели.
+#[test]
+fn an_allowance_for_a_member_without_a_script_is_stale() {
+    let rule = scripts_rule(&["dacc-doc"]);
+    assert!(!build_allowance_needed(&rule, "dacc-doc", false));
+    assert!(build_allowance_needed(&rule, "dacc-doc", true));
+    assert!(build_allowance_needed(&rule, "dacc-cli", false));
+    assert!(build_allowance_needed(&rule, "dacc-cli", true));
+}
+
+/// Закрытое суждение: правило с мерой другого вида не оправдывает никого.
+#[test]
+fn a_rule_of_another_measure_judges_no_build_script() {
+    let other = rule(Measure::LintsInherited, &[]);
+    for has in [true, false] {
+        assert!(!build_script_allowed(&other, "dacc-doc", has));
+        assert!(!build_allowance_needed(&other, "dacc-doc", has));
+    }
+}
+
+#[test]
+fn the_build_script_judgement_is_a_const_function() {
+    static RULE: Rule = Rule {
+        id: "r-scripts",
+        origin: AdrRef::__from_scan("adr-2026-068"),
+        measure: Measure::BuildScripts {
+            allowed: &["dacc-doc"],
+        },
+        known: &[],
+        inventory: &[],
+    };
+    const _: () = assert!(build_script_allowed(&RULE, "dacc-doc", true));
+    const _: () = assert!(build_script_allowed(&RULE, "dacc-cli", false));
+    const _: () = assert!(build_allowance_needed(&RULE, "dacc-doc", true));
+}

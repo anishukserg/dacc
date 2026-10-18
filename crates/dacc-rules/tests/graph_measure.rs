@@ -49,7 +49,10 @@ fn only_graph_measures_are_judged_by_the_registry_scan() {
     const CYCLES: Measure = Measure::Acyclic {
         kinds: &["normal", "build"],
     };
-    for graph in [Measure::LintsInherited, EDGE, CYCLES] {
+    const SCRIPTS: Measure = Measure::BuildScripts {
+        allowed: &["dacc-doc"],
+    };
+    for graph in [Measure::LintsInherited, EDGE, CYCLES, SCRIPTS] {
         assert!(graph.is_graph(), "{graph:?}");
         assert!(graph.to_buf().unwrap().is_graph(), "{graph:?}");
         assert_eq!(graph.scope(), None, "{graph:?}");

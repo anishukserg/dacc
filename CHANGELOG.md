@@ -164,6 +164,62 @@ around the block is yours.
   (or a wildcard) to every exhaustive match on dacc_rules::MeasureOf, and a rule
   that the scan sees with this measure needs dacc-work with
   dacc_work::edge_not_banned in the registry crate
+- `a rule! record can allow a build script only to named members of the
+  workspace snapshot: dacc_rules::Measure has a new variant BuildScripts {
+  allowed }, a graph measure (dacc_rules::MeasureOf::is_graph is true for it)
+  judged by the scan of the registry from doc/workspace.tsv when the registry
+  crate is compiled, not by check_crate!() and not by the gate step rules;
+  allowed is a list of package names of members, an empty list is legal and
+  means that nobody has a build script, the names are distinct and the order
+  does not matter; a member of the snapshot with build=yes that is not named in
+  allowed breaks the build of the registry crate with error E0080 and a message
+  that names the rule, the member and its manifest; the scan generates for every
+  member of the snapshot const _: () =
+  assert!(dacc_work::build_script_allowed(&r_<name>::RULE, "<member>",
+  <true|false>), "<message>"), where the fact is whether the snapshot gives the
+  member a build script, and for every name in allowed also const _: () =
+  assert!(dacc_work::build_allowance_needed(&r_<name>::RULE, "<member>",
+  <true|false>), "<message>"), so a name in allowed whose member has no build
+  script is a stale permission and breaks the build too (the ratchet is two-way
+  as for the other measures: without it a build script would return to that
+  member without a Dacc-Loosen); new public API: dacc_work::build_script_allowed
+  and dacc_work::build_allowance_needed (const functions over a rule record and
+  the facts of one member; the names are compared whole, and a record of another
+  measure is judged by neither: the judgement is closed) and the attacks of the
+  module dacc_work::graph_build_attacks; the list is the list of permissions, so
+  the measure has no known debt: a build-scripts rule with a known entry is
+  refused when the record is scanned; a name in allowed that is not a member of
+  the snapshot (a typo, a renamed or removed member) is refused when the
+  registry is built, and so is a registry that has the rule and no
+  doc/workspace.tsv or a snapshot with no members; the dacc.rules projection
+  gains the measure build-scripts with the single list parameter allowed (the
+  names are separated by a semicolon); a projection without the new measure is
+  read and written byte for byte as before and an older tool refuses a
+  dacc.rules with it as an unknown measure; the ratchet gains the knob allowed
+  widened for it: a name in allowed that the old rule did not have, one knob per
+  added name, besides the existing dacc.rules rule removed; removing a name,
+  reordering the names and adding the rule are free; check_crate skips the rule,
+  so Verdict::scope_files has no entry for it and the gate step rules never
+  reports rule-scope-empty for it`: to keep build scripts to a few members
+  create doc/rule/r-<name>.rs: dacc_work::rule!("r-build-scripts", origin:
+  crate::adr::adr_..., measure: dacc_rules::Measure::BuildScripts { allowed:
+  &["dacc-doc", "demo-doc"] }, known: &[]) and run cargo dacc emit rules;
+  allowed is written and the names are string literals (allowed: &[] allows no
+  build script at all), and the record is refused with the file and the
+  parameter when a name is not a package name or is listed twice; the rule needs
+  doc/workspace.tsv (run cargo dacc emit workspace first, cargo dacc commit and
+  work done do it themselves), reads the field build= of the snapshot (yes when
+  the member has a build script, no otherwise) and not the file build.rs, so a
+  manifest or a build.rs edit is seen after the snapshot is regenerated; the
+  build of the registry crate names the member (the rule r-build-scripts: the
+  member dacc-cli has a build script (build=yes) and is not named in allowed),
+  and the fix is to remove the build script, or to add the member to allowed,
+  which needs a Dacc-Loosen trailer; a member that loses its build script must
+  be removed from allowed in the same commit, because the stale permission
+  breaks the build (the rule r-build-scripts allows a build script for the
+  member dacc-doc, which has none); a build-scripts rule is one list, write one
+  record per project; Rust API: add a BuildScripts arm (or a wildcard) to every
+  exhaustive match on dacc_rules::MeasureOf
 - `the binding of a review to the reviewed tree no longer counts a raised exact
   doctest_floor as a divergence: when dacc.toml of the landing commit equals
   dacc.toml of the reviewed commit in every parsed value except doctest_floor,
