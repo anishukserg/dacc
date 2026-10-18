@@ -8,5 +8,5 @@ dacc_work::intake!("i-attack-count-flake",
     owner: crate::admission::a_maintainer,
     opened: date!(2026, 10, 18),
     due: date!(2026, 11, 15),
-    outcome: IntakeOutcome::Open,
+    outcome: IntakeOutcome::BecameWork(crate::work::w_attack_count_flake),
 );
