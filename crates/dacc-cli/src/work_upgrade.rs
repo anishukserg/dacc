@@ -60,7 +60,7 @@ fn in_range(record: &UpgradeRecord, from: Option<&str>, to: Option<&str>) -> boo
 
 /// Числовой ключ версии: `0.10.0` позже `0.7.0`. Нечисловой остаток
 /// компоненты (`1-rc1`) отбрасывается.
-fn version_key(version: &str) -> Vec<u64> {
+pub(crate) fn version_key(version: &str) -> Vec<u64> {
     version
         .split('.')
         .map(|part| {
@@ -71,16 +71,16 @@ fn version_key(version: &str) -> Vec<u64> {
 }
 
 /// Запись инструкции повышения версии, прочитанная из текста файла `u-*.rs`.
-struct UpgradeRecord {
-    to: String,
-    subject: String,
-    how: String,
+pub(crate) struct UpgradeRecord {
+    pub(crate) to: String,
+    pub(crate) subject: String,
+    pub(crate) how: String,
     /// Имя файла записи: порядок записей внутри выпуска.
     file: String,
 }
 
 impl UpgradeRecord {
-    fn parse(text: &str, file: &str) -> Option<UpgradeRecord> {
+    pub(crate) fn parse(text: &str, file: &str) -> Option<UpgradeRecord> {
         Some(UpgradeRecord {
             to: field_string(text, "to")?,
             subject: field_string(text, "subject")?,
@@ -91,7 +91,8 @@ impl UpgradeRecord {
 }
 
 /// Читает записи upgrade! из каталога; отсутствующий каталог — пустой реестр.
-fn read_upgrades(dir: &Path) -> Result<Vec<UpgradeRecord>, Refusal> {
+/// Порядок детерминирован: по версии выпуска, внутри выпуска — по имени файла.
+pub(crate) fn read_upgrades(dir: &Path) -> Result<Vec<UpgradeRecord>, Refusal> {
     let mut records = Vec::new();
     if !dir.is_dir() {
         return Ok(records);

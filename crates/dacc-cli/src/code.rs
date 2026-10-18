@@ -53,6 +53,8 @@ pub const WORKSPACE_NOT_READ: Code = "workspace-not-read";
 pub const RULES_STALE: Code = "rules-stale";
 pub const RULES_NOT_READ: Code = "rules-not-read";
 pub const RULE_PATH_NO_MEMBER: Code = "rule-path-no-member";
+pub const CHANGELOG_STALE: Code = "changelog-stale";
+pub const CHANGELOG_BLOCK: Code = "changelog-block";
 pub const PACKAGED_MARKER_IN_TREE: Code = "packaged-marker-in-tree";
 pub const RULE_SCOPE_EMPTY: Code = "rule-scope-empty";
 pub const DEBT_OVER_CAPACITY: Code = "debt-over-capacity";
@@ -220,6 +222,14 @@ pub const ALL: &[(&str, &str)] = &[
     (
         RULE_PATH_NO_MEMBER,
         "emit: a known debt path lies in no workspace member",
+    ),
+    (
+        CHANGELOG_STALE,
+        "emit: an upgrade-notes block of CHANGELOG.md differs from the upgrade! records",
+    ),
+    (
+        CHANGELOG_BLOCK,
+        "emit: CHANGELOG.md has no marked block for a release of the upgrade! records, or its markers are broken",
     ),
     (
         PACKAGED_MARKER_IN_TREE,

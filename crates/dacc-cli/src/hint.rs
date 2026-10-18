@@ -65,6 +65,8 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::RULES_STALE, Fix("cargo dacc emit rules")),
     (code::RULES_NOT_READ, No("a rule record cannot be read; the reason names the record to repair")),
     (code::RULE_PATH_NO_MEMBER, No("edit the rule record: a known debt path must lie in a workspace member")),
+    (code::CHANGELOG_STALE, Fix("cargo dacc emit changelog")),
+    (code::CHANGELOG_BLOCK, Derive(changelog_block)),
     (code::PACKAGED_MARKER_IN_TREE, Derive(packaged_marker)),
     (code::RULE_SCOPE_EMPTY, Derive(rule_scope_empty)),
     (code::DEBT_OVER_CAPACITY, Fix("discharge debt, or raise debt_capacity as a loosening with Dacc-Loosen")),
@@ -113,7 +115,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::REVIEW_NOT_INDEPENDENT, Fix("record a review! by a profile that satisfies the independence the message names against the author and the landing executor (Reviewer::Outside never counts), in a commit before the landing one, or land under another profile")),
     (code::REVIEW_OPEN_FINDINGS, Fix("resolve the open findings of the named review: change state: FindingState::Open to FindingState::Resolved { note: … } and commit it before the landing commit")),
     (code::REVIEW_UNBOUND, Fix("record a review! that names the commit the reviewer read: reviewed: Reviewed::Commit(CommitSha::new(\"<sha>\")) (a review without the field, or with Reviewed::Unbound, never counts for a landing); commit it before the landing commit")),
-    (code::REVIEW_STALE, Fix("the code changed after the review (or the named commit is gone): commit the code, have the reviewer read it and record a review! whose reviewed: names that commit, in a commit before the landing one; review records, the journal, derived files and a raised doctest_floor in dacc.toml (every other value equal) may differ")),
+    (code::REVIEW_STALE, Fix("the code changed after the review (or the named commit is gone): commit the code, have the reviewer read it and record a review! whose reviewed: names that commit, in a commit before the landing one; review records, the journal, derived files, a raised doctest_floor in dacc.toml (every other value equal) and the content of the CHANGELOG.md upgrade-notes blocks may differ")),
     (code::LOOSEN_SIGN_DONE, Fix("use cargo dacc commit and then cargo dacc work land when loosen_requires_signature is set")),
     (code::LOOSEN_UNSIGNED, Fix("sign the loosening commit (git commit --amend -S) and repeat the landing")),
     (code::NOTHING_TO_TAKE, No("every planned work is finished, claimed or in a closed slice; add works to the plan")),
@@ -282,6 +284,17 @@ fn rule_scope_empty(reason: &str) -> Option<String> {
     let rule = word_after(after, RULE)?;
     Some(format!(
         "the scope {scope} of {rule} matches no file: correct it or remove the rule"
+    ))
+}
+
+/// Исправление отказа о блоке заметок: выпуск без блока называется в тексте
+/// «CHANGELOG.md has no block for <версия>»; сломанные метки — общий совет.
+fn changelog_block(reason: &str) -> Option<String> {
+    let Some(version) = word_after(reason, "no block for ") else {
+        return Some("repair the marker lines of CHANGELOG.md: each `<!-- dacc:upgrade-notes <version> -->` is closed by `<!-- /dacc:upgrade-notes -->`, one block per version".to_owned());
+    };
+    Some(format!(
+        "add the release section of {version} to CHANGELOG.md with the lines `<!-- dacc:upgrade-notes {version} -->` and `<!-- /dacc:upgrade-notes -->`, then run cargo dacc emit changelog"
     ))
 }
 

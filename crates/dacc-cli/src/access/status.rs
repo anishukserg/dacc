@@ -13,7 +13,7 @@ use super::{records, scan_args};
 use crate::format::Format;
 use crate::work::{usage, Context, Refusal};
 use crate::work_context::Record;
-use crate::{claims, code, journal_tx, rules_emit, workspace};
+use crate::{changelog_emit, claims, code, journal_tx, rules_emit, workspace};
 use dacc_journal::Stage;
 use std::ffi::OsString;
 use std::fs;
@@ -138,6 +138,21 @@ fn stale(context: &Context) -> Stale {
                 }
             }
         }
+    }
+    match changelog_emit::fresh(&repo.root, &repo.config) {
+        Ok(Some(notes)) if notes.stale() => {
+            generated(
+                changelog_emit::FILE,
+                "is stale",
+                "cargo dacc emit changelog",
+            );
+        }
+        Err((_, problem)) => generated(
+            changelog_emit::FILE,
+            &format!("cannot be checked ({problem})"),
+            "cargo dacc emit changelog",
+        ),
+        _ => {}
     }
     if journal_tx::dirty_problem(repo).is_some() {
         let file = repo.config.journal_file();

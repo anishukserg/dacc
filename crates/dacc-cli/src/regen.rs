@@ -4,7 +4,8 @@
 //! а не отказывает; калитка остаётся строгим судьёй и сверяет свежесть, как
 //! прежде. `commit` и `work done` перед набором путей вызывают
 //! [`regenerate_derived`]: генераторы DACC (директивы `AGENTS.md`, снимок
-//! рабочего пространства, проекции правил) работают только над теми файлами,
+//! рабочего пространства, проекции правил, блоки Upgrade notes `CHANGELOG.md`)
+//! работают только над теми файлами,
 //! которые проект уже завёл, — проект, не пользующийся ими, их не получает.
 //! Файлы самого проекта (сайт, схемы) перепорождает его `regen_command` из
 //! `dacc.toml`: DACC не знает их имён, поэтому входят те, что команда тронула, —
@@ -25,7 +26,7 @@
 //! коммиту аргументом), глобального состояния нет.
 
 use crate::config::Config;
-use crate::{format, git, hint, layout, outcome, rules_emit, workspace};
+use crate::{changelog_emit, format, git, hint, layout, outcome, rules_emit, workspace};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
@@ -46,6 +47,7 @@ pub(crate) fn regenerate_derived(repo: &git::Repo, config: &Config) -> Vec<PathB
     workspace_snapshot(root, config, &mut changed);
     rule_projections(root, config, &mut changed);
     directives(root, config, &mut changed);
+    changelog(root, config, &mut changed);
     project_files(root, config, &mut changed);
     changed.sort();
     changed.dedup();
@@ -96,6 +98,15 @@ fn directives(root: &Path, config: &Config, changed: &mut Vec<PathBuf>) {
             &crate::access::directives(config),
             changed,
         );
+    }
+}
+
+/// Блоки Upgrade notes в `CHANGELOG.md` — если в нём есть размеченные блоки.
+/// Выпуск записей без блока генератор не чинит (раздел — проза): файл остаётся
+/// как был, и судит калитка.
+fn changelog(root: &Path, config: &Config, changed: &mut Vec<PathBuf>) {
+    if let Ok(Some(notes)) = changelog_emit::fresh(root, config) {
+        refresh(root, changelog_emit::FILE, &notes.fresh, changed);
     }
 }
 

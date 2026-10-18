@@ -147,13 +147,13 @@ pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
         command(
             "emit",
-            "all|workspace|rules [--check] [--format json]",
+            "all|workspace|rules|changelog [--check] [--format json]",
             true,
             Cost::Registry,
-            "write AGENTS.md, doc/workspace.tsv or the rule projections; --check only compares",
+            "write AGENTS.md, doc/workspace.tsv, the rule projections or the upgrade notes of CHANGELOG.md; --check only compares",
             access::run_emit,
         ),
-        &["all", "workspace", "rules"],
+        &["all", "workspace", "rules", "changelog"],
     ),
     command(
         "ls",

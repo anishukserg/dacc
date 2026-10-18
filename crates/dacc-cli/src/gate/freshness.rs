@@ -1,11 +1,11 @@
-//! Шаги 4, 5 и 6 калитки: свежесть порождаемых файлов. Все сверяют закоммиченный
+//! Шаги 4, 5, 6 и 7 калитки: свежесть порождаемых файлов. Все сверяют закоммиченный
 //! файл дерева с выводом генератора в самом процессе — та же сверка, что в
-//! `emit all --check`, `emit workspace --check` и `emit rules --check`. Нет файла — у шага нет
-//! предмета: он называется невыполненным, чтобы проект, не заводивший файл, не
-//! отказывал калитке.
+//! `emit all --check`, `emit workspace --check`, `emit rules --check` и
+//! `emit changelog --check`. Нет файла — у шага нет предмета: он называется
+//! невыполненным, чтобы проект, не заводивший файл, не отказывал калитке.
 
 use super::{Fail, Gate};
-use crate::{code, rules_emit};
+use crate::{changelog_emit, code, rules_emit};
 use std::fs;
 
 impl Gate {
@@ -84,6 +84,41 @@ impl Gate {
             return Err(Fail {
                 step: step(rules_emit::stale_message(&stale)),
                 refusal: code::RULES_STALE,
+                exit_code: 1,
+            });
+        }
+        self.passed += 1;
+        Ok(())
+    }
+
+    /// Шаг 7: размеченные блоки Upgrade notes в `CHANGELOG.md` дерева совпадают
+    /// с порождением `emit changelog` из записей `upgrade!`; выпуск записей без
+    /// блока и негодные метки — отказ с кодом `changelog-block`. Нет файла или
+    /// меток — у шага нет предмета.
+    pub(super) fn changelog(&mut self) -> Result<(), Fail> {
+        const STEP: &str = "changelog";
+        let step = |text: String| format!("{STEP}: {text}");
+        let notes =
+            changelog_emit::fresh(&self.tree, &self.config).map_err(|(refusal, text)| Fail {
+                step: step(text),
+                refusal,
+                exit_code: 1,
+            })?;
+        let Some(notes) = notes else {
+            println!(
+                "{STEP}: no marked upgrade-notes block in {} — step not run",
+                changelog_emit::FILE
+            );
+            self.skipped.push(STEP);
+            return Ok(());
+        };
+        if notes.stale() {
+            return Err(Fail {
+                step: step(format!(
+                    "{} is stale — run cargo dacc emit changelog",
+                    changelog_emit::FILE
+                )),
+                refusal: code::CHANGELOG_STALE,
                 exit_code: 1,
             });
         }

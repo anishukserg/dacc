@@ -20,7 +20,10 @@
 //! - объявленный уровень подсистемы в `level!` понижен или запись уровня
 //!   удалена (повышение свободно: калитка потребует выполненных требований);
 //! - `derived_paths` в `dacc.toml` получил путь, которого не было (различие в
-//!   нём больше не обесценивает проверку `review!`, привязанную к дереву).
+//!   нём больше не обесценивает проверку `review!`, привязанную к дереву);
+//! - размеченный блок Upgrade notes в `CHANGELOG.md` был в родителе, а в коммите
+//!   его нет (шаг калитки `changelog` судит выпуски не старше самого старого
+//!   блока, и снятый блок сужает, что судится; добавить блок свободно).
 //!
 //! Ужесточение свободно. Ослабляющий коммит несёт трейлер
 //! `Dacc-Loosen: <причина>`; без него (или с пустой причиной) — отказ
@@ -37,6 +40,7 @@
 //! который создаётся, судится без условий.
 
 mod admission;
+mod changelog;
 mod cutoff;
 mod debt_capacity;
 mod derived_paths;
@@ -221,6 +225,7 @@ fn knobs(dir: &Path, tree: &str, parent: &str, config: &Config) -> Result<Vec<St
     out.extend(admission::knobs(&sides, config, &changed));
     out.extend(intake::knobs(&sides, config, &changed));
     out.extend(level::knobs(&sides, config, &changed));
+    out.extend(changelog::knobs(&sides, &changed));
     if changed.iter().any(|path| path == crate::layout::CONFIG) {
         // Пол родителя, не заданный явно, — умолчание, а не принятый предел:
         // его первая явная запись ничего не снижает.

@@ -37,7 +37,15 @@
 //!   расхождением в `dacc.toml`. Комментарий и порядок строк при подъёме смысла
 //!   не несут и в сравнение не входят. В отличие от `derived_paths`, оба файла
 //!   читаются из деревьев коммитов, но прощается лишь равенство всех значений,
-//!   кроме подъёма, поэтому коммит не прощает себе ничего сверх него.
+//!   кроме подъёма, поэтому коммит не прощает себе ничего сверх него;
+//! - содержимое размеченных блоков Upgrade notes в `CHANGELOG.md`: `commit` и
+//!   `work done` перепорождают их из записей `upgrade!` уже после чтения
+//!   проверяющим ([`crate::changelog_emit`]). Деревья равны, если в обоих
+//!   заменить содержимое каждого блока пустотой, а метки оставить
+//!   ([`blocks_only_differ`]): проза вне блоков остаётся проверенным текстом,
+//!   снятая, сломанная или с иной версией метка — расхождение, а содержимое
+//!   блока — функция записей, которые сравниваются сами. Как и у подъёма пола,
+//!   оба состояния разбираются: файл, чьи метки не разобрать, расхождение.
 //!
 //! Предел. Перебазирование на основу, которая сдвинулась в путях вне перечня
 //! (чужая работа изменила код), даёт расхождение: проверка не читала этого
@@ -56,6 +64,7 @@
 //! проверяемым — то, что приземляется, равно названному, — но не доказывает
 //! чтения (как идентичности профилей в [`crate::independence`]).
 
+use crate::changelog_emit;
 use crate::code::{self, Code};
 use crate::config::Config;
 use crate::git::{self, Repo};
@@ -196,11 +205,16 @@ pub(crate) fn judge(repo: &Repo, commit: &str, text: &str, ignored: &Ignored) ->
     {
         differing.retain(|path| *path != layout::CONFIG);
     }
+    if differing.iter().any(|path| *path == changelog_emit::FILE)
+        && blocks_only_differ(repo, &reviewed, commit)
+    {
+        differing.retain(|path| *path != changelog_emit::FILE);
+    }
     if differing.is_empty() {
         return Ok(());
     }
     Err(Gap::Stale(format!(
-        "reads commit {}, and the landed tree differs from it in {} (the review records, the journal, derived files and a raised doctest_floor are ignored)",
+        "reads commit {}, and the landed tree differs from it in {} (the review records, the journal, derived files, a raised doctest_floor and the content of upgrade-notes blocks are ignored)",
         short(&reviewed),
         named_paths(&differing)
     )))
@@ -232,6 +246,21 @@ pub(crate) fn floor_only_raised(
     reviewed.doctest_floor_exact
         && landing.doctest_floor > reviewed.doctest_floor
         && same_but_floor == *landing
+}
+
+/// `CHANGELOG.md` коммитов `reviewed` и `landing` различается только
+/// содержимым размеченных блоков. Файл читается байт в байт (`git show` без
+/// обрезки); нет файла с любой стороны или метки не разобрать — расхождение.
+fn blocks_only_differ(repo: &Repo, reviewed: &str, landing: &str) -> bool {
+    let stripped = |rev: &str| {
+        let out = git::command(&repo.root)
+            .args(["show", &format!("{rev}:{}", changelog_emit::FILE)])
+            .output()
+            .ok()
+            .filter(|out| out.status.success())?;
+        changelog_emit::without_blocks(&String::from_utf8(out.stdout).ok()?)
+    };
+    matches!((stripped(reviewed), stripped(landing)), (Some(a), Some(b)) if a == b)
 }
 
 /// Пути, в которых деревья коммитов различаются; `None` — git не прочитал.

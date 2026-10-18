@@ -28,6 +28,7 @@ dacc_rules_macro::check_crate!();
 mod access;
 mod attributes;
 mod cause;
+mod changelog_emit;
 mod claims;
 mod code;
 mod commands;

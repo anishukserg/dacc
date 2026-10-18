@@ -42,6 +42,7 @@ impl Gate {
         self.workspace()?;
         self.rules_projections()?;
         self.rules()?;
+        self.changelog()?;
         self.intake_ttl()?;
         self.levels()?;
         // Команда проекта — до шагов cargo и вместо шести из них (решение 28).
