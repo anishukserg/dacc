@@ -62,8 +62,13 @@ pub(crate) fn run_on_parent(
             layout::MANIFEST
         )));
     }
+    // Замок выгрузки — от выгрузки родителя до удаления его дерева (работа
+    // w-gate-export-lock): параллельный процесс в этом каталоге git не подменит
+    // файлы, на которых идёт красный прогон.
+    let export = gate::ExportLock::acquire(repo)
+        .map_err(|problem| not_run(format!("parent tree is not prepared: {problem}")))?;
     let tree = repo.git_dir.join(RED_TREE);
-    let prepared = hooks::export_commit(repo, parent, &tree)
+    let prepared = hooks::export_commit(repo, parent, &tree, &export)
         .and_then(|()| overlay_tests(root, parent, commit, &tree));
     prepared.map_err(|problem| not_run(format!("parent tree is not prepared: {problem}")))?;
     let output = gate::cargo_command(&tree, &root.join(RED_TARGET))
@@ -72,6 +77,7 @@ pub(crate) fn run_on_parent(
         .stdin(Stdio::null())
         .output();
     let _ = fs::remove_dir_all(&tree);
+    drop(export);
     let output = output.map_err(|error| not_run(format!("cargo test did not start: {error}")))?;
     Ok(ParentRun {
         parent: parent.to_owned(),

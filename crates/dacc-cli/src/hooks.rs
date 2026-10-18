@@ -161,7 +161,18 @@ fn pre_commit() -> u8 {
     };
     let work = repo.git_dir.join(layout::COMMIT_TREE_DIR);
     let tree = work.join("tree");
-    if let Err(problem) = export_index(&repo.root, &work.join("stage"), &tree) {
+    // Замок выгрузки — от стирания каталога до конца калитки: второй хук в этом
+    // каталоге git не подменит файлы, на которых идут шаги (работа
+    // w-gate-export-lock). Замок сборки калитка берёт сама, позже.
+    let export = match gate::ExportLock::acquire(&repo) {
+        Ok(export) => export,
+        Err(problem) => {
+            eprintln!("pre-commit: {problem}");
+            crate::outcome::failed(crate::code::LOCK_NOT_ACQUIRED, &problem);
+            return 2;
+        }
+    };
+    if let Err(problem) = export_index(&repo.root, &work.join("stage"), &tree, &export) {
         eprintln!("pre-commit: {problem}");
         return 2;
     }
@@ -176,6 +187,7 @@ fn pre_commit() -> u8 {
         );
     }
     let (code, verdict, structured) = run_gate(&repo, &tree, proven.is_some(), hash.as_deref());
+    drop(export);
     if code != 0 {
         // Исход хука при `--format json`: шаг и код отказа калитки.
         if let Some((step, named)) = verdict.as_deref().and_then(crate::cause::gate_fail) {
@@ -208,7 +220,14 @@ fn pre_commit() -> u8 {
 /// Выгружает индекс коммита в `tree` через промежуточный `stage`.
 /// GIT_INDEX_FILE, выставленный git для хука, указывает на индекс коммита (при
 /// `commit --only` — временный), поэтому выгружается ровно дерево коммита.
-fn export_index(root: &Path, stage: &Path, tree: &Path) -> Result<(), String> {
+/// Каталоги выгрузки общие для процессов каталога git: ссылка на замок
+/// выгрузки — доказательство, что он взят.
+fn export_index(
+    root: &Path,
+    stage: &Path,
+    tree: &Path,
+    _held: &gate::ExportLock,
+) -> Result<(), String> {
     let _ = fs::remove_dir_all(stage);
     fs::create_dir_all(stage)
         .and_then(|()| fs::create_dir_all(tree))

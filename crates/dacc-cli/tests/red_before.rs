@@ -5,6 +5,8 @@
 mod common;
 
 use common::{Run, TempRepo};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::time::Instant;
 
 /// Библиотека до починки: значение единица.
@@ -111,6 +113,70 @@ fn a_test_red_on_the_parent_lands() {
         journal.contains("red_before = \"probe::value_is_two\""),
         "{journal}"
     );
+}
+
+/// Прокладка вместо `cargo`: пишет в `CALL_LOG` каталог запуска и наличие замка
+/// выгрузки, затем зовёт настоящий cargo из PATH без прокладки.
+const CARGO_WITNESS: &str = r#"#!/bin/sh
+printf '%s lock=%s\n' "$(pwd -P)" "$([ -e "$EXPORT_LOCK" ] && echo yes || echo no)" >> "$CALL_LOG"
+PATH="$ORIGINAL_PATH"
+exec cargo "$@"
+"#;
+
+/// Работа w-gate-export-lock: дерево родителя красного прогона и дерево
+/// приземления выгружаются и используются под замком выгрузки каталога git.
+/// Свидетель — cargo, запущенный в этих деревьях: замок при нём уже взят.
+#[test]
+fn the_parent_and_land_trees_are_exported_and_used_under_the_export_lock() {
+    let repo = defect_repo("red-before-export-lock", true);
+    repo.write(
+        "tests/probe.rs",
+        "#[test]\nfn value_is_two() {\n    assert_eq!(probe::value(), 2);\n}\n",
+    );
+    repo.write("src/lib.rs", LIB_AFTER);
+    repo.commit_work("[FIX](cli): значение двойка", "w-003");
+    let bin = repo.beside("bin");
+    fs::create_dir_all(&bin).expect("каталог прокладки");
+    let cargo = bin.join("cargo");
+    fs::write(&cargo, CARGO_WITNESS).expect("скрипт прокладки");
+    fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755)).expect("права прокладки");
+    let calls = repo.outside("cargo-calls.log", "");
+    let lock = repo.path(".git/dacc-export.lock");
+    let original = std::env::var("PATH").unwrap_or_default();
+    let path = format!("{}:{original}", bin.display());
+
+    let run = repo.tool_env(
+        &[
+            "work",
+            "land",
+            "w-003",
+            "--red-before",
+            "probe::value_is_two",
+        ],
+        &[
+            ("PATH", &path),
+            ("ORIGINAL_PATH", &original),
+            ("CALL_LOG", calls.to_str().unwrap()),
+            ("EXPORT_LOCK", lock.to_str().unwrap()),
+        ],
+    );
+
+    assert_eq!(run.code, 0, "{}", run.output());
+    let calls = fs::read_to_string(&calls).expect("журнал запусков cargo");
+    for tree in [".git/dacc-red-tree", ".git/dacc-gate/land"] {
+        let inside: Vec<&str> = calls
+            .lines()
+            .filter(|line| {
+                line.split_once(" lock=")
+                    .is_some_and(|(dir, _)| dir.ends_with(tree))
+            })
+            .collect();
+        assert!(!inside.is_empty(), "cargo не запускался в {tree}:\n{calls}");
+        assert!(
+            inside.iter().all(|line| line.ends_with(" lock=yes")),
+            "cargo в {tree} работает без замка выгрузки:\n{calls}"
+        );
+    }
 }
 
 /// Починка в тестовой опоре (работа w-red-before-support): вспомогательный

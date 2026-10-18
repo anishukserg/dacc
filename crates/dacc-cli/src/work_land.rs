@@ -103,10 +103,15 @@ pub(crate) fn full_gate_run(
     repo: &git::Repo,
     commit: &str,
 ) -> Result<(gate::Verdict, String), String> {
+    // Замок выгрузки — от стирания каталога до конца калитки (работа
+    // w-gate-export-lock): параллельное приземление в этом каталоге git не
+    // подменит файлы, на которых идут шаги. Замок сборки берёт сама калитка.
+    let export = gate::ExportLock::acquire(repo)?;
     let tree = repo.git_dir.join(layout::COMMIT_TREE_DIR).join("land");
-    hooks::export_commit(repo, commit, &tree)?;
+    hooks::export_commit(repo, commit, &tree, &export)?;
     let args = gate::land_args(&repo.root, commit, &tree);
     let (code, prose, structured) = gate::run_for_proof(&args, false);
+    drop(export);
     if code != 0 {
         return Err(prose);
     }

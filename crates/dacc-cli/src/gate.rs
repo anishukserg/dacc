@@ -26,6 +26,12 @@
 //! (`DACC_GATE_LOCK_WAIT` секунд, по умолчанию как у коммита); журнал атак с
 //! нарушенной структурой — отказ `attacks log is inconsistent`, а не число.
 //!
+//! Выгрузка дерева, на котором идёт прогон, тоже под замком (`dacc-export.lock`
+//! в каталоге git, работа w-gate-export-lock): замок выгрузки берётся раньше
+//! замка сборки и держится от выгрузки до конца прогона, чтобы два одновременных
+//! прогона в одном каталоге git не подменили друг другу файлы. Порядок замков и
+//! выбор места — в `export_lock`.
+//!
 //! Настройку (`dacc.toml`) калитка читает из проверяемого дерева, как
 //! `Cargo.toml` и `deny.toml`: оттуда берутся каталог журнала, манифест крейта
 //! документов, пол числа прошедших атакующих doctest и команда проекта
@@ -111,6 +117,7 @@ mod attacks_log;
 mod build_lock;
 pub(crate) mod call_scan;
 pub(crate) mod debt_capacity;
+mod export_lock;
 mod freshness;
 pub(crate) mod intake;
 mod journal;
@@ -141,6 +148,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub(crate) use self::export_lock::ExportLock;
 pub(crate) use self::runner::tree_command;
 pub use self::runner::{cargo_command, installed, read_lossy};
 pub use self::tree::read_external_names;

@@ -123,8 +123,17 @@ fn dependencies_pass(repo: &git::Repo, sha: &str) -> bool {
         eprintln!("pre-push: cargo-deny is not installed — cargo install cargo-deny --locked");
         return false;
     }
+    // Замок выгрузки держится до конца проверки: cargo-deny читает выгруженное
+    // дерево (работа w-gate-export-lock).
+    let export = match gate::ExportLock::acquire(repo) {
+        Ok(export) => export,
+        Err(problem) => {
+            eprintln!("pre-push: tree {short} not exported: {problem}");
+            return false;
+        }
+    };
     let tree = repo.git_dir.join(layout::PUSH_TREE);
-    if let Err(problem) = export_commit(repo, sha, &tree) {
+    if let Err(problem) = export_commit(repo, sha, &tree, &export) {
         eprintln!("pre-push: tree {short} not exported: {problem}");
         return false;
     }
@@ -165,8 +174,15 @@ fn dependencies_pass(repo: &git::Repo, sha: &str) -> bool {
 }
 
 /// Выгружает дерево коммита `sha` через временный индекс, не трогая индекс
-/// репозитория.
-pub(crate) fn export_commit(repo: &git::Repo, sha: &str, tree: &Path) -> Result<(), String> {
+/// репозитория. Каталог и индекс выгрузки общие для процессов каталога git:
+/// ссылка на замок выгрузки — доказательство, что он взят (работа
+/// w-gate-export-lock); держать его надо до конца работы на дереве.
+pub(crate) fn export_commit(
+    repo: &git::Repo,
+    sha: &str,
+    tree: &Path,
+    _held: &gate::ExportLock,
+) -> Result<(), String> {
     let index = repo.git_dir.join(layout::PUSH_INDEX);
     let _ = fs::remove_dir_all(tree);
     fs::create_dir_all(tree).map_err(|error| error.to_string())?;
