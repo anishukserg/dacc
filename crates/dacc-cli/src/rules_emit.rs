@@ -114,6 +114,7 @@ pub fn render(tree: &Path, config: &Config) -> Result<Fresh, Problem> {
         let mut built = Rule::new(rule.id.clone(), measure);
         built.members = rule.members.clone();
         built.scope = rule.scope.clone();
+        built.tests = rule.tests.clone();
         built
             .validate()
             .map_err(|problem| (code::RULES_NOT_READ, format!("{}: {problem}", rule.id)))?;

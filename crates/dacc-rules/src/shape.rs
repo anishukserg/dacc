@@ -3,19 +3,22 @@
 //! них нет; какие файлы мера смотрит, решает охват правила (`reach.rs`).
 
 use crate::measure::{MeasureBuf, MeasureOf};
-use crate::scan::{test_path, Analysis};
+use crate::scan::Analysis;
 
 /// Мера нарушения и его описание, если файл `rel` нарушает меру формы. `bytes` — размер файла как
-/// он лежит на диске; `analysis` — разбор файла. `None` — файл в порядке либо мера не меры формы.
+/// он лежит на диске; `analysis` — разбор файла; `test_path` — тестовый ли файл по пути с точки
+/// зрения этого правила (встроенная классификация и его `tests`, `Reach::is_test_path`). `None` —
+/// файл в порядке либо мера не меры формы.
 pub(crate) fn violation(
     measure: &MeasureBuf,
     rel: &str,
     bytes: usize,
     analysis: &Analysis,
+    test_path: bool,
 ) -> Option<(usize, String)> {
     let name = rel.rsplit('/').next().unwrap_or("");
     let a = analysis;
-    let test = test_path(rel) || a.whole_file_test;
+    let test = test_path || a.whole_file_test;
     match *measure {
         MeasureOf::FileLines { limit, test_limit } => {
             let (n, max, kind) = if test {

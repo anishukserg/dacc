@@ -230,6 +230,7 @@ mod tests {
             inventory: Vec::new(),
             members: Vec::new(),
             scope: Vec::new(),
+            tests: Vec::new(),
         };
         let out = emit_checks(Path::new("/no/such/registry"), &[rule]).unwrap();
         assert!(out.is_empty());

@@ -216,11 +216,11 @@ fn reach_the_measure_cannot_take_is_refused_with_the_reason() {
     }
 }
 
-/// Поля идут в порядке `origin`, `measure`, `known`, `inventory`, `members`, `scope`; необязательные
+/// Поля идут в порядке `origin`, `measure`, `known`, `inventory`, `members`, `scope`, `tests`; необязательные
 /// можно опустить. Другой порядок скан отказывает раньше компилятора, называя порядок.
 #[test]
 fn the_optional_fields_keep_their_documented_order() {
-    let reason = "in the order origin, measure, known, inventory, members, scope";
+    let reason = "in the order origin, measure, known, inventory, members, scope, tests";
     for (tag, fields) in [
         (
             "scope-first",

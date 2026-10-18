@@ -18,6 +18,7 @@ fn rule_with(known: &'static [Known]) -> Rule {
         inventory: &[],
         members: &[],
         scope: &[],
+        tests: &[],
     }
 }
 
@@ -213,4 +214,51 @@ fn the_optional_fields_fill_members_and_scope_and_default_the_rest() {
     assert!(reach_records::both::RULE.inventory.is_empty());
     assert_eq!(reach_records::inventory::RULE.inventory, [("a.rs", 1)]);
     assert_eq!(reach_records::inventory::RULE.members, ["core"]);
+}
+
+// --- тестовые пути в записи rule! (работа w-rule-test-paths) ---
+
+/// Поле `tests` необязательно, пишется последним, после `scope`, и по умолчанию пусто; записи
+/// без него собираются как раньше.
+mod tests_records {
+    use dacc_core::AdrRef;
+    use dacc_rules::Measure;
+
+    macro_rules! origin {
+        () => {
+            AdrRef::__from_scan("adr-2026-068")
+        };
+    }
+
+    const LINES: Measure = Measure::FileLines {
+        limit: 500,
+        test_limit: 1000,
+    };
+
+    pub mod only {
+        use super::*;
+        crate::rule!("r-tests", origin: origin!(), measure: LINES, known: &[],
+            tests: &["**/tests_*.rs", "**/*_tests/**"]);
+    }
+    pub mod all_fields {
+        use super::*;
+        crate::rule!("r-all", origin: origin!(), measure: LINES, known: &[],
+            inventory: &[], members: &["core"], scope: &["src/**"], tests: &["**/test_*.rs"],);
+    }
+}
+
+#[test]
+fn the_tests_field_fills_the_test_paths_and_defaults_to_empty() {
+    assert_eq!(
+        tests_records::only::RULE.tests,
+        ["**/tests_*.rs", "**/*_tests/**"]
+    );
+    assert!(tests_records::only::RULE.members.is_empty());
+    assert!(tests_records::only::RULE.scope.is_empty());
+    assert_eq!(tests_records::all_fields::RULE.tests, ["**/test_*.rs"]);
+    assert_eq!(tests_records::all_fields::RULE.scope, ["src/**"]);
+    // Записи прежнего вида тестовых путей не имеют.
+    assert!(reach_records::plain::RULE.tests.is_empty());
+    assert!(reach_records::both::RULE.tests.is_empty());
+    assert!(records::pinned::RULE.tests.is_empty());
 }

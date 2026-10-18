@@ -45,6 +45,10 @@ pub struct ScannedRule {
     /// Область у мер без собственной области: шаблоны путей от каталога члена; пусто — все файлы.
     /// У мер с собственной областью поле пусто, а область лежит в параметрах меры.
     pub scope: Vec<String>,
+    /// Тестовые пути: шаблоны путей от каталога члена, которые правило считает тестовыми вдобавок к
+    /// встроенным; только включающие, пусто — одна встроенная классификация. Поле принимают
+    /// `FileLines`, `TestLocality` и меры с шаблоном при `production_only`.
+    pub tests: Vec<String>,
 }
 
 /// Закрепление файла правилом `PatternInventory`.
@@ -163,7 +167,7 @@ fn parse_rule(
 
     let mut seen: HashSet<String> = HashSet::new();
     let (mut measure, mut known, mut pins) = (None, None, None);
-    let (mut members, mut scope) = (None, None);
+    let (mut members, mut scope, mut tests) = (None, None, None);
     for (name, value) in &fields {
         if !seen.insert(name.to_string()) {
             return Err(fail(format!("duplicate field `{name}`")));
@@ -175,6 +179,7 @@ fn parse_rule(
             "inventory" => pins = Some(value),
             "members" => members = Some(value),
             "scope" => scope = Some(value),
+            "tests" => tests = Some(value),
             other => return Err(fail(format!("unknown field `{other}` of rule!"))),
         }
     }
@@ -183,7 +188,7 @@ fn parse_rule(
             return Err(fail(format!("missing field `{field}` of rule!")));
         }
     }
-    if pins.is_some() || members.is_some() || scope.is_some() {
+    if pins.is_some() || members.is_some() || scope.is_some() || tests.is_some() {
         reach::check_order(&fields, &fail)?;
     }
     let (measure_kind, measure_params) = measure_of(measure.expect("checked"), &fail)?;
@@ -202,9 +207,13 @@ fn parse_rule(
         .map(|expr| reach::reach_list("scope", expr, &fail))
         .transpose()?
         .unwrap_or_default();
-    if !members.is_empty() || !scope.is_empty() {
+    let tests = tests
+        .map(|expr| reach::reach_list("tests", expr, &fail))
+        .transpose()?
+        .unwrap_or_default();
+    if !members.is_empty() || !scope.is_empty() || !tests.is_empty() {
         let buf = dacc_rules::MeasureBuf::parse(&measure_kind, &measure_params).map_err(fail)?;
-        reach::check_belonging(&buf, &members, &scope, &fail)?;
+        reach::check_belonging(&buf, (&members, &scope, &tests), &fail)?;
     }
     Ok(ScannedRule {
         id: id.to_owned(),
@@ -215,6 +224,7 @@ fn parse_rule(
         inventory,
         members,
         scope,
+        tests,
     })
 }
 
@@ -476,6 +486,7 @@ mod tests {
             inventory: Vec::new(),
             members: Vec::new(),
             scope: Vec::new(),
+            tests: Vec::new(),
         };
         let code = emit_checks(&[rule]);
         crate::tests::assert_no_swallowed_checks("rule checks", &code);
@@ -502,6 +513,7 @@ mod tests {
             inventory: Vec::new(),
             members: Vec::new(),
             scope: Vec::new(),
+            tests: Vec::new(),
         };
         let code = emit_checks(&[rule]);
         crate::tests::assert_no_swallowed_checks("debt checks", &code);

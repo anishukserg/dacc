@@ -7,10 +7,11 @@ use crate::reach;
 /// Первая строка обеих проекций.
 pub const PROJECTION_HEADER: &str = "# порождено cargo dacc emit rules — не править";
 
-/// Правило: идентификатор записи реестра, мера и охват (члены и область).
+/// Правило: идентификатор записи реестра, мера, охват (члены и область) и тестовые пути.
 ///
-/// Охват лежит в правиле, а не в мере (`reach.rs`): прежняя запись без него остаётся той же.
-/// Правило собирают [`Rule::new`] и `with_*`, а не литералом: поля охвата будут не последними.
+/// Охват и тестовые пути лежат в правиле, а не в мере (`reach.rs`): прежняя запись без них остаётся
+/// той же. Правило собирают [`Rule::new`] и `with_*`, а не литералом: поля правила будут не
+/// последними.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Rule {
@@ -24,16 +25,23 @@ pub struct Rule {
     /// собственной областью (`ForbiddenPattern`, `MarkerNear`, `PatternInventory`) область — параметр
     /// меры, и это поле пусто.
     pub scope: Vec<String>,
+    /// Шаблоны путей от каталога члена, которые правило считает тестовыми вдобавок к встроенным
+    /// (каталог `tests/`, `tests.rs`, `*_tests.rs`); только включающие. Пусто — одна встроенная
+    /// классификация. Поле принимают меры, различающие тесты (`FileLines`, `TestLocality` и меры с
+    /// шаблоном при `production_only`); остальные отказывают.
+    pub tests: Vec<String>,
 }
 
 impl Rule {
-    /// Правило без охвата: во всех членах, по всем файлам.
+    /// Правило без охвата и тестовых путей: во всех членах, по всем файлам, встроенная
+    /// классификация тестов.
     pub fn new(id: impl Into<String>, measure: MeasureBuf) -> Rule {
         Rule {
             id: id.into(),
             measure,
             members: Vec::new(),
             scope: Vec::new(),
+            tests: Vec::new(),
         }
     }
 
@@ -51,12 +59,20 @@ impl Rule {
         self
     }
 
-    /// Проверка параметров меры и охвата тем же кодом, что читает проекцию: шаблон, пометка,
-    /// область и атрибут разбираются; члены названы как пакеты и не повторяются; область есть только
-    /// у мер файлов, члены — только у мер, что судят крейт.
+    /// То же правило с тестовыми путями `tests` вдобавок к встроенным. Не проверяет шаблоны.
+    #[must_use]
+    pub fn with_tests(mut self, tests: &[&str]) -> Rule {
+        self.tests = tests.iter().map(|g| (*g).to_owned()).collect();
+        self
+    }
+
+    /// Проверка параметров меры, охвата и тестовых путей тем же кодом, что читает проекцию: шаблон,
+    /// пометка, область и атрибут разбираются; члены названы как пакеты и не повторяются; область
+    /// есть только у мер файлов, члены — только у мер, что судят крейт; тестовые пути — только
+    /// включающие шаблоны и только у мер, которые различают тесты.
     pub fn validate(&self) -> Result<(), String> {
         self.measure.validate()?;
-        reach::validate(self.measure.kind(), &self.members, &self.scope)
+        reach::validate(self)
     }
 
     /// Область правила в том виде, как она записана (`!` в начале — исключение): область меры либо
@@ -83,7 +99,8 @@ pub struct AllowEntry {
 }
 
 /// Разбор `dacc.rules`. Строки-комментарии (`#`) пропускаются; пустая строка, неверное число
-/// полей, неверный идентификатор, повтор идентификатора, неверная мера и неверный охват — ошибка.
+/// полей, неверный идентификатор, повтор идентификатора, неверная мера, неверный охват и неверные
+/// тестовые пути — ошибка.
 pub fn parse_rules(text: &str) -> Result<Vec<Rule>, String> {
     let mut rules: Vec<Rule> = Vec::new();
     for (index, line) in text.lines().enumerate() {
@@ -104,15 +121,15 @@ pub fn parse_rules(text: &str) -> Result<Vec<Rule>, String> {
         if params == Some("") {
             return Err(at("empty parameter field".to_owned()));
         }
-        let (measure_params, members, scope) =
-            reach::split(fields[1], params.unwrap_or("")).map_err(at)?;
-        let measure = MeasureBuf::parse(fields[1], &measure_params).map_err(at)?;
+        let split = reach::split(fields[1], params.unwrap_or("")).map_err(at)?;
+        let measure = MeasureBuf::parse(fields[1], &split.measure).map_err(at)?;
         if rules.iter().any(|rule| rule.id == fields[0]) {
             return Err(at(format!("duplicate rule `{}`", fields[0])));
         }
         let mut rule = Rule::new(fields[0], measure);
-        rule.members = members;
-        rule.scope = scope;
+        rule.members = split.members;
+        rule.scope = split.scope;
+        rule.tests = split.tests;
         rule.validate().map_err(at)?;
         rules.push(rule);
     }

@@ -39,13 +39,21 @@ never disagree.
   is an exclusion of the rule's `scope`: `["**", "!**/*_mutation_hardening_tests/**"]`). It is
   `Copy` and can be built in a `const` context; the parsed form of a projection is `MeasureBuf`, and
   `MeasureBuf::loosened_by` names what a change of a parameter loosens.
-- **`Rule`** — a measure and its reach: `members` limits the rule to workspace members by
+- **`Rule`** — a measure, its reach and its test paths: `members` limits the rule to workspace members by
   package name (empty is every member), `scope` selects files for a measure that has no
   scope of its own (`FileLines`, `FileBytes`, `NoModRs`, `NoPartFiles`, `NoNumberedParts`,
-  `TestLocality`; empty is every file). The reach is in the rule, not in the measure, so a
-  record without it stays as it was. Every rule judges independently: a file under two rules must satisfy
-  both. A reach is where the rule applies, so narrowing it is the loosening
-  (`Rule::loosened_by`: `members narrowed`, `scope narrowed`); widening it is free.
+  `TestLocality`; empty is every file), `tests` adds path globs the rule counts as test files
+  besides the built-in ones (a `tests/` directory, `tests.rs`, `*_tests.rs`), for a project
+  that names them otherwise (`tests_*.rs`, `test_*.rs`, `*_tests/`). The fields are in the
+  rule, not in the measure, so a record without them stays as it was. Every rule judges
+  independently: a file under two rules must satisfy both, and each rule classifies test
+  files by its own `tests`. Only a measure that tells tests apart takes `tests`
+  (`FileLines`, `TestLocality`, and the pattern measures with `production_only`); any other
+  measure refuses it, and so does an exclusion `!`. A reach is where the rule applies, so
+  narrowing it is the loosening (`Rule::loosened_by`: `members narrowed`, `scope narrowed`);
+  widening it is free. More test files means less production code judged, so an added
+  `tests` glob is the loosening (`tests widened`, a rewritten one `tests changed`) and
+  removing one is free.
 - **`production_lines`** — an own lexer: strings, raw strings, characters and nested
   comments are skipped correctly, and items under `#[cfg(test)]` are not counted.
 - **`parse_rules` / `parse_allow`** — the `dacc.rules` and `dacc.allow` projections.

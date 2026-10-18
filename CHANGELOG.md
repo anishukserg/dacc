@@ -856,6 +856,81 @@ around the block is yours.
   every exhaustive match on dacc_rules::MeasureOf, and use
   dacc_rules::Rule::loosened_by (measure, members and scope together) instead of
   MeasureBuf::loosened_by where the reach matters
+- `a rule gains test paths, the patterns of the files it counts as tests besides
+  the built-in ones: dacc_work::Rule and dacc_rules::Rule have a new field tests
+  (dacc_rules::Rule is built with Rule::new(id, measure) and the new builder
+  with_tests), and the rule! macro fills it with an empty list when the record
+  has none, so a record written before stays as it was; the built-in
+  classification (a tests directory in the path, tests.rs, *_tests.rs, a file
+  with #![cfg(test)], items under #[cfg(test)]) stays and tests only adds to it,
+  with path globs relative to the member directory in the same language as the
+  scope, include globs only (a leading ! is refused, because the field only adds
+  and an exclusion would have no clear meaning); the classification is per rule,
+  so two rules may judge the same file differently, and everything that tells
+  tests from production code for a rule uses the classification of that rule:
+  the test limit of FileLines, TestLocality, the production_only filter of
+  ForbiddenPattern, MarkerNear and PatternInventory, the count of files scanned
+  by a rule that the gate step rules checks (rule-scope-empty), and the
+  applicability of dacc.allow entries (an entry for a file that became a test
+  file under production_only is an entry for a file the rule does not scan); the
+  field is taken by a closed list of measures, FileLines, TestLocality, and
+  ForbiddenPattern, MarkerNear and PatternInventory only when production_only is
+  true, and every other measure (FileBytes, NoModRs, NoPartFiles,
+  NoNumberedParts, PubModCount, RequiredAttr, the graph measures) and a pattern
+  measure with production_only false refuse it with a message, in the projection
+  reader, in Rule::validate and in the registry scan, because a field that
+  changes nothing must be a refusal and not silence; the dacc.rules projection
+  takes the optional key tests=a;b after the measure parameters, members and
+  scope (a projection without it is read and written byte for byte as before,
+  and an older tool refuses the key as an unknown parameter); the ratchet gains
+  the knobs tests widened (a glob is added, or the field goes from absent to a
+  list; one knob per added glob) and tests changed (a glob is rewritten, a
+  removal together with an addition; one knob), because more test files mean
+  less production code judged and so a looser rule, the compare is the one of
+  the scopes (glob::scope_change) read from the other side, and removing a glob
+  or emptying the field is free`: if the files of your project that hold tests
+  are named differently from tests.rs and *_tests.rs or live outside a tests
+  directory (tests_*.rs, test_*.rs, directories *_tests/ as in AngaraBase:
+  crates/engine-mvcc/src/tx_overlay/engine/stats_mutation_hardening_tests/part_01.rs),
+  FileLines judges them by the production limit and production_only measures
+  scan them; tell the rule which files are tests by adding tests as the last
+  field of the record: dacc_work::rule!("r-file-size", origin:
+  crate::adr::adr_..., measure: dacc_rules::Measure::FileLines { limit: 500,
+  test_limit: 1000 }, known: &[], tests: &["**/tests_*.rs", "**/test_*.rs",
+  "**/*_tests/**"]) and run cargo dacc emit rules; the globs are paths relative
+  to the crate directory of each member (* stays inside a segment, ? is one
+  character, a ** segment is zero or more segments, no ! and no character from
+  the reserved set), the built-in classification stays, and the dacc.rules line
+  is r-file-size, file-lines,
+  limit=500,test_limit=1000,tests=**/tests_*.rs;**/test_*.rs;**/*_tests/**
+  (tab-separated), the key tests coming after the parameters of the measure,
+  members and scope; the optional fields of a record are written in the order
+  origin, measure, known, inventory, members, scope, tests and the optional ones
+  may be left out (the scan refuses another order before the compiler does); an
+  empty list is refused, leave the field out to add no test paths; the field
+  belongs to the rule and each rule classifies on its own, so to give one
+  directory another notion of tests write a second rule; FileLines judges a file
+  the rule counts as a test by test_limit and TestLocality lets it hold an
+  inline test module, ForbiddenPattern, MarkerNear and PatternInventory with
+  production_only=true skip it, and these measures are the only ones that take
+  the field: FileBytes, NoModRs, NoPartFiles, NoNumberedParts, PubModCount,
+  RequiredAttr, the graph measures and a pattern measure with
+  production_only=false refuse it (set production_only=true or leave tests out);
+  a file that the globs turned into a test file leaves the files a
+  production_only rule scans, so a dacc.allow entry for it is refused as an
+  entry for a file the rule does not scan (remove the entry), and a rule whose
+  scope and globs together leave no file to scan is refused by the gate step
+  rules (rule-scope-empty); more test files mean less production code judged, so
+  adding a glob (or going from no field to a list) is the loosening: the knob
+  tests widened, one per added glob, and a rewritten glob is the knob tests
+  changed, and each needs a Dacc-Loosen trailer, while removing a glob or the
+  whole field is free; Rust API: build dacc_rules::Rule with Rule::new(id,
+  measure) and with_tests (the field tests is public and Rule::validate checks
+  it like the projection does), add tests: &[] to every struct literal
+  dacc_work::Rule { .. }, add tests: Vec::new() to every
+  dacc_scan::rules::ScannedRule { .. }, and call dacc_rules::Rule::loosened_by
+  (measure, members, scope and tests together) where the reach or the test paths
+  matter
 - `doc/workspace.tsv names the kind of every dependency: the deps= field lists
   the dependencies on members of the same workspace as <name>:<kind>, kind is
   normal, build or dev (for example deps=dacc-core:normal,dacc-journal:dev); a

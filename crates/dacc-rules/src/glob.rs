@@ -174,7 +174,7 @@ fn split(globs: &[String]) -> (Vec<String>, Vec<String>) {
 
 /// Строки `what `glob`` для шаблонов из `from`, которых нет в `other`; без повторов, в порядке
 /// `from`.
-fn missing_from(from: &[String], other: &[String], what: &str) -> Vec<String> {
+pub(crate) fn missing_from(from: &[String], other: &[String], what: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for glob in from.iter().filter(|glob| !other.contains(glob)) {
         let line = format!("{what} `{glob}`");

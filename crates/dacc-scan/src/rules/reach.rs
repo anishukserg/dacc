@@ -1,7 +1,8 @@
-//! Поля `members` и `scope` записи `rule!`: охват правила (работа w-rule-scope, ADR-2026-068).
+//! Поля `members`, `scope` и `tests` записи `rule!`: охват правила (работа w-rule-scope) и его
+//! тестовые пути (работа w-rule-test-paths), ADR-2026-068.
 //!
-//! Охват — не параметры меры, а необязательные поля правила (`dacc_rules::reach`): запись без них
-//! собирается как прежде. Поля пишутся после `known` и `inventory` в фиксированном порядке, скан
+//! Охват и тестовые пути — не параметры меры, а необязательные поля правила (`dacc_rules::reach`):
+//! запись без них собирается как прежде. Поля пишутся после `known` и `inventory` в фиксированном порядке, скан
 //! отказывает при другом раньше компилятора. Скан читает только литералы, а годность охвата мере
 //! судит тот же `dacc_rules::Rule::validate`, что разбирает проекцию. Член, которого нет в
 //! снимке рабочего пространства, — отказ с именем члена: правило, что нигде не действует, не
@@ -16,13 +17,14 @@ use super::ScannedRule;
 use crate::{workspace, ScanError};
 
 /// Поля записи в порядке макроса; необязательные можно опустить.
-const ORDER: [&str; 6] = [
+const ORDER: [&str; 7] = [
     "origin",
     "measure",
     "known",
     "inventory",
     "members",
     "scope",
+    "tests",
 ];
 
 /// Порядок полей записи с необязательным полем: поля, что есть, идут в порядке `ORDER`.
@@ -39,14 +41,14 @@ pub(super) fn check_order(
         return Ok(());
     }
     Err(fail(format!(
-        "a rule! record with `inventory`, `members` or `scope` writes its fields in the order {} (leave out the optional ones it does not use), found {}",
+        "a rule! record with `inventory`, `members`, `scope` or `tests` writes its fields in the order {} (leave out the optional ones it does not use), found {}",
         ORDER.join(", "),
         written.join(", ")
     )))
 }
 
-/// Список из поля `members` или `scope`: непустой литерал `&[…]`. Пустой список не пишется: пустой
-/// охват — отсутствие поля, и у него одна запись.
+/// Список из поля `members`, `scope` или `tests`: непустой литерал `&[…]`. Пустой список не
+/// пишется: пустое поле — отсутствие поля, и у него одна запись.
 pub(super) fn reach_list(
     name: &str,
     expr: &Expr,
@@ -55,27 +57,28 @@ pub(super) fn reach_list(
     let items = list_literal(name, expr, fail)?;
     if items.is_empty() {
         return Err(fail(format!(
-            "{name} is empty — leave the field out to mean all {}",
-            if name == "members" {
-                "members"
-            } else {
-                "files"
+            "{name} is empty — leave the field out {}",
+            match name {
+                "members" => "to mean all members",
+                "scope" => "to mean all files",
+                _ => "to add no test paths",
             }
         )));
     }
     Ok(items)
 }
 
-/// Охват годится мере правила: тот же отказ, что у разбора проекции.
+/// Охват и тестовые пути (`(члены, область, тесты)`) годятся мере правила: тот же отказ, что у
+/// разбора проекции.
 pub(super) fn check_belonging(
     measure: &dacc_rules::MeasureBuf,
-    members: &[String],
-    scope: &[String],
+    (members, scope, tests): (&[String], &[String], &[String]),
     fail: &dyn Fn(String) -> ScanError,
 ) -> Result<(), ScanError> {
     let mut rule = dacc_rules::Rule::new("r-checked", measure.clone());
     rule.members = members.to_vec();
     rule.scope = scope.to_vec();
+    rule.tests = tests.to_vec();
     rule.validate().map_err(fail)
 }
 

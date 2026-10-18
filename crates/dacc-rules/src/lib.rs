@@ -7,7 +7,7 @@
 //!   пяти типов (предел, число, флаг, текст, список — [`Ty`]); схема мер [`SCHEMA`] одна для разбора,
 //!   вывода проекции и скана записей. Разобранный вид — [`MeasureBuf`], ослабление параметра
 //!   называет [`MeasureBuf::loosened_by`];
-//! - [`Rule`] (мера и охват: члены и область), [`AllowEntry`] и разбор/вывод проекций `dacc.rules`
+//! - [`Rule`] (мера, охват — члены и область — и тестовые пути), [`AllowEntry`] и разбор/вывод проекций `dacc.rules`
 //!   и `dacc.allow`;
 //! - [`production_lines`] и [`is_test_file`] — собственный лексер production-строк;
 //! - [`check_crate`] и [`check_member`] — обход каталога корневого файла крейта
@@ -133,6 +133,22 @@
 //!     "# порождено cargo dacc emit rules — не править\n\
 //!      r-query-size\tfile-bytes\tlimit=40000,members=engine,scope=src/query/**\n"
 //! );
+//!
+//! // Тестовые пути — третье поле правила: шаблоны, которые правило считает тестовыми вдобавок к
+//! // встроенным (`tests/`, `tests.rs`, `*_tests.rs`). Их видят предел строк (тестовый предел),
+//! // `TestLocality` и меры с шаблоном при `production_only`; прочие меры поле отказывают.
+//! let lines = Measure::FileLines { limit: 500, test_limit: 1000 };
+//! let rule = Rule::new("r-size", lines.to_buf().expect("a valid measure"))
+//!     .with_tests(&["**/tests_*.rs", "**/test_*.rs", "**/*_tests/**"]);
+//! assert!(rule.validate().is_ok());
+//! assert_eq!(
+//!     render_rules(&[rule]),
+//!     "# порождено cargo dacc emit rules — не править\n\
+//!      r-size\tfile-lines\tlimit=500,test_limit=1000,tests=**/tests_*.rs;**/test_*.rs;**/*_tests/**\n"
+//! );
+//! let inert = Rule::new("r-mod", Measure::NoModRs.to_buf().expect("a valid measure"))
+//!     .with_tests(&["**/test_*.rs"]);
+//! assert!(inert.validate().is_err());
 //! ```
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
@@ -180,7 +196,10 @@ mod scan;
 mod scan_tests;
 mod shape;
 #[cfg(test)]
+mod test_paths_tests;
+#[cfg(test)]
 mod tests;
+mod walk;
 
 pub use check::{check_crate, check_member, Verdict};
 pub use loosen::Loosening;

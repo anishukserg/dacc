@@ -29,7 +29,14 @@
 //!   `scope changed`), а из пустой области (все файлы) в заданную — уже (одна ручка `scope narrowed`).
 //!   Заданная область вместо пустой — шире и ничего не стоит. Область у мер с собственной областью —
 //!   параметр меры, и её сравнивает мера;
-//! - предел в байтах у `FileBytes` — число: больше — мягче.
+//! - предел в байтах у `FileBytes` — число: больше — мягче;
+//! - тестовые пути (`tests`): больше тестовых файлов — правило судит меньше производственного кода,
+//!   то есть мягче; смотреть надо с другой стороны, чем на область. Добавленный шаблон (и переход от
+//!   пустого поля к списку) — ручка `tests widened` на каждый шаблон; снятый шаблон и переход от
+//!   списка к пустому полю — строже и ничего не стоят; снятый и добавленный вместе (переписанный
+//!   шаблон) несравнимы — ручка `tests changed`, одна. Шаблоны сравниваются по тексту, язык
+//!   шаблонов не сравнивается, и это то же сравнение, что у области (`scope_change`): включающие
+//!   шаблоны, только добавленные, — шире.
 //!
 //! Только у `PatternInventory`: режим. Из `exact` в `ratchet-down` — мягче, потому что убыль
 //! вхождений перестаёт быть ошибкой; обратный переход строже. Шаблон, область и флаг те же, что у
@@ -51,7 +58,7 @@
 
 use crate::build_scripts;
 use crate::edges;
-use crate::glob::{scope_change, ScopeChange};
+use crate::glob::{missing_from, scope_change, ScopeChange};
 use crate::inventory::Mode;
 use crate::measure::{MeasureBuf, MeasureOf};
 use crate::pattern::Pattern;
@@ -313,13 +320,32 @@ fn reach_scope_knobs(old: &[String], new: &[String]) -> Vec<Loosening> {
     }
 }
 
+/// Тестовые пути правила: больше тестовых файлов — правило судит меньше производственного кода,
+/// то есть мягче. Сравнение то же, что у области, с обратным смыслом: у области шире — строже, у
+/// тестовых путей — мягче. Добавленные шаблоны при прежних — по ручке `tests widened` на каждый;
+/// снятые — строже, пустой ответ; снятый вместе с добавленным (переписанный шаблон) несравним и
+/// ослабляет одной ручкой `tests changed`. Поле без исключений: `!` в нём отказ проверки правила.
+fn tests_knobs(old: &[String], new: &[String]) -> Vec<Loosening> {
+    match scope_change(old, new) {
+        ScopeChange::NotNarrower => missing_from(new, old, "added")
+            .into_iter()
+            .map(|detail| knob("tests widened", detail))
+            .collect(),
+        ScopeChange::Narrower(_) => Vec::new(),
+        ScopeChange::Incomparable(details) => {
+            vec![knob("tests changed", details.join(", "))]
+        }
+    }
+}
+
 impl Rule {
     /// Ручки, которые изменение этого правила в `newer` ослабляет: ручки меры, затем члены, затем
-    /// область охвата. Пусто — `newer` не мягче.
+    /// область охвата, затем тестовые пути. Пусто — `newer` не мягче.
     pub fn loosened_by(&self, newer: &Rule) -> Vec<Loosening> {
         let mut out = self.measure.loosened_by(&newer.measure);
         out.extend(members_knobs(&self.members, &newer.members));
         out.extend(reach_scope_knobs(&self.scope, &newer.scope));
+        out.extend(tests_knobs(&self.tests, &newer.tests));
         out
     }
 }
