@@ -24,13 +24,28 @@
 //! (`journal_executor`): запись `journal.toml` с номером, которого в опоре нет;
 //! файл прежнего каталога журнала, которого в опоре нет, тоже новый — иначе
 //! приземление можно было бы положить новым файлом мимо номера записи. Прежние
-//! события, уже лежащие в опоре, не судятся: прошлое принято. Приземление,
-//! восстановленное из истории (`evidence = "history"`), не судится вовсе: оно
-//! восстанавливает приземление до журнала и права, и проверки не несёт. Это
-//! граница перепроверки, а не её гарантия: событие, дописанное руками с
-//! пометкой `history`, под неё подпадает, и условия законного восстановления
-//! (работа без событий, приземление до первого события журнала) калитка не
-//! сверяет.
+//! события, уже лежащие в опоре, не судятся: прошлое принято.
+//!
+//! Восстановление из истории. Приземление с `evidence = "history"` прав и
+//! независимости не проверяет: оно восстанавливает работу, сделанную до журнала,
+//! и таких проверок не несёт. Пропустить его вслепую нельзя: событие с этой
+//! пометкой, дописанное руками для работы, сделанной уже при журнале, обошло бы
+//! всё (четвёртая находка v-gate-landing-recheck, работа w-history-evidence).
+//! Поэтому новое такое событие судит `journal_history`, а не этот шаг: калитка
+//! принимает его лишь в виде, в каком его пишет `cargo dacc journal import`, —
+//! коммитом одного журнала, для работы без других событий, на коммит из истории,
+//! который старше журнала и не принадлежит другой работе, — и отказывает кодом
+//! `history-evidence-invalid`.
+//!
+//! Граница этого суда, а не его гарантия: калитка не аттестует подтверждение
+//! человека. Запись коммитом одного журнала, дописанная руками для работы без
+//! событий, все коммиты которой старше журнала, неотличима от записи импорта и
+//! проходит; закрыто восстановление того, что сделано при журнале, начато или
+//! приземлено вместе с содержанием. Коммит без трейлера (история до трейлеров)
+//! принимается по одному слову человека: чья это работа, калитке сказать нечем.
+//! Старше журнала считается коммит, который лежит в истории строго раньше первого
+//! коммита с событиями; приземление коммитом на ветви, влитой после начала
+//! журнала, под это не подпадает, пусть ветвь и отведена до него.
 //!
 //! Где перепроверка держится. Три пути исполняют одни и те же проверки:
 //!
@@ -90,35 +105,7 @@ impl Gate {
         events: &[Event],
         keep: impl Fn(&Event) -> bool,
     ) -> Vec<Recheck> {
-        let landed: Vec<&Event> = events
-            .iter()
-            .filter(|event| {
-                matches!(
-                    &event.kind,
-                    Kind::Landed {
-                        evidence: Evidence::Gate,
-                        ..
-                    }
-                )
-            })
-            .filter(|event| keep(event))
-            .collect();
-        let known = self.base_entries();
-        // Файлы прежнего каталога в опоре читаются одним вызовом, и только если
-        // в журнале есть приземление такого файла.
-        let legacy = landed
-            .iter()
-            .any(|event| entry_number(event).is_none())
-            .then(|| self.base_legacy_files());
-        let fresh: Vec<&Event> = landed
-            .into_iter()
-            .filter(|event| match entry_number(event) {
-                Some(number) => number >= known,
-                None => legacy
-                    .as_ref()
-                    .is_none_or(|files| !files.contains(&event.file)),
-            })
-            .collect();
+        let fresh = self.fresh_landings(events, Evidence::Gate, keep);
         if fresh.is_empty() {
             return Vec::new();
         }
@@ -137,6 +124,42 @@ impl Gate {
             }
         }
         problems
+    }
+
+    /// Новые приземления с доказательством `wanted` среди `events`, которые
+    /// выбирает `keep`. Событие новое, если записи `journal.toml` с его номером
+    /// в опоре нет, а файла прежнего каталога — по пути. Одно понятие нового для
+    /// перепроверки приземлений и для суда над восстановленными из истории
+    /// (`journal_history`).
+    pub(super) fn fresh_landings<'a>(
+        &self,
+        events: &'a [Event],
+        wanted: Evidence,
+        keep: impl Fn(&Event) -> bool,
+    ) -> Vec<&'a Event> {
+        let landed: Vec<&Event> = events
+            .iter()
+            .filter(
+                |event| matches!(&event.kind, Kind::Landed { evidence, .. } if *evidence == wanted),
+            )
+            .filter(|event| keep(event))
+            .collect();
+        let known = self.base_entries();
+        // Файлы прежнего каталога в опоре читаются одним вызовом, и только если
+        // в журнале есть приземление такого файла.
+        let legacy = landed
+            .iter()
+            .any(|event| entry_number(event).is_none())
+            .then(|| self.base_legacy_files());
+        landed
+            .into_iter()
+            .filter(|event| match entry_number(event) {
+                Some(number) => number >= known,
+                None => legacy
+                    .as_ref()
+                    .is_none_or(|files| !files.contains(&event.file)),
+            })
+            .collect()
     }
 
     /// Файлы событий прежнего каталога журнала в опоре — пути от каталога
@@ -177,7 +200,7 @@ impl Gate {
     }
 
     /// Хэш коммита опоры; `None` — опоры нет.
-    fn base_commit(&self) -> Option<String> {
+    pub(super) fn base_commit(&self) -> Option<String> {
         git::read(
             &self.root,
             &[
@@ -249,7 +272,7 @@ impl Gate {
     /// Висячий коммит проверяемого дерева поверх опоры — коммит, который
     /// создаётся: дерево собирается из каталога проверки во временном индексе,
     /// ссылки не двигаются. Каталог сборки калитки в дерево не входит.
-    fn made_commit(&self) -> Result<String, String> {
+    pub(super) fn made_commit(&self) -> Result<String, String> {
         let index = self
             .common_dir
             .join(format!("dacc-recheck-index-{}", std::process::id()));

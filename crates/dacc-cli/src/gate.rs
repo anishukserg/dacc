@@ -128,6 +128,7 @@ pub(crate) mod intake;
 mod journal;
 mod journal_bootstrap;
 mod journal_executor;
+mod journal_history;
 mod journal_landing;
 mod journal_range;
 mod journal_self;

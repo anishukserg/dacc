@@ -14,7 +14,9 @@
 //! независимостью приземления ([`Gate::commit_checks`]).
 //!
 //! Без обратной силы: коммит диапазона, чей Cargo.lock закрепляет dacc-work ниже
-//! `version::NEXT_RELEASE`, не судится (см. `journal_landing`).
+//! `version::NEXT_RELEASE`, не судится (см. `journal_landing`). Это относится и к
+//! приземлениям из истории (`journal_history`): их судит тот же шаг диапазона,
+//! коммит за коммитом, и слияние, написавшее такое приземление, отвергается.
 //!
 //! Слияние. Событие, которого нет ни в одном родителе слияния, написано в самом
 //! слиянии и судится как приземление (права и независимость); событие, принесённое
@@ -41,6 +43,9 @@ pub(super) struct Checks {
     pub(super) executors: Vec<String>,
     /// Права и независимость приземления (`journal_landing`).
     pub(super) rechecks: Vec<Recheck>,
+    /// Приземления из истории, записанные не так, как пишет импорт
+    /// (`journal_history`).
+    pub(super) histories: Vec<String>,
 }
 
 impl Checks {
@@ -49,6 +54,7 @@ impl Checks {
         self.bootstraps.extend(other.bootstraps);
         self.executors.extend(other.executors);
         self.rechecks.extend(other.rechecks);
+        self.histories.extend(other.histories);
     }
 
     /// Все отказы строками для хука: текст и код отказа.
@@ -59,11 +65,15 @@ impl Checks {
             .chain(&self.bootstraps)
             .chain(&self.executors)
             .cloned();
+        let history = self
+            .histories
+            .iter()
+            .map(|text| format!("{text} [{}]", crate::code::HISTORY_EVIDENCE));
         let coded = self
             .rechecks
             .iter()
             .map(|(code, text)| format!("{text} [{code}]"));
-        plain.chain(coded).collect()
+        plain.chain(history).chain(coded).collect()
     }
 }
 
@@ -89,6 +99,7 @@ impl Gate {
             bootstraps: self.bootstrap_problems(events),
             executors: self.executor_problems(events),
             rechecks: self.landing_recheck(events),
+            histories: self.history_problems(events, |_| true),
         }
     }
 
@@ -132,12 +143,13 @@ impl Gate {
         let written = |event: &Event| !inherited.iter().any(|old| same_event(old, event));
         Checks {
             rechecks: view.landing_recheck_where(&events, written),
+            histories: view.history_problems(&events, written),
             ..Checks::default()
         }
     }
 
     /// Родители коммита.
-    fn parents_of(&self, commit: &str) -> Vec<String> {
+    pub(super) fn parents_of(&self, commit: &str) -> Vec<String> {
         git::read(&self.root, &["rev-list", "--parents", "-n", "1", commit])
             .map(|line| line.split_whitespace().skip(1).map(str::to_owned).collect())
             .unwrap_or_default()
@@ -145,7 +157,7 @@ impl Gate {
 }
 
 /// То же событие по содержанию, без места записи в журнале.
-fn same_event(left: &Event, right: &Event) -> bool {
+pub(super) fn same_event(left: &Event, right: &Event) -> bool {
     left.subject == right.subject
         && left.at == right.at
         && left.kind == right.kind

@@ -3,7 +3,8 @@
 //! которого журнал уже дописан, сверяя его с родителем этого коммита (работа
 //! w-land-older-commit). Приземление `self` — в одном коммите с содержанием —
 //! сверяется в `journal_self` (ADR-2026-063). Права и независимость новых
-//! приземлений перепроверяет `journal_landing` (w-gate-landing-recheck).
+//! приземлений перепроверяет `journal_landing` (w-gate-landing-recheck), а новые
+//! восстановленные из истории судит `journal_history` (w-history-evidence).
 
 use super::{fail, start_fail, Fail, Gate};
 use crate::{code, git, proof};
@@ -63,7 +64,13 @@ impl Gate {
         let checks = self.journal_checks(&events);
         problems.extend(checks.landed);
         let (executors, bootstraps) = (checks.executors, checks.bootstraps);
-        for problem in problems.iter().chain(&executors).chain(&bootstraps) {
+        let histories = checks.histories;
+        for problem in problems
+            .iter()
+            .chain(&executors)
+            .chain(&bootstraps)
+            .chain(&histories)
+        {
             println!("  journal: {problem}");
         }
         if !problems.is_empty() {
@@ -83,6 +90,17 @@ impl Gate {
             return Err(Fail {
                 step: "journal names an executor with no admission record".to_owned(),
                 refusal: code::JOURNAL_EXECUTOR,
+                exit_code: 1,
+            });
+        }
+        if !histories.is_empty() {
+            // Восстановление из истории не так, как пишет импорт: свой код и
+            // исправление (w-history-evidence). Права такому событию решать не из
+            // чего, поэтому отказ идёт раньше перепроверки прав.
+            return Err(Fail {
+                step: "journal restores a landing from history that the history does not justify"
+                    .to_owned(),
+                refusal: code::HISTORY_EVIDENCE,
                 exit_code: 1,
             });
         }

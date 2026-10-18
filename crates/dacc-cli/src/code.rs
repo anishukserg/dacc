@@ -137,6 +137,7 @@ pub const LOOSENING_UNSTATED: Code = "loosening-unstated";
 pub const STEP_FAILED: Code = "step-failed";
 pub const JOURNAL_EXECUTOR: Code = "journal-executor-unknown";
 pub const BOOTSTRAP_UNJUSTIFIED: Code = "bootstrap-unjustified";
+pub const HISTORY_EVIDENCE: Code = "history-evidence-invalid";
 pub const START_ERROR: Code = "start-error";
 
 /// Реестр всех кодов с их смыслом. Каждый код встречается ровно один раз;
@@ -483,6 +484,10 @@ pub const ALL: &[(&str, &str)] = &[
     (
         BOOTSTRAP_UNJUSTIFIED,
         "gate: a new journal event is marked bootstrap, but its commit does not introduce admission_approved_through into a history that never had it",
+    ),
+    (
+        HISTORY_EVIDENCE,
+        "gate: a new landed event with evidence = history is not a restoration of a work done before the journal began, written by journal import",
     ),
     (START_ERROR, "gate: the gate cannot start"),
 ];

@@ -135,23 +135,6 @@ fn a_landing_written_by_a_merge_commit_is_refused() {
     assert_rechecked(&range_gate(&repo, &start, "HEAD"), "landing-denied");
 }
 
-/// Cargo.lock крейта-основы с закреплённой версией dacc-work.
-fn lock_pinning(version: &str) -> String {
-    let lock = common::minimal_crate_files()
-        .into_iter()
-        .find(|(path, _)| *path == "Cargo.lock")
-        .map(|(_, text)| text)
-        .expect("Cargo.lock крейта");
-    format!("{lock}\n[[package]]\nname = \"dacc-work\"\nversion = \"{version}\"\n")
-}
-
-/// Закрепляет в Cargo.lock версию dacc-work коммитом работы w-001.
-fn pin(repo: &TempRepo, version: &str) {
-    repo.write("Cargo.lock", &lock_pinning(version));
-    repo.write("pin.txt", &format!("{version}\n"));
-    repo.commit_work("[CHORE](cli): версия инструмента", "w-001");
-}
-
 /// Диапазон: закрепление версии `version`, коммит с приземлением, дописанным
 /// руками, и закрепление версии инструмента на конце (калитка сверяет версию
 /// проверяемого дерева). Возвращает репозиторий, начало диапазона и коммит

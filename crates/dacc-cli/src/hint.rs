@@ -23,6 +23,8 @@ const EXECUTOR: &str = "git config dacc.executor <profile>  # a profile that hol
 const PROOF_FORM: &str = "--red-before <bin>::<fn>";
 const RECHECKED_FIX: &str = "remove the hand-written landed event from the journal and land the work with cargo dacc work land or work done under a profile that satisfies the refusal";
 
+const HISTORY_FIX: &str = "restore from history only a work landed before the journal began, with cargo dacc journal import --work <basis> --land <w-slug>[=<commit>] in a commit of its own; remove the hand-written landed event, and land a work done later with cargo dacc work land or work done";
+
 /// Таблица подсказок: код отказа и его исправление.
 pub(crate) const TABLE: &[(Code, Hint)] = &[
     // Команда commit.
@@ -147,6 +149,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::STEP_FAILED, Derive(gate_step)),
     (code::JOURNAL_EXECUTOR, Fix("land the work with cargo dacc work land or work done under a declared profile (dacc.executor or DACC_EXECUTOR) that has doc/admission/<profile>.rs in the commit before")),
     (code::BOOTSTRAP_UNJUSTIFIED, No("a bootstrap landing is possible once: the landed commit sets admission_approved_through in dacc.toml and no commit of its parent's history ever had that key; land the work again without the mark by a profile that holds the rights in the commit before it")),
+    (code::HISTORY_EVIDENCE, Fix(HISTORY_FIX)),
     (code::START_ERROR, No("the gate cannot start; the reason names the missing file or tool")),
 ];
 

@@ -108,3 +108,20 @@ pub fn loosening_commit(repo: &TempRepo, work: &str) -> String {
     repo.git(&["commit", "-q", "-m", "[CHORE](cli): долг", "-m", &trailers]);
     head(repo)
 }
+
+/// Cargo.lock крейта-основы с закреплённой версией dacc-work.
+pub fn lock_pinning(version: &str) -> String {
+    let lock = crate::common::minimal_crate_files()
+        .into_iter()
+        .find(|(path, _)| *path == "Cargo.lock")
+        .map(|(_, text)| text)
+        .expect("Cargo.lock крейта");
+    format!("{lock}\n[[package]]\nname = \"dacc-work\"\nversion = \"{version}\"\n")
+}
+
+/// Закрепляет в Cargo.lock версию dacc-work коммитом работы w-001.
+pub fn pin(repo: &TempRepo, version: &str) {
+    repo.write("Cargo.lock", &lock_pinning(version));
+    repo.write("pin.txt", &format!("{version}\n"));
+    repo.commit_work("[CHORE](cli): версия инструмента", "w-001");
+}

@@ -116,6 +116,50 @@ around the block is yours.
   scope_files; dacc_scan now depends on dacc-rules and validates the pattern and
   the scope of a rule! record when it scans the registry, so a bad pattern stops
   the registry build with the file name and the parameter
+- `the gate step journal judges a new landed event with evidence = "history":
+  until now such an event, written into the journal by hand, passed the whole
+  gate without a right of landing, an independent review or any proof, because
+  the landing recheck exempts a restoration from history; the gate now takes a
+  new one only in the form cargo dacc journal import writes it and otherwise
+  refuses with the code history-evidence-invalid, naming the journal entry and
+  the reason, and a fix line`: nothing to change in a project that restores its
+  past with cargo dacc journal import before it works through the journal: an
+  honest import passes, both --land <work> (the latest commit with the trailer
+  Dacc-Work or the former Slipway-Work) and --land <work>=<commit> (history
+  before the trailers, a commit that carries no work trailer); a new restoration
+  is accepted when (1) its commit is a commit of the journal alone, not a merge,
+  and changes only journal.toml, the former journal directory and the
+  derived_paths of the base, which is how the import commits it (the commit
+  command adds the files that regen_command rewrote, and a project declares them
+  in derived_paths); (2) the work has no other event in the journal, voided ones
+  included, which is the only stage the import restores and the only one the
+  fold accepts for a history landing; (3) the named commit exists, lies strictly
+  before the commit that records it in the history of the base, and carries
+  either no work trailer or the trailer of this very work; (4) the named commit
+  and every commit of the history that carries the trailer of the work lie
+  strictly before the first commit of the history whose journal holds an event,
+  judged by the graph of the history and not by the dates of commits, which an
+  author writes; a work done or merged after the journal began is not landed
+  from history: start it with cargo dacc work next and land it with work done,
+  or, for a commit already made, with cargo dacc work land <w-slug> --commit
+  <revision>, so that the landing right, the independence of the review by the
+  radius and the proof of the gate judge it; a work whose commits straddle the
+  beginning of the journal is landed the same way, not restored; the gate
+  refuses a restoration written by hand together with other files, for a work
+  that already has events, for a commit outside the history, for a commit of
+  another work, or for a commit that does not predate the journal, with the code
+  history-evidence-invalid and the fix line restore from history only a work
+  landed before the journal began; remove the hand-written landed event and land
+  the work with work land or work done; the rule has no retroactive force: an
+  event already in the base is not judged, a commit of a range (CI, pre-push,
+  --at) whose Cargo.lock pins dacc-work below version::NEXT_RELEASE is not
+  judged, and the pre-commit hook judges the commit being made always; what the
+  gate does not attest stays: a journal-only entry written by hand for a work
+  done before the journal, naming a commit of that period that no other work
+  owns, is the same as an import, and a commit without a trailer is accepted on
+  the word of the person who names it; a script that reads the gate verdict or
+  the outcome of commit may see the new code history-evidence-invalid next to
+  the existing ones
 - `dacc_work::IntakeOutcome has two new variants, Answered { by: KnowledgeRef }
   and Noted { reason }, and dacc_work gains KnowledgeRef (Adr(AdrRef) |
   Rfc(RfcRef) | Invariant(InvariantRef)): an intake is answered by a decision, a
