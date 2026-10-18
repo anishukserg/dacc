@@ -11,3 +11,7 @@ regen_command = "cargo run -q -p dacc-doc --bin export -- markdown"
 # Перенос границы вперёд — ослабление: коммит с трейлером Dacc-Loosen,
 # приземляет держатель права loosen.
 admission_approved_through = "f5b4196"
+
+# Сайт site/src перепорождается коммитом (regen_command): различие в нём не
+# обесценивает проверку, привязанную к дереву (решение 66, w-review-binds-tree).
+derived_paths = "site/src"
