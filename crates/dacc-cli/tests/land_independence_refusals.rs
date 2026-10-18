@@ -92,6 +92,7 @@ fn a_review_added_in_the_landed_commit_does_not_count() {
 #[test]
 fn a_review_of_another_work_does_not_count() {
     let repo = repo("indep-other-work");
+    feature(&repo);
     add_review(&repo, "v-001", "w-013", "a-sonnet", &[RESOLVED]);
     content(&repo, "w-010");
 
@@ -124,6 +125,7 @@ fn an_outside_reviewer_never_counts() {
 #[test]
 fn a_reviewer_profile_without_a_record_is_refused() {
     let repo = repo("indep-unknown-reviewer");
+    feature(&repo);
     add_review(&repo, "v-001", "w-010", "a-nobody", &[RESOLVED]);
     content(&repo, "w-010");
 
@@ -146,6 +148,7 @@ fn an_author_the_journal_does_not_name_is_refused() {
         "[[events]]\nevent = \"started\"\nwork = \"w-010\"\nat = \"2026-10-10T10:00:00Z\"\n",
     );
     repo.commit_work("[PLAN](cli): захват работы", "w-001");
+    feature(&repo);
     add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     content(&repo, "w-010");
 
@@ -161,6 +164,7 @@ fn an_author_the_journal_does_not_name_is_refused() {
 #[test]
 fn an_open_finding_refuses_naming_the_review_and_the_count() {
     let repo = repo("indep-open");
+    feature(&repo);
     add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     add_review(&repo, "v-002", "w-010", "a-twin", &[OPEN, RESOLVED, OPEN]);
     content(&repo, "w-010");
@@ -179,12 +183,26 @@ fn an_open_finding_refuses_naming_the_review_and_the_count() {
 #[test]
 fn resolved_findings_and_words_in_text_do_not_block() {
     let repo = repo("indep-resolved");
-    let text = review_text("v-001", "w-010", &profile_reviewer("a-sonnet"), &[RESOLVED]).replace(
+    feature(&repo);
+    let reviewer = profile_reviewer("a-sonnet");
+    let text = review_text(
+        "v-001",
+        "w-010",
+        &reviewer,
+        &[RESOLVED],
+        Some(&snapshot(&repo)),
+    )
+    .replace(
         "Находка.",
         "Состояние FindingState::Open в тексте — не состояние.",
     );
     repo.write("doc/review/v-001.rs", &text);
-    repo.commit_work("[PLAN](cli): проверка", "w-001");
+    commit_only(
+        &repo,
+        "doc/review/v-001.rs",
+        "[PLAN](cli): проверка",
+        "w-001",
+    );
     content(&repo, "w-010");
 
     let run = land_as(&repo, "w-010", "a-anna");

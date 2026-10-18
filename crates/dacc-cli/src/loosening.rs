@@ -14,7 +14,9 @@
 //! - срок заявки `intake!` продлён (`due` позже прежнего) или открытая запись
 //!   заявки удалена (открытая заявка уходит из реестра только исходом);
 //! - объявленный уровень подсистемы в `level!` понижен или запись уровня
-//!   удалена (повышение свободно: калитка потребует выполненных требований).
+//!   удалена (повышение свободно: калитка потребует выполненных требований);
+//! - `derived_paths` в `dacc.toml` получил путь, которого не было (различие в
+//!   нём больше не обесценивает проверку `review!`, привязанную к дереву).
 //!
 //! Ужесточение свободно. Ослабляющий коммит несёт трейлер
 //! `Dacc-Loosen: <причина>`; без него (или с пустой причиной) — отказ
@@ -33,6 +35,7 @@
 mod admission;
 mod cutoff;
 mod debt_capacity;
+mod derived_paths;
 mod grants;
 mod intake;
 mod level;
@@ -226,6 +229,7 @@ fn knobs(dir: &Path, tree: &str, parent: &str, config: &Config) -> Result<Vec<St
         }
         out.extend(cutoff::knobs(dir, &old, config));
         out.extend(debt_capacity::knobs(&old, config));
+        out.extend(derived_paths::knobs(&old, config));
     }
     Ok(out)
 }

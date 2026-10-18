@@ -3,8 +3,10 @@
 //! проверки). `work land` и `work done` для радиуса, чей вид независимости выше
 //! «не автор» ([`crate::independence::RADIUS_KINDS`]), требуют записи `review!`
 //! этой работы, чей проверяющий — профиль, удовлетворяющий виду относительно
-//! автора и приземляющего, и ни одной открытой находки ни в одной проверке
-//! работы. Отказы: `review-missing`, `review-not-independent`,
+//! автора и приземляющего, чьё прочитанное дерево совпадает с приземляемым
+//! ([`crate::review_binding`], работа w-review-binds-tree), и ни одной открытой
+//! находки ни в одной проверке работы. Отказы: `review-missing`,
+//! `review-not-independent`, `review-unbound`, `review-stale`,
 //! `review-open-findings`.
 //!
 //! Автор работы — исполнитель события `started` в журнале. Работа без захвата
@@ -31,6 +33,7 @@ use crate::code;
 use crate::git::{self, Repo};
 use crate::independence::{self, Identity, Kind, Party, Reviewer, Role};
 use crate::record::{field_slug, field_value, record_fields, strip_comments};
+use crate::review_binding;
 use crate::work::{refused, short, Refusal};
 use crate::work_context::Record;
 use dacc_journal::{Journal, Stage};
@@ -103,13 +106,22 @@ pub(crate) fn check(
         Author::Landing => resolve(&admission, executor, true),
         Author::Unnamed => AuthorSide::Unknown,
     };
-    let mut rejected = Vec::new();
+    let (mut rejected, mut unbound) = (Vec::new(), Vec::new());
+    let ignored = review_binding::Ignored::of(repo, &parent);
     for (slug, text) in &reviews {
         let problems = judge(kind, id, text, &admission, &author, &landing);
-        if problems.is_empty() {
-            return open_findings(id, &reviews);
+        if !problems.is_empty() {
+            rejected.push(format!("{slug}: {}", problems.join("; ")));
+            continue;
         }
-        rejected.push(format!("{slug}: {}", problems.join("; ")));
+        match review_binding::judge(repo, commit, text, &ignored) {
+            Ok(()) => return open_findings(id, &reviews),
+            Err(gap) => unbound.push((slug.clone(), gap)),
+        }
+    }
+    if !unbound.is_empty() {
+        let (code, text) = review_binding::refusal(&need, &unbound, &rejected);
+        return Err(refused(code, text));
     }
     Err(refused(
         code::REVIEW_NOT_INDEPENDENT,

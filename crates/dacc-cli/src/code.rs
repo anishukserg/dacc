@@ -99,6 +99,8 @@ pub const LOOSEN_UNSIGNED: Code = "loosen-unsigned";
 pub const REVIEW_MISSING: Code = "review-missing";
 pub const REVIEW_NOT_INDEPENDENT: Code = "review-not-independent";
 pub const REVIEW_OPEN_FINDINGS: Code = "review-open-findings";
+pub const REVIEW_UNBOUND: Code = "review-unbound";
+pub const REVIEW_STALE: Code = "review-stale";
 pub const LOOSEN_SIGN_DONE: Code = "loosen-signature-not-for-done";
 pub const NOTHING_TO_TAKE: Code = "nothing-to-take";
 pub const VOID_POSITION: Code = "void-position-invalid";
@@ -362,6 +364,14 @@ pub const ALL: &[(&str, &str)] = &[
     (
         REVIEW_OPEN_FINDINGS,
         "work land, gate journal recheck: a review of the work holds an open finding",
+    ),
+    (
+        REVIEW_UNBOUND,
+        "work land: no independent review of the work names the commit it read",
+    ),
+    (
+        REVIEW_STALE,
+        "work land: the landed tree differs from the tree of the commit the review read",
     ),
     (
         LOOSEN_SIGN_DONE,

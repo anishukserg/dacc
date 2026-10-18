@@ -30,6 +30,7 @@ fn content(repo: &TempRepo) {
 #[test]
 fn a_second_profile_of_the_authors_identity_is_refused() {
     let repo = started("indep-crate-same-identity");
+    feature(&repo);
     add_review(&repo, "v-001", "w-010", "a-opus2", &[RESOLVED]);
     content(&repo);
 
@@ -47,6 +48,7 @@ fn a_second_profile_of_the_authors_identity_is_refused() {
 #[test]
 fn the_reviewer_who_lands_is_refused() {
     let repo = started("indep-crate-reviewer-lands");
+    feature(&repo);
     add_review(&repo, "v-001", "w-010", "a-anna", &[RESOLVED]);
     content(&repo);
 
@@ -62,6 +64,7 @@ fn the_reviewer_who_lands_is_refused() {
 #[test]
 fn a_second_profile_of_the_landing_human_is_refused() {
     let repo = started("indep-crate-same-human");
+    feature(&repo);
     add_review(&repo, "v-001", "w-010", "a-anna2", &[RESOLVED]);
     content(&repo);
 
@@ -79,6 +82,7 @@ fn a_second_profile_of_the_landing_human_is_refused() {
 #[test]
 fn a_different_identity_lands_the_work() {
     let repo = started("indep-crate-lands");
+    feature(&repo);
     add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     content(&repo);
 

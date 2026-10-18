@@ -79,14 +79,14 @@ fn a_hand_appended_crate_landing_needs_an_independent_review() {
     assert_rechecked(&gate(&repo), "review-missing");
 }
 
-/// Проверка, записанная до содержания, засчитывается; проверяющий той же
+/// Проверка, прочитавшая содержание до коммита, засчитывается; проверяющий той же
 /// идентичности, что автор из started, — нет.
 #[test]
 fn a_hand_appended_landing_is_judged_against_the_author_of_the_started_event() {
     let repo = recheck_repo("recheck-author", &[("w-010", Some("Crate"))]);
     start(&repo, "w-010", "a-opus");
-    add_review(&repo, "v-001", "w-010", "a-opus2", &[RESOLVED]);
     feature(&repo);
+    add_review(&repo, "v-001", "w-010", "a-opus2", &[RESOLVED]);
     repo.commit_work("[FEAT](cli): значение", "w-010");
     let (commit, tree) = (head(&repo), tree_of(&repo, "HEAD"));
 
@@ -102,8 +102,8 @@ fn a_hand_appended_landing_is_judged_against_the_author_of_the_started_event() {
     // Контроль: проверяющий другой идентичности проходит.
     let repo = recheck_repo("recheck-author-ok", &[("w-010", Some("Crate"))]);
     start(&repo, "w-010", "a-opus");
-    add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     feature(&repo);
+    add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     repo.commit_work("[FEAT](cli): значение", "w-010");
     let (commit, tree) = (head(&repo), tree_of(&repo, "HEAD"));
     forge(&repo, &events("w-010", "a-anna", &commit, &tree, None));
@@ -210,8 +210,8 @@ fn tree_of_index(repo: &TempRepo) -> String {
 fn honest_work_land_passes_the_recheck() {
     let repo = recheck_repo("recheck-honest-land", &[("w-010", Some("Crate"))]);
     start(&repo, "w-010", "a-opus");
-    add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     feature(&repo);
+    add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     repo.commit_work("[FEAT](cli): значение", "w-010");
     work_support::assert_ok(&land_as(&repo, "w-010", "a-anna"));
     assert_passes(&repo.tool(&["gate", "--journal-only", "--base", "HEAD~1"]));
@@ -227,8 +227,8 @@ fn honest_work_land_passes_the_recheck() {
 #[test]
 fn honest_work_done_passes_the_recheck() {
     let repo = recheck_repo("recheck-honest-done", &[("w-010", Some("Crate"))]);
-    add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     feature(&repo);
+    add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     let run = repo.tool_env(
         &[
             "work",

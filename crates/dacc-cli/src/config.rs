@@ -33,7 +33,7 @@ use dacc_journal::format;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
-use values::{command, commit_ref, debt_capacity, directory, template, types};
+use values::{command, commit_ref, debt_capacity, directory, paths, template, types};
 
 /// Настройка продукта; умолчания — соглашения DACC.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +94,14 @@ pub struct Config {
     /// (сайт, схемы): её запускает коммит перед набором путей, а изменённые ею
     /// файлы входят в коммит; `None` — проект своих порождённых файлов не имеет.
     pub regen_command: Option<Vec<String>>,
+    /// Порождённые файлы проекта — пути (файл или каталог) от корня репозитория,
+    /// которые перепорождает `regen_command`. Различие в них не обесценивает
+    /// проверку `review!`, привязанную к дереву (ADR-2026-066); читается из
+    /// дерева родителя приземляемого коммита, как и записи проверок. Пусто —
+    /// проект порождённых файлов, которые приземление должно прощать, не объявил
+    /// (директивы `AGENTS.md`, снимок рабочего пространства и проекции правил
+    /// DACC прощает всегда).
+    pub derived_paths: Vec<String>,
 }
 
 impl Default for Config {
@@ -125,6 +133,7 @@ impl Default for Config {
             gate_command: None,
             message_command: None,
             regen_command: None,
+            derived_paths: Vec::new(),
         }
     }
 }
@@ -246,6 +255,7 @@ impl Config {
                 "gate_command" => config.gate_command = Some(command(key, value)?),
                 "message_command" => config.message_command = Some(command(key, value)?),
                 "regen_command" => config.regen_command = Some(command(key, value)?),
+                "derived_paths" => config.derived_paths = paths(key, value, "site/src")?,
                 // Переименованный ключ отказывается явно, без псевдонима: проект
                 // переносит настройку осознанно (см. `upgrade!` u-0-7-0).
                 "wip_limit" => {
@@ -315,6 +325,7 @@ mod tests {
             "gate_command = \"make  check --all\"\n",
             "message_command = \"scripts/commit-msg\"\n",
             "regen_command = \"cargo run -q --bin export\"\n",
+            "derived_paths = \"site/src/ docs/schema.json\"\n",
         ))
         .expect("настройка разобрана");
         assert_eq!(config.doctest_floor, 5);
@@ -341,6 +352,8 @@ mod tests {
                     .as_slice()
             )
         );
+        assert_eq!(config.derived_paths, ["site/src", "docs/schema.json"]);
+        assert!(Config::default().derived_paths.is_empty());
         assert_eq!(config.work_dir(), "docs/registry/work");
         assert_eq!(config.journal_dir(), "docs/registry/journal");
         assert_eq!(config.commit_types, ["FEAT", "CHANGE"]);
@@ -399,6 +412,14 @@ mod tests {
             (
                 "regen_command = \" \"\n",
                 "key `regen_command` has an empty value",
+            ),
+            (
+                "derived_paths = \"site/src ../outside\"\n",
+                "key `derived_paths` takes a path inside the repository",
+            ),
+            (
+                "derived_paths = \" \"\n",
+                "key `derived_paths` has an empty value",
             ),
             (
                 "subject_landed = \"[PLAN]({scope}): {work} landed\"\n",

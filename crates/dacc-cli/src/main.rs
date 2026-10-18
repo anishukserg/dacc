@@ -64,6 +64,7 @@ mod record;
 mod red_detect;
 mod regen;
 mod render;
+mod review_binding;
 mod rules_emit;
 mod version;
 mod work;

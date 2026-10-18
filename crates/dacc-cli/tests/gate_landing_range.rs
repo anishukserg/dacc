@@ -22,8 +22,8 @@ use recheck_support::*;
 fn honest_range(name: &str) -> (TempRepo, String) {
     let repo = recheck_repo(name, &[("w-010", Some("Crate"))]);
     let start = head(&repo);
-    add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     feature(&repo);
+    add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     let run = repo.tool_env(
         &[
             "work",

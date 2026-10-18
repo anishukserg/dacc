@@ -28,6 +28,7 @@ fn content(repo: &TempRepo) {
 #[test]
 fn another_agent_on_the_authors_model_is_refused() {
     let repo = started("indep-contract-same-model");
+    feature(&repo);
     add_review(&repo, "v-001", "w-020", "a-twin", &[RESOLVED]);
     content(&repo);
 
@@ -45,6 +46,7 @@ fn another_agent_on_the_authors_model_is_refused() {
 #[test]
 fn the_landing_agent_on_the_reviewers_model_is_refused() {
     let repo = started("indep-contract-landing-model");
+    feature(&repo);
     add_review(&repo, "v-001", "w-020", "a-mimo", &[RESOLVED]);
     content(&repo);
     // Приземляющий a-mimo: та же модель, что у проверяющего a-mimo.
@@ -62,6 +64,7 @@ fn the_landing_agent_on_the_reviewers_model_is_refused() {
 #[test]
 fn a_human_reviewer_is_a_different_model_from_any_agent() {
     let repo = started("indep-contract-human");
+    feature(&repo);
     add_review(&repo, "v-001", "w-020", "a-boris", &[RESOLVED]);
     content(&repo);
 

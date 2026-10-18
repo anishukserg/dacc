@@ -27,6 +27,7 @@ fn content(repo: &TempRepo) {
 #[test]
 fn an_agent_reviewer_is_not_a_human_signature() {
     let repo = started("indep-irreversible-agent-reviewer");
+    fix(&repo);
     add_review(&repo, "v-001", "w-040", "a-mimo", &[RESOLVED]);
     content(&repo);
 
@@ -43,6 +44,7 @@ fn an_agent_reviewer_is_not_a_human_signature() {
 #[test]
 fn an_agent_landing_executor_is_not_a_human_signature() {
     let repo = started("indep-irreversible-agent-landing");
+    fix(&repo);
     add_review(&repo, "v-001", "w-040", "a-boris", &[RESOLVED]);
     content(&repo);
 
@@ -60,6 +62,7 @@ fn an_agent_landing_executor_is_not_a_human_signature() {
 #[test]
 fn one_human_under_two_profiles_is_one_signature() {
     let repo = started("indep-irreversible-one-human");
+    fix(&repo);
     add_review(&repo, "v-001", "w-040", "a-anna2", &[RESOLVED]);
     content(&repo);
 
@@ -76,6 +79,7 @@ fn one_human_under_two_profiles_is_one_signature() {
 #[test]
 fn two_different_humans_land_the_work() {
     let repo = started("indep-irreversible-lands");
+    fix(&repo);
     add_review(&repo, "v-001", "w-040", "a-boris", &[RESOLVED]);
     content(&repo);
 

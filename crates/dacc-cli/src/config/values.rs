@@ -19,6 +19,18 @@ pub(super) fn directory(key: &str, value: &str, example: &str) -> Result<String,
     Ok(path.to_owned())
 }
 
+/// Пути через пробел, каждый — как путь каталога или файла внутри репозитория.
+pub(super) fn paths(key: &str, value: &str, example: &str) -> Result<Vec<String>, String> {
+    let words: Vec<&str> = value.split_whitespace().collect();
+    if words.is_empty() {
+        return Err(format!("key `{key}` has an empty value"));
+    }
+    words
+        .into_iter()
+        .map(|word| directory(key, word, example))
+        .collect()
+}
+
 /// Набор типов темы через пробел; тип пишется прописными латинскими буквами —
 /// иначе тема с ним не совпала бы ни с одним типом набора.
 pub(super) fn types(key: &str, value: &str) -> Result<Vec<String>, String> {

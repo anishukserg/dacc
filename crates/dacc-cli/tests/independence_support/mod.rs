@@ -88,8 +88,15 @@ pub const OPEN: &str = "FindingState::Open";
 pub const RESOLVED: &str = "FindingState::Resolved { note: NonEmptyStr::new(\"Устранено.\") }";
 
 /// Запись `review!` работы `work`; `reviewer` — выражение проверяющего,
-/// `states` — состояния находок.
-pub fn review_text(slug: &str, work: &str, reviewer: &str, states: &[&str]) -> String {
+/// `states` — состояния находок, `reviewed` — коммит, который читал проверяющий
+/// (`None` — запись прежней формы без поля `reviewed`).
+pub fn review_text(
+    slug: &str,
+    work: &str,
+    reviewer: &str,
+    states: &[&str],
+    reviewed: Option<&str>,
+) -> String {
     let findings: String = states
         .iter()
         .map(|state| {
@@ -98,8 +105,11 @@ pub fn review_text(slug: &str, work: &str, reviewer: &str, states: &[&str]) -> S
             )
         })
         .collect();
+    let reviewed = reviewed.map_or(String::new(), |sha| {
+        format!("    reviewed: Reviewed::Commit(CommitSha::new(\"{sha}\")),\n")
+    });
     format!(
-        "dacc_knowledge::review!(\"{slug}\",\n    title: NonEmptyStr::new(\"Проверка\"),\n    angle: NonEmptyStr::new(\"Угол.\"),\n    work: crate::work::{},\n    reviewer: {reviewer},\n    findings: &[\n{findings}    ],\n    authors: nonempty_str![\"Автор\"],\n    decided_at: dacc_core::date!(2026, 10, 10),\n);\n",
+        "dacc_knowledge::review!(\"{slug}\",\n    title: NonEmptyStr::new(\"Проверка\"),\n    angle: NonEmptyStr::new(\"Угол.\"),\n    work: crate::work::{},\n    reviewer: {reviewer},\n{reviewed}    findings: &[\n{findings}    ],\n    authors: nonempty_str![\"Автор\"],\n    decided_at: dacc_core::date!(2026, 10, 10),\n);\n",
         work.replace('-', "_")
     )
 }
@@ -112,18 +122,47 @@ pub fn profile_reviewer(profile: &str) -> String {
     )
 }
 
-/// Запись `review!` записана в дерево, но не закоммичена.
+/// Запись `review!` прежней формы (без поля `reviewed`) записана в дерево, но
+/// не закоммичена.
 pub fn write_review(repo: &TempRepo, slug: &str, work: &str, reviewer: &str, states: &[&str]) {
     repo.write(
         &format!("doc/review/{slug}.rs"),
-        &review_text(slug, work, reviewer, states),
+        &review_text(slug, work, reviewer, states, None),
     );
 }
 
-/// Запись `review!` с проверяющим-профилем, отдельным коммитом до содержания.
+/// Снимок рабочего дерева — коммит, который читает проверяющий: содержание
+/// работы ещё не закоммичено, и проверяющий читает его таким, какое оно есть.
+/// Индекс и рабочее дерево не меняются; дерево без правок — это HEAD.
+pub fn snapshot(repo: &TempRepo) -> String {
+    repo.git(&["add", "-A"]);
+    let made = repo.git(&["stash", "create"]).trim().to_owned();
+    repo.git(&["reset", "-q"]);
+    if made.is_empty() {
+        repo.git(&["rev-parse", "HEAD"]).trim().to_owned()
+    } else {
+        made
+    }
+}
+
+/// Запись `review!` с проверяющим-профилем, прочитавшим снимок рабочего дерева;
+/// отдельным коммитом одного файла записи, до содержания: содержание остаётся в
+/// рабочем дереве и входит в приземляемый коммит.
 pub fn add_review(repo: &TempRepo, slug: &str, work: &str, reviewer: &str, states: &[&str]) {
-    write_review(repo, slug, work, &profile_reviewer(reviewer), states);
-    repo.commit_work("[PLAN](cli): проверка работы", "w-001");
+    let sha = snapshot(repo);
+    let path = format!("doc/review/{slug}.rs");
+    repo.write(
+        &path,
+        &review_text(slug, work, &profile_reviewer(reviewer), states, Some(&sha)),
+    );
+    commit_only(repo, &path, "[PLAN](cli): проверка работы", "w-001");
+}
+
+/// Коммит одного файла с трейлером работы; остальное в дереве не входит.
+pub fn commit_only(repo: &TempRepo, path: &str, subject: &str, work: &str) {
+    repo.git(&["add", "--", path]);
+    let trailer = format!("Dacc-Work: {work}");
+    repo.git(&["commit", "-q", "-m", subject, "-m", &trailer, "--", path]);
 }
 
 /// Приземляет `work` командой `work land` под профилем `landing`.

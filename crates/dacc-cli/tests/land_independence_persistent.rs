@@ -29,6 +29,7 @@ fn content(repo: &TempRepo) {
 #[test]
 fn another_model_of_the_authors_vendor_is_refused() {
     let repo = started("indep-persistent-same-vendor");
+    fix(&repo);
     add_review(&repo, "v-001", "w-030", "a-sonnet", &[RESOLVED]);
     content(&repo);
 
@@ -45,6 +46,7 @@ fn another_model_of_the_authors_vendor_is_refused() {
 #[test]
 fn an_agent_of_another_vendor_lands_the_work() {
     let repo = started("indep-persistent-lands");
+    fix(&repo);
     add_review(&repo, "v-001", "w-030", "a-mimo", &[RESOLVED]);
     content(&repo);
 

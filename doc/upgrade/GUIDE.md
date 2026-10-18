@@ -42,7 +42,10 @@ not in the order printed.
    held the profile or whether a finding is open, so these are judgements:
    nerpa mapped the twelve old readings to the work that introduced the review
    type, the thirteenth to its own work, readers to `Reviewer::Outside`, and
-   old findings to `Resolved` with a note that the state was not tracked).
+   old findings to `Resolved` with a note that the state was not tracked), and
+   `reviewed: Reviewed::Unbound` for each of them: an old reading names no
+   commit, so it counts for no new landing (a new review names the commit it
+   read, `reviewed: Reviewed::Commit(CommitSha::new("<sha>"))`).
 4. `doc/build.rs` becomes `emit_registry` plus `emit_markup`, and `doc/lib.rs`
    includes the generated files; this is where the registry meets the norms a
    hand-made build script could skip (section 4).
