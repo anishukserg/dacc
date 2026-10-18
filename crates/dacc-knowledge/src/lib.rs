@@ -8,12 +8,14 @@
 dacc_rules_macro::check_crate!();
 
 pub mod attacks;
+pub mod commit_sha;
 pub mod guarantee_attacks;
 pub mod review_attacks;
 pub mod schema;
+pub use commit_sha::CommitSha;
 pub use schema::{
     ArchitectureDecision, Breaking, DocStatus, DomainSpecification, Enforced, Finding,
-    FindingState, Guarantee, Invariant, InvariantStatus, Review, ReviewLink, Reviewer,
+    FindingState, Guarantee, Invariant, InvariantStatus, Review, ReviewLink, Reviewed, Reviewer,
 };
 
 /// Регистрация решения. Идентификатор — имя файла (`adr-2026-001.rs` для
@@ -54,8 +56,8 @@ macro_rules! invariant {
 
 /// Регистрация независимого чтения работы. Файл обязан называться по
 /// slug-идентификатору (`v0001.rs`), а slug — первый аргумент. Угол `angle`,
-/// находки `findings` (решение 46), работа `work` и проверяющий `reviewer`
-/// (решение 66) обязательны.
+/// находки `findings` (решение 46), работа `work`, проверяющий `reviewer`
+/// (решение 66) и прочитанный коммит `reviewed` (ADR-2026-066) обязательны.
 #[macro_export]
 macro_rules! review {
     ($id:literal, $($field:ident : $value:expr),* $(,)?) => {

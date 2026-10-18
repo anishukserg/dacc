@@ -15,7 +15,8 @@ fn record(id: &str, work: &str) -> String {
     format!(
         "dacc_knowledge::review!(\"{id}\",\n    title: NonEmptyStr::new(\"Проверка\"),\n    \
          angle: NonEmptyStr::new(\"угол\"),\n    work: {work},\n    \
-         reviewer: Reviewer::Profile(crate::admission::a_maintainer),\n    findings: &[],\n    \
+         reviewer: Reviewer::Profile(crate::admission::a_maintainer),\n    \
+         reviewed: Reviewed::Unbound,\n    findings: &[],\n    \
          authors: nonempty_str![\"Рецензент\"],\n    decided_at: date!(2026, 10, 12),\n);\n"
     )
 }

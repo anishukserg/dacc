@@ -2,6 +2,7 @@
 //! валидатором, здесь выражены типами и потому не проверяются вовсе.
 //! Атаки на эти правила и их контроли — [`crate::attacks`].
 
+use crate::commit_sha::CommitSha;
 use chrono::NaiveDate;
 use dacc_core::{
     axis::Subsystem, AdmissionRef, AdrRef, AnchorId, Channel, NonEmpty, NonEmptyStr, RfcRef, Taxon,
@@ -201,6 +202,8 @@ pub struct Review {
     /// Кто проверял: профиль допуска или посторонний. Независимость решают
     /// профили, а не свободный текст `authors`.
     pub reviewer: Reviewer,
+    /// Что проверено: коммит, который читал проверяющий, или ничего не названо.
+    pub reviewed: Reviewed,
     /// Каждая находка и её состояние. Пустой список — чистая проверка.
     pub findings: &'static [Finding],
     /// Кто читал; для вердикта — читатель, не пишущий других записей.
@@ -249,6 +252,35 @@ impl Reviewer {
     }
 }
 
+/// Что проверено (ADR-2026-066, работа w-review-binds-tree). Приземление
+/// засчитывает проверку, только если приземляемое дерево — дерево названного
+/// коммита, с точностью до записей проверок, журнала и порождённых файлов.
+/// Проверка, написанная к раннему состоянию работы, после переписанного кода
+/// не засчитывается.
+///
+/// Прочитанное не вычисляется из записи: проверяющий называет коммит, как
+/// называет себя профилем. Приземление сравнивает деревья, а не доверяет
+/// названию.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reviewed {
+    /// Проверяющий читал этот коммит.
+    Commit(CommitSha),
+    /// Запись не называет коммита: чтение не о дереве этого репозитория или
+    /// написано до того, как проверка стала привязываться к дереву. Приземление
+    /// такую проверку не засчитывает; находки её по-прежнему учитываются.
+    Unbound,
+}
+
+impl Reviewed {
+    /// Названный коммит; `None` у непривязанной проверки.
+    pub const fn commit(&self) -> Option<CommitSha> {
+        match self {
+            Reviewed::Commit(sha) => Some(*sha),
+            Reviewed::Unbound => None,
+        }
+    }
+}
+
 /// Находка проверки: текст и состояние.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Finding {
@@ -272,6 +304,8 @@ pub struct ReviewLink {
     /// Профиль проверяющего; `None` у постороннего — независимость такая
     /// проверка не засчитывает.
     pub reviewer: Option<AdmissionRef>,
+    /// Коммит, который читал проверяющий; `None` у непривязанной проверки.
+    pub reviewed: Option<CommitSha>,
     pub has_open_findings: bool,
 }
 
@@ -281,6 +315,7 @@ impl ReviewLink {
         Self {
             work: review.work,
             reviewer: review.reviewer.profile(),
+            reviewed: review.reviewed.commit(),
             has_open_findings: review.has_open_findings(),
         }
     }

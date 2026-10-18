@@ -1,5 +1,5 @@
 use dacc_core::{nonempty_str, NonEmptyStr};
-use dacc_knowledge::{Finding, FindingState, Reviewer};
+use dacc_knowledge::{Finding, FindingState, Reviewed, Reviewer};
 
 dacc_knowledge::review!("v-pilot-upgrade-guide",
     title: NonEmptyStr::new("Ревью руководства перехода пилотов с 0.5.2"),
@@ -8,6 +8,8 @@ dacc_knowledge::review!("v-pilot-upgrade-guide",
     ),
     work: crate::work::w_pilot_upgrade_guide,
     reviewer: Reviewer::Profile(crate::admission::a_claude_opus),
+    // Запись до привязки проверки к дереву: прочитанный коммит не назван.
+    reviewed: Reviewed::Unbound,
     findings: &[
         Finding {
             text: NonEmptyStr::new(

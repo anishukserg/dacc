@@ -34,9 +34,9 @@ pub use dacc_journal::{
     GateVerdict, Journal, Kind, Proof, Stage, Subject, Violation,
 };
 pub use dacc_knowledge::{
-    adr, guarantee, invariant, review, rfc, ArchitectureDecision, Breaking, DocStatus,
+    adr, guarantee, invariant, review, rfc, ArchitectureDecision, Breaking, CommitSha, DocStatus,
     DomainSpecification, Enforced, Finding, FindingState, Guarantee, Invariant, InvariantStatus,
-    Review, ReviewLink, Reviewer,
+    Review, ReviewLink, Reviewed, Reviewer,
 };
 pub use dacc_rules_macro::check_crate;
 pub use dacc_scan::{

@@ -1,5 +1,5 @@
 use dacc_core::{nonempty_str, NonEmptyStr};
-use dacc_knowledge::{Finding, FindingState, Reviewer};
+use dacc_knowledge::{Finding, FindingState, Reviewed, Reviewer};
 
 dacc_knowledge::review!("v-quality-of-done",
     title: NonEmptyStr::new(
@@ -10,6 +10,8 @@ dacc_knowledge::review!("v-quality-of-done",
     ),
     work: crate::work::w_access_answers,
     reviewer: Reviewer::Profile(crate::admission::a_maintainer),
+    // Запись до привязки проверки к дереву: прочитанный коммит не назван.
+    reviewed: Reviewed::Unbound,
     findings: &[
         Finding {
             text: NonEmptyStr::new(

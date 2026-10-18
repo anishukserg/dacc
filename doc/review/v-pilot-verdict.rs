@@ -1,5 +1,5 @@
 use dacc_core::{nonempty_str, NonEmptyStr};
-use dacc_knowledge::{Finding, FindingState, Reviewer};
+use dacc_knowledge::{Finding, FindingState, Reviewed, Reviewer};
 
 dacc_knowledge::review!("v-pilot-verdict",
     title: NonEmptyStr::new("Вердикт пилота nerpa: девять гипотез против критериев до старта"),
@@ -10,6 +10,8 @@ dacc_knowledge::review!("v-pilot-verdict",
     reviewer: Reviewer::Outside {
         name: NonEmptyStr::new("Reviewer C"),
     },
+    // Запись до привязки проверки к дереву: прочитанный коммит не назван.
+    reviewed: Reviewed::Unbound,
     findings: &[
         Finding {
             text: NonEmptyStr::new(

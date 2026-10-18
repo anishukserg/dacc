@@ -11,7 +11,7 @@
 //!
 //! ```compile_fail,E0425
 //! use dacc_core::{date, nonempty_str, AdmissionRef, NonEmptyStr, WorkRef};
-//! use dacc_knowledge::{review, Reviewer};
+//! use dacc_knowledge::{review, Reviewed, Reviewer};
 //! mod work { use dacc_core::WorkRef; pub const w_real: WorkRef = WorkRef::__from_scan("w-real"); }
 //! mod admission { use dacc_core::AdmissionRef; pub const a_real: AdmissionRef = AdmissionRef::__from_scan("a-real"); }
 //! review!("v-001",
@@ -19,6 +19,7 @@
 //!     angle: NonEmptyStr::new("угол"),
 //!     work: work::w_missing,
 //!     reviewer: Reviewer::Profile(admission::a_real),
+//!     reviewed: Reviewed::Unbound,
 //!     findings: &[],
 //!     authors: nonempty_str!["Рецензент"],
 //!     decided_at: date!(2026, 10, 12),
@@ -29,7 +30,7 @@
 //!
 //! ```
 //! use dacc_core::{date, nonempty_str, AdmissionRef, NonEmptyStr, WorkRef};
-//! use dacc_knowledge::{review, Reviewer};
+//! use dacc_knowledge::{review, Reviewed, Reviewer};
 //! mod work { use dacc_core::WorkRef; pub const w_real: WorkRef = WorkRef::__from_scan("w-real"); }
 //! mod admission { use dacc_core::AdmissionRef; pub const a_real: AdmissionRef = AdmissionRef::__from_scan("a-real"); }
 //! review!("v-001",
@@ -37,6 +38,7 @@
 //!     angle: NonEmptyStr::new("угол"),
 //!     work: work::w_real,
 //!     reviewer: Reviewer::Profile(admission::a_real),
+//!     reviewed: Reviewed::Unbound,
 //!     findings: &[],
 //!     authors: nonempty_str!["Рецензент"],
 //!     decided_at: date!(2026, 10, 12),
@@ -48,7 +50,7 @@
 //!
 //! ```compile_fail,E0425
 //! use dacc_core::{date, nonempty_str, AdmissionRef, NonEmptyStr, WorkRef};
-//! use dacc_knowledge::{review, Reviewer};
+//! use dacc_knowledge::{review, Reviewed, Reviewer};
 //! mod work { use dacc_core::WorkRef; pub const w_real: WorkRef = WorkRef::__from_scan("w-real"); }
 //! mod admission { use dacc_core::AdmissionRef; pub const a_real: AdmissionRef = AdmissionRef::__from_scan("a-real"); }
 //! review!("v-001",
@@ -56,6 +58,7 @@
 //!     angle: NonEmptyStr::new("угол"),
 //!     work: work::w_real,
 //!     reviewer: Reviewer::Profile(admission::a_stranger),
+//!     reviewed: Reviewed::Unbound,
 //!     findings: &[],
 //!     authors: nonempty_str!["Рецензент"],
 //!     decided_at: date!(2026, 10, 12),
@@ -66,7 +69,7 @@
 //!
 //! ```
 //! use dacc_core::{date, nonempty_str, AdmissionRef, NonEmptyStr, WorkRef};
-//! use dacc_knowledge::{review, Reviewer};
+//! use dacc_knowledge::{review, Reviewed, Reviewer};
 //! mod work { use dacc_core::WorkRef; pub const w_real: WorkRef = WorkRef::__from_scan("w-real"); }
 //! mod admission { use dacc_core::AdmissionRef; pub const a_real: AdmissionRef = AdmissionRef::__from_scan("a-real"); }
 //! review!("v-001",
@@ -74,6 +77,7 @@
 //!     angle: NonEmptyStr::new("угол"),
 //!     work: work::w_real,
 //!     reviewer: Reviewer::Profile(admission::a_real),
+//!     reviewed: Reviewed::Unbound,
 //!     findings: &[],
 //!     authors: nonempty_str!["Рецензент"],
 //!     decided_at: date!(2026, 10, 12),
@@ -88,12 +92,13 @@
 //!
 //! ```compile_fail,E0308
 //! use dacc_core::{date, nonempty_str, NonEmptyStr, WorkRef};
-//! use dacc_knowledge::{review, Reviewer};
+//! use dacc_knowledge::{review, Reviewed, Reviewer};
 //! review!("v-001",
 //!     title: NonEmptyStr::new("Проверка"),
 //!     angle: NonEmptyStr::new("угол"),
 //!     work: WorkRef::__from_scan("w-real"),
 //!     reviewer: Reviewer::Profile(WorkRef::__from_scan("w-real")),
+//!     reviewed: Reviewed::Unbound,
 //!     findings: &[],
 //!     authors: nonempty_str!["Рецензент"],
 //!     decided_at: date!(2026, 10, 12),
@@ -104,12 +109,13 @@
 //!
 //! ```
 //! use dacc_core::{date, nonempty_str, AdmissionRef, NonEmptyStr, WorkRef};
-//! use dacc_knowledge::{review, Reviewer};
+//! use dacc_knowledge::{review, Reviewed, Reviewer};
 //! review!("v-001",
 //!     title: NonEmptyStr::new("Проверка"),
 //!     angle: NonEmptyStr::new("угол"),
 //!     work: WorkRef::__from_scan("w-real"),
 //!     reviewer: Reviewer::Profile(AdmissionRef::__from_scan("a-real")),
+//!     reviewed: Reviewed::Unbound,
 //!     findings: &[],
 //!     authors: nonempty_str!["Рецензент"],
 //!     decided_at: date!(2026, 10, 12),
@@ -125,12 +131,13 @@
 //!
 //! ```
 //! use dacc_core::{date, nonempty_str, NonEmptyStr, WorkRef};
-//! use dacc_knowledge::{review, ReviewLink, Reviewer};
+//! use dacc_knowledge::{review, ReviewLink, Reviewed, Reviewer};
 //! review!("v-001",
 //!     title: NonEmptyStr::new("Проверка"),
 //!     angle: NonEmptyStr::new("угол"),
 //!     work: WorkRef::__from_scan("w-real"),
 //!     reviewer: Reviewer::Outside { name: NonEmptyStr::new("Reviewer C") },
+//!     reviewed: Reviewed::Unbound,
 //!     findings: &[],
 //!     authors: nonempty_str!["Reviewer C"],
 //!     decided_at: date!(2026, 10, 12),
@@ -145,11 +152,12 @@
 //!
 //! ```compile_fail,E0063
 //! use dacc_core::{date, nonempty_str, NonEmptyStr, WorkRef};
-//! use dacc_knowledge::{review, Reviewer};
+//! use dacc_knowledge::{review, Reviewed, Reviewer};
 //! review!("v-001",
 //!     title: NonEmptyStr::new("Проверка"),
 //!     angle: NonEmptyStr::new("угол"),
 //!     work: WorkRef::__from_scan("w-real"),
+//!     reviewed: Reviewed::Unbound,
 //!     findings: &[],
 //!     authors: nonempty_str!["Рецензент"],
 //!     decided_at: date!(2026, 10, 12),
@@ -161,11 +169,12 @@
 //!
 //! ```compile_fail,E0063
 //! use dacc_core::{date, nonempty_str, AdmissionRef, NonEmptyStr};
-//! use dacc_knowledge::{review, Reviewer};
+//! use dacc_knowledge::{review, Reviewed, Reviewer};
 //! review!("v-001",
 //!     title: NonEmptyStr::new("Проверка"),
 //!     angle: NonEmptyStr::new("угол"),
 //!     reviewer: Reviewer::Profile(AdmissionRef::__from_scan("a-real")),
+//!     reviewed: Reviewed::Unbound,
 //!     findings: &[],
 //!     authors: nonempty_str!["Рецензент"],
 //!     decided_at: date!(2026, 10, 12),
@@ -205,12 +214,13 @@
 //!
 //! ```compile_fail,E0080
 //! use dacc_core::{date, nonempty_str, AdmissionRef, NonEmptyStr, WorkRef};
-//! use dacc_knowledge::{review, Finding, FindingState, Reviewer};
+//! use dacc_knowledge::{review, Finding, FindingState, Reviewed, Reviewer};
 //! review!("v-001",
 //!     title: NonEmptyStr::new("Проверка"),
 //!     angle: NonEmptyStr::new("угол"),
 //!     work: WorkRef::__from_scan("w-real"),
 //!     reviewer: Reviewer::Profile(AdmissionRef::__from_scan("a-real")),
+//!     reviewed: Reviewed::Unbound,
 //!     findings: &[Finding { text: NonEmptyStr::new("Зазор"), state: FindingState::Open }],
 //!     authors: nonempty_str!["Рецензент"],
 //!     decided_at: date!(2026, 10, 12),
@@ -222,12 +232,13 @@
 //!
 //! ```
 //! use dacc_core::{date, nonempty_str, AdmissionRef, NonEmptyStr, WorkRef};
-//! use dacc_knowledge::{review, Finding, FindingState, ReviewLink, Reviewer};
+//! use dacc_knowledge::{review, Finding, FindingState, ReviewLink, Reviewed, Reviewer};
 //! review!("v-001",
 //!     title: NonEmptyStr::new("Проверка"),
 //!     angle: NonEmptyStr::new("угол"),
 //!     work: WorkRef::__from_scan("w-real"),
 //!     reviewer: Reviewer::Profile(AdmissionRef::__from_scan("a-real")),
+//!     reviewed: Reviewed::Unbound,
 //!     findings: &[Finding {
 //!         text: NonEmptyStr::new("Зазор"),
 //!         state: FindingState::Resolved { note: NonEmptyStr::new("закрыт") },
@@ -239,3 +250,96 @@
 //! assert!(!ReviewLink::of(&REVIEW).has_open_findings);
 //! assert!(ReviewLink::of(&REVIEW).reviewer.is_some());
 //! ```
+
+//!
+//! ## Хэш прочитанного коммита
+//!
+//! Запись называет коммит, который читал проверяющий (ADR-2026-066, работа
+//! w-review-binds-tree). Форма хэша — от 7 до 40 строчных шестнадцатеричных
+//! знаков — проверяется при сборке: опечатка вместо хэша запись не собирает
+//! (E0080). Нешестнадцатеричный знак:
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::{date, nonempty_str, NonEmptyStr, WorkRef, AdmissionRef};
+//! use dacc_knowledge::{review, CommitSha, Reviewed, Reviewer};
+//! review!("v-001",
+//!     title: NonEmptyStr::new("Проверка"),
+//!     angle: NonEmptyStr::new("угол"),
+//!     work: WorkRef::__from_scan("w-real"),
+//!     reviewer: Reviewer::Profile(AdmissionRef::__from_scan("a-real")),
+//!     reviewed: Reviewed::Commit(CommitSha::new("0123xyz")),
+//!     findings: &[],
+//!     authors: nonempty_str!["Рецензент"],
+//!     decided_at: date!(2026, 10, 12),
+//! );
+//! ```
+//!
+//! Заглавные буквы: git печатает строчные, и сравнение хэшей в записи — по
+//! тексту.
+//!
+//! ```compile_fail,E0080
+//! use dacc_knowledge::CommitSha;
+//! const SHA: CommitSha = CommitSha::new("ABCDEF1");
+//! ```
+//!
+//! Слишком короткий хэш — не определяет коммит:
+//!
+//! ```compile_fail,E0080
+//! use dacc_knowledge::CommitSha;
+//! const SHA: CommitSha = CommitSha::new("abc123");
+//! ```
+//!
+//! Слишком длинный — длиннее SHA-1:
+//!
+//! ```compile_fail,E0080
+//! use dacc_knowledge::CommitSha;
+//! const SHA: CommitSha = CommitSha::new("0123456789abcdef0123456789abcdef012345678");
+//! ```
+//!
+//! Контроль — хэши допустимых длин и форм собираются, запись несёт названный
+//! коммит, а строка таблицы связей — его же:
+//!
+//! ```
+//! use dacc_core::{date, nonempty_str, AdmissionRef, NonEmptyStr, WorkRef};
+//! use dacc_knowledge::{review, CommitSha, ReviewLink, Reviewed, Reviewer};
+//! const SHORT: CommitSha = CommitSha::new("abc1234");
+//! const FULL: CommitSha = CommitSha::new("0123456789abcdef0123456789abcdef01234567");
+//! assert_eq!(SHORT.as_str(), "abc1234");
+//! assert_eq!(FULL.as_str().len(), CommitSha::LONGEST);
+//! review!("v-001",
+//!     title: NonEmptyStr::new("Проверка"),
+//!     angle: NonEmptyStr::new("угол"),
+//!     work: WorkRef::__from_scan("w-real"),
+//!     reviewer: Reviewer::Profile(AdmissionRef::__from_scan("a-real")),
+//!     reviewed: Reviewed::Commit(SHORT),
+//!     findings: &[],
+//!     authors: nonempty_str!["Рецензент"],
+//!     decided_at: date!(2026, 10, 12),
+//! );
+//! assert_eq!(REVIEW.reviewed.commit(), Some(SHORT));
+//! assert_eq!(ReviewLink::of(&REVIEW).reviewed, Some(SHORT));
+//! assert_eq!(Reviewed::Unbound.commit(), None);
+//! ```
+//!
+//! ## Проверка без прочитанного коммита
+//!
+//! Поле обязательно: запись, не называющая ни коммита, ни `Reviewed::Unbound`,
+//! не собирается, поэтому непривязанная проверка — осознанное решение, а не
+//! забытое поле.
+//!
+//! ```compile_fail,E0063
+//! use dacc_core::{date, nonempty_str, AdmissionRef, NonEmptyStr, WorkRef};
+//! use dacc_knowledge::{review, Reviewer};
+//! review!("v-001",
+//!     title: NonEmptyStr::new("Проверка"),
+//!     angle: NonEmptyStr::new("угол"),
+//!     work: WorkRef::__from_scan("w-real"),
+//!     reviewer: Reviewer::Profile(AdmissionRef::__from_scan("a-real")),
+//!     findings: &[],
+//!     authors: nonempty_str!["Рецензент"],
+//!     decided_at: date!(2026, 10, 12),
+//! );
+//! ```
+//!
+//! Контроль — та же запись с `reviewed: Reviewed::Unbound` собрана выше, в
+//! разделе о проверяющем-постороннем, и строка таблицы связей несёт `None`.
