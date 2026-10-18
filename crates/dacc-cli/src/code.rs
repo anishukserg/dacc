@@ -184,11 +184,11 @@ pub const ALL: &[(&str, &str)] = &[
     (REVISION_NOT_COMMIT, "work: the revision is not a commit"),
     (
         COMMIT_NOT_ANCESTOR,
-        "work: the commit is not in the history of HEAD",
+        "work, gate journal recheck: the commit is not in the history of HEAD",
     ),
     (
         COMMIT_NOT_BASED,
-        "work: the commit has no trailer for the work",
+        "work, gate journal recheck: the commit has no trailer for the work",
     ),
     (TREE_NOT_READ, "work: the tree of the commit cannot be read"),
     (
@@ -329,11 +329,11 @@ pub const ALL: &[(&str, &str)] = &[
     ),
     (
         LANDING_DENIED,
-        "work land: the admission forbids the landing",
+        "work land, gate journal recheck: the admission forbids the landing",
     ),
     (
         LOOSEN_DENIED,
-        "work land: the commit loosens the ratchet and the profile lacks the loosen right",
+        "work land, gate journal recheck: the commit loosens the ratchet and the profile lacks the loosen right",
     ),
     (
         UNLANDED_GRANT,
@@ -345,23 +345,23 @@ pub const ALL: &[(&str, &str)] = &[
     ),
     (
         ROOT_NOT_LANDED,
-        "work land: a root commit has no parent tree to read the rights in force from",
+        "work land, gate journal recheck: a root commit has no parent tree to read the rights in force from",
     ),
     (
         LOOSEN_UNSIGNED,
-        "work land: the setting requires a signed loosening commit and it is not",
+        "work land, gate journal recheck: the setting requires a signed loosening commit and it is not",
     ),
     (
         REVIEW_MISSING,
-        "work land: the radius requires an independent review and the tree before the commit holds no review of the work",
+        "work land, gate journal recheck: the radius requires an independent review and the tree before the commit holds no review of the work",
     ),
     (
         REVIEW_NOT_INDEPENDENT,
-        "work land: no review of the work satisfies the independence its radius requires",
+        "work land, gate journal recheck: no review of the work satisfies the independence its radius requires",
     ),
     (
         REVIEW_OPEN_FINDINGS,
-        "work land: a review of the work holds an open finding",
+        "work land, gate journal recheck: a review of the work holds an open finding",
     ),
     (
         LOOSEN_SIGN_DONE,

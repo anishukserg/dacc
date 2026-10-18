@@ -118,3 +118,42 @@ jobs:
               ;;
           esac
           cargo run --quiet --locked -p dacc-cli -- msg-check --range "$range"
+
+      # Хук pre-commit обходится `git commit --no-verify`, а `gate --full` выше
+      # не знает, что пришло в этой ветке: приземление, дописанное в журнал
+      # руками, судят здесь. Калитка проходит журнал каждого коммита диапазона,
+      # тронувшего его, как в хуке, от родителя этого коммита: права landing и
+      # loosen исполнителя, независимость проверки по радиусу, коммит работы.
+      # Новая ветка — от общего предка с главной веткой.
+      - name: Приземления в журнале
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          case $EVENT in
+            pull_request)
+              start="$BASE"
+              end="$HEAD"
+              ;;
+            push)
+              end="$AFTER"
+              if [ -z "${BEFORE//0/}" ]; then
+                start=$(git merge-base "origin/$DEFAULT" "$AFTER" 2>/dev/null) || start=""
+              else
+                start="$BEFORE"
+              fi
+              ;;
+            *)
+              echo "ручной запуск: диапазона нет, приземления в журнале не перепроверяются"
+              exit 0
+              ;;
+          esac
+          if [ -z "$start" ]; then
+            echo "у новой ветки нет общего предка с $DEFAULT: приземления в журнале не перепроверяются"
+            exit 0
+          fi
+          cargo run --quiet --locked -p dacc-cli -- gate --journal-only --base "$start" --at "$end"

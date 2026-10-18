@@ -41,7 +41,10 @@ pub fn run(args: &[OsString]) -> u8 {
     match args.first().and_then(|name| name.to_str()) {
         Some("pre-commit") if args.len() == 1 => pre_commit(),
         Some("commit-msg") if args.len() == 2 => message::run(&args[1..]),
-        Some("pre-push") => pre_push::pre_push(io::stdin().lock()),
+        Some("pre-push") => pre_push::pre_push(
+            args.get(1).and_then(|remote| remote.to_str()),
+            io::stdin().lock(),
+        ),
         _ => {
             let usage = "hook: pre-commit | commit-msg <file> | pre-push <remote> <url>";
             eprintln!("{usage}");

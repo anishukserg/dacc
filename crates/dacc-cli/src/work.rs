@@ -96,7 +96,7 @@ pub struct Refusal {
 
 impl Refusal {
     /// Код причины отказа — машинный контракт (решение 22).
-    pub(crate) fn code(&self) -> &str {
+    pub(crate) fn code(&self) -> Code {
         self.refusal
     }
 

@@ -40,20 +40,26 @@ pub(crate) type Records = Vec<(String, String)>;
 /// `at` — ревизия, дерево которой читается: для приземления коммита это его
 /// родитель, для остальных проверок — `HEAD`. Нет такой ревизии — нет и записей.
 pub(crate) fn rights_in_force(repo: &Repo, at: &str) -> Result<Records, Refusal> {
+    let profile = crate::executor::profile(&repo.root.join(&repo.config.doc));
+    rights_in_force_for(repo, at, profile.as_deref())
+}
+
+/// Права в силе для исполнителя `profile`, а не для объявленного процессом:
+/// калитка перепроверяет приземление, записанное в журнале, и исполнитель там —
+/// поле события (работа w-gate-landing-recheck). Выдачи прав чужих профилей
+/// ему не мешают так же, как в [`rights_in_force`].
+pub(crate) fn rights_in_force_for(
+    repo: &Repo,
+    at: &str,
+    profile: Option<&str>,
+) -> Result<Records, Refusal> {
     let root = repo.root.as_path();
     let exists = format!("{at}^{{commit}}");
     if !git::succeeds(root, &["rev-parse", "--verify", "-q", &exists]) {
         return Ok(Vec::new());
     }
     let cutoff = approved_through(repo, at)?;
-    let profile = crate::executor::profile(&repo.root.join(&repo.config.doc));
-    match loosening::unlanded_grant(
-        root,
-        at,
-        &repo.config,
-        cutoff.as_deref(),
-        profile.as_deref(),
-    ) {
+    match loosening::unlanded_grant(root, at, &repo.config, cutoff.as_deref(), profile) {
         Ok(None) => {}
         Ok(Some(grant)) => {
             return Err(refused(
@@ -179,7 +185,17 @@ fn approved_through(repo: &Repo, at: &str) -> Result<Option<String>, Refusal> {
 /// Незаявленный профиль не получает ни одного. Записи — права в силе
 /// ([`rights_in_force`]), не рабочее дерево (l-admission-self-grant).
 pub(crate) fn right(doc: &Path, records: Records, name: &'static str) -> Admission {
-    let Some(profile) = crate::executor::profile(doc) else {
+    right_for(crate::executor::profile(doc), records, name)
+}
+
+/// То же право для названного профиля (`None` — не объявлен): калитка судит
+/// исполнителя события журнала, а не окружение своего процесса.
+pub(crate) fn right_for(
+    profile: Option<String>,
+    records: Records,
+    name: &'static str,
+) -> Admission {
+    let Some(profile) = profile else {
         return Admission {
             declared: false,
             profile: String::new(),

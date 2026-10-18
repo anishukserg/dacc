@@ -24,9 +24,6 @@ use crate::message::Problem;
 use crate::record::{field_value, flat, record_fields};
 use std::path::Path;
 
-/// Версия dacc-work, с которой правило судит коммиты диапазона.
-const ENFORCED_FROM: (u64, u64, u64) = (0, 7, 0);
-
 /// Сколько нарушающих путей называть в тексте отказа.
 const NAMED_PATHS: usize = 5;
 
@@ -44,7 +41,9 @@ pub fn problem(
     config: &Config,
     text: &str,
 ) -> Result<Option<Problem>, String> {
-    if !tree.is_empty() && crate::version::commit_pins_tool_below(dir, tree, ENFORCED_FROM) {
+    if !tree.is_empty()
+        && crate::version::commit_pins_tool_below(dir, tree, crate::version::NEXT_RELEASE)
+    {
         return Ok(None);
     }
     let works: Vec<&str> = text

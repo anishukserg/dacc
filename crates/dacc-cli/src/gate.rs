@@ -30,7 +30,10 @@
 //!    списка шаг называется невыполненным, а не пройденным;
 //! 2. относительные ссылки в markdown ведут в существующие файлы;
 //! 3. журнал: файлы событий из HEAD не изменены и не удалены, приземления
-//!    совпадают с историей git (решение 15);
+//!    совпадают с историей git (решение 15); каждое новое приземление
+//!    перепроверяется теми же функциями, что у `work land`: право landing и
+//!    loosen исполнителя события, независимость проверки по радиусу, коммит
+//!    в истории и с трейлером своей работы (w-gate-landing-recheck);
 //! 4. директивы агентов: `AGENTS.md` дерева совпадает с выводом генератора
 //!    `emit all` — та же сверка, что в `emit all --check`, но в самом процессе.
 //!    Нет файла — шаг называется невыполненным;
@@ -69,6 +72,12 @@
 //! зависимости (шаги 10–12, 15, 16, 18); проба и атаки (13, 14, 17) остаются —
 //! это ядро DACC, его не заменяет никакая команда проекта.
 //!
+//! С `--at <коммит>`, не равным опоре, шаг журнала судит записи журнала всех
+//! коммитов диапазона `<опора>..<коммит>`, тронувших журнал, по одному: каждый —
+//! как в хуке, от своего родителя (`journal_range`). Так CI судит то, что
+//! пришло в ветку мимо хука (`git commit --no-verify`), а pre-push — то, что
+//! уходит из репозитория. Проверяемое дерево — дерево `--at`.
+//!
 //! С `--journal-only` — для коммита, дерево которого без журнала уже прошло
 //! калитку, — выполняются шаги 1–3 и сборка крейта документов, где журнал
 //! сворачивается; директивы, снимок, правила и команда проекта не проверяются:
@@ -97,6 +106,8 @@ pub(crate) mod intake;
 mod journal;
 mod journal_bootstrap;
 mod journal_executor;
+mod journal_landing;
+mod journal_range;
 mod journal_self;
 mod levels;
 mod markdown;
@@ -240,6 +251,35 @@ pub fn run_for_proof(args: &[OsString], show_fix: bool) -> (u8, String, Option<V
     }
 }
 
+/// Записи журнала коммитов диапазона `range` (аргументы `rev-list`), судимые
+/// коммит за коммитом без проверяемого дерева: хук pre-push вызывает её для
+/// каждой отправляемой ссылки (работа w-gate-landing-recheck). Отказы — строки
+/// с кодом причины; пусто — принято или диапазон не тронул журнал.
+pub(crate) fn recheck_range(repo: &git::Repo, range: Vec<String>) -> Vec<String> {
+    if range.is_empty() {
+        return Vec::new();
+    }
+    let gate = Gate {
+        root: repo.root.clone(),
+        tree: repo.root.clone(),
+        base: "HEAD".to_owned(),
+        at: "HEAD".to_owned(),
+        git_dir: repo.git_dir.clone(),
+        common_dir: repo.common_dir.clone(),
+        target: repo.root.clone(),
+        config: repo.config.clone(),
+        journal_only: true,
+        full: false,
+        content_hash: None,
+        range,
+        step: None,
+        passed: 0,
+        skipped: Vec::new(),
+    };
+    gate.journal_checks(&[]).lines()
+}
+
+#[derive(Clone)]
 struct Gate {
     root: PathBuf,
     tree: PathBuf,
@@ -247,6 +287,7 @@ struct Gate {
     base: String,
     /// Коммит, чья дата коммитера судит сроки заявок: `--at`, иначе опора.
     at: String,
+    git_dir: PathBuf,
     common_dir: PathBuf,
     target: PathBuf,
     config: Config,
@@ -254,6 +295,14 @@ struct Gate {
     full: bool,
     /// Хэш дерева без журнала проверяемого дерева, если вызывающий его знает.
     content_hash: Option<String>,
+    /// Аргументы `rev-list`, выбирающие коммиты диапазона, чьи записи журнала
+    /// судит шаг журнала коммит за коммитом: `<опора>..<--at>`, если `--at`
+    /// назван и не равен опоре; пусто — диапазона нет, и журнал судится одним
+    /// шагом от опоры (`journal_range`).
+    range: Vec<String>,
+    /// Коммит диапазона, чьи записи судит этот вид калитки: приземление `self`
+    /// в нём — этот коммит, а не коммит, который создаётся.
+    step: Option<String>,
     passed: usize,
     skipped: Vec<&'static str>,
 }
@@ -293,12 +342,20 @@ impl Gate {
                 .clone()
                 .or_else(|| args.base.clone())
                 .unwrap_or_else(|| "HEAD".to_owned()),
+            git_dir: repo.git_dir,
             common_dir: repo.common_dir,
             target,
             config,
             journal_only: args.journal_only,
             full: args.full,
             content_hash: args.content_hash.clone(),
+            range: match (&args.base, &args.at) {
+                (base, Some(at)) if base.as_ref() != Some(at) => {
+                    vec![format!("{}..{at}", base.as_deref().unwrap_or("HEAD"))]
+                }
+                _ => Vec::new(),
+            },
+            step: None,
             passed: 0,
             skipped: Vec::new(),
         })

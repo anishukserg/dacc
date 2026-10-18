@@ -194,6 +194,18 @@ fn a_060_project_lands_its_bootstrap() {
     // Калитка принимает пометку: коммит вводит ключ, которого в предках не было.
     let gate = repo.tool(&["gate", "--journal-only"]);
     assert_eq!(gate.code, 0, "{}", gate.output());
+    // Перепроверка приземления (w-gate-landing-recheck): события новые против
+    // родителя, и начальное приземление судится правами из дерева коммита.
+    let content = repo.tool(&["journal", "hash", "HEAD"]).stdout;
+    let gate = repo.tool(&[
+        "gate",
+        "--journal-only",
+        "--base",
+        "HEAD~1",
+        "--content-hash",
+        content.trim(),
+    ]);
+    assert_eq!(gate.code, 0, "{}", gate.output());
 }
 
 /// Путь commit и work land: коммит начальной работы создан обычным коммитом, а
@@ -227,6 +239,9 @@ fn a_bootstrap_commit_is_landed_by_work_land() {
         journal_at_head(&repo)
     );
     let gate = repo.tool(&["gate", "--journal-only"]);
+    assert_eq!(gate.code, 0, "{}", gate.output());
+    // Перепроверка приземления: события новые против родителя журнального коммита.
+    let gate = repo.tool(&["gate", "--journal-only", "--base", "HEAD~1"]);
     assert_eq!(gate.code, 0, "{}", gate.output());
 }
 

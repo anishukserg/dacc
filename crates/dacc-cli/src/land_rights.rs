@@ -31,6 +31,12 @@ use crate::code;
 use crate::git::{self, Repo};
 use crate::loosening;
 use crate::work::{refused, short, usage, Refusal};
+use std::path::Path;
+
+/// Начало шага калитки, который перепроверяет приземление из журнала теми же
+/// проверками (работа w-gate-landing-recheck): по нему видно, что отказ нашла
+/// калитка, и подсказка исправления говорит о журнале, а не о профиле команды.
+pub(crate) const RECHECK_STEP: &str = "journal landing recheck";
 
 /// Сколько ручек называть в тексте отказа.
 const NAMED: usize = 5;
@@ -50,9 +56,22 @@ pub(crate) struct Landing {
 /// границы не было в истории, коммит его вводит), права читаются из дерева
 /// коммита; отказ по родителю остаётся итогом, если и там права не хватает.
 pub(crate) fn check(repo: &Repo, id: &str, commit: &str) -> Result<Landing, Refusal> {
+    let profile = crate::executor::profile(&repo.root.join(&repo.config.doc));
+    check_as(repo, id, commit, profile.as_deref())
+}
+
+/// То же для исполнителя `profile`: профиль, записанный в событии журнала,
+/// а не объявленный процессом. Так калитка перепроверяет приземление теми же
+/// проверками, что команда (работа w-gate-landing-recheck).
+pub(crate) fn check_as(
+    repo: &Repo,
+    id: &str,
+    commit: &str,
+    profile: Option<&str>,
+) -> Result<Landing, Refusal> {
     let parent = parent_of(repo, commit)?;
-    let normal = admission::rights_in_force(repo, &parent)
-        .and_then(|before| verify(repo, id, commit, before));
+    let normal = admission::rights_in_force_for(repo, &parent, profile)
+        .and_then(|before| verify(repo, id, commit, profile, before));
     let refusal = match normal {
         Ok(executor) => {
             return Ok(Landing {
@@ -66,7 +85,7 @@ pub(crate) fn check(repo: &Repo, id: &str, commit: &str) -> Result<Landing, Refu
     let Some(own) = bootstrap::records(repo, commit, &parent)? else {
         return Err(refusal);
     };
-    match verify(repo, id, commit, own) {
+    match verify(repo, id, commit, profile, own) {
         Ok(executor) => Ok(Landing {
             executor,
             bootstrap: true,
@@ -94,10 +113,11 @@ fn verify(
     repo: &Repo,
     id: &str,
     commit: &str,
+    executor: Option<&str>,
     before: admission::Records,
 ) -> Result<String, Refusal> {
-    let doc = repo.root.join(&repo.config.doc);
-    let landing = admission::right(&doc, before.clone(), "landing");
+    let holder = || executor.map(str::to_owned);
+    let landing = admission::right_for(holder(), before.clone(), "landing");
     if !landing.allowed {
         return Err(refused(
             code::LANDING_DENIED,
@@ -120,7 +140,7 @@ fn verify(
     if knobs.is_empty() {
         return Ok(landing.profile);
     }
-    let loosen = admission::right(&doc, before, "loosen");
+    let loosen = admission::right_for(holder(), before, "loosen");
     if !loosen.allowed {
         return Err(refused(
             code::LOOSEN_DENIED,
@@ -145,6 +165,39 @@ fn verify(
         ));
     }
     Ok(landing.profile)
+}
+
+/// Коммит приземляется своей работой: он в истории одной из вершин `tips`
+/// (`work land` — HEAD; калитка добавляет `MERGE_HEAD` идущего слияния) и несёт
+/// трейлер `Dacc-Work: <id>`. Без этой привязки приземление называло бы любой
+/// коммит, где требуемой проверки нет.
+pub(crate) fn commit_belongs(
+    root: &Path,
+    id: &str,
+    commit: &str,
+    tips: &[&str],
+) -> Result<(), Refusal> {
+    if !tips
+        .iter()
+        .any(|tip| git::succeeds(root, &["merge-base", "--is-ancestor", commit, tip]))
+    {
+        return Err(refused(
+            code::COMMIT_NOT_ANCESTOR,
+            format!("commit {} is not in the history of HEAD", short(commit)),
+        ));
+    }
+    let trailer = format!("Dacc-Work: {id}");
+    let body = git::read(root, &["log", "-1", "--format=%B", commit]).unwrap_or_default();
+    if !body.lines().any(|line| line == trailer) {
+        return Err(refused(
+            code::COMMIT_NOT_BASED,
+            format!(
+                "commit {} is not based on work {id}: it has no `{trailer}` trailer",
+                short(commit)
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// Ревизия родителя: у корневого коммита родителя нет, и он не приземляется,

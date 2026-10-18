@@ -21,6 +21,7 @@ use Hint::{Derive, Fix, No};
 
 const EXECUTOR: &str = "git config dacc.executor <profile>  # a profile that holds the right; DACC_EXECUTOR overrides it";
 const PROOF_FORM: &str = "--red-before <bin>::<fn>";
+const RECHECKED_FIX: &str = "remove the hand-written landed event from the journal and land the work with cargo dacc work land or work done under a profile that satisfies the refusal";
 
 /// Таблица подсказок: код отказа и его исправление.
 pub(crate) const TABLE: &[(Code, Hint)] = &[
@@ -153,7 +154,13 @@ pub(crate) fn lookup(code: &str) -> Option<&'static Hint> {
 
 /// Исправление для отказа: готовая строка после `fix:` или `None`.
 pub(crate) fn fix(code: &str, reason: &str) -> Option<String> {
-    match lookup(code)? {
+    let hint = lookup(code)?;
+    // Отказ нашла калитка в журнале, дописанном мимо команды: профиль и проверку
+    // исправляет не флаг команды, а приземление, записанное самой командой.
+    if reason.contains(crate::land_rights::RECHECK_STEP) {
+        return Some(RECHECKED_FIX.to_owned());
+    }
+    match hint {
         Fix(text) => Some((*text).to_owned()),
         Derive(derive) => derive(reason),
         No(_) => None,
@@ -302,6 +309,23 @@ mod tests {
                 Derive(_) => {}
             }
         }
+    }
+
+    /// Отказ, найденный калиткой в журнале, получает исправление журнала, а не
+    /// профиля команды; тот же код от команды — прежнее исправление.
+    #[test]
+    fn a_gate_recheck_refusal_points_at_the_journal() {
+        let command = fix(code::LANDING_DENIED, "work w-a is not landed").expect("fix");
+        assert!(command.starts_with("git config dacc.executor"), "{command}");
+        let gate = fix(
+            code::LANDING_DENIED,
+            "journal landing recheck: journal.toml#7: work w-a is not landed",
+        )
+        .expect("fix");
+        assert!(
+            gate.starts_with("remove the hand-written landed event"),
+            "{gate}"
+        );
     }
 
     #[test]

@@ -42,23 +42,8 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
                 format!("revision {revision} is not a commit"),
             )
         })?;
-    if !git::succeeds(root, &["merge-base", "--is-ancestor", &commit, "HEAD"]) {
-        return Err(refused(
-            code::COMMIT_NOT_ANCESTOR,
-            format!("commit {} is not in the history of HEAD", short(&commit)),
-        ));
-    }
+    crate::land_rights::commit_belongs(root, id, &commit, &["HEAD"])?;
     let trailer = format!("Dacc-Work: {id}");
-    let body = git::read(root, &["log", "-1", "--format=%B", &commit]).unwrap_or_default();
-    if !body.lines().any(|line| line == trailer) {
-        return Err(refused(
-            code::COMMIT_NOT_BASED,
-            format!(
-                "commit {} is not based on work {id}: it has no `{trailer}` trailer",
-                short(&commit)
-            ),
-        ));
-    }
     // Права профиля (w-landing-right-enforced, w-loosen-right): приземление и,
     // для коммита, ослабляющего храповик, право loosen. Проверка стоит до
     // красных прогонов: профиль без права не тратит на них время.

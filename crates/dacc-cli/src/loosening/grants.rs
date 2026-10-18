@@ -123,6 +123,20 @@ fn work_of(dir: &Path, commit: &str) -> String {
 
 /// Коммиты, приземлённые событиями журнала в дереве `at` (запись и файлы).
 fn landed_commits(dir: &Path, at: &str, config: &Config) -> HashSet<String> {
+    journal_events(dir, at, config)
+        .into_iter()
+        .filter_map(|event| match event.kind {
+            Kind::Landed { commit, .. } if !commit.is_empty() => Some(commit),
+            _ => None,
+        })
+        .collect()
+}
+
+/// События журнала в дереве ревизии `at`: запись `journal.toml` и файлы
+/// прежнего каталога. Нечитаемая запись или файл событий не даёт; ревизии
+/// без журнала — пусто. Так журнал читают и приземления в истории, и калитка
+/// по диапазону коммитов (работа w-gate-landing-recheck).
+pub(crate) fn journal_events(dir: &Path, at: &str, config: &Config) -> Vec<Event> {
     let mut events: Vec<Event> = Vec::new();
     let file = config.journal_file();
     if let Some(text) = git::read(dir, &["show", &format!("{at}:{file}")]) {
@@ -149,10 +163,4 @@ fn landed_commits(dir: &Path, at: &str, config: &Config) -> HashSet<String> {
         }
     }
     events
-        .into_iter()
-        .filter_map(|event| match event.kind {
-            Kind::Landed { commit, .. } if !commit.is_empty() => Some(commit),
-            _ => None,
-        })
-        .collect()
 }

@@ -2,7 +2,8 @@
 //! или ревизией `--base`: `work land --commit` приземляет и коммит, после
 //! которого журнал уже дописан, сверяя его с родителем этого коммита (работа
 //! w-land-older-commit). Приземление `self` — в одном коммите с содержанием —
-//! сверяется в `journal_self` (ADR-2026-063).
+//! сверяется в `journal_self` (ADR-2026-063). Права и независимость новых
+//! приземлений перепроверяет `journal_landing` (w-gate-landing-recheck).
 
 use super::{fail, start_fail, Fail, Gate};
 use crate::{code, git, proof};
@@ -13,8 +14,9 @@ use std::path::PathBuf;
 impl Gate {
     /// Шаг 3: файлы событий из опоры (HEAD или `--base`) не изменены и не удалены, а каждое
     /// приземление ссылается на существующий коммит, дерево которого без
-    /// журнала совпадает с деревом события. Законность переходов проверяет
-    /// сборка крейта документов.
+    /// журнала совпадает с деревом события. Каждое новое приземление проходит
+    /// права и независимость команды (`journal_landing`). Законность переходов
+    /// проверяет сборка крейта документов.
     pub(super) fn journal(&mut self) -> Result<(), Fail> {
         let dir = self.tree.join(self.config.journal_dir());
         let file = self.tree.join(self.config.journal_file());
@@ -58,9 +60,9 @@ impl Gate {
                 ));
             }
         }
-        problems.extend(self.self_landed_problems(&events));
-        let executors = self.executor_problems(&events);
-        let bootstraps = self.bootstrap_problems(&events);
+        let checks = self.journal_checks(&events);
+        problems.extend(checks.landed);
+        let (executors, bootstraps) = (checks.executors, checks.bootstraps);
         for problem in problems.iter().chain(&executors).chain(&bootstraps) {
             println!("  journal: {problem}");
         }
@@ -81,6 +83,20 @@ impl Gate {
             return Err(Fail {
                 step: "journal names an executor with no admission record".to_owned(),
                 refusal: code::JOURNAL_EXECUTOR,
+                exit_code: 1,
+            });
+        }
+        // Права и независимость новых приземлений — теми же функциями, что у
+        // `work land` (w-gate-landing-recheck); идут после проверки имён: у
+        // события без известного исполнителя право решать не из чего.
+        let rechecks = checks.rechecks;
+        for (_, text) in &rechecks {
+            println!("  journal: {text}");
+        }
+        if let Some((refusal, text)) = rechecks.into_iter().next() {
+            return Err(Fail {
+                step: format!("{}: {text}", crate::land_rights::RECHECK_STEP),
+                refusal,
                 exit_code: 1,
             });
         }

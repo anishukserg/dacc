@@ -1,5 +1,6 @@
-//! Хук pre-push: ветки архива, политика зависимостей и внешние имена в
-//! истории (решения 9 и 13).
+//! Хук pre-push: ветки архива, политика зависимостей, внешние имена в
+//! истории (решения 9 и 13) и приземления в журнале отправляемых коммитов
+//! (работа w-gate-landing-recheck).
 
 use crate::platform::is_null_id;
 use crate::{gate, git, layout};
@@ -13,11 +14,15 @@ const DENY_LINES: usize = 20;
 
 /// pre-push: в удалённый репозиторий не уходят ветки архива (решение 9),
 /// вершина, зависимости которой не проходят политику по свежей базе
-/// (решение 13), и история с именами внешних проектов (решение 9).
+/// (решение 13), история с именами внешних проектов (решение 9) и журнал, где
+/// отправляемые коммиты приземляют работы мимо проверок `work land` (хук
+/// pre-commit обходится `git commit --no-verify`, а отсюда коммит уходит в
+/// общий репозиторий).
 ///
 /// git передаёт на стандартный ввод строки
-/// `<локальная ссылка> <локальный sha> <удалённая ссылка> <удалённый sha>`.
-pub(super) fn pre_push(input: impl BufRead) -> u8 {
+/// `<локальная ссылка> <локальный sha> <удалённая ссылка> <удалённый sha>`;
+/// `remote` — имя удалённого репозитория, первый аргумент хука.
+pub(super) fn pre_push(remote: Option<&str>, input: impl BufRead) -> u8 {
     let repo = match git::Repo::discover(Path::new(".")) {
         Ok(repo) => repo,
         Err(problem) => {
@@ -56,12 +61,43 @@ pub(super) fn pre_push(input: impl BufRead) -> u8 {
         if !names.is_empty() && !history_is_clean(&repo, local_sha, remote_sha, &names) {
             refused = true;
         }
+        if !landings_pass(&repo, remote, local_sha, remote_sha) {
+            refused = true;
+        }
     }
     if refused {
         eprintln!("PUSH REFUSED");
         return 1;
     }
     0
+}
+
+/// Приземления в журнале коммитов, которые уходят: каждый коммит, тронувший
+/// журнал, судится калиткой от своего родителя (`gate::recheck_range`).
+/// Диапазон — от удалённой вершины до локальной; новая ссылка и вершина,
+/// которой нет локально, — все коммиты, которых нет ни в одной удалённой ветке
+/// этого репозитория (без таких — вся история): неизвестный диапазон не должен
+/// означать «нечего проверять».
+fn landings_pass(repo: &git::Repo, remote: Option<&str>, local: &str, remote_sha: &str) -> bool {
+    let known = !is_null_id(remote_sha)
+        && git::succeeds(
+            &repo.root,
+            &["cat-file", "-e", &format!("{remote_sha}^{{commit}}")],
+        );
+    let range = if known {
+        vec![format!("{remote_sha}..{local}")]
+    } else {
+        let remotes = remote.map_or_else(
+            || "--remotes".to_owned(),
+            |name| format!("--remotes={name}"),
+        );
+        vec![local.to_owned(), "--not".to_owned(), remotes]
+    };
+    let problems = gate::recheck_range(repo, range);
+    for problem in &problems {
+        eprintln!("pre-push: journal landing recheck: {problem}");
+    }
+    problems.is_empty()
 }
 
 fn is_archive(reference: &str) -> bool {

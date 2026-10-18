@@ -3,8 +3,14 @@
 //! вводе.
 
 mod common;
+mod done_support;
+mod independence_support;
+mod recheck_support;
+mod work_support;
 
 use common::{Run, TempRepo};
+use recheck_support::{events, forge, profile, tree_of};
+use work_support::{planned_repo, with_parent};
 
 const ZERO: &str = "0000000000000000000000000000000000000000";
 
@@ -114,4 +120,88 @@ fn deleting_a_reference_in_a_sha256_repository_is_not_checked() {
     let run = push(&repo, &[("refs/heads/gone", ZERO_SHA256, leak.as_str())]);
     assert_eq!(run.code, 0, "{}", run.output());
     assert!(!run.stderr.contains("PUSH REFUSED"), "{}", run.output());
+}
+
+/// Репозиторий с коммитом работы w-002 и коммитом журнала, дописавшим
+/// приземление этой работы руками мимо хуков. Крейта нет: шаг зависимостей
+/// хука назван невыполненным. `pin` — версия dacc-work в Cargo.lock дерева.
+/// Возвращает репозиторий, опору диапазона и вершину.
+fn forged_landing(name: &str, executor: &str, pin: Option<&str>) -> (TempRepo, String, String) {
+    let repo = planned_repo(name);
+    repo.write(
+        "doc/admission/a-nolanding.rs",
+        &profile("a-nolanding", false, false),
+    );
+    // Профиль входит в корневой коммит: выдача после корня должна быть
+    // приземлена, а в корне права — начало истории.
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "--amend", "--no-edit", "--no-verify"]);
+    with_parent(&repo);
+    let base = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.write("feature.txt", "значение\n");
+    if let Some(version) = pin {
+        repo.write(
+            "Cargo.lock",
+            &format!("version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"{version}\"\n"),
+        );
+    }
+    repo.commit_work("[FEAT](cli): значение", "w-002");
+    let commit = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    let tree = tree_of(&repo, "HEAD");
+    forge(
+        &repo,
+        &events("w-002", executor, &commit, &tree, Some(executor)),
+    );
+    repo.git(&["add", "-A"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        "[PLAN](cli): журнал",
+        "-m",
+        "Dacc-Work: w-001",
+    ]);
+    let tip = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    (repo, base, tip)
+}
+
+/// Приземление, дописанное в журнал руками и закоммиченное через
+/// `--no-verify`, не уходит из репозитория: pre-push судит журнал отправляемых
+/// коммитов калиткой. Профиль с правом приземления проходит.
+#[test]
+fn a_hand_appended_landing_in_the_pushed_range_is_not_published() {
+    let (repo, base, tip) = forged_landing("push-forged-landing", "a-nolanding", None);
+    let run = push(&repo, &[("refs/heads/master", tip.as_str(), base.as_str())]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.stderr.contains("journal landing recheck") && run.stderr.contains("[landing-denied]"),
+        "{}",
+        run.output()
+    );
+    assert!(run.stderr.contains("PUSH REFUSED"), "{}", run.output());
+
+    // Новая ссылка: диапазон — все коммиты, которых нет ни в одной удалённой ветке.
+    let run = push(&repo, &[("refs/heads/feature", tip.as_str(), ZERO)]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(run.stderr.contains("[landing-denied]"), "{}", run.output());
+
+    let (repo, base, tip) = forged_landing("push-honest-landing", "a-maintainer", None);
+    let run = push(&repo, &[("refs/heads/master", tip.as_str(), base.as_str())]);
+    assert_eq!(run.code, 0, "{}", run.output());
+}
+
+/// Приземление, сделанное до правила, при отправке не судится: коммит журнала,
+/// закрепляющий dacc-work ниже версии правила, правилом не охвачен; закрепляющий
+/// версию правила — судится.
+#[test]
+fn a_landing_made_before_the_rule_is_published() {
+    let (repo, base, tip) = forged_landing("push-pre-rule", "a-nolanding", Some("0.6.0"));
+    let run = push(&repo, &[("refs/heads/master", tip.as_str(), base.as_str())]);
+    assert_eq!(run.code, 0, "{}", run.output());
+
+    let (repo, base, tip) = forged_landing("push-at-rule", "a-nolanding", Some("0.7.0"));
+    let run = push(&repo, &[("refs/heads/master", tip.as_str(), base.as_str())]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(run.stderr.contains("[landing-denied]"), "{}", run.output());
 }
