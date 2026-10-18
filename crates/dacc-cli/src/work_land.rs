@@ -1,6 +1,7 @@
 //! Приземление работы: проверки коммита, доказательства, полный ярус калитки.
 
 use crate::code;
+use crate::land_independence::{self, Author};
 use crate::work::{message, refused, short, stage_text, usage, work_number, Refusal};
 use crate::work_context::{Context, Record};
 use crate::{config, gate, git, hooks, layout, proof};
@@ -62,6 +63,9 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
     // для коммита, ослабляющего храповик, право loosen. Проверка стоит до
     // красных прогонов: профиль без права не тратит на них время.
     let landing = crate::land_rights::check(&context.repo, id, &commit)?;
+    // Независимость проверки по радиусу (w-land-independence, ADR-2026-066).
+    let author = Author::of(&context.journal, &number, stage);
+    land_independence::check(&context.repo, id, &commit, &landing.executor, &author)?;
     resolve_proofs(&context.repo, &work, &commit, &mut proofs)?;
     let journal = context.repo.config.journal_dir();
     let tree = proof::content_hash(root, &journal, &commit).ok_or_else(|| {
@@ -257,7 +261,11 @@ pub(crate) fn landing_events(
     let subject = || Subject::Work(number.to_owned());
     let mut events = Vec::new();
     if stage == Stage::Planned {
-        events.push(Event::new(subject(), at.clone(), Kind::Started));
+        // Работа без захвата: автор — приземляющий исполнитель.
+        let started = Kind::Started {
+            executor: Some(executor.to_owned()),
+        };
+        events.push(Event::new(subject(), at.clone(), started));
     }
     let mark = |event: Event| {
         if landing.bootstrap {

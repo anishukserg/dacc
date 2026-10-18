@@ -5,7 +5,8 @@
 use super::{subsystem_of, Check, Project};
 use crate::access::records;
 use crate::gate::intake;
-use crate::record::{field_value, record_fields};
+use crate::independence::{Identity, Reviewer};
+use crate::record::{field_slug, field_value, record_fields};
 use dacc_journal::Kind;
 
 fn unmet(reason: impl Into<String>) -> Check {
@@ -182,6 +183,50 @@ pub(super) fn verification_capacity(project: &Project, _: &str) -> Check {
     }
 }
 
+/// L4: независимость проверки выполнима и исполнялась. Сам отказ приземлять
+/// без подходящей проверки — свойство инструмента этой версии
+/// (`work land`, работа w-land-independence), и проект его не объявляет; но
+/// проект может сделать его невыполнимым или ни разу не применённым:
+///
+/// - профили допуска с хотя бы двумя разными идентичностями: при одной
+///   идентичности никакая проверка работы выше «не автор» независимой не будет;
+/// - хотя бы одна запись `review!`, ссылающаяся на работу и называющая
+///   проверяющим профиль, чья запись допуска есть (`Reviewer::Outside` не
+///   считается): независимость хоть раз записана, а не только возможна.
+pub(super) fn review_independence(project: &Project, _: &str) -> Check {
+    let doc = project.tree.join(&project.config.doc);
+    let admission = records(&doc.join("admission"));
+    let mut identities: Vec<Identity> = Vec::new();
+    for (_, text) in &admission {
+        if let Some(identity) = Identity::of_record(text) {
+            if !identities.contains(&identity) {
+                identities.push(identity);
+            }
+        }
+    }
+    if identities.len() < 2 {
+        return unmet(format!(
+            "{} distinct identit{} in doc/admission: independence needs at least two — add a profile of another human, agent or model",
+            identities.len(),
+            if identities.len() == 1 { "y" } else { "ies" }
+        ));
+    }
+    let exercised = records(&doc.join("review")).iter().any(|(_, text)| {
+        field_slug(text, "work").is_some()
+            && matches!(
+                Reviewer::of_record(text),
+                Reviewer::Profile(profile) if admission.iter().any(|(slug, _)| *slug == profile)
+            )
+    });
+    if exercised {
+        Check::Met
+    } else {
+        unmet(
+            "no review! in doc/review links a work (work:) and names a recorded profile as reviewer (Reviewer::Profile) — independence is possible but has never been recorded",
+        )
+    }
+}
+
 /// Требование, которого эта версия DACC проверить не умеет: оно отказывает,
 /// а не проходит, пока строку таблицы не заменит работа с настоящей проверкой.
 pub(super) fn not_yet(_: &Project, _: &str) -> Check {
@@ -294,6 +339,57 @@ mod tests {
         assert_eq!(intake_ttl(&project, "cli"), Check::Met);
         write(&root, "doc/intake/i-b.rs", "dacc_work::intake!(\"i-b\");\n");
         assert!(matches!(intake_ttl(&project, "cli"), Check::Unmet(_)));
+        fs::remove_dir_all(&root).expect("уборка");
+    }
+
+    const PROFILE: &str = "dacc_work::admission!(\"a-x\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"Анна\") },\n);\n";
+    const REVIEW: &str = "dacc_knowledge::review!(\"v-a\",\n    work: crate::work::w_a,\n    reviewer: Reviewer::Profile(crate::admission::a_x),\n);\n";
+
+    #[test]
+    fn independence_needs_two_identities_and_a_recorded_review() {
+        let root = tree("independence");
+        let config = Config::default();
+        let project = Project::new(&root, &config);
+        let reason = |check: Check| match check {
+            Check::Unmet(reason) => reason,
+            Check::Met => String::new(),
+        };
+        assert!(reason(review_independence(&project, "cli")).contains("0 distinct identities"));
+        write(&root, "doc/admission/a-x.rs", PROFILE);
+        write(&root, "doc/admission/a-x2.rs", PROFILE);
+        assert!(
+            reason(review_independence(&project, "cli")).contains("1 distinct identity"),
+            "два профиля одного человека — одна идентичность"
+        );
+        write(
+            &root,
+            "doc/admission/a-y.rs",
+            &PROFILE.replace("a-x", "a-y").replace("Анна", "Борис"),
+        );
+        assert!(reason(review_independence(&project, "cli")).contains("never been recorded"));
+        write(
+            &root,
+            "doc/review/v-a.rs",
+            &REVIEW.replace("a_x", "a_nobody"),
+        );
+        assert!(matches!(
+            review_independence(&project, "cli"),
+            Check::Unmet(_)
+        ));
+        write(
+            &root,
+            "doc/review/v-a.rs",
+            &REVIEW.replace(
+                "Profile(crate::admission::a_x)",
+                "Outside { name: NonEmptyStr::new(\"X\") }",
+            ),
+        );
+        assert!(matches!(
+            review_independence(&project, "cli"),
+            Check::Unmet(_)
+        ));
+        write(&root, "doc/review/v-a.rs", REVIEW);
+        assert_eq!(review_independence(&project, "cli"), Check::Met);
         fs::remove_dir_all(&root).expect("уборка");
     }
 

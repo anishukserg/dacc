@@ -57,7 +57,7 @@ fn law_fold_keeps_finished_on_extension() {
     let at = "2026-09-11T03:15:00Z".to_owned();
     let work = Subject::Work("w-001".to_owned());
     let events = vec![
-        Event::new(work.clone(), at.clone(), Kind::Started),
+        Event::new(work.clone(), at.clone(), Kind::Started { executor: None }),
         Event::new(
             work.clone(),
             at.clone(),

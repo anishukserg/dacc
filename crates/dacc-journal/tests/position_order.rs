@@ -116,7 +116,7 @@ fn legacy_files_precede_journal_toml_regardless_of_slice_order() {
 /// Прежний порядок: время, вид события, имя файла.
 fn old_order(events: &[Event]) -> Vec<&Event> {
     let rank = |kind: &Kind| match kind {
-        Kind::Started => 0,
+        Kind::Started { .. } => 0,
         Kind::Gate { .. } => 1,
         Kind::Landed { .. } | Kind::Abandoned { .. } => 2,
         Kind::Closed | Kind::Void { .. } => 3,

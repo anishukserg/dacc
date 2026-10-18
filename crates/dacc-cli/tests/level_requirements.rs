@@ -120,22 +120,33 @@ fn a_subsystem_without_a_component_does_not_meet_l1() {
     assert!(!out.contains("cli declares"), "{out}");
 }
 
-/// L4 нельзя объявить, пока проверки независимости ревью и метрик потока не
-/// построены: они не проходят, а отказывают, и причина честная.
+/// L4 нельзя объявить, пока метрики потока не построены: требование не
+/// проходит, а отказывает, и причина честная. Независимость проверки проверена
+/// (работа w-land-independence): проект без профилей допуска её не выполняет и
+/// получает собственную причину, не «пока не проверяется».
 #[test]
-fn l4_cannot_be_declared_while_two_of_its_requirements_are_not_verifiable() {
+fn l4_names_flow_metrics_as_unverifiable_and_independence_by_its_own_reason() {
     let repo = repo_with("level-l4", &level("Cli", "L4"), "");
     let out = repo.tool(&["gate"]).output();
-    for id in ["l4-review-independence", "l4-flow-metrics"] {
-        let row = out
-            .lines()
+    let row = |id: &str| {
+        out.lines()
             .find(|line| line.contains(id))
-            .unwrap_or_else(|| panic!("нет требования {id}:\n{out}"));
-        assert!(
-            row.contains("not yet verifiable by this DACC version"),
-            "{row}"
-        );
-    }
+            .unwrap_or_else(|| panic!("нет требования {id}:\n{out}"))
+            .to_owned()
+    };
+    assert!(
+        row("l4-flow-metrics").contains("not yet verifiable by this DACC version"),
+        "{out}"
+    );
+    let independence = row("l4-review-independence");
+    assert!(
+        independence.contains("0 distinct identities"),
+        "{independence}"
+    );
+    assert!(
+        !independence.contains("not yet verifiable"),
+        "{independence}"
+    );
 }
 
 /// Нет записей `level!` — у шага нет предмета, он называется невыполненным.

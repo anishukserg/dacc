@@ -96,6 +96,9 @@ pub const UNLANDED_GRANT: Code = "unlanded-grant";
 pub const ROOT_NOT_LANDED: Code = "root-not-landed";
 pub const APPROVED_THROUGH_UNRESOLVED: Code = "approved-through-unresolved";
 pub const LOOSEN_UNSIGNED: Code = "loosen-unsigned";
+pub const REVIEW_MISSING: Code = "review-missing";
+pub const REVIEW_NOT_INDEPENDENT: Code = "review-not-independent";
+pub const REVIEW_OPEN_FINDINGS: Code = "review-open-findings";
 pub const LOOSEN_SIGN_DONE: Code = "loosen-signature-not-for-done";
 pub const NOTHING_TO_TAKE: Code = "nothing-to-take";
 pub const VOID_POSITION: Code = "void-position-invalid";
@@ -347,6 +350,18 @@ pub const ALL: &[(&str, &str)] = &[
     (
         LOOSEN_UNSIGNED,
         "work land: the setting requires a signed loosening commit and it is not",
+    ),
+    (
+        REVIEW_MISSING,
+        "work land: the radius requires an independent review and the tree before the commit holds no review of the work",
+    ),
+    (
+        REVIEW_NOT_INDEPENDENT,
+        "work land: no review of the work satisfies the independence its radius requires",
+    ),
+    (
+        REVIEW_OPEN_FINDINGS,
+        "work land: a review of the work holds an open finding",
     ),
     (
         LOOSEN_SIGN_DONE,

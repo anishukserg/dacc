@@ -31,6 +31,7 @@ mod candidate;
 
 use crate::code;
 use crate::commit::paths::{default_paths, nested_repository};
+use crate::land_independence::{self, Author};
 use crate::work::{refused, usage, work_number, Refusal};
 use crate::work_land::{
     ensure_landable, full_gate_run, landing_events, proof_flag, resolve_proofs, structured,
@@ -208,6 +209,9 @@ fn attempt(
             refusal
         }
     })?;
+    // Независимость проверки по радиусу (w-land-independence, ADR-2026-066).
+    let author = Author::of(&context.journal, &number, stage);
+    land_independence::check(repo, id, &commit, &landing.executor, &author)?;
     let journal = repo.config.journal_dir();
     let hash = proof::content_hash(root, &journal, &commit).ok_or_else(|| {
         usage(

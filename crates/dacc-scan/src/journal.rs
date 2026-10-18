@@ -239,8 +239,16 @@ mod tests {
     #[test]
     fn obligation_check_starts_its_own_line() {
         let events = [
-            event(Subject::Obligation("o-fix-x".to_owned()), 1, Kind::Started),
-            event(Subject::Work("w-001".to_owned()), 2, Kind::Started),
+            event(
+                Subject::Obligation("o-fix-x".to_owned()),
+                1,
+                Kind::Started { executor: None },
+            ),
+            event(
+                Subject::Work("w-001".to_owned()),
+                2,
+                Kind::Started { executor: None },
+            ),
         ];
         let code = emit_journal(&events, &[], &plan(&["w-001"]));
         let needle = "const _: () = assert!(dacc_work::obligations_redeemed(";

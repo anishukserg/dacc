@@ -51,6 +51,10 @@ pub struct Journal {
     /// Профиль, приземливший работу, по событию landed. Прежние события
     /// профиля не называют, и такой работы здесь нет.
     pub landed_by: BTreeMap<String, String>,
+    /// Профиль, начавший работу, по событию started — автор работы для
+    /// проверки независимости при приземлении (w-land-independence). Прежние
+    /// события профиля не называют, и такой работы здесь нет.
+    pub started_by: BTreeMap<String, String>,
 }
 
 impl Journal {
@@ -178,7 +182,7 @@ fn position(event: &Event) -> Position<'_> {
 /// Ранг вида события среди прежних файлов одной секунды — порядок автомата.
 fn rank(kind: &Kind) -> u8 {
     match kind {
-        Kind::Started => 0,
+        Kind::Started { .. } => 0,
         Kind::Gate { .. } => 1,
         Kind::Landed { .. } | Kind::Abandoned { .. } => 2,
         Kind::Closed | Kind::Void { .. } => 3,
@@ -205,8 +209,13 @@ fn advance_work(journal: &mut Journal, work: &str, event: &Event) -> Result<(), 
         return Err(format!("work {id} is already finished by event {last}"));
     }
     let next = match (&event.kind, stage) {
-        (Kind::Started, Stage::Planned) => Stage::Started,
-        (Kind::Started, _) => {
+        (Kind::Started { executor }, Stage::Planned) => {
+            if let Some(executor) = executor {
+                journal.started_by.insert(work.to_owned(), executor.clone());
+            }
+            Stage::Started
+        }
+        (Kind::Started { .. }, _) => {
             let last = journal.last_event.get(work).map_or("", String::as_str);
             return Err(format!("work {id} is already started by event {last}"));
         }
@@ -330,7 +339,7 @@ mod tests {
     #[test]
     fn started_gate_landed_on_the_same_tree_is_legal() {
         let events = [
-            work(1, Kind::Started),
+            work(1, Kind::Started { executor: None }),
             work(2, gate(TREE_A)),
             work(3, landed(TREE_A, Evidence::Gate)),
         ];
@@ -344,7 +353,7 @@ mod tests {
     fn order_comes_from_time_not_from_the_input() {
         let events = [
             work(3, landed(TREE_A, Evidence::Gate)),
-            work(1, Kind::Started),
+            work(1, Kind::Started { executor: None }),
             work(2, gate(TREE_A)),
         ];
         assert!(fold(&events, &[], &[]).1.is_empty());
@@ -360,19 +369,22 @@ mod tests {
             ),
             (
                 &[
-                    work(1, Kind::Started),
+                    work(1, Kind::Started { executor: None }),
                     work(2, gate(TREE_B)),
                     work(3, landed(TREE_A, Evidence::Gate)),
                 ],
                 "without proof",
             ),
             (
-                &[work(1, Kind::Started), work(2, Kind::Started)],
+                &[
+                    work(1, Kind::Started { executor: None }),
+                    work(2, Kind::Started { executor: None }),
+                ],
                 "is already started",
             ),
             (
                 &[
-                    work(1, Kind::Started),
+                    work(1, Kind::Started { executor: None }),
                     work(2, landed(TREE_A, Evidence::History)),
                 ],
                 "only for work without events",
@@ -380,7 +392,7 @@ mod tests {
             (
                 &[
                     work(1, Kind::Abandoned { reason: "x".into() }),
-                    work(2, Kind::Started),
+                    work(2, Kind::Started { executor: None }),
                 ],
                 "is already finished",
             ),
@@ -418,7 +430,7 @@ mod tests {
     #[test]
     fn obligations_are_redeemed_by_a_landed_discharge_work() {
         let events = [
-            work(1, Kind::Started),
+            work(1, Kind::Started { executor: None }),
             work(2, gate(TREE_A)),
             work(3, landed(TREE_A, Evidence::Gate)),
         ];
@@ -446,7 +458,7 @@ mod tests {
     fn the_fold_names_who_landed() {
         let named = |executor: Option<&str>| {
             [
-                work(1, Kind::Started),
+                work(1, Kind::Started { executor: None }),
                 work(2, gate(TREE_A)),
                 work(
                     3,
@@ -469,5 +481,22 @@ mod tests {
         let (old, violations) = fold(&named(None), &[], &[]);
         assert!(violations.is_empty(), "{violations:?}");
         assert!(old.landed_by.is_empty());
+    }
+
+    /// Свёртка называет автора работы по событию started (w-land-independence);
+    /// started без исполнителя автора не вносит.
+    #[test]
+    fn the_fold_names_who_started() {
+        let started = |executor: Option<&str>| Kind::Started {
+            executor: executor.map(str::to_owned),
+        };
+        let (named, violations) = fold(&[work(1, started(Some("a-x")))], &[], &[]);
+        assert!(violations.is_empty(), "{violations:?}");
+        assert_eq!(
+            named.started_by.get("w-022").map(String::as_str),
+            Some("a-x")
+        );
+        let (old, _) = fold(&[work(1, started(None))], &[], &[]);
+        assert!(old.started_by.is_empty());
     }
 }

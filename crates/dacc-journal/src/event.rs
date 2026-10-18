@@ -84,7 +84,12 @@ pub enum GateVerdict {
 /// Вид события и его поля.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
-    Started,
+    Started {
+        /// Профиль исполнителя, начавшего работу, — автор работы для проверки
+        /// независимости при приземлении (w-land-independence). Прежние
+        /// события его не несут.
+        executor: Option<String>,
+    },
     Gate {
         gate: String,
         tree: String,
@@ -123,7 +128,7 @@ impl Kind {
     /// Имя вида в файле и в имени файла.
     pub fn name(&self) -> &'static str {
         match self {
-            Self::Started => "started",
+            Self::Started { .. } => "started",
             Self::Gate { .. } => "gate",
             Self::Landed { .. } => "landed",
             Self::Abandoned { .. } => "abandoned",
@@ -215,7 +220,12 @@ impl Event {
             ("at".to_owned(), self.at.clone()),
         ];
         match &self.kind {
-            Kind::Started | Kind::Closed => {}
+            Kind::Closed => {}
+            Kind::Started { executor } => {
+                if let Some(executor) = executor {
+                    fields.push(("executor".to_owned(), executor.clone()));
+                }
+            }
             Kind::Gate {
                 gate,
                 tree,
@@ -333,7 +343,10 @@ mod tests {
     fn every_kind_round_trips_through_its_file() {
         let at = "2026-09-11T03:15:00Z".to_owned();
         for (subject, kind) in [
-            (Subject::Work("w-022".to_owned()), Kind::Started),
+            (
+                Subject::Work("w-022".to_owned()),
+                Kind::Started { executor: None },
+            ),
             (
                 Subject::Work("w-022".to_owned()),
                 Kind::Gate {
@@ -381,7 +394,12 @@ mod tests {
             assert_eq!(read, written);
         }
         assert_eq!(
-            Event::new(Subject::Work("w-022".to_owned()), at, Kind::Started).file,
+            Event::new(
+                Subject::Work("w-022".to_owned()),
+                at,
+                Kind::Started { executor: None }
+            )
+            .file,
             "w-022/20260911T031500Z-started.toml"
         );
     }
@@ -499,7 +517,7 @@ mod tests {
             Event::new(
                 Subject::Work("w-022".to_owned()),
                 "2026-09-11T03:15:00Z".to_owned(),
-                Kind::Started,
+                Kind::Started { executor: None },
             ),
             Event::new(
                 Subject::Work("w-022".to_owned()),
@@ -514,7 +532,7 @@ mod tests {
             .enumerate()
             .map(|(index, record)| Event::from_entry(record, index).expect("событие"))
             .collect();
-        assert_eq!(read[0].kind, Kind::Started);
+        assert_eq!(read[0].kind, Kind::Started { executor: None });
         assert_eq!(read[1].kind, landed);
         assert_eq!(read[0].file, "journal.toml#0");
         assert_eq!(read[1].file, "journal.toml#1");
@@ -614,7 +632,7 @@ mod tests {
             error.contains("self only with the gate evidence"),
             "{error}"
         );
-        assert!(!Kind::Started.is_self_landed());
+        assert!(!Kind::Started { executor: None }.is_self_landed());
     }
     /// Пометка начального приземления (работа w-admission-bootstrap): gate и
     /// landed пишут её плоским полем `bootstrap = "true"` и читают обратно;
@@ -652,7 +670,11 @@ mod tests {
         let wrong = text.replace("bootstrap = \"true\"", "bootstrap = \"yes\"");
         let error = event(&marked.file, &wrong).unwrap_err();
         assert!(error.contains("bootstrap"), "{error}");
-        let started = Event::new(Subject::Work("w-022".to_owned()), at, Kind::Started);
+        let started = Event::new(
+            Subject::Work("w-022".to_owned()),
+            at,
+            Kind::Started { executor: None },
+        );
         let extra = format!("{}bootstrap = \"true\"\n", started.to_text());
         assert!(event(&started.file, &extra)
             .unwrap_err()

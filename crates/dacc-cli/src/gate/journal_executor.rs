@@ -1,6 +1,8 @@
 //! Исполнитель в новых событиях журнала (работа w-landing-executor, тезис 4
 //! DACC.md): события gate и landed называют профиль, чьи права проверил
-//! `work land` или `work done`. Калитка не знает, какой профиль объявил
+//! `work land` или `work done`; started называет автора работы
+//! (w-land-independence), но необязательно: профиль не объявлен у захвата
+//! прежнего инструмента, а названный обязан иметь запись допуска. Калитка не знает, какой профиль объявил
 //! автор коммита, и права за него не пересчитывает; она проверяет то, что
 //! видит дерево: исполнитель нового события — запись допуска (`admission/`) в
 //! дереве опоры, то есть до коммита. Выдуманное имя журнал не принимает.
@@ -119,28 +121,35 @@ pub(super) fn entry_number(event: &Event) -> Option<usize> {
     event.file.strip_prefix("journal.toml#")?.parse().ok()
 }
 
-/// Вид события несёт исполнителя: gate и landed.
+/// Вид события несёт исполнителя: started, gate и landed.
 fn names_executor(kind: &Kind) -> bool {
-    matches!(kind, Kind::Gate { .. } | Kind::Landed { .. })
+    matches!(
+        kind,
+        Kind::Started { .. } | Kind::Gate { .. } | Kind::Landed { .. }
+    )
 }
 
 /// Исполнитель события: `None` — вид исполнителя не несёт, `Some(None)` —
 /// несёт, но не назван.
 fn executor_of(kind: &Kind) -> Option<Option<&str>> {
     match kind {
-        Kind::Gate { executor, .. } | Kind::Landed { executor, .. } => Some(executor.as_deref()),
+        Kind::Started { executor }
+        | Kind::Gate { executor, .. }
+        | Kind::Landed { executor, .. } => Some(executor.as_deref()),
         _ => None,
     }
 }
 
-/// Приземление из истории восстанавливает прошлое: исполнителя в нём нет.
+/// Исполнителя вправе не называть захват (автор неизвестен, и проверка
+/// независимости это скажет) и приземление из истории: прошлое восстановлено.
 fn exempt(kind: &Kind) -> bool {
     matches!(
         kind,
-        Kind::Landed {
-            evidence: Evidence::History,
-            ..
-        }
+        Kind::Started { .. }
+            | Kind::Landed {
+                evidence: Evidence::History,
+                ..
+            }
     )
 }
 
@@ -160,7 +169,7 @@ mod tests {
     }
 
     #[test]
-    fn only_gate_and_landed_carry_an_executor() {
+    fn only_started_gate_and_landed_carry_an_executor() {
         let gate = Kind::Gate {
             gate: "commit".into(),
             tree: "a".repeat(40),
@@ -168,7 +177,12 @@ mod tests {
             executor: Some("a-x".into()),
         };
         assert_eq!(executor_of(&gate), Some(Some("a-x")));
-        assert_eq!(executor_of(&Kind::Started), None);
+        assert_eq!(executor_of(&Kind::Closed), None);
+        let started = Kind::Started {
+            executor: Some("a-x".into()),
+        };
+        assert_eq!(executor_of(&started), Some(Some("a-x")));
+        assert!(exempt(&Kind::Started { executor: None }));
         assert_eq!(
             executor_of(&landed(None, Evidence::Gate)),
             Some(None),
@@ -181,7 +195,11 @@ mod tests {
     #[test]
     fn entries_are_numbered_by_position() {
         let at = "2026-09-11T03:15:00Z".to_owned();
-        let mut event = Event::new(Subject::Work("w-1".to_owned()), at, Kind::Started);
+        let mut event = Event::new(
+            Subject::Work("w-1".to_owned()),
+            at,
+            Kind::Started { executor: None },
+        );
         assert_eq!(entry_number(&event), None);
         event.file = "journal.toml#12".to_owned();
         assert_eq!(entry_number(&event), Some(12));

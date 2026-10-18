@@ -168,7 +168,7 @@ mod tests {
                     executor: None,
                 },
             ),
-            Event::new(work, at, Kind::Started),
+            Event::new(work, at, Kind::Started { executor: None }),
         ];
         let (journal, violations) = fold(&events, &[], &[]);
         assert!(violations.is_empty(), "{violations:?}");

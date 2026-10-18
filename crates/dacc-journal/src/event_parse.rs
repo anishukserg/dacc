@@ -10,7 +10,7 @@ use crate::time;
 pub(crate) fn parse_fields(record: &Record) -> Result<(Subject, String, Kind, bool), String> {
     let name = record.get("event").ok_or("no event field")?;
     let (subject_key, own): (&str, &[&str]) = match name {
-        "started" => ("work", &[]),
+        "started" => ("work", &["executor"]),
         "gate" => (
             "work",
             &[
@@ -128,7 +128,9 @@ pub(crate) fn parse_fields(record: &Record) -> Result<(Subject, String, Kind, bo
         }
     };
     let kind = match name {
-        "started" => Kind::Started,
+        "started" => Kind::Started {
+            executor: executor()?,
+        },
         "gate" => Kind::Gate {
             gate: required("gate")?,
             executor: executor()?,

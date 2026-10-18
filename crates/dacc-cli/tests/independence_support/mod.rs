@@ -1,0 +1,152 @@
+//! Общие помощники сценариев независимости проверки при приземлении (работа
+//! w-land-independence, ADR-2026-066): профили с разными идентичностями, работы
+//! разных радиусов, захват работы автором, запись `review!` проверяющего.
+
+#![allow(dead_code)]
+
+use crate::common::{Run, TempRepo};
+use crate::done_support::{done_repo, fold_into_root};
+
+/// Профиль допуска с правом приземления; идентичность записана как есть.
+fn admission(slug: &str, identity: &str) -> String {
+    format!(
+        "dacc_work::admission!(\"{slug}\",\n    identity: {identity},\n    rights: Rights {{ authorship: true, landing: true, irreversible: true, loosen: false }},\n);\n"
+    )
+}
+
+fn agent(name: &str, model: &str) -> String {
+    format!(
+        "Identity::Agent {{ name: NonEmptyStr::new(\"{name}\"), model: NonEmptyStr::new(\"{model}\") }}"
+    )
+}
+
+fn human(name: &str) -> String {
+    format!("Identity::Human {{ name: NonEmptyStr::new(\"{name}\") }}")
+}
+
+/// Профили сценариев: slug и идентичность.
+///
+/// - `a-opus`, `a-opus2` — один агент (Claude, claude-opus-5-5) под двумя профилями;
+/// - `a-twin` — другое имя агента на той же модели;
+/// - `a-sonnet` — то же имя, другая модель того же поставщика;
+/// - `a-mimo` — другой поставщик;
+/// - `a-anna`, `a-anna2` — один человек под двумя профилями; `a-boris` — другой.
+pub fn profiles() -> Vec<(&'static str, String)> {
+    vec![
+        ("a-opus", agent("Claude", "claude-opus-5-5")),
+        ("a-opus2", agent("Claude", "claude-opus-5-5")),
+        ("a-twin", agent("Близнец", "claude-opus-5-5")),
+        ("a-sonnet", agent("Claude", "claude-sonnet-5-5")),
+        ("a-mimo", agent("Зу", "mimo-v2.6-pro")),
+        ("a-anna", human("Анна")),
+        ("a-anna2", human("Анна")),
+        ("a-boris", human("Борис")),
+    ]
+}
+
+/// Запись работы с радиусом (`None` — без поля radius).
+pub fn work_record(id: &str, radius: Option<&str>) -> String {
+    let radius = radius.map_or(String::new(), |r| {
+        format!("    radius: BlastRadius::{r},\n")
+    });
+    format!(
+        "dacc_work::work!(\"{id}\",\n    title: NonEmptyStr::new(\"Работа {id}\"),\n    slice: crate::slice::s-001,\n    origin: WorkOrigin::Decision(crate::adr::adr_001),\n    taxon: taxon!(Subsystem, Cli),\n{radius}    outcome: NonEmptyStr::new(\"Исход.\"),\n);\n"
+    )
+}
+
+/// Репозиторий `done_repo` с профилями сценариев и работами `works` (id и
+/// радиус) в корневом коммите. Корень — начало истории: права в нём в силе.
+pub fn indep_repo(name: &str, works: &[(&str, Option<&str>)]) -> TempRepo {
+    let repo = done_repo(name);
+    for (slug, identity) in profiles() {
+        repo.write(
+            &format!("doc/admission/{slug}.rs"),
+            &admission(slug, &identity),
+        );
+    }
+    for (id, radius) in works {
+        repo.write(&format!("doc/work/{id}.rs"), &work_record(id, *radius));
+    }
+    fold_into_root(&repo);
+    repo
+}
+
+/// Событие started работы с исполнителем `author` в журнале, отдельным коммитом
+/// (так захват работы остаётся в истории до приземления).
+pub fn start(repo: &TempRepo, work: &str, author: &str) {
+    let journal = repo.path("doc/journal.toml");
+    let mut text = std::fs::read_to_string(&journal).unwrap_or_default();
+    text.push_str(&format!(
+        "[[events]]\nevent = \"started\"\nwork = \"{work}\"\nat = \"2026-10-10T10:00:00Z\"\nexecutor = \"{author}\"\n"
+    ));
+    repo.write("doc/journal.toml", &text);
+    repo.commit_work("[PLAN](cli): захват работы", "w-001");
+}
+
+/// Состояния находок в записи.
+pub const OPEN: &str = "FindingState::Open";
+pub const RESOLVED: &str = "FindingState::Resolved { note: NonEmptyStr::new(\"Устранено.\") }";
+
+/// Запись `review!` работы `work`; `reviewer` — выражение проверяющего,
+/// `states` — состояния находок.
+pub fn review_text(slug: &str, work: &str, reviewer: &str, states: &[&str]) -> String {
+    let findings: String = states
+        .iter()
+        .map(|state| {
+            format!(
+                "        Finding {{\n            text: NonEmptyStr::new(\"Находка.\"),\n            state: {state},\n        }},\n"
+            )
+        })
+        .collect();
+    format!(
+        "dacc_knowledge::review!(\"{slug}\",\n    title: NonEmptyStr::new(\"Проверка\"),\n    angle: NonEmptyStr::new(\"Угол.\"),\n    work: crate::work::{},\n    reviewer: {reviewer},\n    findings: &[\n{findings}    ],\n    authors: nonempty_str![\"Автор\"],\n    decided_at: dacc_core::date!(2026, 10, 10),\n);\n",
+        work.replace('-', "_")
+    )
+}
+
+/// `Reviewer::Profile(crate::admission::<профиль>)`.
+pub fn profile_reviewer(profile: &str) -> String {
+    format!(
+        "Reviewer::Profile(crate::admission::{})",
+        profile.replace('-', "_")
+    )
+}
+
+/// Запись `review!` записана в дерево, но не закоммичена.
+pub fn write_review(repo: &TempRepo, slug: &str, work: &str, reviewer: &str, states: &[&str]) {
+    repo.write(
+        &format!("doc/review/{slug}.rs"),
+        &review_text(slug, work, reviewer, states),
+    );
+}
+
+/// Запись `review!` с проверяющим-профилем, отдельным коммитом до содержания.
+pub fn add_review(repo: &TempRepo, slug: &str, work: &str, reviewer: &str, states: &[&str]) {
+    write_review(repo, slug, work, &profile_reviewer(reviewer), states);
+    repo.commit_work("[PLAN](cli): проверка работы", "w-001");
+}
+
+/// Приземляет `work` командой `work land` под профилем `landing`.
+pub fn land_as(repo: &TempRepo, work: &str, landing: &str) -> Run {
+    repo.tool_env(&["work", "land", work], &[("DACC_EXECUTOR", landing)])
+}
+
+/// Отказ с кодом причины и вердиктом `WORK REFUSED`.
+pub fn assert_refused(run: &Run, code: &str) {
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(run.stdout.contains(code), "{}", run.output());
+    assert!(
+        run.verdict().starts_with("WORK REFUSED"),
+        "{}",
+        run.output()
+    );
+}
+
+/// Журнал HEAD не называет работу приземлённой.
+pub fn assert_not_landed(repo: &TempRepo, work: &str) {
+    let journal = crate::done_support::journal_at_head(repo);
+    assert!(
+        !journal.contains(&format!("event = \"landed\"\nwork = \"{work}\"")),
+        "{journal}"
+    );
+}

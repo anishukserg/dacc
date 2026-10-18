@@ -170,7 +170,7 @@ pub(crate) fn stage_index(stage: Stage) -> usize {
 /// Индекс вида в счётчике журнала: started, gate, landed, abandoned, closed, void.
 fn kind_index(kind: &Kind) -> usize {
     match kind {
-        Kind::Started => 0,
+        Kind::Started { .. } => 0,
         Kind::Gate { .. } => 1,
         Kind::Landed { .. } => 2,
         Kind::Abandoned { .. } => 3,
@@ -191,7 +191,7 @@ mod tests {
         assert_eq!(stage_index(Stage::Landed), 2);
         assert_eq!(stage_index(Stage::LandedFromHistory), 3);
         assert_eq!(stage_index(Stage::Abandoned), 4);
-        assert_eq!(kind_index(&Kind::Started), 0);
+        assert_eq!(kind_index(&Kind::Started { executor: None }), 0);
         assert_eq!(kind_index(&Kind::Closed), 4);
     }
 

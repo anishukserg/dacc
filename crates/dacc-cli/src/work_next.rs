@@ -118,7 +118,12 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
             }
             let id = number.clone();
             let area = work.area(&id)?.to_owned();
-            let event = Event::new(Subject::Work(number.clone()), time::now(), Kind::Started);
+            // Автор работы — профиль, чей допуск проверен выше: приземление
+            // сверяет с ним независимость проверки (w-land-independence).
+            let started = Kind::Started {
+                executor: Some(admission.profile.clone()),
+            };
+            let event = Event::new(Subject::Work(number.clone()), time::now(), started);
             let text = message(
                 &config::fill(&context.repo.config.subject_started, &area, &id),
                 &work.title,

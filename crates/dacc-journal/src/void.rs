@@ -129,7 +129,10 @@ mod tests {
 
     #[test]
     fn a_duplicate_start_violates_the_fold_without_void() {
-        let events = placed(vec![Kind::Started, Kind::Started]);
+        let events = placed(vec![
+            Kind::Started { executor: None },
+            Kind::Started { executor: None },
+        ]);
         assert_eq!(violated(&events), ["journal.toml#1"]);
     }
 
@@ -138,8 +141,8 @@ mod tests {
     #[test]
     fn void_hides_the_named_event() {
         let events = placed(vec![
-            Kind::Started,
-            Kind::Started,
+            Kind::Started { executor: None },
+            Kind::Started { executor: None },
             void_kind("journal.toml#1"),
         ]);
         let (journal, violations) = fold(&events, &[], &[]);
@@ -153,8 +156,8 @@ mod tests {
     #[test]
     fn void_of_a_missing_position_is_a_violation() {
         let events = placed(vec![
-            Kind::Started,
-            Kind::Started,
+            Kind::Started { executor: None },
+            Kind::Started { executor: None },
             void_kind("journal.toml#9"),
         ]);
         let files = violated(&events);
@@ -166,9 +169,9 @@ mod tests {
     #[test]
     fn void_of_a_later_event_is_a_violation() {
         let events = placed(vec![
-            Kind::Started,
+            Kind::Started { executor: None },
             void_kind("journal.toml#2"),
-            Kind::Started,
+            Kind::Started { executor: None },
         ]);
         let files = violated(&events);
         assert!(files.contains(&"journal.toml#1".to_owned()), "{files:?}");
@@ -177,7 +180,10 @@ mod tests {
 
     #[test]
     fn void_of_itself_is_a_violation() {
-        let events = placed(vec![Kind::Started, void_kind("journal.toml#1")]);
+        let events = placed(vec![
+            Kind::Started { executor: None },
+            void_kind("journal.toml#1"),
+        ]);
         assert_eq!(violated(&events), ["journal.toml#1"]);
     }
 
@@ -186,8 +192,8 @@ mod tests {
     #[test]
     fn void_of_a_void_is_a_violation() {
         let events = placed(vec![
-            Kind::Started,
-            Kind::Started,
+            Kind::Started { executor: None },
+            Kind::Started { executor: None },
             void_kind("journal.toml#1"),
             void_kind("journal.toml#2"),
         ]);
@@ -198,7 +204,7 @@ mod tests {
     #[test]
     fn void_of_a_legacy_file_is_a_violation() {
         let events = placed(vec![
-            Kind::Started,
+            Kind::Started { executor: None },
             void_kind("w-1/20261009T090000Z-started.toml"),
         ]);
         assert_eq!(violated(&events), ["journal.toml#1"]);
@@ -209,8 +215,8 @@ mod tests {
     #[test]
     fn repeated_void_of_one_position_is_harmless() {
         let events = placed(vec![
-            Kind::Started,
-            Kind::Started,
+            Kind::Started { executor: None },
+            Kind::Started { executor: None },
             void_kind("journal.toml#1"),
             void_kind("journal.toml#1"),
         ]);
@@ -222,8 +228,8 @@ mod tests {
     #[test]
     fn void_order_is_the_position_not_the_time() {
         let mut events = placed(vec![
-            Kind::Started,
-            Kind::Started,
+            Kind::Started { executor: None },
+            Kind::Started { executor: None },
             void_kind("journal.toml#1"),
         ]);
         events[2].at = "2026-01-01T00:00:00Z".to_owned();

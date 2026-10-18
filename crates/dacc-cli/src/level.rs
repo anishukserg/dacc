@@ -9,8 +9,8 @@
 //! `levels` и отчёт `conformance` — поэтому их вердикты не расходятся.
 //!
 //! Требования ниже названы в порядке уровней; строку заменяет работа,
-//! которая строит проверку (строки L4 про независимость ревью и метрики потока
-//! ждут работ w-land-independence и w-flow-metrics).
+//! которая строит проверку (строка L4 про метрики потока ждёт работу
+//! w-flow-metrics; независимость ревью проверена работой w-land-independence).
 
 mod checks;
 
@@ -187,8 +187,8 @@ pub(crate) const REQUIREMENTS: &[Requirement] = &[
     Requirement {
         level: Level::L4,
         id: "l4-review-independence",
-        what: "the reviewer is independent of the author (work w-land-independence)",
-        check: checks::not_yet,
+        what: "independence is possible and recorded: two distinct admission identities and a review! of a work by a recorded profile; work land enforces the radius's kind (work w-land-independence)",
+        check: checks::review_independence,
     },
     Requirement {
         level: Level::L4,
