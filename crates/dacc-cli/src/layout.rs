@@ -46,6 +46,10 @@ pub const EXTERNAL_NAMES: &str = "dacc-external-names";
 /// рядом с ним, `target/gate-<шаг>`.
 pub const GATE_TARGET: &str = "target/gate";
 
+/// Замок прогона калитки в основном каталоге сборки: журналы шагов и каталоги
+/// сборки делит всякий прогон над этим деревом, поэтому второй ждёт первого.
+pub const GATE_LOCK: &str = "gate.lock";
+
 /// Суффикс основного каталога сборки приземления (`target/gate-land`): дерево
 /// приземления не делит каталог сборки с деревом коммита хука.
 pub const GATE_LAND_BUILD: &str = "land";

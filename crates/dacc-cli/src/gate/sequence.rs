@@ -114,7 +114,7 @@ impl Gate {
         // Пол — из настройки проверяемого дерева: число атак у каждого проекта
         // своё, и зашитое число DACC отказывало бы в чужом всегда
         // (решение 20).
-        let attacks = attacks::count_attacks(&log);
+        let attacks = attacks::count_attacks(&log, "")?;
         attacks::check_floor(&self.config, attacks, "")?;
 
         if !delegated {
@@ -166,8 +166,9 @@ impl Gate {
                 .args(["--workspace", "--doc", "--no-fail-fast", "--locked"]);
             let label = format!("attacks on {msrv}: cargo test --doc");
             let log = self.cargo_step(&label, "msrv-attacks", &mut msrv_attacks)?;
-            let msrv_attacks = attacks::count_attacks(&log);
-            attacks::check_floor(&self.config, msrv_attacks, &format!("on {msrv} "))?;
+            let on = format!("on {msrv} ");
+            let msrv_attacks = attacks::count_attacks(&log, &on)?;
+            attacks::check_floor(&self.config, msrv_attacks, &on)?;
 
             // Политика по сохранённой базе, без сети: коммит от сети не зависит.
             // Базу обновляет pre-push; без базы шаг отказывает (решение 13). Шаг

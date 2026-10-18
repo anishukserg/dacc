@@ -19,6 +19,13 @@
 //! Остальные каталоги получают суффикс поверх основного:
 //! `target/gate-<основной>-<шаг>`, например `target/gate-land-attacks`.
 //!
+//! Прогон держит замок основного каталога сборки (`gate.lock` в нём, работа
+//! w-attack-count-flake): журналы шагов и каталоги сборки общие, и второй прогон
+//! над ними оставлял в журнале атак хвост первого — число прошедших атак на
+//! неизменном дереве менялось. Второй прогон ждёт первого
+//! (`DACC_GATE_LOCK_WAIT` секунд, по умолчанию как у коммита); журнал атак с
+//! нарушенной структурой — отказ `attacks log is inconsistent`, а не число.
+//!
 //! Настройку (`dacc.toml`) калитка читает из проверяемого дерева, как
 //! `Cargo.toml` и `deny.toml`: оттуда берутся каталог журнала, манифест крейта
 //! документов, пол числа прошедших атакующих doctest и команда проекта
@@ -60,7 +67,8 @@
 //! 13. сверка кодов ошибок работает: пробная атака с неверным кодом падает, с
 //!     верным — проходит (решение 12);
 //! 14. атаки — doctest со сверкой кодов под `RUSTC_BOOTSTRAP=1`, в отдельном
-//!     каталоге сборки, с полом по числу прошедших;
+//!     каталоге сборки, с полом по числу прошедших; число берётся только из
+//!     журнала, где у крейта один блок и строки сходятся с его итогом;
 //! 15. документация без предупреждений и битых внутренних ссылок;
 //! 16. сборка всех целей на минимальной версии из `rust-version`;
 //! 17. проба сверки кодов и атаки на минимальной версии, с тем же полом;
@@ -99,6 +107,8 @@
 
 mod args;
 mod attacks;
+mod attacks_log;
+mod build_lock;
 pub(crate) mod call_scan;
 pub(crate) mod debt_capacity;
 mod freshness;
@@ -156,13 +166,21 @@ pub fn run(args: &[OsString]) -> u8 {
     run_with_verdict(args).0
 }
 
+/// Один прогон калитки: аргументы, дерево, замок основного каталога сборки,
+/// шаги. Замок держится до конца прогона: журналы шагов и каталоги сборки
+/// общие, и второй прогон над ними оставлял в журнале хвост первого (работа
+/// w-attack-count-flake).
+fn execute(args: &[OsString]) -> Result<Verdict, Fail> {
+    let gate = Gate::open(&Args::parse(args)?)?;
+    let _lock = build_lock::acquire(&gate.target)?;
+    gate.check()
+}
+
 /// Калитка с вердиктом: код возврата и последняя строка. Формат вывода — из
 /// `--format`, по умолчанию человекочитаемый.
 pub fn run_with_verdict(args: &[OsString]) -> (u8, String) {
     let format = format::scan(args);
-    let outcome = Args::parse(args)
-        .and_then(|args| Gate::open(&args))
-        .and_then(Gate::check);
+    let outcome = execute(args);
     let (code, verdict) = match outcome {
         Ok(verdict) => {
             crate::outcome::data("gate", verdict.json());
@@ -231,10 +249,7 @@ pub(crate) fn land_args(root: &Path, commit: &str, tree: &Path) -> Vec<OsString>
 /// отказом строку `fix:`; приземление работы её не печатает: исправление
 /// называет отказ самой команды.
 pub fn run_for_proof(args: &[OsString], show_fix: bool) -> (u8, String, Option<Verdict>) {
-    let outcome = Args::parse(args)
-        .and_then(|args| Gate::open(&args))
-        .and_then(Gate::check);
-    match outcome {
+    match execute(args) {
         Ok(verdict) => {
             let prose = verdict.text();
             println!("{prose}");

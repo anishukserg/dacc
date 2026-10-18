@@ -6,6 +6,7 @@
 //! числом прошедших атак молча терял бы удалённые атаки, поэтому и прирост числа
 //! требует обновить запись.
 
+use super::attacks_log::passed_attacks;
 use super::{fail, read_lossy, Fail};
 use crate::config::Config;
 use crate::layout;
@@ -32,61 +33,24 @@ pub(super) fn check_floor(config: &Config, attacks: usize, on: &str) -> Result<(
 /// Число прошедших атакующих doctest в журнале cargo test: только doctest,
 /// объявленные падающими при компиляции (работа 46). Обычные примеры пола не
 /// набирают — иначе обещание «атаки не удалены» держалось бы доброй волей.
-pub(super) fn count_attacks(log: &Path) -> usize {
-    read_lossy(log)
-        .lines()
-        .filter(|line| is_passed_attack(line))
-        .count()
-}
-
-/// `test <файл> - <элемент> (line N) - compile fail ... ok`.
-fn is_passed_attack(line: &str) -> bool {
-    let Some(rest) = line
-        .strip_prefix("test ")
-        .and_then(|rest| rest.strip_suffix(" ... ok"))
-    else {
-        return false;
-    };
-    let Some(rest) = rest.strip_suffix(" - compile fail") else {
-        return false;
-    };
-    let Some(open) = rest.rfind("(line ") else {
-        return false;
-    };
-    let Some(number) = rest[open + "(line ".len()..].strip_suffix(')') else {
-        return false;
-    };
-    let head = &rest[..open];
-    !number.is_empty()
-        && number.bytes().all(|b| b.is_ascii_digit())
-        && head
-            .split_once(" - ")
-            .is_some_and(|(file, item)| !file.is_empty() && !item.trim().is_empty())
+///
+/// Журнал с нарушенной структурой — отказ, а не число (работа
+/// w-attack-count-flake): два прогона в одном каталоге сборки оставляли в нём
+/// хвост чужого прогона, и число менялось на неизменном дереве. Текст отказа не
+/// называет «выше пола»: по такому тексту `work done` поднимает точный пол, и
+/// число из испорченного журнала попало бы в dacc.toml.
+pub(super) fn count_attacks(log: &Path, on: &str) -> Result<usize, Fail> {
+    passed_attacks(&read_lossy(log)).map_err(|reason| {
+        fail(format!(
+            "{on}attacks log is inconsistent: {reason} — the count is not trusted ({})",
+            log.display()
+        ))
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_attacks_are_counted_toward_the_floor() {
-        // Обычный doctest чтения реестра пола атак не набирает (работа 46).
-        assert!(!is_passed_attack(
-            "test crates/dacc-core/src/nonempty.rs - nonempty::NonEmpty (line 12) ... ok"
-        ));
-        // Атакующий doctest — набирает.
-        assert!(is_passed_attack(
-            "test crates/dacc-knowledge/src/attacks.rs - attacks (line 11) - compile fail ... ok"
-        ));
-        for line in [
-            "test attacks::e1 ... ok",
-            "test crates/a.rs - x (line 3) ... FAILED",
-            "test crates/a.rs - x (line three) - compile fail ... ok",
-            "test result: ok. 20 passed; 0 failed",
-        ] {
-            assert!(!is_passed_attack(line), "{line}");
-        }
-    }
 
     fn config(floor: usize, exact: bool) -> Config {
         Config {
