@@ -7,9 +7,9 @@
 //!   (`CARGO_PKG_NAME`), калитка — из снимка;
 //! - `scope` — шаблоны путей от каталога члена, тот же язык и тот же [`Scoped`], что у мер с
 //!   шаблоном; пусто — все файлы. Нужен мерам без собственной области: `FileLines`, `FileBytes`,
-//!   `NoModRs`, `NoPartFiles`, `TestLocality`. У `ForbiddenPattern`, `MarkerNear` и
-//!   `PatternInventory` область — параметр меры, у `PubModCount` и `RequiredAttr` судится один корень
-//!   крейта, и выбирать в нём нечего.
+//!   `NoModRs`, `NoPartFiles`, `NoNumberedParts`, `TestLocality`. У `ForbiddenPattern`,
+//!   `MarkerNear` и `PatternInventory` область — параметр меры, у `PubModCount` и `RequiredAttr`
+//!   судится один корень крейта, и выбирать в нём нечего.
 //!
 //! Почему не параметры меры. Запись `Measure::FileLines { limit, test_limit }` — литерал структуры:
 //! лишнее поле ломает каждую запись реестра, а в литерале нельзя пропустить поле. Поля правила
@@ -44,9 +44,8 @@ enum Takes {
 /// отказ, а не молчаливое отсутствие эффекта.
 fn takes(kind: &str) -> Takes {
     match kind {
-        "file-lines" | "file-bytes" | "no-mod-rs" | "no-part-files" | "test-locality" => {
-            Takes::Files
-        }
+        "file-lines" | "file-bytes" | "no-mod-rs" | "no-part-files" | "no-numbered-parts"
+        | "test-locality" => Takes::Files,
         "forbidden-pattern" | "marker-near" | "pattern-inventory" => Takes::OwnScope,
         "pub-mod-count" | "required-attr" => Takes::RootOnly,
         _ => Takes::Nothing,

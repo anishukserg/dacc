@@ -1,6 +1,6 @@
-//! Меры формы файлов: строки, байты, имена, тестовые модули и `pub mod` корня. Они судят файл по
-//! его разбору и размеру, а не по токенам шаблона, поэтому судьи (`judge.rs`) у них нет; какие
-//! файлы мера смотрит, решает охват правила (`reach.rs`).
+//! Меры формы файлов: строки, байты, имена (`mod.rs`, части), тестовые модули и `pub mod` корня.
+//! Они судят файл по его разбору и размеру, а не по токенам шаблона, поэтому судьи (`judge.rs`) у
+//! них нет; какие файлы мера смотрит, решает охват правила (`reach.rs`).
 
 use crate::measure::{MeasureBuf, MeasureOf};
 use crate::scan::{test_path, Analysis};
@@ -33,6 +33,9 @@ pub(crate) fn violation(
         MeasureOf::NoPartFiles => {
             is_part_file(name).then(|| (1, "part file `part_<letter>.rs`".to_owned()))
         }
+        MeasureOf::NoNumberedParts => {
+            is_numbered_part(name).then(|| (1, "numbered part file `part_<digits>.rs`".to_owned()))
+        }
         MeasureOf::TestLocality => {
             let n = a.inline_test_mods;
             (!test && n > 0).then(|| (n, format!("{n} inline test module(s) in a production file")))
@@ -56,4 +59,12 @@ fn is_part_file(name: &str) -> bool {
     };
     let mut chars = letter.chars();
     chars.next().is_some_and(char::is_alphabetic) && chars.next().is_none()
+}
+
+/// `part_<цифры>.rs`: одна или больше цифр ASCII между `part_` и `.rs`. Цифры других письменностей
+/// и буквы вперемешку (`part_1a.rs`) номерной частью не считаются.
+fn is_numbered_part(name: &str) -> bool {
+    name.strip_prefix("part_")
+        .and_then(|n| n.strip_suffix(".rs"))
+        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
 }

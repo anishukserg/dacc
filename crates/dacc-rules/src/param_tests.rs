@@ -35,7 +35,8 @@ fn the_schema_names_every_kind_once_with_its_parameters() {
             "banned-edges",
             "acyclic",
             "build-scripts",
-            "file-bytes"
+            "file-bytes",
+            "no-numbered-parts"
         ]
     );
     // Инвентарь вхождений: параметры те же типы, что у запрещённого шаблона, и режим текстом.

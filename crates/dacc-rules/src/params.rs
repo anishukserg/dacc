@@ -167,6 +167,14 @@ pub(crate) const FILE_BYTES: MeasureSchema = MeasureSchema {
     params: &[param("limit", Ty::Num)],
 };
 
+/// Файл `part_<цифры>.rs`. Параметров нет: разрешённые каталоги — исключения области правила
+/// (`reach.rs`), а не перечень в мере.
+pub(crate) const NO_NUMBERED_PARTS: MeasureSchema = MeasureSchema {
+    variant: "NoNumberedParts",
+    kind: "no-numbered-parts",
+    params: &[],
+};
+
 /// Все меры. Новая мера добавляется строкой здесь, вариантом `MeasureOf` и ветками проверки.
 pub const SCHEMA: &[MeasureSchema] = &[
     FILE_LINES,
@@ -183,6 +191,7 @@ pub const SCHEMA: &[MeasureSchema] = &[
     ACYCLIC,
     BUILD_SCRIPTS,
     FILE_BYTES,
+    NO_NUMBERED_PARTS,
 ];
 
 /// Значение параметра.

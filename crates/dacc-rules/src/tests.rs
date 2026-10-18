@@ -5,7 +5,7 @@ use crate::{
     parse_rules, render_rules, Measure, MeasureBuf, MeasureSchema, Rule, PROJECTION_HEADER,
 };
 
-const ALL: [Measure; 14] = [
+const ALL: [Measure; 15] = [
     Measure::FileLines {
         limit: 500,
         test_limit: 1000,
@@ -49,6 +49,7 @@ const ALL: [Measure; 14] = [
         allowed: &["dacc-doc", "demo-doc"],
     },
     Measure::FileBytes { limit: 40_000 },
+    Measure::NoNumberedParts,
 ];
 
 /// Мера, прошедшая через проекцию: так её видят макрос и калитка.
@@ -77,7 +78,8 @@ fn kinds_are_the_projection_names() {
             "banned-edges",
             "acyclic",
             "build-scripts",
-            "file-bytes"
+            "file-bytes",
+            "no-numbered-parts"
         ]
     );
 }
@@ -102,6 +104,7 @@ fn every_measure_round_trips_through_kind_and_params() {
     );
     assert_eq!(ALL[7].params(), "attr=#![forbid(unsafe_code)]");
     assert_eq!(ALL[13].params(), "limit=40000");
+    assert_eq!(ALL[14].params(), "");
     assert_eq!(
         ALL[8].params(),
         "pattern=unsafe {,scope=src/**,production_only=true,mode=exact"
@@ -227,6 +230,8 @@ fn malformed_measures_are_rejected() {
         ("pub-mod-count", "max=99999999999999999999999"),
         ("no-mod-rs", "max=1"),
         ("test-locality", "x"),
+        ("no-numbered-parts", "x"),
+        ("no-numbered-parts", "dirs=a"),
         ("forbidden-pattern", ""),
         ("forbidden-pattern", "pattern=Rc,scope=src/**"),
         (

@@ -167,6 +167,10 @@ pub enum MeasureOf<S: Storage> {
         /// Наибольший размер файла в байтах.
         limit: usize,
     },
+    /// Нет файлов `part_<цифры>.rs`: нумерованный счётчик вместо смысла в имени. Разрешённые
+    /// каталоги, например `*_mutation_hardening_tests/`, — исключения области правила
+    /// (`reach.rs`), а не параметр меры; `part_<буква>.rs` судит `NoPartFiles`.
+    NoNumberedParts,
 }
 
 /// Мера в виде записи реестра.
@@ -193,12 +197,13 @@ impl<S: Storage> MeasureOf<S> {
             MeasureOf::Acyclic { .. } => &params::ACYCLIC,
             MeasureOf::BuildScripts { .. } => &params::BUILD_SCRIPTS,
             MeasureOf::FileBytes { .. } => &params::FILE_BYTES,
+            MeasureOf::NoNumberedParts => &params::NO_NUMBERED_PARTS,
         }
     }
 
     /// Имя меры в проекции: `file-lines`, `no-mod-rs`, `no-part-files`, `test-locality`,
     /// `pub-mod-count`, `forbidden-pattern`, `marker-near`, `required-attr`, `pattern-inventory`,
-    /// `lints-inherited`, `banned-edges`, `file-bytes`.
+    /// `lints-inherited`, `banned-edges`, `file-bytes`, `no-numbered-parts`.
     pub const fn kind(&self) -> &'static str {
         self.schema().kind
     }
@@ -211,6 +216,7 @@ impl<S: Storage> MeasureOf<S> {
             }
             MeasureOf::NoModRs
             | MeasureOf::NoPartFiles
+            | MeasureOf::NoNumberedParts
             | MeasureOf::TestLocality
             | MeasureOf::LintsInherited => Vec::new(),
             MeasureOf::PubModCount { max } => vec![Value::Num(*max)],
@@ -321,7 +327,8 @@ impl<S: Storage> MeasureOf<S> {
             | MeasureOf::BannedEdges { .. }
             | MeasureOf::Acyclic { .. }
             | MeasureOf::BuildScripts { .. }
-            | MeasureOf::FileBytes { .. } => None,
+            | MeasureOf::FileBytes { .. }
+            | MeasureOf::NoNumberedParts => None,
         }
     }
 
@@ -378,6 +385,7 @@ impl MeasureOf<Owned> {
             }
             ("no-mod-rs", []) => Ok(MeasureOf::NoModRs),
             ("no-part-files", []) => Ok(MeasureOf::NoPartFiles),
+            ("no-numbered-parts", []) => Ok(MeasureOf::NoNumberedParts),
             ("test-locality", []) => Ok(MeasureOf::TestLocality),
             ("pub-mod-count", [Value::Num(max)]) => Ok(MeasureOf::PubModCount { max: *max }),
             (
@@ -466,6 +474,7 @@ impl MeasureOf<Owned> {
             MeasureOf::FileLines { .. }
             | MeasureOf::NoModRs
             | MeasureOf::NoPartFiles
+            | MeasureOf::NoNumberedParts
             | MeasureOf::TestLocality
             | MeasureOf::PubModCount { .. }
             | MeasureOf::LintsInherited

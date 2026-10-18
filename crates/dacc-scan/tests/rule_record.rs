@@ -98,7 +98,7 @@ fn scan_rules_returns_projection_data() {
 #[test]
 fn scanned_measures_match_the_measure_type() {
     use dacc_rules::Measure;
-    let cases: [(&str, Measure); 5] = [
+    let cases: [(&str, Measure); 6] = [
         (
             "dacc_rules::Measure::FileLines { limit: 500, test_limit: 1000 }",
             Measure::FileLines {
@@ -108,6 +108,10 @@ fn scanned_measures_match_the_measure_type() {
         ),
         ("dacc_rules::Measure::NoModRs", Measure::NoModRs),
         ("dacc_rules::Measure::NoPartFiles", Measure::NoPartFiles),
+        (
+            "dacc_rules::Measure::NoNumberedParts",
+            Measure::NoNumberedParts,
+        ),
         ("dacc_rules::Measure::TestLocality", Measure::TestLocality),
         (
             "dacc_rules::Measure::PubModCount { max: 22 }",

@@ -99,6 +99,36 @@ fn the_byte_measure_is_scanned_like_the_line_measure() {
     );
 }
 
+/// Мера номерных частей: параметров нет, разрешённый каталог — исключение в `scope` записи, и скан
+/// отдаёт область как есть (работа w-rule-part-numbered, ADR-2026-068).
+#[test]
+fn the_numbered_parts_rule_keeps_the_allowed_directory_as_a_scope_exclusion() {
+    let text = record(
+        "dacc_rules::Measure::NoNumberedParts",
+        ", scope: &[\"**\", \"!**/*_mutation_hardening_tests/**\"]",
+    );
+    let root = fixture("reach-numbered", &[("r-x.rs", &text)]);
+    let rules = scan_rules(&root).expect("a numbered parts rule scans");
+    assert_eq!(rules[0].measure_kind, "no-numbered-parts");
+    assert_eq!(rules[0].measure_params, "");
+    assert_eq!(rules[0].scope, ["**", "!**/*_mutation_hardening_tests/**"]);
+    // Область без включающего шаблона пуста, и правило ничего бы не судило.
+    assert_refused(
+        "reach-numbered-empty",
+        &record(
+            "dacc_rules::Measure::NoNumberedParts",
+            ", scope: &[\"!**/*_mutation_hardening_tests/**\"]",
+        ),
+        "no include glob",
+    );
+    // Параметров у меры нет: лишнее поле — отказ.
+    assert_refused(
+        "reach-numbered-field",
+        &record("dacc_rules::Measure::NoNumberedParts { dirs: 1 }", ""),
+        "unknown parameter `dirs`",
+    );
+}
+
 /// Член, которого нет в снимке, — отказ с именем члена: скан реестра, а с ним порождение проекций,
 /// останавливается, а не выдаёт правило, что нигде не действует. Порождение реестра целиком
 /// сверяет снимок ещё и с записями компонентов, поэтому отказ называет скан правил.

@@ -32,14 +32,18 @@ never disagree.
   with `build=yes` must be named in `allowed`, a named member without a build script is a stale
   permission; an empty list allows none; the list is the permission, so no known debt), and the size of a file
   in bytes (`FileBytes { limit }`: the whole file as it lies on disk, comments and test
-  code included; known debt is the size in bytes). It is `Copy` and can be
-  built in a `const` context; the parsed form of a projection is `MeasureBuf`, and
+  code included; known debt is the size in bytes), and numbered part files
+  (`NoNumberedParts`: a file named `part_<digits>.rs` is a violation, known debt is 1 per file;
+  `NoPartFiles` judges `part_<letter>.rs`, and the two stay apart; the measure has no
+  parameters, a directory where numbered parts are allowed, such as `*_mutation_hardening_tests/`,
+  is an exclusion of the rule's `scope`: `["**", "!**/*_mutation_hardening_tests/**"]`). It is
+  `Copy` and can be built in a `const` context; the parsed form of a projection is `MeasureBuf`, and
   `MeasureBuf::loosened_by` names what a change of a parameter loosens.
 - **`Rule`** — a measure and its reach: `members` limits the rule to workspace members by
   package name (empty is every member), `scope` selects files for a measure that has no
-  scope of its own (`FileLines`, `FileBytes`, `NoModRs`, `NoPartFiles`, `TestLocality`;
-  empty is every file). The reach is in the rule, not in the measure, so a record without
-  it stays as it was. Every rule judges independently: a file under two rules must satisfy
+  scope of its own (`FileLines`, `FileBytes`, `NoModRs`, `NoPartFiles`, `NoNumberedParts`,
+  `TestLocality`; empty is every file). The reach is in the rule, not in the measure, so a
+  record without it stays as it was. Every rule judges independently: a file under two rules must satisfy
   both. A reach is where the rule applies, so narrowing it is the loosening
   (`Rule::loosened_by`: `members narrowed`, `scope narrowed`); widening it is free.
 - **`production_lines`** — an own lexer: strings, raw strings, characters and nested

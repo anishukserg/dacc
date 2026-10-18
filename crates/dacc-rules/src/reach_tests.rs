@@ -196,6 +196,28 @@ fn the_byte_measure_is_a_plain_limit_with_its_own_projection_name() {
     assert!(MeasureBuf::parse("file-bytes", "").is_err());
 }
 
+// --- NoNumberedParts: разрешённый каталог — исключение области ---
+
+/// Мера без параметров берёт область, и разрешённый каталог пишется исключением в ней; у меры нет
+/// ключа для перечня каталогов, и лишний параметр — отказ.
+#[test]
+fn the_numbered_parts_measure_takes_the_allowed_directories_as_scope_exclusions() {
+    let line = "r-numbered\tno-numbered-parts\tscope=**;!**/*_mutation_hardening_tests/**\n";
+    let rules = parse_rules(&text(line)).expect("parses");
+    assert_eq!(rules[0].measure, MeasureBuf::NoNumberedParts);
+    assert_eq!(rules[0].scope, ["**", "!**/*_mutation_hardening_tests/**"]);
+    assert_eq!(render_rules(&rules), text(line));
+    for line in [
+        "r\tno-numbered-parts\tdirs=a\n",
+        "r\tno-numbered-parts\tallowed=a;b\n",
+    ] {
+        let error = parse_rules(&text(line)).expect_err(line);
+        assert!(error.contains("unexpected parameters"), "{line}: {error}");
+    }
+    let error = parse_rules(&text("r\tno-numbered-parts\tscope=!src/**\n")).expect_err("scope");
+    assert!(error.contains("no include glob"), "{error}");
+}
+
 // --- ручки ---
 
 fn knobs(old: &Rule, new: &Rule) -> Vec<String> {
@@ -332,5 +354,32 @@ fn a_change_of_measure_is_one_knob_and_the_reach_is_still_compared() {
             "measure changed: file-lines -> file-bytes",
             "members narrowed: removed `io`"
         ]
+    );
+}
+
+/// Новое разрешение — новое исключение области, и это ручка `scope narrowed`, как у любой меры
+/// файла; смена с `NoPartFiles` на `NoNumberedParts` — смена меры.
+#[test]
+fn adding_an_allowed_directory_to_the_numbered_parts_rule_loosens_it() {
+    let numbered = |globs: &[&str]| Rule::new("r", MeasureBuf::NoNumberedParts).with_scope(globs);
+    let base = numbered(&["**", "!**/*_mutation_hardening_tests/**"]);
+    assert_eq!(
+        knobs(
+            &base,
+            &numbered(&["**", "!**/*_mutation_hardening_tests/**", "!src/legacy/**"])
+        ),
+        ["scope narrowed: added the exclusion `src/legacy/**`"]
+    );
+    assert_eq!(
+        knobs(&Rule::new("r", MeasureBuf::NoNumberedParts), &base),
+        ["scope narrowed: every file -> `**`, `!**/*_mutation_hardening_tests/**`"]
+    );
+    assert!(knobs(&base, &numbered(&["**"])).is_empty());
+    assert_eq!(
+        knobs(
+            &Rule::new("r", MeasureBuf::NoPartFiles),
+            &Rule::new("r", MeasureBuf::NoNumberedParts)
+        ),
+        ["measure changed: no-part-files -> no-numbered-parts"]
     );
 }

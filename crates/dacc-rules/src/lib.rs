@@ -116,6 +116,11 @@
 //! assert_eq!(bytes.kind(), "file-bytes");
 //! assert_eq!(bytes.params(), "limit=40000");
 //!
+//! // Номерные части `part_<цифры>.rs` — отдельная мера без параметров; каталог, где они законны,
+//! // — исключение в области правила: `part_<буква>.rs` по-прежнему судит `NoPartFiles`.
+//! let numbered = Measure::NoNumberedParts;
+//! assert_eq!((numbered.kind(), numbered.params().as_str()), ("no-numbered-parts", ""));
+//!
 //! // Охват — члены и область — лежит в правиле, а не в мере: прежняя запись меры не меняется.
 //! // Пустые члены — все члены, пустая область — все файлы.
 //! use dacc_rules::{render_rules, Rule};

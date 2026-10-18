@@ -31,9 +31,9 @@ pub struct Rule {
     /// `known` и `inventory`.
     pub members: &'static [&'static str],
     /// Область у мер без собственной области (`FileLines`, `FileBytes`, `NoModRs`, `NoPartFiles`,
-    /// `TestLocality`): шаблоны путей от каталога члена; пусто — все файлы. У мер с собственной
-    /// областью (`ForbiddenPattern`, `MarkerNear`, `PatternInventory`) область — параметр меры, и
-    /// поле пусто. В записи `rule!` поле необязательно и пишется последним.
+    /// `NoNumberedParts`, `TestLocality`): шаблоны путей от каталога члена; пусто — все файлы. У мер
+    /// с собственной областью (`ForbiddenPattern`, `MarkerNear`, `PatternInventory`) область —
+    /// параметр меры, и поле пусто. В записи `rule!` поле необязательно и пишется последним.
     pub scope: &'static [&'static str],
 }
 

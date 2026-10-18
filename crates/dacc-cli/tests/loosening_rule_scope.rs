@@ -165,3 +165,33 @@ fn a_change_between_lines_and_bytes_is_a_loosening() {
         &["r-size", "file-lines -> file-bytes"],
     );
 }
+
+/// Разрешённый каталог номерных частей — исключение области (работа w-rule-part-numbered): новое
+/// исключение ослабляет правило и требует трейлера, снятое исключение ужесточает, а смена меры —
+/// ручка, которая уже есть.
+#[test]
+fn a_new_allowed_directory_for_numbered_parts_is_a_loosening() {
+    let numbered = |reach: &str| rules(&format!("r-numbered\tno-numbered-parts\t{reach}"));
+    let base = numbered("scope=**;!**/*_mutation_hardening_tests/**");
+    loosens(
+        "numbered-exclusion-added",
+        &base,
+        &Change::Rules(&numbered(
+            "scope=**;!**/*_mutation_hardening_tests/**;!src/legacy/**",
+        )),
+        "dacc.rules scope narrowed",
+        &["r-numbered", "added the exclusion `src/legacy/**`"],
+    );
+    tightens(
+        "numbered-exclusion-removed",
+        &base,
+        &Change::Rules(&numbered("scope=**")),
+    );
+    loosens(
+        "numbered-to-part-files",
+        &base,
+        &Change::Rules(&rules("r-numbered\tno-part-files")),
+        "dacc.rules measure changed",
+        &["r-numbered", "no-numbered-parts -> no-part-files"],
+    );
+}
