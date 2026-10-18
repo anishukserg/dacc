@@ -141,6 +141,13 @@ pub enum MeasureOf<S: Storage> {
         /// Почему ребро запрещено; в сообщении о нарушении.
         reason: S::Str,
     },
+    /// Граф членов рабочего пространства по рёбрам зависимостей названных видов `kinds` (пусто —
+    /// всех трёх) не имеет цикла. Мера графа: её судит скан реестра по снимку (`is_graph`), а не
+    /// `check_crate`; области и долга нет. Виды и ослабление — в `edges.rs`.
+    Acyclic {
+        /// Виды `normal`, `build`, `dev`, рёбра которых образуют проверяемый граф; пусто — все.
+        kinds: S::List,
+    },
 }
 
 /// Мера в виде записи реестра.
@@ -164,6 +171,7 @@ impl<S: Storage> MeasureOf<S> {
             MeasureOf::PatternInventory { .. } => &params::PATTERN_INVENTORY,
             MeasureOf::LintsInherited => &params::LINTS_INHERITED,
             MeasureOf::BannedEdges { .. } => &params::BANNED_EDGES,
+            MeasureOf::Acyclic { .. } => &params::ACYCLIC,
         }
     }
 
@@ -237,6 +245,13 @@ impl<S: Storage> MeasureOf<S> {
                 ),
                 Value::Text(reason.as_ref().to_owned()),
             ],
+            MeasureOf::Acyclic { kinds } => vec![Value::List(
+                kinds
+                    .as_ref()
+                    .iter()
+                    .map(|k| k.as_ref().to_owned())
+                    .collect(),
+            )],
             MeasureOf::PatternInventory {
                 pattern,
                 scope,
@@ -274,7 +289,8 @@ impl<S: Storage> MeasureOf<S> {
             | MeasureOf::PubModCount { .. }
             | MeasureOf::RequiredAttr { .. }
             | MeasureOf::LintsInherited
-            | MeasureOf::BannedEdges { .. } => None,
+            | MeasureOf::BannedEdges { .. }
+            | MeasureOf::Acyclic { .. } => None,
         }
     }
 
@@ -285,7 +301,7 @@ impl<S: Storage> MeasureOf<S> {
     pub const fn is_graph(&self) -> bool {
         matches!(
             self,
-            MeasureOf::LintsInherited | MeasureOf::BannedEdges { .. }
+            MeasureOf::LintsInherited | MeasureOf::BannedEdges { .. } | MeasureOf::Acyclic { .. }
         )
     }
 
@@ -359,6 +375,9 @@ impl MeasureOf<Owned> {
                 mode: mode.clone(),
             }),
             ("lints-inherited", []) => Ok(MeasureOf::LintsInherited),
+            ("acyclic", [Value::List(kinds)]) => Ok(MeasureOf::Acyclic {
+                kinds: kinds.clone(),
+            }),
             (
                 "banned-edges",
                 [Value::Text(from), Value::Text(to), Value::List(kinds), Value::Text(reason)],
@@ -418,6 +437,7 @@ impl MeasureOf<Owned> {
                 kinds,
                 reason,
             } => edges::check(from, to, kinds, reason)?,
+            MeasureOf::Acyclic { kinds } => edges::check_kinds(kinds)?,
         }
         Ok(())
     }

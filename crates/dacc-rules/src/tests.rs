@@ -5,7 +5,7 @@ use crate::{
     parse_rules, render_rules, Measure, MeasureBuf, MeasureSchema, Rule, PROJECTION_HEADER,
 };
 
-const ALL: [Measure; 11] = [
+const ALL: [Measure; 12] = [
     Measure::FileLines {
         limit: 500,
         test_limit: 1000,
@@ -42,6 +42,9 @@ const ALL: [Measure; 11] = [
         kinds: &["normal", "build"],
         reason: "the core stays below the tool, always",
     },
+    Measure::Acyclic {
+        kinds: &["normal", "build"],
+    },
 ];
 
 /// Мера, прошедшая через проекцию: так её видят макрос и калитка.
@@ -67,7 +70,8 @@ fn kinds_are_the_projection_names() {
             "required-attr",
             "pattern-inventory",
             "lints-inherited",
-            "banned-edges"
+            "banned-edges",
+            "acyclic"
         ]
     );
 }
@@ -100,6 +104,7 @@ fn every_measure_round_trips_through_kind_and_params() {
         ALL[10].params(),
         "from=dacc-core,to=dacc-cli,kinds=normal;build,reason=the core stays below the tool\\, always"
     );
+    assert_eq!(ALL[11].params(), "kinds=normal;build");
 }
 
 /// Каждая мера описана схемой: имя, имя варианта и ключи с типами в том же порядке, в каком
@@ -269,6 +274,7 @@ fn sample_rules() -> Vec<Rule> {
         "r-unsafe-inventory",
         "r-lints",
         "r-edge",
+        "r-acyclic",
     ]
     .iter()
     .zip(ALL)
@@ -301,9 +307,10 @@ fn rules_render_matches_the_spec_and_round_trips() {
         "r-unsafe-inventory\tpattern-inventory\tpattern=unsafe {,scope=src/**,production_only=true,mode=exact\n"
     ));
     assert!(text.contains("r-lints\tlints-inherited\n"));
-    assert!(text.ends_with(
+    assert!(text.contains(
         "r-edge\tbanned-edges\tfrom=dacc-core,to=dacc-cli,kinds=normal;build,reason=the core stays below the tool\\, always\n"
     ));
+    assert!(text.ends_with("r-acyclic\tacyclic\tkinds=normal;build\n"));
     assert_eq!(parse_rules(&text), Ok(rules));
     assert_eq!(parse_rules(&render_rules(&[])), Ok(Vec::new()));
 }

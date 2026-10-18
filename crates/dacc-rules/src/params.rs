@@ -147,6 +147,12 @@ pub(crate) const BANNED_EDGES: MeasureSchema = MeasureSchema {
     ],
 };
 
+pub(crate) const ACYCLIC: MeasureSchema = MeasureSchema {
+    variant: "Acyclic",
+    kind: "acyclic",
+    params: &[param("kinds", Ty::List)],
+};
+
 /// Все меры. Новая мера добавляется строкой здесь, вариантом `MeasureOf` и ветками проверки.
 pub const SCHEMA: &[MeasureSchema] = &[
     FILE_LINES,
@@ -160,6 +166,7 @@ pub const SCHEMA: &[MeasureSchema] = &[
     PATTERN_INVENTORY,
     LINTS_INHERITED,
     BANNED_EDGES,
+    ACYCLIC,
 ];
 
 /// Значение параметра.

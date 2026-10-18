@@ -32,7 +32,8 @@ mod schema;
 pub use component::{Component, RulesEntry};
 pub use dacc_core::date::CalendarDate;
 pub use graph::{
-    edge_not_banned, lints_inherited_or_known, lints_known_still_needed, DepKind, Lints,
+    edge_not_banned, graph_is_acyclic, lints_inherited_or_known, lints_known_still_needed, DepKind,
+    Lints,
 };
 pub use intake::{
     due_not_before_opened, intakes_reconciled, Intake, IntakeKind, IntakeOutcome, KnowledgeRef,

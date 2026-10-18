@@ -181,3 +181,92 @@ fn a_banned_edge_and_another_measure_are_different_measures() {
         ["measure changed: lints-inherited -> banned-edges"]
     );
 }
+
+// --- Acyclic ---
+
+fn acyclic(kinds: &str) -> Result<MeasureBuf, String> {
+    MeasureBuf::parse("acyclic", &format!("kinds={kinds}"))
+}
+
+fn cycles(kinds: &str) -> MeasureBuf {
+    acyclic(kinds).unwrap_or_else(|e| panic!("{kinds}: {e}"))
+}
+
+/// Мера с одним параметром — видами, которыми судится граф; нет области, и это мера графа.
+#[test]
+fn the_acyclic_measure_has_one_parameter_and_no_scope() {
+    let measure = cycles("normal;build");
+    assert_eq!(measure.kind(), "acyclic");
+    assert_eq!(measure.params(), "kinds=normal;build");
+    assert_eq!(measure.scope(), None);
+    assert!(measure.is_graph());
+    assert_eq!(MeasureBuf::parse("acyclic", &measure.params()), Ok(measure));
+    for params in [
+        "",
+        "kinds=normal,extra=1",
+        "reason=why",
+        "kinds=normal,kinds=dev",
+    ] {
+        assert!(MeasureBuf::parse("acyclic", params).is_err(), "{params}");
+    }
+}
+
+/// Пустой перечень — граф по всем трём видам; виды те же, что у запрета ребра, и отказ называет
+/// параметр.
+#[test]
+fn the_kinds_of_a_cycle_check_are_known_and_distinct() {
+    for kinds in [
+        "",
+        "dev",
+        "normal;build",
+        "normal;build;dev",
+        "build;normal",
+    ] {
+        assert!(acyclic(kinds).is_ok(), "{kinds}");
+    }
+    for (kinds, needle) in [
+        ("peer", "unknown dependency kind `peer`"),
+        ("normal;normal", "kind `normal` is listed twice"),
+    ] {
+        let error = acyclic(kinds).unwrap_err();
+        assert!(error.contains("parameter `kinds`"), "{kinds}: {error}");
+        assert!(error.contains(needle), "{kinds}: {error}");
+    }
+}
+
+/// Меньше видов в проверке — мягче: цикл, замкнутый исключённым видом, больше не виден. Ручка
+/// называет прежний и новый перечень; больше видов строже.
+#[test]
+fn excluding_a_kind_from_the_check_is_a_loosening_and_including_one_is_not() {
+    let all = cycles("");
+    assert_eq!(
+        knobs(&all, &cycles("normal;build")),
+        ["kinds narrowed: `normal, build, dev` -> `normal, build`"]
+    );
+    assert_eq!(
+        knobs(&cycles("normal;build"), &cycles("normal")),
+        ["kinds narrowed: `normal, build` -> `normal`"]
+    );
+    assert_eq!(
+        knobs(&cycles("normal"), &cycles("dev")),
+        ["kinds narrowed: `normal` -> `dev`"]
+    );
+    assert!(knobs(&cycles("normal;build"), &all).is_empty());
+    assert!(knobs(&cycles("normal"), &cycles("normal;dev")).is_empty());
+    assert!(knobs(&all, &cycles("dev;normal;build")).is_empty());
+    assert!(knobs(&cycles("dev;normal"), &cycles("normal;dev")).is_empty());
+}
+
+#[test]
+fn an_acyclic_rule_and_a_banned_edge_rule_are_different_measures() {
+    let cycle = cycles("normal");
+    let edge = ok("a", "b", "");
+    assert_eq!(
+        knobs(&cycle, &edge),
+        ["measure changed: acyclic -> banned-edges"]
+    );
+    assert_eq!(
+        knobs(&edge, &cycle),
+        ["measure changed: banned-edges -> acyclic"]
+    );
+}

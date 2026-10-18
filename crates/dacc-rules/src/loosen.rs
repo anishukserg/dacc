@@ -170,6 +170,9 @@ impl MeasureBuf {
                     ..
                 },
             ) => edges::loosenings((from, to, kinds), (new_from, new_to, new_kinds)),
+            (MeasureOf::Acyclic { kinds }, MeasureOf::Acyclic { kinds: new_kinds }) => {
+                edges::narrowed(kinds, new_kinds).into_iter().collect()
+            }
             (
                 MeasureOf::PatternInventory {
                     pattern,

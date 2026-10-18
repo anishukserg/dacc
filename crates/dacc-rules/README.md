@@ -25,7 +25,10 @@ never disagree.
   known debt is the manifest of a member with the measure 1), and a banned dependency edge
   (`BannedEdges { from, to, kinds, reason }`: the edge from member `from` to member `to` is
   forbidden in the listed kinds, an empty list is every kind; the reason is required; another
-  graph measure, judged by the registry scan, with no known debt). It is `Copy` and can be
+  graph measure, judged by the registry scan, with no known debt), and an acyclic member graph
+  (`Acyclic { kinds }`: the graph of the workspace members over the dependencies of the listed
+  kinds has no cycle, an empty list is every kind; a graph measure too, with no known debt).
+  It is `Copy` and can be
   built in a `const` context; the parsed form of a projection is `MeasureBuf`, and
   `MeasureBuf::loosened_by` names what a change of a parameter loosens.
 - **`production_lines`** — an own lexer: strings, raw strings, characters and nested

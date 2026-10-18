@@ -1,17 +1,21 @@
 //! Граф рабочего пространства в сборке реестра (решение 68, срез s-workspace-graph): записи
 //! `rule!` с мерами графа судятся по снимку `workspace.tsv`, а не крейтом — крейт видит только
-//! себя. Скан читает снимок и порождает утверждения `const _: () = assert!(…)` на каждого члена;
-//! вычисляет их компилятор над записью правила (`<ident>::RULE`), поэтому нарушение — ошибка
-//! E0080 сборки реестра, а не находка отдельной программы.
+//! себя. Скан читает снимок и порождает утверждения `const _: () = assert!(…)`: на каждого члена
+//! (`LintsInherited`), на каждое ребро между двумя членами (`BannedEdges`, `graph/edges.rs`) или одно
+//! на весь граф (`Acyclic`, `graph/cycles.rs`); вычисляет их компилятор над записью правила
+//! (`<ident>::RULE`), поэтому нарушение — ошибка E0080 сборки реестра, а не находка отдельной
+//! программы.
 //!
 //! Утверждение несёт сообщение, собранное сканом: форматированная паника в `const` недоступна,
-//! а сообщение обязано называть член и правило. Факты о члене (откуда линты) — аргументы
-//! утверждения, судит правило: записанный долг и вид меры читаются из записи.
+//! а сообщение обязано называть член, ребро или цикл и правило. Факты о снимке (откуда линты, какие
+//! рёбра) — аргументы утверждения, судит правило: записанный долг, пара, виды и вид меры читаются
+//! из записи.
 //!
 //! Правило графа без снимка, со снимком без членов и с записью долга, что не называет манифест
 //! члена, — отказ скана: проверять нечем, а пустая проверка не бывает зелёной. Мера графа, у
 //! которой в скане нет судьи, тоже отказ: молчаливый проход был бы обходом.
 
+mod cycles;
 mod edges;
 
 use std::fmt::Write as _;
@@ -48,6 +52,13 @@ pub(crate) fn check_known(
         MeasureOf::BannedEdges { .. } => match known.first() {
             Some(entry) => Err(fail(format!(
                 "a banned-edges rule has no known debt, found `{}`: remove the dependency, or narrow or remove the rule",
+                entry.path
+            ))),
+            None => Ok(()),
+        },
+        MeasureOf::Acyclic { .. } => match known.first() {
+            Some(entry) => Err(fail(format!(
+                "an acyclic rule has no known debt, found `{}`: remove one of the dependencies of the cycle, or narrow the kinds of the rule",
                 entry.path
             ))),
             None => Ok(()),
@@ -93,6 +104,9 @@ pub(crate) fn emit_checks(registry_dir: &Path, rules: &[ScannedRule]) -> Result<
             MeasureOf::BannedEdges {
                 from, to, reason, ..
             } => edges::checks(rule, (&from, &to, &reason), &members, &snapshot, &mut out)?,
+            MeasureOf::Acyclic { kinds } => {
+                cycles::checks(rule, &kinds, &members, &snapshot, &mut out)?
+            }
             other => {
                 return Err(ScanError::parse(
                     &rule.file,

@@ -218,3 +218,156 @@ fn the_edge_judgement_is_a_const_function() {
     const _: () = assert!(edge_not_banned(&RULE, "b", "a", DepKind::Dev));
     assert_eq!(DepKind::Build.name(), "build");
 }
+
+// --- Acyclic ---
+
+fn cycle_rule(kinds: &'static [&'static str]) -> Rule {
+    rule(Measure::Acyclic { kinds }, &[])
+}
+
+type Edge = (&'static str, &'static str, DepKind);
+
+/// Граф из именованных членов и рёбер; `kinds` — виды проверки.
+fn acyclic<const N: usize, const E: usize>(
+    kinds: &'static [&'static str],
+    members: [&'static str; N],
+    edges: [Edge; E],
+) -> bool {
+    graph_is_acyclic(&cycle_rule(kinds), &members, &edges)
+}
+
+const NORM: DepKind = DepKind::Normal;
+const BLD: DepKind = DepKind::Build;
+const DEV: DepKind = DepKind::Dev;
+
+#[test]
+fn a_chain_and_a_diamond_have_no_cycle() {
+    assert!(acyclic(
+        &[],
+        ["a", "b", "c"],
+        [("a", "b", NORM), ("b", "c", NORM)]
+    ));
+    assert!(acyclic(
+        &[],
+        ["a", "b", "c", "d"],
+        [
+            ("a", "b", NORM),
+            ("a", "c", NORM),
+            ("b", "d", NORM),
+            ("c", "d", BLD)
+        ]
+    ));
+    // Ребро в обе стороны между разными парами — не цикл, пока не замкнулось.
+    assert!(acyclic(
+        &[],
+        ["a", "b", "c"],
+        [("a", "b", NORM), ("a", "c", NORM), ("b", "c", NORM)]
+    ));
+}
+
+#[test]
+fn members_without_edges_are_acyclic() {
+    assert!(acyclic(&[], ["a", "b"], []));
+}
+
+#[test]
+fn a_cycle_of_any_length_is_found() {
+    assert!(!acyclic(
+        &[],
+        ["a", "b"],
+        [("a", "b", NORM), ("b", "a", NORM)]
+    ));
+    assert!(!acyclic(
+        &[],
+        ["a", "b", "c"],
+        [("a", "b", NORM), ("b", "c", NORM), ("c", "a", NORM)]
+    ));
+    // Тот же цикл, перечисленный начиная с другого члена и в другом порядке рёбер.
+    assert!(!acyclic(
+        &[],
+        ["c", "a", "b"],
+        [("c", "a", NORM), ("b", "c", NORM), ("a", "b", NORM)]
+    ));
+}
+
+/// Цикл не в той части графа, откуда начинается обход: изолированный первый член его не прячет.
+#[test]
+fn a_cycle_away_from_the_first_member_is_found() {
+    assert!(!acyclic(
+        &[],
+        ["a", "b", "c", "d"],
+        [("b", "c", NORM), ("c", "d", NORM), ("d", "b", NORM)]
+    ));
+}
+
+/// Член, замкнутый на себя, — цикл.
+#[test]
+fn an_edge_from_a_member_to_itself_is_a_cycle() {
+    assert!(!acyclic(&[], ["a", "b"], [("a", "a", NORM)]));
+}
+
+/// Пара членов, связанных двумя видами, — одно ребро графа, а не два.
+#[test]
+fn two_kinds_between_one_pair_are_one_edge() {
+    assert!(acyclic(
+        &[],
+        ["a", "b"],
+        [("a", "b", NORM), ("a", "b", BLD)]
+    ));
+    assert!(!acyclic(
+        &[],
+        ["a", "b"],
+        [("a", "b", NORM), ("a", "b", BLD), ("b", "a", DEV)]
+    ));
+}
+
+/// Граф судится рёбрами названных видов: цикл, замкнутый исключённым видом, не виден; пустой
+/// перечень — все виды.
+#[test]
+fn only_the_named_kinds_make_the_graph() {
+    let members = ["a", "b", "c"];
+    let edges = [("a", "b", NORM), ("b", "c", BLD), ("c", "a", DEV)];
+    assert!(acyclic(&["normal", "build"], members, edges));
+    assert!(acyclic(&["dev"], members, edges));
+    assert!(acyclic(&["normal"], members, edges));
+    assert!(!acyclic(&[], members, edges));
+    assert!(!acyclic(&["normal", "build", "dev"], members, edges));
+    assert!(!acyclic(&["dev", "build", "normal"], members, edges));
+}
+
+/// Закрытое суждение: ребро к члену, которого нет в списке, не оправдывается — граф, о котором не
+/// всё известно, не судят зелёным.
+#[test]
+fn an_edge_to_an_unknown_member_is_refused() {
+    assert!(!acyclic(&[], ["a", "b"], [("a", "ghost", NORM)]));
+    assert!(!acyclic(&[], ["a", "b"], [("ghost", "b", NORM)]));
+    assert!(!acyclic(&["dev"], ["a", "b"], [("a", "ghost", NORM)]));
+}
+
+/// Правило с мерой другого вида не оправдывает граф.
+#[test]
+fn a_rule_of_another_measure_judges_no_graph() {
+    let other = rule(Measure::LintsInherited, &[]);
+    assert!(!graph_is_acyclic(&other, &["a", "b"], &[("a", "b", NORM)]));
+}
+
+#[test]
+fn the_cycle_judgement_is_a_const_function() {
+    static RULE: Rule = Rule {
+        id: "r-acyclic",
+        origin: AdrRef::__from_scan("adr-2026-068"),
+        measure: Measure::Acyclic { kinds: &["normal"] },
+        known: &[],
+        inventory: &[],
+    };
+    const _: () = assert!(graph_is_acyclic(
+        &RULE,
+        &["a", "b"],
+        &[("a", "b", DepKind::Normal), ("b", "a", DepKind::Dev)]
+    ));
+    const _: () = assert!(!graph_is_acyclic(
+        &RULE,
+        &["a", "b"],
+        &[("a", "b", DepKind::Normal), ("b", "a", DepKind::Normal)]
+    ));
+}

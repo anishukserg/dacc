@@ -385,7 +385,9 @@ fn violation_of(
             (root && n > max).then(|| (n, format!("{n} `pub mod` declarations, max {max}")))
         }
         // Меру графа судит скан реестра (`MeasureOf::is_graph`); `check_crate` её пропускает.
-        MeasureOf::LintsInherited | MeasureOf::BannedEdges { .. } => None,
+        MeasureOf::LintsInherited | MeasureOf::BannedEdges { .. } | MeasureOf::Acyclic { .. } => {
+            None
+        }
         MeasureOf::ForbiddenPattern { .. }
         | MeasureOf::MarkerNear { .. }
         | MeasureOf::RequiredAttr { .. } => {

@@ -46,12 +46,16 @@ fn only_graph_measures_are_judged_by_the_registry_scan() {
         kinds: &[],
         reason: "the core stays below the tool",
     };
-    for graph in [Measure::LintsInherited, EDGE] {
+    const CYCLES: Measure = Measure::Acyclic {
+        kinds: &["normal", "build"],
+    };
+    for graph in [Measure::LintsInherited, EDGE, CYCLES] {
         assert!(graph.is_graph(), "{graph:?}");
         assert!(graph.to_buf().unwrap().is_graph(), "{graph:?}");
         assert_eq!(graph.scope(), None, "{graph:?}");
     }
-    const _: () = assert!(Measure::LintsInherited.is_graph() && EDGE.is_graph());
+    const _: () =
+        assert!(Measure::LintsInherited.is_graph() && EDGE.is_graph() && CYCLES.is_graph());
 }
 
 /// Мера ребра в `check_crate`: ни вердикта, ни области — судит скан реестра по снимку.

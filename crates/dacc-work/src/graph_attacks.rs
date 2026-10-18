@@ -249,3 +249,156 @@
 //! ```
 //!
 //! Контроль — правило с мерой BannedEdges и ребром другой пары (первый контроль выше).
+//!
+//! # Acyclic
+//!
+//! Скан порождает одно утверждение над `dacc_work::graph_is_acyclic` с членами снимка и всеми его
+//! рёбрами; какие рёбра образуют проверяемый граф, решает запись правила (`kinds`), а цикл ищет
+//! компилятор.
+//!
+//! ## Цикл из двух членов
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-acyclic",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::Acyclic { kinds: &[] },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::graph_is_acyclic(
+//!     &RULE,
+//!     &["dacc-core", "dacc-cli"],
+//!     &[("dacc-core", "dacc-cli", DepKind::Normal), ("dacc-cli", "dacc-core", DepKind::Normal)],
+//! ));
+//! ```
+//!
+//! Контроль — то же без обратного ребра:
+//!
+//! ```
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-acyclic",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::Acyclic { kinds: &[] },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::graph_is_acyclic(
+//!     &RULE,
+//!     &["dacc-core", "dacc-cli"],
+//!     &[("dacc-cli", "dacc-core", DepKind::Normal)],
+//! ));
+//! ```
+//!
+//! ## Цикл, замкнутый видом из проверки
+//!
+//! Пустой перечень судит и dev-рёбра: цикл, который замыкает только dev-зависимость, виден:
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-acyclic",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::Acyclic { kinds: &[] },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::graph_is_acyclic(
+//!     &RULE,
+//!     &["a", "b"],
+//!     &[("a", "b", DepKind::Normal), ("b", "a", DepKind::Dev)],
+//! ));
+//! ```
+//!
+//! Контроль — тот же граф, но проверка названа видами `normal` и `build`: dev-ребро в ней не
+//! участвует, и цикла нет (так проверяют зависимости сборки):
+//!
+//! ```
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-acyclic",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::Acyclic { kinds: &["normal", "build"] },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::graph_is_acyclic(
+//!     &RULE,
+//!     &["a", "b"],
+//!     &[("a", "b", DepKind::Normal), ("b", "a", DepKind::Dev)],
+//! ));
+//! ```
+//!
+//! ## Цикл вдали от первого члена
+//!
+//! Обход не начинается с первого члена: цикл в другой части графа виден так же:
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-acyclic",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::Acyclic { kinds: &[] },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::graph_is_acyclic(
+//!     &RULE,
+//!     &["a", "b", "c", "d"],
+//!     &[("b", "c", DepKind::Normal), ("c", "d", DepKind::Build), ("d", "b", DepKind::Normal)],
+//! ));
+//! ```
+//!
+//! Контроль — три члена без замыкающего ребра:
+//!
+//! ```
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-acyclic",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::Acyclic { kinds: &[] },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::graph_is_acyclic(
+//!     &RULE,
+//!     &["a", "b", "c", "d"],
+//!     &[("b", "c", DepKind::Normal), ("c", "d", DepKind::Build)],
+//! ));
+//! ```
+//!
+//! ## Ребро к члену, которого нет в списке
+//!
+//! Граф, о котором известно не всё, зелёным не судят:
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-acyclic",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::Acyclic { kinds: &[] },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::graph_is_acyclic(
+//!     &RULE,
+//!     &["a", "b"],
+//!     &[("a", "ghost", DepKind::Normal)],
+//! ));
+//! ```
+//!
+//! Контроль — ребро между известными членами (первый контроль выше).
+//!
+//! ## Правило с другой мерой
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-lints",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::LintsInherited,
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::graph_is_acyclic(
+//!     &RULE,
+//!     &["a", "b"],
+//!     &[("a", "b", DepKind::Normal)],
+//! ));
+//! ```
+//!
+//! Контроль — правило с мерой Acyclic (первый контроль выше).

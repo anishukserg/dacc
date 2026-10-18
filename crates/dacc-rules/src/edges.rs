@@ -16,6 +16,10 @@
 //! **Ослабление.** Правило мягче, если какое-то ребро, которое оно запрещало, теперь разрешено:
 //! другая пара `from`, `to` (старая пара свободна целиком) или меньше запрещённых видов. Уточнение
 //! причины ничего не разрешает.
+//!
+//! **Acyclic { kinds }** — вторая мера графа с видами: граф членов по рёбрам названных видов (пусто —
+//! все три) не имеет цикла. Виды, проверка и ручка те же, что у запрета ребра: исключённый из проверки
+//! вид — ослабление, потому что цикл, замкнутый им, больше не виден. Судит граф скан реестра.
 
 use crate::Loosening;
 
@@ -41,15 +45,8 @@ fn member(parameter: &str, name: &str) -> Result<(), String> {
     ))
 }
 
-/// Проверка параметров, которую не выразить типом. Ошибка называет параметр.
-pub(crate) fn check(from: &str, to: &str, kinds: &[String], reason: &str) -> Result<(), String> {
-    member("from", from)?;
-    member("to", to)?;
-    if from == to {
-        return Err(format!(
-            "parameter `to`: the edge goes from `{from}` to itself, and a member has no dependency on itself"
-        ));
-    }
+/// Виды известны и не повторяются; пустой перечень допустим. Ошибка называет параметр `kinds`.
+pub(crate) fn check_kinds(kinds: &[String]) -> Result<(), String> {
     let mut seen: Vec<&str> = Vec::new();
     for kind in kinds {
         if !KINDS.contains(&kind.as_str()) {
@@ -62,6 +59,19 @@ pub(crate) fn check(from: &str, to: &str, kinds: &[String], reason: &str) -> Res
         }
         seen.push(kind);
     }
+    Ok(())
+}
+
+/// Проверка параметров, которую не выразить типом. Ошибка называет параметр.
+pub(crate) fn check(from: &str, to: &str, kinds: &[String], reason: &str) -> Result<(), String> {
+    member("from", from)?;
+    member("to", to)?;
+    if from == to {
+        return Err(format!(
+            "parameter `to`: the edge goes from `{from}` to itself, and a member has no dependency on itself"
+        ));
+    }
+    check_kinds(kinds)?;
     if reason.trim().is_empty() {
         return Err(
             "parameter `reason`: the reason is empty — say why the edge is banned".to_owned(),
@@ -90,12 +100,18 @@ pub(crate) fn loosenings(
             detail: format!("`{from} -> {to}` -> `{new_from} -> {new_to}`"),
         }];
     }
+    narrowed(kinds, new_kinds).into_iter().collect()
+}
+
+/// Видов в проверке стало меньше: какой-то вид, что судился, больше не судится. Ручка называет
+/// прежний и новый набор; пустой перечень — все три вида, порядок записи — не смена.
+pub(crate) fn narrowed(kinds: &[String], new_kinds: &[String]) -> Option<Loosening> {
     let (old, new) = (banned(kinds), banned(new_kinds));
     if old.iter().all(|kind| new.contains(kind)) {
-        return Vec::new();
+        return None;
     }
-    vec![Loosening {
+    Some(Loosening {
         knob: "kinds narrowed",
         detail: format!("`{}` -> `{}`", old.join(", "), new.join(", ")),
-    }]
+    })
 }

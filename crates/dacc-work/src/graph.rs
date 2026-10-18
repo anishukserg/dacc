@@ -118,6 +118,93 @@ pub const fn edge_not_banned(rule: &Rule, from: &str, to: &str, kind: DepKind) -
     true
 }
 
+/// Вид входит в проверку правила: перечень пуст (все виды) или называет его.
+const fn kind_counts(kinds: &[&str], kind: DepKind) -> bool {
+    if kinds.is_empty() {
+        return true;
+    }
+    let mut i = 0;
+    while i < kinds.len() {
+        if slug_eq(kinds[i], kind.name()) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Номер члена в списке; `None` — такого члена нет.
+const fn index_of<const N: usize>(members: &[&str; N], name: &str) -> Option<usize> {
+    let mut i = 0;
+    while i < N {
+        if slug_eq(members[i], name) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Граф членов по рёбрам видов правила Acyclic не имеет цикла. Члены — снимок, рёбра — все его
+/// зависимости `(от, к, вид)`; рёбра видов вне перечня правила (пустой перечень — все) в граф не
+/// входят. Цикл ищет вычеркивание: пока есть член без входящих рёбер графа, его вычёркивают вместе с
+/// его исходящими рёбрами; граф ацикличен, если вычеркнуты все члены, а оставшиеся замыкают цикл —
+/// от любого начала, в том числе не достижимого из первого члена. Суждение закрыто: правило другой
+/// меры и ребро с концом вне списка членов не оправдываются. Скан порождает по одному такому
+/// утверждению на правило и называет в сообщении цикл, который нашёл сам.
+pub const fn graph_is_acyclic<const N: usize, const E: usize>(
+    rule: &Rule,
+    members: &[&str; N],
+    edges: &[(&str, &str, DepKind); E],
+) -> bool {
+    let Measure::Acyclic { kinds } = &rule.measure else {
+        return false;
+    };
+    let mut from = [0usize; E];
+    let mut to = [0usize; E];
+    let mut live = [false; E];
+    let mut incoming = [0usize; N];
+    let mut e = 0;
+    while e < E {
+        let (Some(start), Some(end)) =
+            (index_of(members, edges[e].0), index_of(members, edges[e].1))
+        else {
+            return false;
+        };
+        from[e] = start;
+        to[e] = end;
+        live[e] = kind_counts(kinds, edges[e].2);
+        if live[e] {
+            incoming[end] += 1;
+        }
+        e += 1;
+    }
+    let mut removed = [false; N];
+    let mut done = 0;
+    loop {
+        let mut progress = false;
+        let mut member = 0;
+        while member < N {
+            if !removed[member] && incoming[member] == 0 {
+                removed[member] = true;
+                done += 1;
+                progress = true;
+                let mut edge = 0;
+                while edge < E {
+                    if live[edge] && from[edge] == member {
+                        incoming[to[edge]] -= 1;
+                    }
+                    edge += 1;
+                }
+            }
+            member += 1;
+        }
+        if !progress {
+            return done == N;
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "graph_tests.rs"]
 mod graph_tests;

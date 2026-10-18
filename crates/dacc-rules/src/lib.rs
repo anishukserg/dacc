@@ -87,6 +87,14 @@
 //! };
 //! assert_eq!(edge.kind(), "banned-edges");
 //! assert!(edge.is_graph());
+//!
+//! // Граф без цикла: рёбра обычных и build-зависимостей членов не замыкаются в кольцо; dev-рёбра
+//! // в проверку не входят. Пустой список видов — все три.
+//! let cycles = Measure::Acyclic {
+//!     kinds: &["normal", "build"],
+//! };
+//! assert_eq!(cycles.params(), "kinds=normal;build");
+//! assert!(cycles.is_graph());
 //! assert_eq!(
 //!     edge.params(),
 //!     "from=dacc-core,to=dacc-cli,kinds=,reason=the core stays below the tool"
