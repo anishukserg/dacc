@@ -12,11 +12,17 @@ const WORK: &str = "dacc_work::work!(\"w-dec\",\n    title: NonEmptyStr::new(\"�
 
 const OPEN: &str = "IntakeOutcome::Open";
 
-/// Запись заявки `id`, открытой 2026-09-01, со сроком в `day` октября 2026.
-fn intake(id: &str, day: u32, outcome: &str) -> String {
+/// Запись заявки `id` вида `kind`, открытой 2026-09-01, со сроком в `day`
+/// октября 2026.
+fn intake_of(id: &str, day: u32, kind: &str, outcome: &str) -> String {
     format!(
-        "dacc_work::intake!(\"{id}\",\n    title: NonEmptyStr::new(\"Нужен экспорт\"),\n    kind: IntakeKind::Request,\n    source: NonEmptyStr::new(\"пилот\"),\n    owner: crate::admission::a_maintainer,\n    opened: date!(2026, 9, 1),\n    due: dacc_core::date!(2026, 10, {day}),\n    outcome: {outcome},\n);\n"
+        "dacc_work::intake!(\"{id}\",\n    title: NonEmptyStr::new(\"Нужен экспорт\"),\n    kind: IntakeKind::{kind},\n    source: NonEmptyStr::new(\"пилот\"),\n    owner: crate::admission::a_maintainer,\n    opened: date!(2026, 9, 1),\n    due: dacc_core::date!(2026, 10, {day}),\n    outcome: {outcome},\n);\n"
     )
+}
+
+/// Запись заявки вида Request.
+fn intake(id: &str, day: u32, outcome: &str) -> String {
+    intake_of(id, day, "Request", outcome)
 }
 
 /// Коммит всего дерева с заданной датой коммитера: от неё зависит вердикт.
@@ -371,4 +377,98 @@ fn removing_an_open_intake_is_a_loosening_but_a_decided_one_goes_free() {
     ]);
     assert_eq!(run.code, 0, "{}", run.output());
     assert_ne!(head(&repo), before, "коммит не создан");
+}
+
+/// Закрытые исходы решения 69 (работа w-intake-outcomes): «отвечено» записью
+/// знания и «принято к сведению» для наблюдения. Вид и исход заявки; срок у
+/// всех давно истёк.
+const CLOSED: [(&str, &str, &str); 4] = [
+    (
+        "answered-adr",
+        "Request",
+        "IntakeOutcome::Answered { by: KnowledgeRef::Adr(crate::adr::adr_2026_065) }",
+    ),
+    (
+        "answered-rfc",
+        "Question",
+        "IntakeOutcome::Answered { by: KnowledgeRef::Rfc(crate::rfc::rfc_2026_002) }",
+    ),
+    (
+        "answered-invariant",
+        "Question",
+        "IntakeOutcome::Answered { by: KnowledgeRef::Invariant(crate::invariant::i_access_answers) }",
+    ),
+    (
+        "noted",
+        "Observation",
+        "IntakeOutcome::Noted { reason: NonEmptyStr::new(\"действий не нужно\") }",
+    ),
+];
+
+/// Красный до работы: калитка не знала исходов `Answered` и `Noted` и
+/// отказывала записи как нечитаемой («unknown intake outcome»). Закрытая
+/// заявка не истекает, как `Rejected` и `DecidedBy`, сколько бы ни прошло.
+#[test]
+fn answered_and_noted_intakes_are_closed_and_never_expire() {
+    for (case, kind, outcome) in CLOSED {
+        let repo = repo_with(
+            &format!("intake-outcomes-gate-{case}"),
+            &intake_of("i-ask", 1, kind, outcome),
+            "2026-10-05",
+        );
+        let run = repo.tool(&["gate"]);
+        let out = run.output();
+        assert!(!expired(&run), "{case}: {out}");
+        assert!(!out.contains("unknown intake outcome"), "{case}: {out}");
+        // Репозиторий без Cargo.toml: калитка проходит шаг заявок и останавливается
+        // позже, на старте сборки, а не на заявке.
+        assert!(
+            !run.verdict().contains("intake") && !run.verdict().contains("[step-failed]"),
+            "{case}: {out}"
+        );
+    }
+}
+
+/// `status` не называет закрытые заявки и не считает их нечитаемыми: истёкшая
+/// открытая названа, а `Answered` и `Noted` того же возраста — нет.
+#[test]
+fn status_skips_answered_and_noted_intakes() {
+    let repo = TempRepo::new("intake-outcomes-status");
+    repo.write("doc/journal/README.md", "журнал\n");
+    repo.write("doc/intake/i-late.rs", &intake("i-late", 1, OPEN));
+    for (case, kind, outcome) in CLOSED {
+        let id = format!("i-{case}");
+        repo.write(
+            &format!("doc/intake/{id}.rs"),
+            &intake_of(&id, 1, kind, outcome),
+        );
+    }
+    commit_at(&repo, "2026-10-05", "[CHORE](cli): заявки");
+
+    let run = repo.tool(&["status"]);
+    let out = run.stdout.clone();
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert!(out.contains("i-late expired 2026-10-01"), "{out}");
+    assert!(!out.contains("cannot be checked"), "{out}");
+    for (case, ..) in CLOSED {
+        assert!(!out.contains(&format!("i-{case}")), "{case}: {out}");
+    }
+    assert_eq!(run.verdict(), "STATUS OK (1 items)", "{out}");
+}
+
+/// Ручка «удалена, пока открыта» относится только к `Open`: закрытую
+/// `Answered` или `Noted` заявку удалять свободно, без трейлера.
+#[test]
+fn removing_an_answered_or_noted_intake_goes_free() {
+    for (case, kind, outcome) in CLOSED {
+        let repo = loosening_base(&format!("intake-outcomes-remove-{case}"));
+        repo.write("doc/intake/i-ask.rs", &intake_of("i-ask", 1, kind, outcome));
+        repo.git(&["add", "-A"]);
+        repo.git(&["commit", "-q", "--no-verify", "-m", &message(None)]);
+        let before = head(&repo);
+        std::fs::remove_file(repo.path("doc/intake/i-ask.rs")).expect("запись удалена");
+        let run = commit(&repo, None);
+        assert_eq!(run.code, 0, "{case}: {}", run.output());
+        assert_ne!(head(&repo), before, "{case}: коммит не создан");
+    }
 }

@@ -67,7 +67,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::RULE_PATH_NO_MEMBER, No("edit the rule record: a known debt path must lie in a workspace member")),
     (code::PACKAGED_MARKER_IN_TREE, Derive(packaged_marker)),
     (code::DEBT_OVER_CAPACITY, Fix("discharge debt, or raise debt_capacity as a loosening with Dacc-Loosen")),
-    (code::INTAKE_EXPIRED, Fix("decide the intake: set its outcome to BecameWork, DecidedBy or Rejected, or extend its due date as a loosening with a Dacc-Loosen trailer")),
+    (code::INTAKE_EXPIRED, Fix("decide the intake: set its outcome to BecameWork, DecidedBy, Answered, Noted (an Observation only) or Rejected, or extend its due date as a loosening with a Dacc-Loosen trailer")),
     (code::LEVEL_UNMET, Fix("meet the requirement named in the reason, or lower the level in its level! record as a loosening with a Dacc-Loosen trailer")),
     (code::KIND_UNKNOWN, Fix("cargo dacc help")),
     (code::CONTRACT_UNENFORCED, No("edit the invariant record named in the reason: Enforced status, a live enforced_by anchor and a test anchor")),

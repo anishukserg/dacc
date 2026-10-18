@@ -6,8 +6,12 @@
 //!
 //! Что держит тип, что константа, что сверка:
 //!
-//! - срок не раньше даты открытия, а у предложения есть текст — `const`-проверки
-//!   в [`Intake::__record`], то есть ошибка вычисления константы;
+//! - срок не раньше даты открытия, у предложения есть текст, а исход «принято к
+//!   сведению» стоит только у наблюдения — `const`-проверки в
+//!   [`Intake::__record`], то есть ошибка вычисления константы;
+//! - ответ записью знания ([`KnowledgeRef`]) — типизированная ссылка на
+//!   решение, спецификацию или инвариант: несуществующая запись не
+//!   резолвится (E0425);
 //! - исход «стала работой» и происхождение работы сходятся в обе стороны —
 //!   [`intakes_reconciled`], утверждение которого порождает скан.
 //!
@@ -15,7 +19,9 @@
 //! реестре, и владелец заявки — исполнитель с названной идентичностью, а не
 //! свободная строка. Источник — текст: заявка приходит и снаружи реестра.
 
-use dacc_core::{date::CalendarDate, AdmissionRef, AdrRef, NonEmptyStr, WorkRef};
+use dacc_core::{
+    date::CalendarDate, AdmissionRef, AdrRef, InvariantRef, NonEmptyStr, RfcRef, WorkRef,
+};
 
 use crate::{schema::slug_eq, WorkItem, WorkOrigin};
 
@@ -29,13 +35,45 @@ pub enum IntakeKind {
     Proposal,
 }
 
-/// Исход заявки: пока не решена, стала работой, решена решением или отклонена.
+/// Запись знания, которая ответила на заявку (решение 69): решение,
+/// спецификация или инвариант. Каждый вариант несёт типизированную ссылку своего
+/// вида, поэтому удалённая или опечатанная запись не собирается.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum KnowledgeRef {
+    Adr(AdrRef),
+    Rfc(RfcRef),
+    Invariant(InvariantRef),
+}
+
+impl KnowledgeRef {
+    /// Slug записи знания, как он записан в имени её файла.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Adr(adr) => adr.as_str(),
+            Self::Rfc(rfc) => rfc.as_str(),
+            Self::Invariant(invariant) => invariant.as_str(),
+        }
+    }
+}
+
+/// Исход заявки: пока не решена (`Open`) или закрыта одним из пяти исходов.
+/// Закрытый исход срока не имеет: калитка судит срок только открытой заявки.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IntakeOutcome {
     Open,
     /// Стала работой; работа обязана иметь происхождение `Request` на эту заявку.
     BecameWork(WorkRef),
     DecidedBy(AdrRef),
+    /// Отвечена записью знания: решением, спецификацией или инвариантом
+    /// (решение 69). `DecidedBy` остаётся частным случаем для решений.
+    Answered {
+        by: KnowledgeRef,
+    },
+    /// Принято к сведению, действий не требует. Только для вида
+    /// [`IntakeKind::Observation`]: у другого вида запись не собирается.
+    Noted {
+        reason: NonEmptyStr,
+    },
     Rejected {
         reason: NonEmptyStr,
     },
@@ -87,6 +125,11 @@ impl Intake {
         assert!(
             text.is_some() || !matches!(kind, IntakeKind::Proposal),
             "dacc: a Proposal intake needs `text: include_str!(...)`"
+        );
+        assert!(
+            !matches!(outcome, IntakeOutcome::Noted { .. })
+                || matches!(kind, IntakeKind::Observation),
+            "dacc: the Noted outcome is valid only for an Observation intake"
         );
         Self {
             id,
@@ -147,7 +190,7 @@ macro_rules! intake {
 /// - Работа с происхождением `Request(i)`: исход `i` — `BecameWork` на эту
 ///   работу или `Open`. `Open` допущен ради порядка планирования: заявка и
 ///   работа из неё попадают в один коммит, и исход дописывается следом.
-///   `DecidedBy` и `Rejected` с работой не сходятся.
+///   `DecidedBy`, `Answered`, `Noted` и `Rejected` с работой не сходятся.
 ///
 /// Функция `const`: скан порождает утверждение, и расхождение — ошибка
 /// вычисления константы, а не находка валидатора.
@@ -196,7 +239,11 @@ const fn request_agrees_with_outcome(work: &WorkItem, intakes: &[&Intake]) -> bo
             return match intakes[k].outcome {
                 IntakeOutcome::Open => true,
                 IntakeOutcome::BecameWork(target) => slug_eq(target.as_str(), work.id),
-                _ => false,
+                // Перечислены без `_`: новый исход обязан решить, сходится ли он с работой.
+                IntakeOutcome::DecidedBy(_)
+                | IntakeOutcome::Answered { .. }
+                | IntakeOutcome::Noted { .. }
+                | IntakeOutcome::Rejected { .. } => false,
             };
         }
         k += 1;

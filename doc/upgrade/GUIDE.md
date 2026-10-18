@@ -285,11 +285,20 @@ Open in the tool, to be worked around until fixed:
 
 * `cargo dacc ls`, `show` and `refs` do not know intakes, components or rules;
   read `doc/intake`, `doc/component` and `doc/rule` with ripgrep.
-* `IntakeOutcome` has `Open`, `BecameWork`, `DecidedBy` and `Rejected`; there is
-  no outcome for "answered by an invariant" or "resolved otherwise", so
-  answered questions and closed observations became `Rejected { reason }`
-  with the old text, and a proposal that settled eleven decisions names one.
-* An observation has to carry a due date, and an Open one expires; a watchlist
-  entry that promises nothing has no honest date.
+* Closed in 1.1 (decision 69, `u-1-1-0-intake-outcomes`): `IntakeOutcome` had
+  `Open`, `BecameWork`, `DecidedBy` and `Rejected`; there was no outcome for
+  "answered by an invariant" or "resolved otherwise", so answered questions and
+  closed observations became `Rejected { reason }` with the old text. 1.1 adds
+  `Answered { by: KnowledgeRef }` (a decision, a specification or an invariant,
+  as a typed reference): replace such a `Rejected` with `Answered`. A proposal
+  that settled eleven decisions still names one, because `by` is a single
+  reference.
+* Closed in 1.1 (decision 69): an observation has to carry a due date, and an
+  Open one expires; a watchlist entry that promises nothing had no honest way
+  to end. 1.1 adds `Noted { reason }`, valid only for an Observation (any other
+  kind does not compile): it closes the observation without a placeholder work.
+  The due date stays mandatory for every kind, and an Open intake past it is
+  still refused by the gate; `Answered` and `Noted` are closed outcomes and
+  never expire.
 * `rule!` measures lines and has one limit for every member; a per-directory
   limit or a size in bytes cannot be expressed.

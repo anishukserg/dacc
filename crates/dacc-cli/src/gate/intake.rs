@@ -17,6 +17,12 @@
 //!   проверяет индекс ещё не созданного коммита, у которого даты нет, и судит
 //!   по HEAD; созданный коммит затем судит та же калитка на нём самом.
 //!
+//! Открыта только заявка с исходом `Open`. Остальные исходы закрывают заявку и
+//! срока не имеют: `BecameWork`, `DecidedBy`, `Rejected` и исходы решения 69 —
+//! `Answered` (отвечена записью знания) и `Noted` (наблюдение принято к
+//! сведению). Срок остаётся обязательным у всех видов, но судится только у
+//! открытой: закрывают заявку честным исходом, а не забвением.
+//!
 //! Нет каталога записей — у шага нет предмета, он называется невыполненным.
 //! Нет даты (корневой коммит без HEAD, ревизия не коммит) — тоже. Запись,
 //! которую не разобрать, — отказ: молчаливый пропуск открыл бы обход.
@@ -96,7 +102,7 @@ pub(crate) fn parse(id: &str, text: &str) -> Result<Intake, String> {
     let variant = head.rsplit("::").next().unwrap_or("").trim();
     let open = match variant {
         "Open" => true,
-        "BecameWork" | "DecidedBy" | "Rejected" => false,
+        "BecameWork" | "DecidedBy" | "Answered" | "Noted" | "Rejected" => false,
         other => return Err(format!("{id}: unknown intake outcome `{other}`")),
     };
     Ok(Intake {
@@ -224,6 +230,14 @@ mod tests {
             ),
         );
         assert!(decided.is_ok_and(|intake| !intake.open));
+        // Исходы решения 69 закрывают заявку, как `Rejected` и `DecidedBy`.
+        for outcome in [
+            "IntakeOutcome::Answered { by: KnowledgeRef::Invariant(crate::invariant::i_x) }",
+            "IntakeOutcome::Noted { reason: NonEmptyStr::new(\"Open\") }",
+        ] {
+            let closed = parse("i-x", &record("date!(2026, 10, 15)", outcome));
+            assert!(closed.is_ok_and(|intake| !intake.open), "{outcome}");
+        }
         assert!(parse(
             "i-x",
             &record("date!(2026, 10, 15)", "IntakeOutcome::Weird")
