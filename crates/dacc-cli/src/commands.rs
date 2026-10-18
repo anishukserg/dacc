@@ -4,7 +4,9 @@
 //! читают эту таблицу, поэтому новая команда не может попасть в одно и
 //! отсутствовать в другом.
 
-use crate::{access, format, gate, hooks, journal, message, metrics, outcome, work};
+use crate::{
+    access, format, gate, hooks, journal, message, metrics, outcome, review_snapshot, work,
+};
 use std::ffi::OsString;
 
 /// Класс стоимости: что команда делает с деревом в худшем случае.
@@ -303,6 +305,17 @@ pub(crate) const COMMANDS: &[Command] = &[
             work::run_slice,
         ),
         &["close"],
+    ),
+    outcome_of(
+        command(
+            "review",
+            "snapshot <w-slug> [--format json]",
+            true,
+            Cost::Registry,
+            "pin the working tree (tracked changes and untracked files, not the ignored) as a commit on HEAD under refs/dacc/reviewed/<w-slug> without touching the index, and print its sha for the reviewer; landing or dropping the work removes the ref",
+            review_snapshot::run,
+        ),
+        &["snapshot"],
     ),
     outcome_of(
         command(

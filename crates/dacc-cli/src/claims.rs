@@ -260,8 +260,16 @@ pub(crate) fn release(repo: &Repo, work: &str) {
     }
 }
 
-/// Запись события работы с освобождением захвата: захват снимается, когда
-/// коммит события удался.
+/// Работа завершена (приземлена или брошена): снимаются её захват и ссылка
+/// снимка для проверки (`refs/dacc/reviewed/<работа>`), которая держала
+/// проверенный коммит от сборки мусора до приземления.
+pub(crate) fn finished(repo: &Repo, work: &str) {
+    release(repo, work);
+    crate::review_snapshot::release(repo, work);
+}
+
+/// Запись события работы с освобождением захвата: захват и снимок для
+/// проверки снимаются, когда коммит события удался.
 pub(crate) fn record(
     repo: &Repo,
     work: &str,
@@ -270,7 +278,7 @@ pub(crate) fn record(
 ) -> Result<u8, Refusal> {
     let code = record_and_commit(repo, events, message)?;
     if code == 0 {
-        release(repo, work);
+        finished(repo, work);
     }
     Ok(code)
 }

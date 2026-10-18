@@ -9,6 +9,7 @@
 //! cargo dacc hooks install [--force]
 //! cargo dacc work start | next | land | drop | state …
 //! cargo dacc slice close <s-slug>
+//! cargo dacc review snapshot <w-slug>
 //! cargo dacc journal hash [<revision>] | import --work <w-slug> [--land <w-slug>[=<commit>]]… [--close-finished-slices]
 //! ```
 //!
@@ -65,6 +66,7 @@ mod red_detect;
 mod regen;
 mod render;
 mod review_binding;
+mod review_snapshot;
 mod rules_emit;
 mod version;
 mod work;

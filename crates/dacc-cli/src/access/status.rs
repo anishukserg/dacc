@@ -1,10 +1,12 @@
 //! `cargo dacc status [--format json]` — положение одним вызовом (ADR-2026-064,
 //! работа w-status-command): работы и захваты в полёте, устаревшее, нарушения
-//! правил, заявки у срока, срезы к закрытию и одна следующая команда. Команда только читает и
-//! не дублирует проверки: свежесть берётся у `emit`, правила — у калитки,
-//! грязный журнал — у транзакции журнала, захваты — у `claims`.
+//! правил, заявки у срока, снимки, ждущие проверки, срезы к закрытию и одна
+//! следующая команда. Команда только читает и не дублирует проверки: свежесть
+//! берётся у `emit`, правила — у калитки, грязный журнал — у транзакции
+//! журнала, захваты — у `claims`, снимки — у `review_snapshot`.
 
 mod intake;
+mod review;
 
 use super::form::{json_string, STATE_LIMIT};
 use super::{records, scan_args};
@@ -349,6 +351,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     }
     let context = Context::open()?;
     let (flight, land) = in_flight(&context)?;
+    let reviews = review::items(&context)?;
     let stale = stale(&context);
     let rules = rules(&context);
     let (debt_line, debt_json) =
@@ -368,7 +371,12 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         .or(land)
         .or(close)
         .unwrap_or_else(|| "cargo dacc work next".to_owned());
-    let total = flight.len() + stale.items.len() + rules.items.len() + intakes.len() + slices.len();
+    let total = flight.len()
+        + reviews.len()
+        + stale.items.len()
+        + rules.items.len()
+        + intakes.len()
+        + slices.len();
     let verdict = if total == 0 {
         "STATUS OK (clean)".to_owned()
     } else {
@@ -377,7 +385,8 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
 
     let mut budget = STATE_LIMIT.saturating_sub(OVERHEAD);
     let shown = [
-        fit(&flight, &mut budget, 5),
+        fit(&flight, &mut budget, 6),
+        fit(&reviews, &mut budget, 5),
         fit(&stale.items, &mut budget, 4),
         fit(&rules.items, &mut budget, 3),
         fit(&intakes, &mut budget, 2),
@@ -386,22 +395,24 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     if scan.format == Format::Json {
         let more = |all: usize, n: usize| all - n;
         println!(
-            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"debt\": {}, \"intakes\": {}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"stale\": {}, \"rules\": {}, \"intakes\": {}, \"slices_ready\": {}}}, \"next\": {}, \"items\": {total}, \"verdict\": {}}}",
+            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"debt\": {}, \"intakes\": {}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {}, \"intakes\": {}, \"slices_ready\": {}}}, \"next\": {}, \"items\": {total}, \"verdict\": {}}}",
             json_list(&flight, shown[0]),
-            json_list(&stale.items, shown[1]),
+            json_list(&reviews, shown[1]),
+            json_list(&stale.items, shown[2]),
             rules.checked,
             json_string(&rules.note),
             rules.members,
             rules.violations,
-            json_list(&rules.items, shown[2]),
+            json_list(&rules.items, shown[3]),
             debt_json,
-            json_list(&intakes, shown[3]),
-            json_list(&slices, shown[4]),
+            json_list(&intakes, shown[4]),
+            json_list(&slices, shown[5]),
             more(flight.len(), shown[0]),
-            more(stale.items.len(), shown[1]),
-            more(rules.items.len(), shown[2]),
-            more(intakes.len(), shown[3]),
-            more(slices.len(), shown[4]),
+            more(reviews.len(), shown[1]),
+            more(stale.items.len(), shown[2]),
+            more(rules.items.len(), shown[3]),
+            more(intakes.len(), shown[4]),
+            more(slices.len(), shown[5]),
             json_string(&next),
             json_string(&verdict),
         );
@@ -409,10 +420,11 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     }
     let mut out = String::new();
     text_section(&mut out, "in flight", "none", &flight, shown[0]);
-    text_section(&mut out, "stale", "none", &stale.items, shown[1]);
-    text_section(&mut out, "rules", &rules.note, &rules.items, shown[2]);
-    text_section(&mut out, "intakes", "none", &intakes, shown[3]);
-    text_section(&mut out, "slices ready to close", "none", &slices, shown[4]);
+    text_section(&mut out, "review snapshots", "none", &reviews, shown[1]);
+    text_section(&mut out, "stale", "none", &stale.items, shown[2]);
+    text_section(&mut out, "rules", &rules.note, &rules.items, shown[3]);
+    text_section(&mut out, "intakes", "none", &intakes, shown[4]);
+    text_section(&mut out, "slices ready to close", "none", &slices, shown[5]);
     if let Some(line) = debt_line {
         out.push_str(&format!("{line}\n"));
     }

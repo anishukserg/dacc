@@ -43,6 +43,11 @@ this file is fresh. Do not edit it by hand — the generator is the source.
   fix — the Defect or Divergence origin — or an irreversible change lands
   only with `--red-before <test>`; `--mutation-proof <check>` and
   `--anti-vacuum <subject>` state the other anti-vacuous proofs.
+- A review reads a pinned tree, not a dangling commit: `cargo dacc review
+  snapshot <w-slug>` commits the working tree on top of HEAD without
+  touching the index and holds it under `refs/dacc/reviewed/<w-slug>`;
+  the `review!` of the reviewer names the printed sha as its `reviewed`
+  commit. Landing or dropping the work removes the ref.
 - A slice closes on its outcome: `cargo dacc slice close <s-slug>`.
 
 ## Product settings

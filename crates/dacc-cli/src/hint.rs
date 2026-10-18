@@ -102,6 +102,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::WORK_CLAIMED, Derive(claimed)),
     (code::CLAIM_NOT_WRITTEN, No("the claim ref cannot be written; the reason carries git's message")),
     (code::CLAIM_CONTENDED, Fix("repeat the command")),
+    (code::SNAPSHOT_NOT_WRITTEN, No("git names the cause in the reason; a repository needs a commit at HEAD and a git identity (user.name, user.email) for a snapshot")),
     (code::ADMISSION_DENIED, Fix(EXECUTOR)),
     (code::LANDING_DENIED, Fix(EXECUTOR)),
     (code::LOOSEN_DENIED, Fix(EXECUTOR)),

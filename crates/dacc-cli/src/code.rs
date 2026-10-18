@@ -90,6 +90,7 @@ pub const WIP_LIMIT: Code = "wip-limit";
 pub const WORK_CLAIMED: Code = "work-claimed";
 pub const CLAIM_NOT_WRITTEN: Code = "claim-not-written";
 pub const CLAIM_CONTENDED: Code = "claim-contended";
+pub const SNAPSHOT_NOT_WRITTEN: Code = "snapshot-not-written";
 pub const ADMISSION_DENIED: Code = "admission-denied";
 pub const LANDING_DENIED: Code = "landing-denied";
 pub const LOOSEN_DENIED: Code = "loosen-denied";
@@ -329,6 +330,10 @@ pub const ALL: &[(&str, &str)] = &[
     (
         CLAIM_CONTENDED,
         "work next: the claim keeps changing under contention",
+    ),
+    (
+        SNAPSHOT_NOT_WRITTEN,
+        "review snapshot: the snapshot commit or its ref cannot be written",
     ),
     (
         ADMISSION_DENIED,

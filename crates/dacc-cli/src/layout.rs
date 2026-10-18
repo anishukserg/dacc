@@ -26,6 +26,11 @@ pub const JOURNAL_MESSAGE: &str = "dacc-journal-message";
 pub const DONE_INDEX: &str = "dacc-done-index";
 pub const DONE_MESSAGE: &str = "dacc-done-message";
 
+/// Временный индекс снимка для проверки (`review snapshot`), в каталоге git
+/// рабочей копии; к имени добавляется номер процесса, параллельные снимки не
+/// делят файл. Рабочий индекс команда не трогает.
+pub const REVIEW_INDEX: &str = "dacc-review-index";
+
 /// Сообщение проверяемого коммита для делегированной команды, в каталоге git:
 /// в режиме `--range` сообщение берётся из git, а команде нужен файл
 /// (решение 20). Убирается сразу после запуска команды.

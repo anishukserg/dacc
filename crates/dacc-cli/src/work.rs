@@ -38,7 +38,7 @@ use crate::work_close::close;
 use crate::work_land::land;
 
 /// Использование команды из таблицы команд: отказ и справка не расходятся.
-fn usage_of(name: &str) -> String {
+pub(crate) fn usage_of(name: &str) -> String {
     crate::commands::find(name).map_or_else(|| name.to_owned(), |command| command.usage_line())
 }
 
