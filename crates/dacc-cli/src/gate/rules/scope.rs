@@ -1,59 +1,87 @@
-//! Правило с областью, которая не выбирает ни одного файла ни в одном члене (работа
-//! w-rule-forbidden-pattern, ADR-2026-068).
+//! Правило с областью или членами, которые не выбирают ни одного файла ни в одном члене (работы
+//! w-rule-forbidden-pattern и w-rule-scope, ADR-2026-068).
 //!
 //! `check_crate` отказывает крейту без файлов, потому что пустая проверка не бывает зелёной. Правило
-//! с областью пусто так же, но видно это только по всему рабочему пространству: в одном крейте
-//! область законно ничего не выбирает (правило пишут для всех членов, а нужный каталог есть у
-//! одного). Макрос видит один крейт, поэтому судит калитка: она складывает число сканируемых
-//! файлов каждого правила по членам, и ноль в сумме — отказ с собственным кодом. Опечатка в
-//! области без этого молча выключала бы правило.
+//! с областью или членами пусто так же, но видно это только по всему рабочему пространству: в одном
+//! крейте область законно ничего не выбирает (правило пишут для всех членов, а нужный каталог есть у
+//! одного), а правило с членами в остальных членах не действует вовсе. Макрос видит один крейт,
+//! поэтому судит калитка: она складывает число сканируемых файлов каждого правила по членам, и ноль
+//! в сумме — отказ с собственным кодом. Опечатка в области или в имени члена без этого молча
+//! выключала бы правило; члены и область берутся вместе: правило с членом `beta` и областью, что
+//! есть только у `alpha`, не выбирает ничего.
 
 use dacc_rules::Rule;
 use std::collections::BTreeMap;
 
-/// Правило, чья область ничего не выбирает во всём рабочем пространстве.
+/// Правило, чьи члены и область ничего не выбирают во всём рабочем пространстве.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct EmptyScope {
     /// Идентификатор правила.
     rule: String,
-    /// Шаблоны области в обратных кавычках через запятую, как они записаны в мере.
-    scope: String,
+    /// Охват словами: «the scope `a`, `b`», «the members `x`» или оба, как они записаны в правиле.
+    what: String,
+    /// Правило называет члены: исправление называет и их.
+    members: bool,
 }
 
 impl EmptyScope {
-    /// Строка перечня нарушений: правило, область и действие.
+    /// Строка перечня нарушений: правило, охват и действие.
     pub(super) fn line(&self) -> String {
+        let action = if self.members {
+            "correct the members or the scope, or remove the rule"
+        } else {
+            "correct the scope or remove the rule"
+        };
         format!(
-            "{}: the scope {} matches no file the rule scans in any member — correct the scope or remove the rule",
-            self.rule, self.scope
+            "{}: {} matches no file the rule scans in any member — {action}",
+            self.rule, self.what
         )
     }
 
     /// Текст отказа калитки, когда это единственное нарушение: из него подсказка берёт правило и
-    /// область (`hint::rule_scope_empty`).
+    /// охват (`hint::rule_scope_empty`).
     pub(super) fn reason(&self) -> String {
         format!(
-            "rules: the scope {} of the rule {} matches no file the rule scans in any member",
-            self.scope, self.rule
+            "rules: {} of the rule {} matches no file the rule scans in any member",
+            self.what, self.rule
         )
     }
 }
 
-/// Правила с областью, у которых сумма сканируемых файлов по всем членам равна нулю. `scanned` —
-/// число файлов каждого правила в каждом члене, сложенное по членам; правило, которого в счёте
-/// нет (членов нет вовсе), считается пустым. Порядок — порядок правил.
+/// Имена или шаблоны в обратных кавычках через запятую, как они записаны в правиле.
+fn shown<S: AsRef<str>>(items: &[S]) -> String {
+    let quoted: Vec<String> = items
+        .iter()
+        .map(|item| format!("`{}`", item.as_ref()))
+        .collect();
+    quoted.join(", ")
+}
+
+/// Правила с областью или членами, у которых сумма сканируемых файлов по всем членам равна нулю.
+/// `scanned` — число файлов каждого правила в каждом члене, сложенное по членам; правило, которого
+/// в счёте нет (членов нет вовсе), считается пустым. Порядок — порядок правил.
 pub(super) fn empty_scopes(rules: &[Rule], scanned: &BTreeMap<String, usize>) -> Vec<EmptyScope> {
     rules
         .iter()
         .filter_map(|rule| {
-            let globs = rule.measure.scope()?;
             if scanned.get(&rule.id).copied().unwrap_or(0) > 0 {
                 return None;
             }
-            let shown: Vec<String> = globs.iter().map(|glob| format!("`{glob}`")).collect();
+            let members =
+                (!rule.members.is_empty()).then(|| format!("the members {}", shown(&rule.members)));
+            let scope = rule
+                .scope_globs()
+                .map(|globs| format!("the scope {}", shown(&globs)));
+            let what = match (&members, scope) {
+                (Some(members), Some(scope)) => format!("{members} and {scope}"),
+                (Some(members), None) => members.clone(),
+                (None, Some(scope)) => scope,
+                (None, None) => return None,
+            };
             Some(EmptyScope {
                 rule: rule.id.clone(),
-                scope: shown.join(", "),
+                what,
+                members: members.is_some(),
             })
         })
         .collect()
@@ -65,49 +93,49 @@ mod tests {
     use dacc_rules::MeasureBuf;
 
     fn pattern_rule(id: &str, scope: &[&str]) -> Rule {
-        Rule {
-            id: id.to_owned(),
-            measure: MeasureBuf::ForbiddenPattern {
+        Rule::new(
+            id,
+            MeasureBuf::ForbiddenPattern {
                 pattern: "Rc".to_owned(),
                 scope: scope.iter().map(|g| (*g).to_owned()).collect(),
                 production_only: true,
             },
-        }
+        )
     }
 
     fn marker_rule(id: &str, scope: &[&str]) -> Rule {
-        Rule {
-            id: id.to_owned(),
-            measure: MeasureBuf::MarkerNear {
+        Rule::new(
+            id,
+            MeasureBuf::MarkerNear {
                 pattern: "unsafe {".to_owned(),
                 marker: "SAFETY:".to_owned(),
                 window: 2,
                 scope: scope.iter().map(|g| (*g).to_owned()).collect(),
                 production_only: true,
             },
-        }
+        )
     }
 
     fn inventory_rule(id: &str, scope: &[&str], mode: &str) -> Rule {
-        Rule {
-            id: id.to_owned(),
-            measure: MeasureBuf::PatternInventory {
+        Rule::new(
+            id,
+            MeasureBuf::PatternInventory {
                 pattern: "unsafe {".to_owned(),
                 scope: scope.iter().map(|g| (*g).to_owned()).collect(),
                 production_only: true,
                 mode: mode.to_owned(),
             },
-        }
+        )
     }
 
     fn size_rule() -> Rule {
-        Rule {
-            id: "r-size".to_owned(),
-            measure: MeasureBuf::FileLines {
+        Rule::new(
+            "r-size",
+            MeasureBuf::FileLines {
                 limit: 5,
                 test_limit: 5,
             },
-        }
+        )
     }
 
     /// Пусто только правило с областью, у которого в сумме ноль; мера без области в счёт не идёт.
@@ -162,6 +190,52 @@ mod tests {
         assert_eq!(
             empty[2].line(),
             "r-marker-typo: the scope `src/ffi/**`, `!src/ffi/gen/**` matches no file the rule scans in any member — correct the scope or remove the rule"
+        );
+    }
+
+    fn file_rule(id: &str) -> Rule {
+        Rule::new(
+            id,
+            MeasureBuf::FileLines {
+                limit: 5,
+                test_limit: 5,
+            },
+        )
+    }
+
+    /// Члены входят в счёт вместе с областью: правило с членами пусто, когда ни в одном названном
+    /// члене нет файла; охват называет члены, область или оба. Правило без членов и области — мера
+    /// всех файлов — в счёт не идёт, а правило с членами и живым счётом пустым не считается.
+    #[test]
+    fn members_count_with_the_scope_and_are_named_in_the_refusal() {
+        let rules = [
+            file_rule("r-members").with_members(&["alpha", "beta"]),
+            file_rule("r-both")
+                .with_members(&["beta"])
+                .with_scope(&["src/query/**"]),
+            file_rule("r-scope").with_scope(&["src/query/**"]),
+            file_rule("r-live").with_members(&["alpha"]),
+            file_rule("r-plain"),
+        ];
+        let scanned = BTreeMap::from([
+            ("r-members".to_owned(), 0),
+            ("r-both".to_owned(), 0),
+            ("r-scope".to_owned(), 0),
+            ("r-live".to_owned(), 7),
+        ]);
+        let empty = empty_scopes(&rules, &scanned);
+        let lines: Vec<String> = empty.iter().map(EmptyScope::line).collect();
+        assert_eq!(
+            lines,
+            [
+                "r-members: the members `alpha`, `beta` matches no file the rule scans in any member — correct the members or the scope, or remove the rule",
+                "r-both: the members `beta` and the scope `src/query/**` matches no file the rule scans in any member — correct the members or the scope, or remove the rule",
+                "r-scope: the scope `src/query/**` matches no file the rule scans in any member — correct the scope or remove the rule",
+            ]
+        );
+        assert_eq!(
+            empty[1].reason(),
+            "rules: the members `beta` and the scope `src/query/**` of the rule r-both matches no file the rule scans in any member"
         );
     }
 }

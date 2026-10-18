@@ -15,16 +15,16 @@ pub fn marker_rule(
     scope: &[&str],
     production_only: bool,
 ) -> Rule {
-    Rule {
-        id: id.to_owned(),
-        measure: MeasureBuf::MarkerNear {
+    Rule::new(
+        id,
+        MeasureBuf::MarkerNear {
             pattern: pattern.to_owned(),
             marker: marker.to_owned(),
             window,
             scope: scope.iter().map(|g| (*g).to_owned()).collect(),
             production_only,
         },
-    }
+    )
 }
 
 /// `unsafe {` требует `SAFETY:` в пределах двух строк, кроме тестового кода.

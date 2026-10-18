@@ -193,7 +193,7 @@
 //! static RULE: Rule = Rule {
 //!     id: "r-x", origin: AdrRef::__from_scan("adr-2026-040"), measure: Measure::NoModRs,
 //!     known: &[Known { path: "src/a.rs", measure: 600, discharge: DebtDischarge::ByDebt(DEBT) }],
-//!     inventory: &[],
+//!     inventory: &[], members: &[], scope: &[],
 //! };
 //! const STATUS: &[(DebtRef, DebtStatus)] = &[(DEBT, DebtStatus::Closed)];
 //! const _: () = assert!(dacc_work::rule_discharges_live(&RULE, &[], STATUS));
@@ -209,7 +209,7 @@
 //! static RULE: Rule = Rule {
 //!     id: "r-x", origin: AdrRef::__from_scan("adr-2026-040"), measure: Measure::NoModRs,
 //!     known: &[Known { path: "src/a.rs", measure: 600, discharge: DebtDischarge::ByDebt(DEBT) }],
-//!     inventory: &[],
+//!     inventory: &[], members: &[], scope: &[],
 //! };
 //! const STATUS: &[(DebtRef, DebtStatus)] = &[(DEBT, DebtStatus::Open)];
 //! const _: () = assert!(dacc_work::rule_discharges_live(&RULE, &[], STATUS));

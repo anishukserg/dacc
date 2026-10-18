@@ -159,6 +159,14 @@ pub(crate) const BUILD_SCRIPTS: MeasureSchema = MeasureSchema {
     params: &[param("allowed", Ty::List)],
 };
 
+/// Размер файла в байтах целиком; предел один на файл. Область и члены — охват правила, а не
+/// параметр меры (`reach.rs`).
+pub(crate) const FILE_BYTES: MeasureSchema = MeasureSchema {
+    variant: "FileBytes",
+    kind: "file-bytes",
+    params: &[param("limit", Ty::Num)],
+};
+
 /// Все меры. Новая мера добавляется строкой здесь, вариантом `MeasureOf` и ветками проверки.
 pub const SCHEMA: &[MeasureSchema] = &[
     FILE_LINES,
@@ -174,6 +182,7 @@ pub const SCHEMA: &[MeasureSchema] = &[
     BANNED_EDGES,
     ACYCLIC,
     BUILD_SCRIPTS,
+    FILE_BYTES,
 ];
 
 /// Значение параметра.
@@ -243,6 +252,24 @@ impl MeasureSchema {
             .map(|(def, value)| value.ok_or_else(|| format!("missing parameter `{}`", def.name)))
             .collect()
     }
+}
+
+/// Список текстов в записи значения: элементы через `;`, каждый с экранированием.
+pub(crate) fn render_list(items: &[String]) -> String {
+    render_value(&Value::List(items.to_vec()))
+}
+
+/// Обратное к [`render_list`] для ключа `key`; пустой список — пустое значение.
+pub(crate) fn parse_list(key: &str, raw: &str) -> Result<Vec<String>, String> {
+    match parse_value(Ty::List, key, raw)? {
+        Value::List(items) => Ok(items),
+        _ => Err(format!("`{key}` is not a list")),
+    }
+}
+
+/// Части текста между запятыми, не экранированными обратной косой чертой.
+pub(crate) fn split_params(text: &str) -> Vec<&str> {
+    split_unescaped(text, ',')
 }
 
 fn render_value(value: &Value) -> String {

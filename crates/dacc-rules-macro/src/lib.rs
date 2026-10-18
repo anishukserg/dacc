@@ -8,8 +8,10 @@
 //!
 //! The macro reads the workspace projection `dacc.rules` (required) and the
 //! crate's own `dacc.allow` (optional, only crates with known debt have one),
-//! runs `dacc_rules::check_crate` on the crate directory, and turns every line
-//! of the verdict into a `compile_error!`. The directory of the file with the
+//! runs `dacc_rules::check_member` on the crate directory, and turns every line
+//! of the verdict into a `compile_error!`. The member name is the package name
+//! cargo gives the compiler (`CARGO_PKG_NAME`); a rule limited to `members`
+//! applies only to the crates it names. The directory of the file with the
 //! call is the one walked: `src/` for `src/lib.rs`, the whole crate directory
 //! for a root such as `lib.rs` (`dacc-doc`); the crate's `tests/` is always
 //! included. The call is therefore valid only in a file directly in the crate
@@ -139,7 +141,21 @@ fn run(report: &mut Report) {
     let rules = read_rules(&workspace.join("dacc.rules"), report);
     let allow = read_allow(&crate_dir.join("dacc.allow"), report);
     if let (Some(rules), Some(allow)) = (rules, allow) {
-        let verdict = dacc_rules::check_crate(&crate_dir, &root_file, &rules, &allow);
+        // Имя члена — пакет, который собирает cargo; правило с `members` сверяется с ним, а не с
+        // каталогом. Без имени такое правило не судить нельзя: оно либо судило бы все крейты, либо
+        // ни одного.
+        let member = std::env::var("CARGO_PKG_NAME")
+            .ok()
+            .filter(|name| !name.is_empty());
+        if member.is_none() && rules.iter().any(|rule| !rule.members.is_empty()) {
+            report.errors.push(
+                "check_crate! cannot read CARGO_PKG_NAME, and a rule is limited to members — build the crate with cargo"
+                    .to_owned(),
+            );
+            return;
+        }
+        let verdict =
+            dacc_rules::check_member(member.as_deref(), &crate_dir, &root_file, &rules, &allow);
         report.errors.extend(verdict.errors);
     }
 }

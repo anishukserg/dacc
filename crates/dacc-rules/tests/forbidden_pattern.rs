@@ -8,14 +8,14 @@ mod fixture;
 use fixture::Fixture;
 
 fn forbidden(id: &str, pattern: &str, scope: &[&str], production_only: bool) -> Rule {
-    Rule {
-        id: id.to_owned(),
-        measure: MeasureBuf::ForbiddenPattern {
+    Rule::new(
+        id,
+        MeasureBuf::ForbiddenPattern {
             pattern: pattern.to_owned(),
             scope: scope.iter().map(|g| (*g).to_owned()).collect(),
             production_only,
         },
-    }
+    )
 }
 
 /// `std::env::var` запрещён везде в `src/`, кроме тестового кода.
@@ -406,13 +406,13 @@ fn the_verdict_counts_the_files_each_scoped_rule_scans() {
         forbidden("r-typo", "Rc", &["src/qeury/**"], true),
         // Негодная мера ничего не сканирует и счёта не получает; мера без области — тоже.
         forbidden("r-bad", "", &["src/**"], true),
-        Rule {
-            id: "r-size".to_owned(),
-            measure: MeasureBuf::FileLines {
+        Rule::new(
+            "r-size",
+            MeasureBuf::FileLines {
                 limit: 100,
                 test_limit: 100,
             },
-        },
+        ),
     ];
     let v = f.check(&rules, &[]);
     let counts: Vec<(&str, usize)> = v

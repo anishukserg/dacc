@@ -52,10 +52,40 @@ pub fn write_workspace(root: &Path, lib_rs: &str) {
     fs::write(root.join("member/src/lib.rs"), lib_rs).expect("lib.rs записан");
 }
 
+/// Второй член рабочего пространства `second` (пакет `fixture-second`) с `src/lib.rs` = `lib_rs`;
+/// первый — тот, что записал `write_workspace` (пакет `fixture-member`, каталог `member`).
+pub fn add_second_member(root: &Path, lib_rs: &str) {
+    fs::create_dir_all(root.join("second/src")).expect("каталог второго члена создан");
+    fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nresolver = \"2\"\nmembers = [\"member\", \"second\"]\n",
+    )
+    .expect("манифест рабочего пространства записан");
+    fs::write(
+        root.join("second/Cargo.toml"),
+        format!(
+            "[package]\nname = \"fixture-second\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
+             [dependencies]\ndacc-rules-macro = {{ path = {macro_dir:?} }}\n",
+            macro_dir = Path::new(env!("CARGO_MANIFEST_DIR")),
+        ),
+    )
+    .expect("манифест второго члена записан");
+    fs::write(root.join("second/src/lib.rs"), lib_rs).expect("lib.rs второго члена записан");
+}
+
 /// `cargo check` фикстуры без сети и с отдельным каталогом сборки. Переменные родительского
 /// cargo, git и тест-раннера не утекают: они направили бы вложенную сборку в чужой каталог
 /// сборки, манифест или индекс.
 pub fn cargo_check(root: &Path) -> Output {
+    cargo_check_with(root, &[])
+}
+
+/// То же для одного пакета рабочего пространства: `cargo check -p <пакет>`.
+pub fn cargo_check_package(root: &Path, package: &str) -> Output {
+    cargo_check_with(root, &["-p", package])
+}
+
+fn cargo_check_with(root: &Path, extra: &[&str]) -> Output {
     let mut command = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
     for (key, _) in std::env::vars_os() {
         let key_text = key.to_string_lossy();
@@ -89,6 +119,7 @@ pub fn cargo_check(root: &Path) -> Output {
         // собранную.
         .env("CARGO_TARGET_DIR", root.join("target"))
         .args(["check", "--offline", "--color", "never"])
+        .args(extra)
         .output()
         .expect("cargo не запустился");
     eprintln!("cargo check фикстуры: {:?}", started.elapsed());

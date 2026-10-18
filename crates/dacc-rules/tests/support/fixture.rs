@@ -27,6 +27,8 @@ impl Fixture {
         self
     }
 
+    // Файлу охвата хватает `check_member` напрямую.
+    #[allow(dead_code)]
     pub fn check(&self, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
         self.check_root("src/lib.rs", rules, allow)
     }

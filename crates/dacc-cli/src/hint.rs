@@ -271,23 +271,24 @@ fn packaged_marker(reason: &str) -> Option<String> {
     ))
 }
 
-/// Исправление отказа о пустой области: правило и шаблоны берутся из текста «rules: the scope
-/// <шаблоны> of the rule <правило> matches no file …»; когда нарушений несколько, текст их не
-/// называет, и исправление отсылает к перечню выше.
+/// Исправление отказа о пустом охвате: правило и охват берутся из текста «rules: the scope <шаблоны>
+/// of the rule <правило> matches no file …» (у правила с членами — «the members <имена> and the scope
+/// <шаблоны>»); когда нарушений несколько, текст их не называет, и исправление отсылает к перечню
+/// выше.
 fn rule_scope_empty(reason: &str) -> Option<String> {
-    const SCOPE: &str = "rules: the scope ";
+    const PREFIX: &str = "rules: the ";
     const RULE: &str = " of the rule ";
     const GENERAL: &str = "correct the scope of each rule the list above names, or remove the rule";
-    let Some(start) = reason.find(SCOPE) else {
+    let Some(start) = reason.find(PREFIX) else {
         return Some(GENERAL.to_owned());
     };
-    let after = &reason[start + SCOPE.len()..];
-    let Some((scope, _)) = after.split_once(RULE) else {
+    let after = &reason[start + "rules: ".len()..];
+    let Some((reach, _)) = after.split_once(RULE) else {
         return Some(GENERAL.to_owned());
     };
     let rule = word_after(after, RULE)?;
     Some(format!(
-        "the scope {scope} of {rule} matches no file: correct it or remove the rule"
+        "{reach} of {rule} matches no file: correct it or remove the rule"
     ))
 }
 

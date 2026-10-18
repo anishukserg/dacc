@@ -245,7 +245,7 @@ fn judge(
     for member in members {
         let dir = tree.join(&member.dir);
         let allow = allow(&dir, &member.name)?;
-        let verdict = check(&dir, &member.root, rules, &allow);
+        let verdict = check(member, &dir, rules, &allow);
         for (rule, files) in verdict.scope_files {
             *scanned.entry(rule).or_default() += files;
         }
@@ -306,12 +306,16 @@ fn allow(dir: &Path, name: &str) -> Result<Vec<AllowEntry>, Fail> {
     }
 }
 
-/// Вердикт `dacc-rules` для одного члена; корень — из снимка. Члену без корня
-/// (`-`) остаётся обход по умолчанию: `src/` и `tests/`, а об отсутствии корня
+/// Вердикт `dacc-rules` для одного члена; имя и корень — из снимка. Правило с `members` действует
+/// в члене, чьё имя оно называет. Члену без корня (`-`) остаётся обход по умолчанию: `src/` и `tests/`, а об отсутствии корня
 /// говорит проверка присутствия вызова макроса.
-fn check(dir: &Path, root: &str, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
-    let root = if root == "-" { "src/lib.rs" } else { root };
-    dacc_rules::check_crate(dir, Path::new(root), rules, allow)
+fn check(member: &Member, dir: &Path, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
+    let root = if member.root == "-" {
+        "src/lib.rs"
+    } else {
+        &member.root
+    };
+    dacc_rules::check_member(Some(&member.name), dir, Path::new(root), rules, allow)
 }
 
 /// Член и отсортированные строки его нарушений.

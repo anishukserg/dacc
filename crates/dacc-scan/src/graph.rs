@@ -228,6 +228,8 @@ mod tests {
             measure_params: String::new(),
             known: Vec::new(),
             inventory: Vec::new(),
+            members: Vec::new(),
+            scope: Vec::new(),
         };
         let out = emit_checks(Path::new("/no/such/registry"), &[rule]).unwrap();
         assert!(out.is_empty());

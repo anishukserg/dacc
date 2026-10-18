@@ -78,10 +78,7 @@ fn a_banned_edge_rule_is_not_judged_by_the_crate() {
 }
 
 fn rule(id: &str, measure: MeasureBuf) -> Rule {
-    Rule {
-        id: id.to_owned(),
-        measure,
-    }
+    Rule::new(id, measure)
 }
 
 fn allow(rule: &str, path: &str, count: usize) -> AllowEntry {

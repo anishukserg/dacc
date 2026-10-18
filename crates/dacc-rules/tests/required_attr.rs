@@ -18,12 +18,12 @@ const UNWRAP_SHOWN: &str = "#![cfg_attr(not(test),deny(clippy::unwrap_used,clipp
 const ACTION: &str = "fix the violation or record known debt";
 
 fn attr_rule(id: &str, attr: &str) -> Rule {
-    Rule {
-        id: id.to_owned(),
-        measure: MeasureBuf::RequiredAttr {
+    Rule::new(
+        id,
+        MeasureBuf::RequiredAttr {
             attr: attr.to_owned(),
         },
-    }
+    )
 }
 
 fn unwrap_rule() -> Vec<Rule> {

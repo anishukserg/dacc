@@ -30,14 +30,24 @@ never disagree.
   kinds has no cycle, an empty list is every kind; a graph measure too, with no known debt),
   and build scripts only for named members (`BuildScripts { allowed }`: a member of the snapshot
   with `build=yes` must be named in `allowed`, a named member without a build script is a stale
-  permission; an empty list allows none; the list is the permission, so no known debt).
-  It is `Copy` and can be
+  permission; an empty list allows none; the list is the permission, so no known debt), and the size of a file
+  in bytes (`FileBytes { limit }`: the whole file as it lies on disk, comments and test
+  code included; known debt is the size in bytes). It is `Copy` and can be
   built in a `const` context; the parsed form of a projection is `MeasureBuf`, and
   `MeasureBuf::loosened_by` names what a change of a parameter loosens.
+- **`Rule`** — a measure and its reach: `members` limits the rule to workspace members by
+  package name (empty is every member), `scope` selects files for a measure that has no
+  scope of its own (`FileLines`, `FileBytes`, `NoModRs`, `NoPartFiles`, `TestLocality`;
+  empty is every file). The reach is in the rule, not in the measure, so a record without
+  it stays as it was. Every rule judges independently: a file under two rules must satisfy
+  both. A reach is where the rule applies, so narrowing it is the loosening
+  (`Rule::loosened_by`: `members narrowed`, `scope narrowed`); widening it is free.
 - **`production_lines`** — an own lexer: strings, raw strings, characters and nested
   comments are skipped correctly, and items under `#[cfg(test)]` are not counted.
 - **`parse_rules` / `parse_allow`** — the `dacc.rules` and `dacc.allow` projections.
-- **`check_crate`** — walks the directory of the crate root file (`src/`, or the crate directory itself for a root like `lib.rs`) and the crate's `tests/`, applies the rules, and
-  compares every violation with the allow list by a strict two-way ratchet.
+- **`check_crate` / `check_member`** — walks the directory of the crate root file (`src/`, or the crate directory itself for a root like `lib.rs`) and the crate's `tests/`, applies the rules, and
+  compares every violation with the allow list by a strict two-way ratchet. `check_member`
+  knows the package name of the crate, so it judges the rules limited to `members`;
+  `check_crate` does not, and refuses such a rule instead of guessing.
 
 The crate has no dependencies and no unsafe code.

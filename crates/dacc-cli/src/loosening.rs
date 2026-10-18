@@ -6,11 +6,14 @@
 //!
 //! - строка `dacc.allow` добавлена или её мера выросла;
 //! - параметр меры в `dacc.rules` вырос, мера сменилась или правило исчезло; у меры с шаблоном —
-//!   область шире, шаблон ловит меньше, `production_only` стал true; у `MarkerNear` ещё окно
+//!   область уже, шаблон ловит меньше, `production_only` стал true; у `MarkerNear` ещё окно
 //!   шире и пометка, не продолжающая прежнюю; у `RequiredAttr` любая смена атрибута, кроме
 //!   другой раскладки тех же токенов; у `PatternInventory` режим из `exact` в `ratchet-down`
 //!   (рост закрепления и новое закрепление — строки `dacc.allow`, ручка выше; ручки называет
-//!   мера, `dacc_rules::MeasureBuf::loosened_by`);
+//!   мера, `dacc_rules::MeasureBuf::loosened_by`); охват правила (`dacc_rules::Rule::loosened_by`):
+//!   убранный член или переход от всех членов к списку, убранный включающий шаблон области,
+//!   добавленное исключение или переход от всех файлов к области; предел в байтах у `FileBytes` —
+//!   число, как предел строк;
 //! - вызов `check_crate!(` пропал из корня члена рабочего пространства;
 //! - компонент переведён с `RulesEntry::Macro` на `RulesEntry::Exempt`;
 //! - `doctest_floor` в `dacc.toml` снижен;
@@ -272,11 +275,12 @@ fn allow_knobs(sides: &Sides, path: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// Правила `dacc.rules`: удалённые и с ослабленной мерой. Что в мере ослабляет правило, говорит
-/// сама мера (`MeasureBuf::loosened_by`): выросший предел, другой вид меры, область шире, шаблон,
-/// который ловит меньше, `production_only` из false в true, у `MarkerNear` — окно шире и другая
-/// пометка, у `RequiredAttr` — другой атрибут, у `PatternInventory` — режим из `exact` в
-/// `ratchet-down`.
+/// Правила `dacc.rules`: удалённые и с ослабленной мерой или охватом. Что в мере ослабляет правило,
+/// говорит сама мера (`MeasureBuf::loosened_by`): выросший предел, другой вид меры, область уже,
+/// шаблон, который ловит меньше, `production_only` из false в true, у `MarkerNear` — окно шире и
+/// другая пометка, у `RequiredAttr` — другой атрибут, у `PatternInventory` — режим из `exact` в
+/// `ratchet-down`. Охват правила (`Rule::loosened_by`): убранный член или переход от всех членов к
+/// списку, область уже или переход от всех файлов к области.
 fn rules_knobs(sides: &Sides, path: &str) -> Result<Vec<String>, String> {
     let read = |text: Option<String>| {
         dacc_rules::parse_rules(&text.unwrap_or_default())
@@ -290,7 +294,7 @@ fn rules_knobs(sides: &Sides, path: &str) -> Result<Vec<String>, String> {
             out.push(format!("dacc.rules rule removed: {}", old.id));
             continue;
         };
-        for loosening in old.measure.loosened_by(&new.measure) {
+        for loosening in old.loosened_by(new) {
             out.push(format!(
                 "dacc.rules {}: {} {}",
                 loosening.knob, old.id, loosening.detail

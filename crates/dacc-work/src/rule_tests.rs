@@ -16,6 +16,8 @@ fn rule_with(known: &'static [Known]) -> Rule {
         measure: Measure::NoModRs,
         known,
         inventory: &[],
+        members: &[],
+        scope: &[],
     }
 }
 
@@ -145,4 +147,70 @@ fn a_record_with_pins_keeps_them_in_the_order_of_writing() {
     // Закрепление не долг: долга у правила нет, и сверка исполнителей его не касается.
     assert!(rule.known.is_empty());
     assert!(rule_discharges_live(rule, &[], &[]));
+}
+
+// --- охват в записи rule! (работа w-rule-scope) ---
+
+/// Записи без охвата и с охватом: поля `members` и `scope` необязательны, пишутся после `known` и
+/// `inventory` и по умолчанию пусты; запись с полями прежнего порядка собирается как раньше.
+mod reach_records {
+    use dacc_core::AdrRef;
+    use dacc_rules::Measure;
+
+    macro_rules! origin {
+        () => {
+            AdrRef::__from_scan("adr-2026-040")
+        };
+    }
+
+    pub mod plain {
+        use super::*;
+        crate::rule!("r-plain", origin: origin!(), measure: Measure::NoModRs, known: &[]);
+    }
+    pub mod reordered {
+        use super::*;
+        crate::rule!("r-reordered", known: &[], measure: Measure::NoModRs, origin: origin!());
+    }
+    pub mod members {
+        use super::*;
+        crate::rule!("r-members", origin: origin!(), measure: Measure::NoModRs, known: &[],
+            members: &["core", "query"]);
+    }
+    pub mod scope {
+        use super::*;
+        crate::rule!("r-scope", origin: origin!(), measure: Measure::NoModRs, known: &[],
+            scope: &["src/**"],);
+    }
+    pub mod both {
+        use super::*;
+        crate::rule!("r-both", origin: origin!(),
+            measure: Measure::FileBytes { limit: 100 }, known: &[],
+            members: &["core"], scope: &["src/**", "!src/gen/**"],);
+    }
+    pub mod inventory {
+        use super::*;
+        crate::rule!("r-inventory", origin: origin!(), measure: Measure::NoModRs, known: &[],
+            inventory: &[("a.rs", 1)], members: &["core"]);
+    }
+}
+
+#[test]
+fn a_record_without_reach_has_empty_members_and_scope() {
+    for rule in [&reach_records::plain::RULE, &reach_records::reordered::RULE] {
+        assert!(rule.members.is_empty() && rule.scope.is_empty());
+        assert!(rule.inventory.is_empty());
+    }
+}
+
+#[test]
+fn the_optional_fields_fill_members_and_scope_and_default_the_rest() {
+    assert_eq!(reach_records::members::RULE.members, ["core", "query"]);
+    assert!(reach_records::members::RULE.scope.is_empty());
+    assert!(reach_records::scope::RULE.members.is_empty());
+    assert_eq!(reach_records::scope::RULE.scope, ["src/**"]);
+    assert_eq!(reach_records::both::RULE.members, ["core"]);
+    assert_eq!(reach_records::both::RULE.scope, ["src/**", "!src/gen/**"]);
+    assert!(reach_records::both::RULE.inventory.is_empty());
+    assert_eq!(reach_records::inventory::RULE.inventory, [("a.rs", 1)]);
+    assert_eq!(reach_records::inventory::RULE.members, ["core"]);
 }

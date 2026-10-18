@@ -18,6 +18,19 @@
 //! - шаблон: не часть прежнего — мягче (короче или тот же шаблон строже или равен);
 //! - вид меры сменился — мягче: параметры разных мер не сравниваются.
 //!
+//! Охват правила (`reach.rs`) сравнивается по тем же общим правилам: охват — там, где правило
+//! действует, и мягче то, что видит меньше. Пустое значение значит «все», поэтому сужает и переход к
+//! списку:
+//!
+//! - члены: убранное имя — уже (ручка `members narrowed` на каждое); из пустого списка (все члены) в
+//!   названные — уже (одна ручка). Добавленное имя и пустой список вместо названных — шире, строже и
+//!   ничего не стоят;
+//! - область у мер без собственной области: те же ручки, что у области меры (`scope narrowed`,
+//!   `scope changed`), а из пустой области (все файлы) в заданную — уже (одна ручка `scope narrowed`).
+//!   Заданная область вместо пустой — шире и ничего не стоит. Область у мер с собственной областью —
+//!   параметр меры, и её сравнивает мера;
+//! - предел в байтах у `FileBytes` — число: больше — мягче.
+//!
 //! Только у `PatternInventory`: режим. Из `exact` в `ratchet-down` — мягче, потому что убыль
 //! вхождений перестаёт быть ошибкой; обратный переход строже. Шаблон, область и флаг те же, что у
 //! `ForbiddenPattern`. Закрепления лежат в `dacc.allow`, и их рост — прежняя ручка этого файла,
@@ -42,6 +55,7 @@ use crate::glob::{scope_change, ScopeChange};
 use crate::inventory::Mode;
 use crate::measure::{MeasureBuf, MeasureOf};
 use crate::pattern::Pattern;
+use crate::project::Rule;
 
 /// Одна ослабленная ручка параметра меры.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,6 +175,9 @@ impl MeasureBuf {
             (MeasureOf::PubModCount { max }, MeasureOf::PubModCount { max: new_max }) => {
                 raised("max", *max, *new_max).into_iter().collect()
             }
+            (MeasureOf::FileBytes { limit }, MeasureOf::FileBytes { limit: new_limit }) => {
+                raised("limit", *limit, *new_limit).into_iter().collect()
+            }
             (
                 MeasureOf::ForbiddenPattern {
                     pattern,
@@ -254,6 +271,56 @@ impl MeasureBuf {
                 format!("{} -> {}", old.kind(), new.kind()),
             )],
         }
+    }
+}
+
+/// Имена или шаблоны в обратных кавычках через запятую.
+fn listed(items: &[String]) -> String {
+    let quoted: Vec<String> = items.iter().map(|item| format!("`{item}`")).collect();
+    quoted.join(", ")
+}
+
+/// Члены, в которых правило действует, — там оно и судит, и мягче то, что судит меньше крейтов.
+/// Убранное имя — ручка `members narrowed` на каждое; из пустого списка (все члены) в названные —
+/// одна ручка. Добавленное имя и пустой список вместо названных расширяют охват — ужесточение,
+/// пустой ответ. Члены сравниваются точно, поэтому «несравнимого» исхода здесь нет.
+fn members_knobs(old: &[String], new: &[String]) -> Vec<Loosening> {
+    if new.is_empty() {
+        return Vec::new();
+    }
+    if old.is_empty() {
+        return vec![knob(
+            "members narrowed",
+            format!("every member -> {}", listed(new)),
+        )];
+    }
+    old.iter()
+        .filter(|name| !new.contains(name))
+        .map(|name| knob("members narrowed", format!("removed `{name}`")))
+        .collect()
+}
+
+/// Область охвата у меры без собственной области; пустая область — все файлы. Из пустой в заданную —
+/// уже; из заданной в пустую — шире, пустой ответ; две заданные сравнивает `scope_knobs`.
+fn reach_scope_knobs(old: &[String], new: &[String]) -> Vec<Loosening> {
+    match (old.is_empty(), new.is_empty()) {
+        (_, true) => Vec::new(),
+        (true, false) => vec![knob(
+            "scope narrowed",
+            format!("every file -> {}", listed(new)),
+        )],
+        (false, false) => scope_knobs(old, new),
+    }
+}
+
+impl Rule {
+    /// Ручки, которые изменение этого правила в `newer` ослабляет: ручки меры, затем члены, затем
+    /// область охвата. Пусто — `newer` не мягче.
+    pub fn loosened_by(&self, newer: &Rule) -> Vec<Loosening> {
+        let mut out = self.measure.loosened_by(&newer.measure);
+        out.extend(members_knobs(&self.members, &newer.members));
+        out.extend(reach_scope_knobs(&self.scope, &newer.scope));
+        out
     }
 }
 

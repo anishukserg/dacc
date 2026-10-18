@@ -55,10 +55,7 @@ fn the_attribute_is_escaped_in_the_projection_and_round_trips() {
     assert_eq!(owned, attr(UNWRAP));
     assert_eq!(owned.scope(), None);
 
-    let rules = [Rule {
-        id: "r-unwrap".to_owned(),
-        measure: owned,
-    }];
+    let rules = [Rule::new("r-unwrap", owned)];
     let text = render_rules(&rules);
     assert_eq!(text.lines().count(), 2, "{text}");
     assert_eq!(parse_rules(&text), Ok(rules.to_vec()));

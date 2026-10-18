@@ -88,28 +88,35 @@ fn literal_of(
             ))),
         },
         Ty::Text => text_literal(&what, expr, fail).map(Value::Text),
-        Ty::List => {
-            let list = match expr {
-                Expr::Reference(r) => &*r.expr,
-                other => other,
-            };
-            let Expr::Array(array) = list else {
-                return Err(fail(format!(
-                    "{what} must be a literal list `&[…]` of string literals, found `{}`",
-                    tokens(expr)
-                )));
-            };
-            let mut items = Vec::new();
-            for element in &array.elems {
-                items.push(text_literal(
-                    &format!("an element of {what}"),
-                    element,
-                    fail,
-                )?);
-            }
-            Ok(Value::List(items))
-        }
+        Ty::List => list_literal(&what, expr, fail).map(Value::List),
     }
+}
+
+/// Список строковых литералов `&[…]`; `what` называет параметр или поле записи в отказе.
+pub(super) fn list_literal(
+    what: &str,
+    expr: &Expr,
+    fail: &dyn Fn(String) -> ScanError,
+) -> Result<Vec<String>, ScanError> {
+    let list = match expr {
+        Expr::Reference(r) => &*r.expr,
+        other => other,
+    };
+    let Expr::Array(array) = list else {
+        return Err(fail(format!(
+            "{what} must be a literal list `&[…]` of string literals, found `{}`",
+            tokens(expr)
+        )));
+    };
+    let mut items = Vec::new();
+    for element in &array.elems {
+        items.push(text_literal(
+            &format!("an element of {what}"),
+            element,
+            fail,
+        )?);
+    }
+    Ok(items)
 }
 
 /// Значение строкового литерала (обычного или сырого).

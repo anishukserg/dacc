@@ -157,6 +157,16 @@ pub enum MeasureOf<S: Storage> {
         /// Имена пакетов членов, у которых build-скрипт разрешён.
         allowed: S::List,
     },
+    /// Размер файла в байтах не больше `limit`. Считается весь файл как лежит на диске — с
+    /// комментариями, тестовым кодом и тестовыми файлами: байты нужны там, где важен размер (бюджет
+    /// чтения, блоб), и разбор токенов им не нужен. Тестовые файлы другим пределом отделяются
+    /// областью правила. Мера файла — его размер, известный долг записывается им же. Отдельная
+    /// мера, а не параметр `FileLines`: у файла одна мера на правило, а долг в строках и в байтах —
+    /// разные числа.
+    FileBytes {
+        /// Наибольший размер файла в байтах.
+        limit: usize,
+    },
 }
 
 /// Мера в виде записи реестра.
@@ -182,12 +192,13 @@ impl<S: Storage> MeasureOf<S> {
             MeasureOf::BannedEdges { .. } => &params::BANNED_EDGES,
             MeasureOf::Acyclic { .. } => &params::ACYCLIC,
             MeasureOf::BuildScripts { .. } => &params::BUILD_SCRIPTS,
+            MeasureOf::FileBytes { .. } => &params::FILE_BYTES,
         }
     }
 
     /// Имя меры в проекции: `file-lines`, `no-mod-rs`, `no-part-files`, `test-locality`,
     /// `pub-mod-count`, `forbidden-pattern`, `marker-near`, `required-attr`, `pattern-inventory`,
-    /// `lints-inherited`.
+    /// `lints-inherited`, `banned-edges`, `file-bytes`.
     pub const fn kind(&self) -> &'static str {
         self.schema().kind
     }
@@ -286,6 +297,7 @@ impl<S: Storage> MeasureOf<S> {
                 Value::Flag(*production_only),
                 Value::Text(mode.as_ref().to_owned()),
             ],
+            MeasureOf::FileBytes { limit } => vec![Value::Num(*limit)],
         }
     }
 
@@ -308,7 +320,8 @@ impl<S: Storage> MeasureOf<S> {
             | MeasureOf::LintsInherited
             | MeasureOf::BannedEdges { .. }
             | MeasureOf::Acyclic { .. }
-            | MeasureOf::BuildScripts { .. } => None,
+            | MeasureOf::BuildScripts { .. }
+            | MeasureOf::FileBytes { .. } => None,
         }
     }
 
@@ -411,6 +424,7 @@ impl MeasureOf<Owned> {
                 kinds: kinds.clone(),
                 reason: reason.clone(),
             }),
+            ("file-bytes", [Value::Num(limit)]) => Ok(MeasureOf::FileBytes { limit: *limit }),
             (kind, _) => Err(format!(
                 "measure `{kind}` cannot be built from its parameters: the schema and the measure disagree"
             )),
@@ -454,7 +468,8 @@ impl MeasureOf<Owned> {
             | MeasureOf::NoPartFiles
             | MeasureOf::TestLocality
             | MeasureOf::PubModCount { .. }
-            | MeasureOf::LintsInherited => {}
+            | MeasureOf::LintsInherited
+            | MeasureOf::FileBytes { .. } => {}
             MeasureOf::BannedEdges {
                 from,
                 to,

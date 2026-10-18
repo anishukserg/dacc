@@ -136,30 +136,58 @@ macro_rules! admission {
 
 /// Регистрация правила о форме дерева (срез s-rules-entry). Файл обязан
 /// называться по slug-идентификатору (`r-file-size.rs`), а slug — первый
-/// аргумент. Поля `origin`, `measure` и `known` обязательны, в любом порядке.
+/// аргумент. Поля `origin`, `measure` и `known` обязательны.
 ///
-/// Поле `inventory` — закрепления правила `PatternInventory` — необязательно:
-/// запись без него собирается как прежде и закреплений не имеет. С ним поля
-/// пишутся строго в порядке `origin`, `measure`, `known`, `inventory`; скан
-/// отказывает при другом порядке раньше компилятора.
+/// Поля `inventory` (закрепления правила `PatternInventory`), `members` (члены,
+/// в которых правило действует) и `scope` (область у мер без собственной
+/// области) необязательны: запись без них собирается как прежде, с пустыми
+/// закреплениями, во всех членах и по всем файлам. С любым из них поля пишутся
+/// строго в порядке `origin`, `measure`, `known`, `inventory`, `members`,
+/// `scope`, необязательные можно опустить; скан отказывает при другом порядке
+/// раньше компилятора. Запись без необязательных полей может писать
+/// обязательные в любом порядке.
 #[macro_export]
 macro_rules! rule {
     ($id:literal,
      origin: $origin:expr,
      measure: $measure:expr,
-     known: $known:expr,
-     inventory: $inventory:expr $(,)?) => {
+     known: $known:expr
+     $(, inventory: $inventory:expr)?
+     $(, members: $members:expr)?
+     $(, scope: $scope:expr)?
+     $(,)?) => {
         /// Запись правила этого файла.
         pub static RULE: $crate::Rule = $crate::Rule {
             id: $id,
             origin: $origin,
             measure: $measure,
             known: $known,
-            inventory: $inventory,
+            inventory: $crate::__rule_or!([$($inventory)?] &[]),
+            members: $crate::__rule_or!([$($members)?] &[]),
+            scope: $crate::__rule_or!([$($scope)?] &[]),
         };
     };
     ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
         /// Запись правила этого файла.
-        pub static RULE: $crate::Rule = $crate::Rule { id: $id, $($field: $value,)* inventory: &[] };
+        pub static RULE: $crate::Rule = $crate::Rule {
+            id: $id,
+            $($field: $value,)*
+            inventory: &[],
+            members: &[],
+            scope: &[],
+        };
+    };
+}
+
+/// Значение необязательного поля записи `rule!`: заданное, а без него — умолчание. Деталь
+/// реализации макроса `rule!`.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __rule_or {
+    ([$value:expr] $default:expr) => {
+        $value
+    };
+    ([] $default:expr) => {
+        $default
     };
 }

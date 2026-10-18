@@ -29,13 +29,13 @@ impl Fixture {
 
     /// Вердикт с записью долга на файл `src/debt.rs` в `recorded` строк, если она есть.
     fn errors(&self, recorded: Option<usize>) -> Vec<String> {
-        let rules = [Rule {
-            id: "r-file-size".to_owned(),
-            measure: MeasureBuf::FileLines {
+        let rules = [Rule::new(
+            "r-file-size",
+            MeasureBuf::FileLines {
                 limit: LIMIT,
                 test_limit: LIMIT,
             },
-        }];
+        )];
         let allow: Vec<AllowEntry> = recorded
             .map(|measure| AllowEntry {
                 rule: "r-file-size".to_owned(),

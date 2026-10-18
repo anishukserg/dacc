@@ -23,6 +23,8 @@ fn rule(measure: Measure, known: &'static [Known]) -> Rule {
         measure,
         known,
         inventory: &[],
+        members: &[],
+        scope: &[],
     }
 }
 
@@ -116,6 +118,8 @@ fn the_judgement_is_a_const_function() {
         measure: Measure::LintsInherited,
         known: &[],
         inventory: &[],
+        members: &[],
+        scope: &[],
     };
     // Утверждение того же вида, что порождает скан: вычисляет компилятор, а не тест.
     const _: () = assert!(lints_inherited_or_known(&RULE, MANIFEST, Lints::Workspace));
@@ -213,6 +217,8 @@ fn the_edge_judgement_is_a_const_function() {
         },
         known: &[],
         inventory: &[],
+        members: &[],
+        scope: &[],
     };
     const _: () = assert!(edge_not_banned(&RULE, "a", "b", DepKind::Normal));
     const _: () = assert!(edge_not_banned(&RULE, "b", "a", DepKind::Dev));
@@ -359,6 +365,8 @@ fn the_cycle_judgement_is_a_const_function() {
         measure: Measure::Acyclic { kinds: &["normal"] },
         known: &[],
         inventory: &[],
+        members: &[],
+        scope: &[],
     };
     const _: () = assert!(graph_is_acyclic(
         &RULE,
@@ -438,6 +446,8 @@ fn the_build_script_judgement_is_a_const_function() {
         },
         known: &[],
         inventory: &[],
+        members: &[],
+        scope: &[],
     };
     const _: () = assert!(build_script_allowed(&RULE, "dacc-doc", true));
     const _: () = assert!(build_script_allowed(&RULE, "dacc-cli", false));

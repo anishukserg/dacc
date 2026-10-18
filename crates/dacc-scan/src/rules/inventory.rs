@@ -5,36 +5,17 @@
 //! лежит не в `known`, а в своём поле: список `&[("путь", число), …]` — путь файла от корня
 //! рабочего пространства и допустимое число вхождений. Скан читает только литералы; число
 //! положительное (ноль закреплением не бывает: файл без закрепления и есть «ноль»), путь не
-//! повторяется. Поле необязательно и пишется последним, после `known`: макрос `rule!` читает
-//! ровно такой порядок, а скан отказывает при другом раньше компилятора. Закрепления бывают
+//! повторяется. Поле необязательно и пишется после `known`: порядок полей записи задаёт
+//! `reach.rs`, а скан отказывает при другом раньше компилятора. Закрепления бывают
 //! только у `PatternInventory`, а известный долг у него не бывает.
 
-use syn::{Expr, Ident};
+use syn::Expr;
 
 use super::{number, path_literal, tokens, ScannedPin};
 use crate::ScanError;
 
-/// Поля записи с закреплениями идут в порядке макроса.
-const ORDER: [&str; 4] = ["origin", "measure", "known", "inventory"];
-
 /// Имя меры в проекции, которой принадлежат закрепления.
 const KIND: &str = "pattern-inventory";
-
-/// Порядок полей записи с `inventory`: `origin`, `measure`, `known`, `inventory`.
-pub(super) fn check_order(
-    fields: &[(Ident, Expr)],
-    fail: &dyn Fn(String) -> ScanError,
-) -> Result<(), ScanError> {
-    let written: Vec<String> = fields.iter().map(|(name, _)| name.to_string()).collect();
-    if written.iter().map(String::as_str).eq(ORDER) {
-        return Ok(());
-    }
-    Err(fail(format!(
-        "a rule! record with `inventory` writes its fields in the order {}, found {}",
-        ORDER.join(", "),
-        written.join(", ")
-    )))
-}
 
 /// Закрепления из выражения `&[("путь", число), …]`.
 pub(super) fn pins_of(

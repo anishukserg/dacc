@@ -5,7 +5,7 @@ use crate::{
     parse_rules, render_rules, Measure, MeasureBuf, MeasureSchema, Rule, PROJECTION_HEADER,
 };
 
-const ALL: [Measure; 13] = [
+const ALL: [Measure; 14] = [
     Measure::FileLines {
         limit: 500,
         test_limit: 1000,
@@ -48,6 +48,7 @@ const ALL: [Measure; 13] = [
     Measure::BuildScripts {
         allowed: &["dacc-doc", "demo-doc"],
     },
+    Measure::FileBytes { limit: 40_000 },
 ];
 
 /// Мера, прошедшая через проекцию: так её видят макрос и калитка.
@@ -75,7 +76,8 @@ fn kinds_are_the_projection_names() {
             "lints-inherited",
             "banned-edges",
             "acyclic",
-            "build-scripts"
+            "build-scripts",
+            "file-bytes"
         ]
     );
 }
@@ -99,6 +101,7 @@ fn every_measure_round_trips_through_kind_and_params() {
         "pattern=unsafe {,marker=SAFETY:,window=2,scope=src/**,production_only=true"
     );
     assert_eq!(ALL[7].params(), "attr=#![forbid(unsafe_code)]");
+    assert_eq!(ALL[13].params(), "limit=40000");
     assert_eq!(
         ALL[8].params(),
         "pattern=unsafe {,scope=src/**,production_only=true,mode=exact"
@@ -284,10 +287,7 @@ fn sample_rules() -> Vec<Rule> {
     ]
     .iter()
     .zip(ALL)
-    .map(|(id, measure)| Rule {
-        id: (*id).to_owned(),
-        measure: buf(measure),
-    })
+    .map(|(id, measure)| Rule::new(*id, buf(measure)))
     .collect()
 }
 
@@ -326,14 +326,14 @@ fn rules_render_matches_the_spec_and_round_trips() {
 /// обратно тем же.
 #[test]
 fn an_escaped_pattern_keeps_the_projection_one_line_per_rule() {
-    let rules = vec![Rule {
-        id: "r-odd".to_owned(),
-        measure: MeasureBuf::ForbiddenPattern {
+    let rules = vec![Rule::new(
+        "r-odd",
+        MeasureBuf::ForbiddenPattern {
             pattern: "Foo<A,\tB>\n::new".to_owned(),
             scope: vec!["src/**".to_owned()],
             production_only: false,
         },
-    }];
+    )];
     let text = render_rules(&rules);
     assert_eq!(text.lines().count(), 2, "{text:?}");
     assert_eq!(text.lines().nth(1).map(|l| l.split('\t').count()), Some(3));

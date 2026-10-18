@@ -10,15 +10,15 @@ mod fixture;
 use fixture::Fixture;
 
 fn inventory(id: &str, pattern: &str, scope: &[&str], production_only: bool, mode: &str) -> Rule {
-    Rule {
-        id: id.to_owned(),
-        measure: MeasureBuf::PatternInventory {
+    Rule::new(
+        id,
+        MeasureBuf::PatternInventory {
             pattern: pattern.to_owned(),
             scope: scope.iter().map(|g| (*g).to_owned()).collect(),
             production_only,
             mode: mode.to_owned(),
         },
-    }
+    )
 }
 
 /// Каждый `unsafe {` в `src/` обязан быть в списке; тестовый код не считается.

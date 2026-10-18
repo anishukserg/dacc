@@ -7,10 +7,12 @@
 //!   пяти типов (предел, число, флаг, текст, список — [`Ty`]); схема мер [`SCHEMA`] одна для разбора,
 //!   вывода проекции и скана записей. Разобранный вид — [`MeasureBuf`], ослабление параметра
 //!   называет [`MeasureBuf::loosened_by`];
-//! - [`Rule`], [`AllowEntry`] и разбор/вывод проекций `dacc.rules` и `dacc.allow`;
+//! - [`Rule`] (мера и охват: члены и область), [`AllowEntry`] и разбор/вывод проекций `dacc.rules`
+//!   и `dacc.allow`;
 //! - [`production_lines`] и [`is_test_file`] — собственный лексер production-строк;
-//! - [`check_crate`] — обход каталога корневого файла крейта
-//!   (`src/` или сам каталог крейта) и его `tests/` и строгий двусторонний храповик.
+//! - [`check_crate`] и [`check_member`] — обход каталога корневого файла крейта
+//!   (`src/` или сам каталог крейта) и его `tests/` и строгий двусторонний храповик; второй знает имя
+//!   члена и потому судит правила с `members`.
 //!
 //! Тексты вердикта и ошибок — английские (решение 19), комментарии кода — русские.
 //!
@@ -108,6 +110,24 @@
 //!     edge.params(),
 //!     "from=dacc-core,to=dacc-cli,kinds=,reason=the core stays below the tool"
 //! );
+//!
+//! // Размер файла в байтах: весь файл как лежит на диске, без деления на production и тесты.
+//! let bytes = Measure::FileBytes { limit: 40_000 };
+//! assert_eq!(bytes.kind(), "file-bytes");
+//! assert_eq!(bytes.params(), "limit=40000");
+//!
+//! // Охват — члены и область — лежит в правиле, а не в мере: прежняя запись меры не меняется.
+//! // Пустые члены — все члены, пустая область — все файлы.
+//! use dacc_rules::{render_rules, Rule};
+//! let rule = Rule::new("r-query-size", bytes.to_buf().expect("a valid measure"))
+//!     .with_members(&["engine"])
+//!     .with_scope(&["src/query/**"]);
+//! assert!(rule.validate().is_ok());
+//! assert_eq!(
+//!     render_rules(&[rule]),
+//!     "# порождено cargo dacc emit rules — не править\n\
+//!      r-query-size\tfile-bytes\tlimit=40000,members=engine,scope=src/query/**\n"
+//! );
 //! ```
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
@@ -147,13 +167,17 @@ mod pattern;
 #[cfg(test)]
 mod pattern_tests;
 mod project;
+mod reach;
+#[cfg(test)]
+mod reach_tests;
 mod scan;
 #[cfg(test)]
 mod scan_tests;
+mod shape;
 #[cfg(test)]
 mod tests;
 
-pub use check::{check_crate, Verdict};
+pub use check::{check_crate, check_member, Verdict};
 pub use loosen::Loosening;
 pub use measure::{Measure, MeasureBuf, MeasureOf, Owned, Static, Storage};
 pub use params::{MeasureSchema, ParamDef, Ty, Value, SCHEMA};

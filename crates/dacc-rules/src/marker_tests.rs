@@ -261,16 +261,16 @@ fn a_bad_marker_is_refused_by_name() {
 /// TSV и читается обратно той же.
 #[test]
 fn an_escaped_marker_keeps_the_projection_one_line_per_rule() {
-    let rules = vec![Rule {
-        id: "r-odd".to_owned(),
-        measure: MeasureBuf::MarkerNear {
+    let rules = vec![Rule::new(
+        "r-odd",
+        MeasureBuf::MarkerNear {
             pattern: "unsafe {".to_owned(),
             marker: "a,b;c\\d".to_owned(),
             window: 0,
             scope: vec!["src/**".to_owned()],
             production_only: false,
         },
-    }];
+    )];
     let text = render_rules(&rules);
     assert_eq!(text.lines().count(), 2, "{text:?}");
     assert_eq!(text.lines().nth(1).map(|l| l.split('\t').count()), Some(3));

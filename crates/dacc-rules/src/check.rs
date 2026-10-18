@@ -3,7 +3,9 @@
 use crate::judge::Judge;
 use crate::measure::{MeasureBuf, MeasureOf};
 use crate::project::{AllowEntry, Rule};
+use crate::reach::Reach;
 use crate::scan::{parse_file, test_path, Analysis};
+use crate::shape;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
@@ -16,10 +18,11 @@ pub struct Verdict {
     pub errors: Vec<String>,
     /// Сколько файлов `.rs` просканировано: каталог корня крейта и его `tests/`.
     pub files: usize,
-    /// Для каждого правила с областью — сколько файлов крейта оно сканирует: файлы области, за
-    /// вычетом тестовых при `production_only`. Правило с нулём во всех членах рабочего
-    /// пространства ничего не проверяет: макрос видит один крейт и этого не знает, калитка
-    /// суммирует по членам и отказывает. Правила без области и негодные в счёт не входят.
+    /// Для каждого правила с областью или членами — сколько файлов крейта оно сканирует: файлы
+    /// области, за вычетом тестовых при `production_only`; ноль у члена, в котором правило не
+    /// действует. Правило с нулём во всех членах рабочего пространства ничего не проверяет: макрос
+    /// видит один крейт и этого не знает, калитка суммирует по членам и отказывает. Правила без
+    /// области и членов и негодные в счёт не входят.
     pub scope_files: BTreeMap<String, usize>,
 }
 
@@ -38,12 +41,14 @@ impl Verdict {
 /// Файл крейта: путь от крейта и результат разбора (если он нужен и удался).
 struct Source {
     rel: String,
+    /// Размер файла в байтах, как он лежит на диске.
+    bytes: usize,
     analysis: Analysis,
     /// Строки нарушений по правилам (индекс — как у списка правил): вхождения запрещённого шаблона,
     /// вхождения шаблона без пометки, вхождения шаблона инвентаря (их сверяют с закреплениями) или
-    /// единица у корня без требуемого атрибута; `None` — правило
-    /// с судьёй этот файл не смотрит (вне области, тестовый при `production_only`, не корень) или
-    /// это не такое правило.
+    /// единица у корня без требуемого атрибута; `None` — правило этот файл не смотрит (вне области,
+    /// тестовый при `production_only`, не корень, правило не действует в этом члене). У меры формы
+    /// строк нет: для неё `Some(пусто)` значит «файл под правилом».
     hits: Vec<Option<Vec<usize>>>,
 }
 
@@ -63,7 +68,25 @@ struct Violation {
 /// обычного крейта, весь каталог крейта для корня вне `src/`. Каталог `tests/` крейта
 /// добавляется, если он есть и ещё не внутри обхода. Пути в вердикте и в `allow` — от
 /// `crate_dir`.
+///
+/// Имени члена `check_crate` не знает: правило с `members` он отказывает, а прочие судит как
+/// прежде. Крейт, чьё имя известно, проверяет [`check_member`].
 pub fn check_crate(
+    crate_dir: &Path,
+    root_file: &Path,
+    rules: &[Rule],
+    allow: &[AllowEntry],
+) -> Verdict {
+    check_member(None, crate_dir, root_file, rules, allow)
+}
+
+/// То же, что [`check_crate`], для члена с именем `member` (имя пакета из снимка рабочего
+/// пространства). Правило с `members` действует, только если среди них есть `member`; в остальных
+/// членах оно не смотрит ни одного файла, и записи `allow` на его файлы там — записи на файлы,
+/// которых правило не сканирует. `None` — имя неизвестно: правило с `members` тогда отказывает, а
+/// не молчит.
+pub fn check_member(
+    member: Option<&str>,
     crate_dir: &Path,
     root_file: &Path,
     rules: &[Rule],
@@ -82,17 +105,23 @@ pub fn check_crate(
     // Меры с шаблоном разбираются один раз на правило. Негодная мера (правило собрано руками, а не
     // разбором проекции) — ошибка, а не молчаливый пропуск проверки.
     let mut judges: Vec<Option<Judge>> = Vec::with_capacity(rules.len());
+    let mut reaches: Vec<Option<Reach>> = Vec::with_capacity(rules.len());
     let mut unusable = BTreeSet::new();
     for rule in rules {
-        match Judge::compile(&rule.measure, &root_rel) {
-            Ok(judge) => judges.push(judge),
-            Err(error) => {
-                errors.push(format!(
-                    ".: {}: invalid measure ({error}) — fix the measure of the rule",
-                    rule.id
-                ));
+        let judge = Judge::compile(&rule.measure, &root_rel)
+            .map_err(|error| format!("invalid measure ({error}) — fix the measure of the rule"));
+        match (judge, Reach::compile(rule, member)) {
+            (Ok(judge), Ok(reach)) => {
+                judges.push(judge);
+                reaches.push(Some(reach));
+            }
+            (judge, reach) => {
+                for error in [judge.err(), reach.err()].into_iter().flatten() {
+                    errors.push(format!(".: {}: {error}", rule.id));
+                }
                 unusable.insert(rule.id.as_str());
                 judges.push(None);
+                reaches.push(None);
             }
         }
     }
@@ -106,7 +135,7 @@ pub fn check_crate(
     let mut sources = Vec::new();
     let mut broken = BTreeSet::new();
     for rel in &paths {
-        match read_source(crate_dir, rel, &judges) {
+        match read_source(crate_dir, rel, &judges, &reaches) {
             Ok(source) => sources.push(source),
             Err(error) => {
                 errors.push(format!("{rel}: check: {error}"));
@@ -123,9 +152,15 @@ pub fn check_crate(
             continue;
         }
         let judge = judges[index].as_ref();
+        let Some(reach) = reaches[index].as_ref() else {
+            continue;
+        };
         // Корень, который правило обязано судить, но которого нет среди файлов, — ошибка: проверять
-        // нечем, и это не «атрибут есть».
-        if let Some(root) = judge.and_then(Judge::required_root) {
+        // нечем, и это не «атрибут есть». Правило, не действующее в этом члене, корень не судит.
+        if let Some(root) = judge
+            .filter(|_| reach.applies())
+            .and_then(Judge::required_root)
+        {
             if !scanned.contains(root) {
                 errors.push(format!(
                     "{root}: {}: the crate root file is not among the scanned sources — pass the root file of the crate",
@@ -138,14 +173,14 @@ pub fn check_crate(
         // Правило с областью сканирует не все файлы: запись на остальные — запись на файл,
         // которого правило не сканирует.
         let in_scope: BTreeSet<&str>;
-        let applicable = if judge.is_some() {
+        let applicable = if judge.is_some() || reach.restricted() {
             in_scope = sources
                 .iter()
                 .filter(|s| s.hits[index].is_some())
                 .map(|s| s.rel.as_str())
                 .collect();
-            // В счёт областей входят правила с областью; корень — не область.
-            if rule.measure.scope().is_some() {
+            // В счёт входят правила с областью или членами; корень — не область.
+            if rule.scope_globs().is_some() || reach.restricted() {
                 scope_files.insert(rule.id.clone(), in_scope.len());
             }
             &in_scope
@@ -306,7 +341,12 @@ fn walk(
     }
 }
 
-fn read_source(crate_dir: &Path, rel: &str, judges: &[Option<Judge>]) -> Result<Source, String> {
+fn read_source(
+    crate_dir: &Path,
+    rel: &str,
+    judges: &[Option<Judge>],
+    reaches: &[Option<Reach>],
+) -> Result<Source, String> {
     let text = fs::read_to_string(crate_dir.join(rel)).map_err(|e| {
         format!(
             "cannot read file ({:?}) — fix permissions or encoding",
@@ -319,14 +359,19 @@ fn read_source(crate_dir: &Path, rel: &str, judges: &[Option<Judge>]) -> Result<
     let test = test_path(rel);
     let hits = judges
         .iter()
-        .map(|judge| {
-            judge
-                .as_ref()
-                .and_then(|judge| judge.hits(rel, test, &parsed))
+        .zip(reaches)
+        .map(|(judge, reach)| {
+            let reach = reach.as_ref().filter(|reach| reach.applies())?;
+            match judge {
+                Some(judge) => judge.hits(rel, test, &parsed),
+                // Мера формы: файл под правилом, если он в области охвата.
+                None => reach.sees(rel, test, &parsed).then(Vec::new),
+            }
         })
         .collect();
     Ok(Source {
         rel: rel.to_owned(),
+        bytes: text.len(),
         analysis: parsed.analysis,
         hits,
     })
@@ -359,31 +404,7 @@ fn violation_of(
     judge: Option<&Judge>,
     s: &Source,
 ) -> Option<(usize, String)> {
-    let name = s.rel.rsplit('/').next().unwrap_or("");
-    let a = &s.analysis;
-    let test = test_path(&s.rel) || a.whole_file_test;
     match *measure {
-        MeasureOf::FileLines { limit, test_limit } => {
-            let (n, max, kind) = if test {
-                (a.total, test_limit, "lines in a test file, test limit")
-            } else {
-                (a.production, limit, "production lines, limit")
-            };
-            (n > max).then(|| (n, format!("{n} {kind} {max}")))
-        }
-        MeasureOf::NoModRs => (name == "mod.rs").then(|| (1, "mod.rs file".to_owned())),
-        MeasureOf::NoPartFiles => {
-            is_part_file(name).then(|| (1, "part file `part_<letter>.rs`".to_owned()))
-        }
-        MeasureOf::TestLocality => {
-            let n = a.inline_test_mods;
-            (!test && n > 0).then(|| (n, format!("{n} inline test module(s) in a production file")))
-        }
-        MeasureOf::PubModCount { max } => {
-            let root = s.rel == "src/lib.rs" || s.rel == "src/main.rs";
-            let n = a.pub_mods;
-            (root && n > max).then(|| (n, format!("{n} `pub mod` declarations, max {max}")))
-        }
         // Меру графа судит скан реестра (`MeasureOf::is_graph`); `check_crate` её пропускает.
         MeasureOf::LintsInherited
         | MeasureOf::BannedEdges { .. }
@@ -400,19 +421,12 @@ fn violation_of(
         }
         // Число вхождений инвентаря сверяет не храповик долга, а закрепления (`inventory.rs`).
         MeasureOf::PatternInventory { .. } => None,
+        // Меры формы: файл вне охвата правила не судится.
+        _ => {
+            s.hits.get(index)?.as_ref()?;
+            shape::violation(measure, &s.rel, s.bytes, &s.analysis)
+        }
     }
-}
-
-/// `part_<буква>.rs`: ровно одна буква между `part_` и `.rs`.
-fn is_part_file(name: &str) -> bool {
-    let Some(letter) = name
-        .strip_prefix("part_")
-        .and_then(|n| n.strip_suffix(".rs"))
-    else {
-        return false;
-    };
-    let mut chars = letter.chars();
-    chars.next().is_some_and(char::is_alphabetic) && chars.next().is_none()
 }
 
 /// Строгий двусторонний храповик одного правила (таблица §5).

@@ -708,6 +708,106 @@ around the block is yours.
   stale until cargo dacc emit all writes the new line (cargo dacc commit and
   work done regenerate it themselves, and until then the gate step directives
   and cargo dacc status name the file as stale with that fix)
+- `a rule gains a reach and the file measures gain a size in bytes:
+  dacc_work::Rule has two new fields members and scope, dacc_rules::Rule has the
+  same two fields (it is now #[non_exhaustive]: build it with Rule::new(id,
+  measure) and the builders with_members and with_scope, not with a struct
+  literal), and the rule! macro fills both with an empty list when the record
+  has none, so a record written before stays as it was; members limits a rule to
+  workspace members by package name (empty is every member) and works with every
+  per-crate measure, scope selects the files of a measure that has no scope of
+  its own (FileLines, FileBytes, NoModRs, NoPartFiles, TestLocality; empty is
+  every file) with the same path globs and the same Scoped as ForbiddenPattern,
+  MarkerNear and PatternInventory, whose scope stays a parameter of the measure;
+  dacc_rules::Measure has a new variant FileBytes { limit } (projection name
+  file-bytes, parameter limit): the size of the whole file in bytes;
+  dacc_rules::check_member(member, crate_dir, root_file, rules, allow) is
+  check_crate for a member with a known package name (check_crate stays and
+  refuses a rule limited to members, because it does not know the member),
+  check_crate! takes the member name from CARGO_PKG_NAME, and the gate takes it
+  from the workspace snapshot; the dacc.rules projection takes the optional keys
+  members and scope after the measure parameters (a projection without them is
+  read and written byte for byte as before, and an older tool refuses the new
+  keys as unknown parameters and the new measure as an unknown measure); the
+  registry scan refuses a member that is not in the workspace snapshot
+  doc/workspace.tsv, and a snapshot that is missing, with an error that names
+  the rule file and the member; the ratchet gains the knobs members narrowed (a
+  member is removed, or the rule goes from every member to a list) and, for the
+  reach of a measure without a scope of its own, scope narrowed (a removed
+  include glob or an added exclusion, or the rule goes from every file to a
+  scope) and scope changed (a rewritten glob, a narrowing together with a
+  widening), with the compare of the globs shared with the scope of the measures
+  that have one, and limit raised for FileBytes; the gate step rules counts
+  members and scope together in rule-scope-empty, and
+  dacc_rules::Verdict::scope_files now holds every rule that has a scope or
+  members, with 0 in a member where the rule does not apply`: to limit a rule to
+  one crate add members as the last field of the record:
+  dacc_work::rule!("r-no-pg", origin: crate::adr::adr_..., measure:
+  dacc_rules::Measure::ForbiddenPattern { pattern: "PgPool", scope: &["src/**"],
+  production_only: true }, known: &[], members: &["angara-core"]) and run cargo
+  dacc emit rules; the names are package names of the workspace snapshot (cargo
+  dacc emit workspace), a name that is not there stops the registry build with
+  the file and the member, and the rule applies only in the crates it names; an
+  empty list is refused, leave the field out to mean every member; to give a
+  measure without a scope a different reach write scope after members: measure:
+  dacc_rules::Measure::FileLines { limit: 800, test_limit: 800 }, known: &[],
+  scope: &["src/query/**"]; the scope is path globs relative to the crate
+  directory of each member with the same language as the scope of
+  ForbiddenPattern (* stays inside a segment, ? is one character, a ** segment
+  is zero or more segments, a leading ! excludes, at least one include glob is
+  required), so every file except a directory is written ["**",
+  "!src/query/**"]; the optional fields of a record are written in the order
+  origin, measure, known, inventory, members, scope and the optional ones may be
+  left out (the scan refuses another order before the compiler does, and a
+  record in any other order of the three required fields without optional ones
+  compiles as before); scope is refused on a measure that has a scope of its own
+  (ForbiddenPattern, MarkerNear, PatternInventory: write it in the measure) and
+  on PubModCount and RequiredAttr, which judge only the crate root and take
+  members alone; every rule judges independently, so a file that lies under two
+  rules must satisfy both and the limit of one never softens the other, which is
+  why a directory with a higher limit is two rules with disjoint scopes: r-size
+  with ["**", "!src/query/**"] at 500 and r-size-query with ["src/query/**"] at
+  800, and known debt lies on the pair of a rule and a file, so an allow entry
+  for a file outside the scope of its rule, or in a member where the rule does
+  not apply, is refused like an entry for a file the rule does not scan; the
+  size in bytes is a separate measure and not a parameter of FileLines because a
+  file has one measure per rule and a debt in lines and in bytes are different
+  numbers: dacc_rules::Measure::FileBytes { limit: 40_000 } counts the whole
+  file as it lies on disk, with comments, test code and test files, and counts
+  bytes and not characters (a Cyrillic letter is two); the test files of a crate
+  get another limit through the scope of a second rule; the known debt of a
+  FileBytes rule is the size of the file in bytes under the same two-way
+  ratchet, which is brittle (any edit of a file in debt changes the number, so
+  lower the entry to the size the message names or pay the debt off); the
+  dacc.rules line is r-core-bytes, file-bytes,
+  limit=40000,members=angara-core,scope=**;!src/generated/** (tab-separated),
+  the keys members and scope come after the parameters of the measure, an empty
+  value is refused, and a measure that is not judged per crate takes neither
+  key; a rule whose members and scope together match no file in any member is
+  refused by the gate step rules (rule-scope-empty) also when it names members
+  only, the refusal names the members and the scope, and the build of one crate
+  does not judge it because a rule legitimately selects nothing in a crate it
+  does not name; a check that does not know the member name fails closed:
+  check_member(None, ...) and check_crate report a rule limited to members with
+  the message that the name of this crate is unknown, and check_crate! reports
+  that it cannot read CARGO_PKG_NAME; a reach is where the rule applies, so
+  narrowing it is the loosening: removing a member or going from every member to
+  a list is the knob members narrowed, a removed include glob or an added
+  exclusion or going from every file to a scope is the knob scope narrowed, a
+  rewritten glob is the knob scope changed, and raising the limit of FileBytes
+  is limit raised, and each needs a Dacc-Loosen trailer, while widening the
+  reach (adding a member or a glob and keeping the old ones, removing an
+  exclusion, emptying members or scope to mean all) and lowering a limit are
+  free; narrowing the general rule to give a directory its own limit in a second
+  rule is therefore a loosening and needs the trailer; Rust API: build
+  dacc_rules::Rule with Rule::new(id, measure) (the fields members and scope are
+  public and Rule::validate checks the reach like the projection does), add
+  members: &[] and scope: &[] to every struct literal dacc_work::Rule { .. },
+  add members: Vec::new() and scope: Vec::new() to every
+  dacc_scan::rules::ScannedRule { .. }, add a FileBytes arm (or a wildcard) to
+  every exhaustive match on dacc_rules::MeasureOf, and use
+  dacc_rules::Rule::loosened_by (measure, members and scope together) instead of
+  MeasureBuf::loosened_by where the reach matters
 - `doc/workspace.tsv names the kind of every dependency: the deps= field lists
   the dependencies on members of the same workspace as <name>:<kind>, kind is
   normal, build or dev (for example deps=dacc-core:normal,dacc-journal:dev); a

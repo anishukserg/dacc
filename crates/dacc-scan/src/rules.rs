@@ -20,6 +20,7 @@ use crate::{debt, graph, plan, ScanError, ScannedSlug, Status};
 
 mod inventory;
 mod measure;
+mod reach;
 use measure::measure_of;
 
 /// Правило реестра: данные проекции `dacc.rules` и долга для `dacc.allow`.
@@ -38,6 +39,12 @@ pub struct ScannedRule {
     /// Закрепления правила `PatternInventory` в порядке записи; у остальных мер пусто. Не долг:
     /// в `debt_capacity` не входят.
     pub inventory: Vec<ScannedPin>,
+    /// Члены, в которых правило действует: имена пакетов из снимка рабочего пространства; пусто —
+    /// во всех. Каждый назван в снимке: скан реестра иначе отказывает.
+    pub members: Vec<String>,
+    /// Область у мер без собственной области: шаблоны путей от каталога члена; пусто — все файлы.
+    /// У мер с собственной областью поле пусто, а область лежит в параметрах меры.
+    pub scope: Vec<String>,
 }
 
 /// Закрепление файла правилом `PatternInventory`.
@@ -72,6 +79,7 @@ pub fn scan_rules(registry_dir: &Path) -> Result<Vec<ScannedRule>, ScanError> {
             std::fs::read_to_string(&entry.file).map_err(|e| ScanError::Io(e.to_string()))?;
         rules.push(parse_rule(&text, &entry.slug, &entry.file, registry_dir)?);
     }
+    reach::check_members(registry_dir, &rules)?;
     Ok(rules)
 }
 
@@ -155,6 +163,7 @@ fn parse_rule(
 
     let mut seen: HashSet<String> = HashSet::new();
     let (mut measure, mut known, mut pins) = (None, None, None);
+    let (mut members, mut scope) = (None, None);
     for (name, value) in &fields {
         if !seen.insert(name.to_string()) {
             return Err(fail(format!("duplicate field `{name}`")));
@@ -164,6 +173,8 @@ fn parse_rule(
             "measure" => measure = Some(value),
             "known" => known = Some(value),
             "inventory" => pins = Some(value),
+            "members" => members = Some(value),
+            "scope" => scope = Some(value),
             other => return Err(fail(format!("unknown field `{other}` of rule!"))),
         }
     }
@@ -172,8 +183,8 @@ fn parse_rule(
             return Err(fail(format!("missing field `{field}` of rule!")));
         }
     }
-    if pins.is_some() {
-        inventory::check_order(&fields, &fail)?;
+    if pins.is_some() || members.is_some() || scope.is_some() {
+        reach::check_order(&fields, &fail)?;
     }
     let (measure_kind, measure_params) = measure_of(measure.expect("checked"), &fail)?;
     let known = known_of(known.expect("checked"), registry_dir, &fail)?;
@@ -183,6 +194,18 @@ fn parse_rule(
     };
     inventory::check_belonging(&measure_kind, known.len(), inventory.len(), &fail)?;
     graph::check_known(&measure_kind, &measure_params, &known, &fail)?;
+    let members = members
+        .map(|expr| reach::reach_list("members", expr, &fail))
+        .transpose()?
+        .unwrap_or_default();
+    let scope = scope
+        .map(|expr| reach::reach_list("scope", expr, &fail))
+        .transpose()?
+        .unwrap_or_default();
+    if !members.is_empty() || !scope.is_empty() {
+        let buf = dacc_rules::MeasureBuf::parse(&measure_kind, &measure_params).map_err(fail)?;
+        reach::check_belonging(&buf, &members, &scope, &fail)?;
+    }
     Ok(ScannedRule {
         id: id.to_owned(),
         file: file.to_owned(),
@@ -190,6 +213,8 @@ fn parse_rule(
         measure_params,
         known,
         inventory,
+        members,
+        scope,
     })
 }
 
@@ -449,6 +474,8 @@ mod tests {
                 discharge: "w-a".into(),
             }],
             inventory: Vec::new(),
+            members: Vec::new(),
+            scope: Vec::new(),
         };
         let code = emit_checks(&[rule]);
         crate::tests::assert_no_swallowed_checks("rule checks", &code);
@@ -473,6 +500,8 @@ mod tests {
                 discharge: "debt:TD-2026-1".into(),
             }],
             inventory: Vec::new(),
+            members: Vec::new(),
+            scope: Vec::new(),
         };
         let code = emit_checks(&[rule]);
         crate::tests::assert_no_swallowed_checks("debt checks", &code);

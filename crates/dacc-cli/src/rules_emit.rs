@@ -111,10 +111,13 @@ pub fn render(tree: &Path, config: &Config) -> Result<Fresh, Problem> {
     for rule in &scanned {
         let measure = MeasureBuf::parse(&rule.measure_kind, &rule.measure_params)
             .map_err(|problem| (code::RULES_NOT_READ, format!("{}: {problem}", rule.id)))?;
-        rules.push(Rule {
-            id: rule.id.clone(),
-            measure,
-        });
+        let mut built = Rule::new(rule.id.clone(), measure);
+        built.members = rule.members.clone();
+        built.scope = rule.scope.clone();
+        built
+            .validate()
+            .map_err(|problem| (code::RULES_NOT_READ, format!("{}: {problem}", rule.id)))?;
+        rules.push(built);
         for known in &rule.known {
             let (dir, inside) = placed(&members, &rule.id, "known path", &known.path)?;
             allow.entry(dir).or_default().push(AllowEntry {

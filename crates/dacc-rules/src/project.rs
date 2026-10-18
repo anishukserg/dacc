@@ -2,17 +2,71 @@
 
 use crate::measure::MeasureBuf;
 use crate::params::parse_number;
+use crate::reach;
 
 /// Первая строка обеих проекций.
 pub const PROJECTION_HEADER: &str = "# порождено cargo dacc emit rules — не править";
 
-/// Правило: идентификатор записи реестра и мера.
+/// Правило: идентификатор записи реестра, мера и охват (члены и область).
+///
+/// Охват лежит в правиле, а не в мере (`reach.rs`): прежняя запись без него остаётся той же.
+/// Правило собирают [`Rule::new`] и `with_*`, а не литералом: поля охвата будут не последними.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Rule {
     /// Идентификатор записи, например `r-file-size`.
     pub id: String,
     /// Что правило измеряет.
     pub measure: MeasureBuf,
+    /// Имена пакетов членов, в которых правило действует; пусто — во всех.
+    pub members: Vec<String>,
+    /// Шаблоны путей от каталога члена у мер без собственной области; пусто — все файлы. У мер с
+    /// собственной областью (`ForbiddenPattern`, `MarkerNear`, `PatternInventory`) область — параметр
+    /// меры, и это поле пусто.
+    pub scope: Vec<String>,
+}
+
+impl Rule {
+    /// Правило без охвата: во всех членах, по всем файлам.
+    pub fn new(id: impl Into<String>, measure: MeasureBuf) -> Rule {
+        Rule {
+            id: id.into(),
+            measure,
+            members: Vec::new(),
+            scope: Vec::new(),
+        }
+    }
+
+    /// То же правило в членах `members`. Не проверяет имена: проверка — [`Rule::validate`].
+    #[must_use]
+    pub fn with_members(mut self, members: &[&str]) -> Rule {
+        self.members = members.iter().map(|m| (*m).to_owned()).collect();
+        self
+    }
+
+    /// То же правило с областью `scope` у меры без собственной области. Не проверяет шаблоны.
+    #[must_use]
+    pub fn with_scope(mut self, scope: &[&str]) -> Rule {
+        self.scope = scope.iter().map(|g| (*g).to_owned()).collect();
+        self
+    }
+
+    /// Проверка параметров меры и охвата тем же кодом, что читает проекцию: шаблон, пометка,
+    /// область и атрибут разбираются; члены названы как пакеты и не повторяются; область есть только
+    /// у мер файлов, члены — только у мер, что судят крейт.
+    pub fn validate(&self) -> Result<(), String> {
+        self.measure.validate()?;
+        reach::validate(self.measure.kind(), &self.members, &self.scope)
+    }
+
+    /// Область правила в том виде, как она записана (`!` в начале — исключение): область меры либо
+    /// область охвата; `None` — правило смотрит все файлы. Калитка называет её в отказе о правиле,
+    /// которое не выбирает ни одного файла.
+    pub fn scope_globs(&self) -> Option<Vec<&str>> {
+        self.measure.scope().or_else(|| {
+            (!self.scope.is_empty()).then(|| self.scope.iter().map(String::as_str).collect())
+        })
+    }
 }
 
 /// Строка `dacc.allow`: известный долг одного файла.
@@ -29,7 +83,7 @@ pub struct AllowEntry {
 }
 
 /// Разбор `dacc.rules`. Строки-комментарии (`#`) пропускаются; пустая строка, неверное число
-/// полей, неверный идентификатор, повтор идентификатора и неверная мера — ошибка.
+/// полей, неверный идентификатор, повтор идентификатора, неверная мера и неверный охват — ошибка.
 pub fn parse_rules(text: &str) -> Result<Vec<Rule>, String> {
     let mut rules: Vec<Rule> = Vec::new();
     for (index, line) in text.lines().enumerate() {
@@ -50,14 +104,17 @@ pub fn parse_rules(text: &str) -> Result<Vec<Rule>, String> {
         if params == Some("") {
             return Err(at("empty parameter field".to_owned()));
         }
-        let measure = MeasureBuf::parse(fields[1], params.unwrap_or("")).map_err(at)?;
+        let (measure_params, members, scope) =
+            reach::split(fields[1], params.unwrap_or("")).map_err(at)?;
+        let measure = MeasureBuf::parse(fields[1], &measure_params).map_err(at)?;
         if rules.iter().any(|rule| rule.id == fields[0]) {
             return Err(at(format!("duplicate rule `{}`", fields[0])));
         }
-        rules.push(Rule {
-            id: fields[0].to_owned(),
-            measure,
-        });
+        let mut rule = Rule::new(fields[0], measure);
+        rule.members = members;
+        rule.scope = scope;
+        rule.validate().map_err(at)?;
+        rules.push(rule);
     }
     Ok(rules)
 }
@@ -69,10 +126,15 @@ pub fn render_rules(rules: &[Rule]) -> String {
         out.push_str(&rule.id);
         out.push('\t');
         out.push_str(rule.measure.kind());
+        let mut parts = Vec::new();
         let params = rule.measure.params();
         if !params.is_empty() {
+            parts.push(params);
+        }
+        parts.extend(reach::render(rule));
+        if !parts.is_empty() {
             out.push('\t');
-            out.push_str(&params);
+            out.push_str(&parts.join(","));
         }
         out.push('\n');
     }

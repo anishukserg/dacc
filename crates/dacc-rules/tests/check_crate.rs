@@ -10,10 +10,7 @@ mod fixture;
 use fixture::Fixture;
 
 fn rule(id: &str, measure: Measure) -> Rule {
-    Rule {
-        id: id.to_owned(),
-        measure: measure.to_buf().expect("the sample measure is valid"),
-    }
+    Rule::new(id, measure.to_buf().expect("the sample measure is valid"))
 }
 
 fn size_rule() -> Vec<Rule> {
