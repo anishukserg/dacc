@@ -41,6 +41,7 @@ const VALUE_FLAGS: &[&str] = &[
     "--violated",
     "--intake",
     "--cycles",
+    "--since",
 ];
 
 /// Аргументы словами и строки `--trailer`, извлечённые из любого места.

@@ -331,10 +331,10 @@ pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
         command(
             "metrics",
-            "[--format json]",
+            "[--since <revision|YYYY-MM-DD>] [--format json]",
             false,
             Cost::Registry,
-            "pilot counters (commits with a basis, journal events, radii, stages, drift index) and flow metrics (commits per work, service-commit share, cycle time, claims in flight, known-debt trend, intake age)",
+            "pilot counters (commits with a basis, journal events, radii, stages, drift index) and flow metrics (commits per work, service-commit share, cycle time, claims in flight, known-debt trend, intake age); --since restricts commits per work, the service share, cycle time and landings by executor to the commits after a revision or on and after a committer day",
             metrics::run,
         ),
         &[],

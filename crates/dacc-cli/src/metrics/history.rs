@@ -1,8 +1,9 @@
 //! История git для метрик потока: служебные коммиты, коммиты на работу и
-//! даты, с которыми в историю вошли записи журнала. Читаются только объекты
-//! git — коммиты, их даты коммитера и содержимое файла журнала в них; часы
-//! машины в числа не входят.
+//! коммиты с датами, с которыми в историю вошли записи журнала. Читаются
+//! только объекты git — коммиты, их даты коммитера и содержимое файла журнала
+//! в них; часы машины в числа не входят.
 
+use super::window::Window;
 use crate::config::Config;
 use crate::git;
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,9 +14,10 @@ use std::process::Stdio;
 /// Коммиты истории HEAD в разрезе метрик потока.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Commits {
-    /// Служебные коммиты (определение — [`is_service`]).
+    /// Служебные коммиты окна (определение — [`is_service`]).
     pub(super) service: usize,
-    /// Коммиты с трейлером `Dacc-Work: <работа>` по работам; коммит с двумя
+    /// Коммиты с трейлером `Dacc-Work: <работа>` по работам, во всей истории:
+    /// окно выбирает работы, а цена работы — все её коммиты; коммит с двумя
     /// трейлерами одной работы считается один раз.
     pub(super) by_work: BTreeMap<String, usize>,
 }
@@ -59,11 +61,12 @@ fn is_service(path: &str, config: &Config) -> bool {
 /// Служебный коммит меняет хотя бы один путь, и каждый его путь служебный
 /// ([`is_service`]). Коммит без путей — слияние без собственного диффа или
 /// пустой коммит — служебным не считается: он не менял журнал и записи плана.
-fn parse_log(log: &str, config: &Config) -> Commits {
+/// Служебные считаются только среди коммитов окна.
+fn parse_log(log: &str, config: &Config, window: &Window) -> Commits {
     let mut commits = Commits::default();
     for record in log.split('\x1e').filter(|record| !record.trim().is_empty()) {
         let mut parts = record.splitn(3, '\x1f');
-        let (Some(_hash), Some(message), Some(files)) = (parts.next(), parts.next(), parts.next())
+        let (Some(hash), Some(message), Some(files)) = (parts.next(), parts.next(), parts.next())
         else {
             continue;
         };
@@ -77,16 +80,19 @@ fn parse_log(log: &str, config: &Config) -> Commits {
             *commits.by_work.entry(work.to_owned()).or_default() += 1;
         }
         let paths: Vec<&str> = files.lines().filter(|line| !line.is_empty()).collect();
-        if !paths.is_empty() && paths.iter().all(|path| is_service(path, config)) {
+        if window.has(Some(hash))
+            && !paths.is_empty()
+            && paths.iter().all(|path| is_service(path, config))
+        {
             commits.service += 1;
         }
     }
     commits
 }
 
-/// Коммиты истории HEAD. Историю, которую git не отдал (нет коммитов),
-/// читает пустой ответ: все счётчики нули.
-pub(super) fn commits(root: &Path, config: &Config) -> Commits {
+/// Коммиты истории HEAD в окне `window`. Историю, которую git не отдал (нет
+/// коммитов), читает пустой ответ: все счётчики нули.
+pub(super) fn commits(root: &Path, config: &Config, window: &Window) -> Commits {
     // Переименования разложены на удаление и создание: иначе перенос файла
     // содержания в служебный путь показал бы только новый путь.
     let args = [
@@ -97,7 +103,7 @@ pub(super) fn commits(root: &Path, config: &Config) -> Commits {
         "--format=%x1e%H%x1f%B%x1f",
         "--name-only",
     ];
-    git::read(root, &args).map_or_else(Commits::default, |log| parse_log(&log, config))
+    git::read(root, &args).map_or_else(Commits::default, |log| parse_log(&log, config, window))
 }
 
 /// Число записей в тексте `journal.toml`: заголовки `[[events]]`.
@@ -147,18 +153,27 @@ fn entry_counts(root: &Path, file: &str, commits: &[(String, i64)]) -> Option<Ve
     counts
 }
 
-/// Время коммита, с которым запись журнала вошла в историю HEAD: для записи
-/// номер `N` — `times[N]`, секунды Unix.
+/// Коммит, с которым запись журнала вошла в историю HEAD, и его время.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Place {
+    /// Хэш коммита, впервые внёсшего запись: по нему запись входит в окно.
+    pub(super) commit: String,
+    /// Время записи, секунды Unix: бегущий максимум дат коммитера.
+    pub(super) time: i64,
+}
+
+/// Коммит и время, с которыми запись журнала вошла в историю HEAD: для записи
+/// номер `N` — `places[N]`.
 ///
 /// Коммиты, менявшие файл журнала, идут от старых к новым (топологический
 /// порядок). Запись номер `N` вошла с первым коммитом, чей файл журнала имеет
 /// больше `N` записей. Журнал только дописывается, поэтому число записей не
 /// убывает; для слияний, где оно прыгает, это приближение — запись получает
-/// дату первого коммита, показавшего её номер. Дата коммитера задаётся при
-/// коммите и может идти назад (перебазирование, часы разных машин), поэтому
-/// время берётся как бегущий максимум: цикл не бывает отрицательным. Записи,
-/// которых нет ни в одном коммите (рабочее дерево), в списке нет.
-pub(super) fn journal_times(root: &Path, file: &str) -> Vec<i64> {
+/// первый коммит, показавший её номер. Дата коммитера задаётся при коммите и
+/// может идти назад (перебазирование, часы разных машин), поэтому время берётся
+/// как бегущий максимум: цикл не бывает отрицательным. Записи, которых нет ни
+/// в одном коммите (рабочее дерево), в списке нет.
+pub(super) fn journal_places(root: &Path, file: &str) -> Vec<Place> {
     let args = [
         "log",
         "--topo-order",
@@ -178,24 +193,26 @@ pub(super) fn journal_times(root: &Path, file: &str) -> Vec<i64> {
     let Some(counts) = entry_counts(root, file, &commits) else {
         return Vec::new();
     };
-    let dates: Vec<i64> = commits.iter().map(|(_, date)| *date).collect();
-    positions(&dates, &counts)
+    positions(&commits, &counts)
 }
 
-/// Время каждой позиции по датам коммитов и числам записей в них (оба списка —
-/// от старых коммитов к новым): позиция получает бегущий максимум дат до
-/// первого коммита, чей журнал её содержит. Убывание числа записей (файл
-/// переписан) новых позиций не создаёт.
-fn positions(dates: &[i64], counts: &[usize]) -> Vec<i64> {
-    let mut times = Vec::new();
+/// Место каждой позиции по коммитам (хэш и дата) и числам записей в них (оба
+/// списка — от старых коммитов к новым): позиция получает первый коммит, чей
+/// журнал её содержит, и бегущий максимум дат до него. Убывание числа записей
+/// (файл переписан) новых позиций не создаёт.
+fn positions(commits: &[(String, i64)], counts: &[usize]) -> Vec<Place> {
+    let mut places = Vec::new();
     let mut latest = i64::MIN;
-    for (&date, &count) in dates.iter().zip(counts) {
-        latest = latest.max(date);
-        while times.len() < count {
-            times.push(latest);
+    for ((commit, date), &count) in commits.iter().zip(counts) {
+        latest = latest.max(*date);
+        while places.len() < count {
+            places.push(Place {
+                commit: commit.clone(),
+                time: latest,
+            });
         }
     }
-    times
+    places
 }
 
 #[cfg(test)]
@@ -244,7 +261,7 @@ mod tests {
             "\u{1e}ccc\u{1f}Merge\n\nDacc-Work: w-2\n\u{1f}\n",
             "\u{1e}ddd\u{1f}[PLAN](work): plan\n\u{1f}\n\ndoc/work/w-3.rs\ndoc/slice/s-1.rs\n",
         );
-        let commits = parse_log(log, &Config::default());
+        let commits = parse_log(log, &Config::default(), &Window::whole(4));
         assert_eq!(commits.service, 2);
         assert_eq!(
             commits.by_work,
@@ -252,19 +269,41 @@ mod tests {
         );
     }
 
-    /// Позиция берёт дату первого коммита, чей журнал её содержит; прыжок
-    /// числа записей (слияние) отдаёт новые позиции одной дате; дата,
+    /// Позиция берёт первый коммит, чей журнал её содержит, и его дату; прыжок
+    /// числа записей (слияние) отдаёт новые позиции одному коммиту; дата,
     /// пошедшая назад, и убывание числа записей циклов не обращают вспять.
     #[test]
-    fn positions_take_the_running_maximum_of_commit_dates() {
+    fn positions_take_the_first_commit_and_the_running_maximum_of_dates() {
+        let listed = |dates: &[i64]| -> Vec<(String, i64)> {
+            dates
+                .iter()
+                .enumerate()
+                .map(|(at, &date)| (format!("c{at}"), date))
+                .collect()
+        };
+        let place = |commit: &str, time| Place {
+            commit: commit.to_owned(),
+            time,
+        };
         assert_eq!(
-            positions(&[100, 200, 300], &[1, 1, 4]),
-            [100, 300, 300, 300]
+            positions(&listed(&[100, 200, 300]), &[1, 1, 4]),
+            [
+                place("c0", 100),
+                place("c2", 300),
+                place("c2", 300),
+                place("c2", 300)
+            ]
         );
         // Дата коммитера пошла назад (перебазирование): позиция не раньше предыдущей.
-        assert_eq!(positions(&[500, 100, 200], &[1, 2, 3]), [500, 500, 500]);
+        assert_eq!(
+            positions(&listed(&[500, 100, 200]), &[1, 2, 3]),
+            [place("c0", 500), place("c1", 500), place("c2", 500)]
+        );
         // Файл переписан короче: новых позиций нет, старые остаются.
-        assert_eq!(positions(&[10, 20, 30], &[3, 1, 3]), [10, 10, 10]);
+        assert_eq!(
+            positions(&listed(&[10, 20, 30]), &[3, 1, 3]),
+            [place("c0", 10), place("c0", 10), place("c0", 10)]
+        );
         assert!(positions(&[], &[]).is_empty());
     }
 

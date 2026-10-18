@@ -323,7 +323,8 @@ impl Flow {
     /// Объект `dacc-flow-metrics`: машинный ответ с теми же значениями.
     pub(super) fn json(&self) -> String {
         format!(
-            "{{\"schema\":\"dacc-flow-metrics\",\"commits_per_work\":{},\"service_commits\":{},\"cycle_time\":{},\"claims\":{},\"known_debt\":{},\"intakes\":{}}}",
+            "{{\"schema\":\"dacc-flow-metrics\",\"window\":{},\"commits_per_work\":{},\"service_commits\":{},\"cycle_time\":{},\"claims\":{},\"known_debt\":{},\"intakes\":{}}}",
+            self.window.json(),
             self.per_work.json(),
             self.service.json(),
             self.cycle.json(),

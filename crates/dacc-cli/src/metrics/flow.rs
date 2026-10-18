@@ -10,6 +10,15 @@
 //! - **Доля служебных коммитов** — коммиты, меняющие только журнал или записи
 //!   плана ([`super::history`]), среди всех коммитов HEAD — тех же, что
 //!   считает строка `commits: N total`.
+//!
+//! Окно `--since` ([`super::window`]) сужает четыре показателя, вычисляемых
+//! из истории: выборку составляют работы, приземлённые в окне (приземление —
+//! запись журнала, внесённая коммитом окна), у них считаются все коммиты с
+//! трейлером и цикл от `started` до `landed`, даже если начало лежит до окна;
+//! доля служебных коммитов — среди коммитов окна. Приземлённая работа, чьё
+//! приземление не привязано к коммиту (прежний файл журнала, рабочее дерево),
+//! в ограниченное окно не входит. Захваты, динамика долга и возраст заявок
+//! читаются на HEAD и окну не подчиняются.
 //! - **Время цикла** — для приземлённой работы разность дат коммитера двух
 //!   коммитов: внёсшего запись `started` и внёсшего запись `landed`
 //!   ([`super::cycle`]); работа, чьих записей нет в `journal.toml` или в
@@ -24,7 +33,8 @@
 
 use super::cycle;
 use super::debt;
-use super::history;
+use super::history::{self, Place};
+use super::window::Window;
 use crate::claims::{self, Flight};
 use crate::gate::intake::{date::judged_day, read_all};
 use crate::work::{Context, Record};
@@ -134,6 +144,7 @@ pub(super) struct Intakes {
 
 /// Все метрики потока одного репозитория.
 pub(super) struct Flow {
+    pub(super) window: Window,
     pub(super) per_work: PerWork,
     pub(super) service: Service,
     pub(super) cycle: Cycle,
@@ -142,23 +153,35 @@ pub(super) struct Flow {
     pub(super) intakes: Intakes,
 }
 
-/// Считает метрики потока. `file_events` — события `journal.toml` (с
-/// позициями записей), `total` — число коммитов HEAD из строки
-/// `commits: N total`, `works` — работы плана.
+/// Считает метрики потока в окне `window`. `file_events` — события
+/// `journal.toml` (с позициями записей), `places` — коммит и время каждой
+/// позиции, `works` — работы плана.
 pub(super) fn collect(
     context: &Context,
     works: &[(String, Record)],
     file_events: &[Event],
-    total: usize,
+    places: &[Place],
+    window: Window,
 ) -> Flow {
     let repo = &context.repo;
+    // Приземление в окне: коммит записи `landed` входит в окно. Вся история
+    // не спрашивает места, и работа без места в ней остаётся в выборке.
+    let landing_at = cycle::landings(file_events);
+    let in_window = |work: &str| {
+        let commit = landing_at
+            .get(work)
+            .and_then(|&at| places.get(at))
+            .map(|place| place.commit.as_str());
+        window.has(commit)
+    };
     let landed: Vec<&str> = works
         .iter()
         .map(|(number, _)| number.as_str())
         .filter(|number| context.journal.stage(number) == Stage::Landed)
+        .filter(|number| in_window(number))
         .collect();
 
-    let commits = history::commits(&repo.root, &repo.config);
+    let commits = history::commits(&repo.root, &repo.config, &window);
     let per_work = PerWork {
         by_work: landed
             .iter()
@@ -171,13 +194,12 @@ pub(super) fn collect(
             .collect(),
     };
 
-    let times = history::journal_times(&repo.root, &repo.config.journal_file());
     let measured: BTreeMap<String, u64> = cycle::spans(file_events)
         .into_iter()
         .filter(|span| landed.contains(&span.work.as_str()))
         .filter_map(|span| {
-            let began = times.get(span.started)?;
-            let ended = times.get(span.landed)?;
+            let began = places.get(span.started)?.time;
+            let ended = places.get(span.landed)?.time;
             Some((span.work, u64::try_from(ended - began).unwrap_or(0)))
         })
         .collect();
@@ -197,12 +219,13 @@ pub(super) fn collect(
         per_work,
         service: Service {
             service: commits.service,
-            total,
+            total: window.commits(),
         },
         cycle,
         claims,
         debt: debt::trend(repo),
         intakes: intakes(context),
+        window,
     }
 }
 

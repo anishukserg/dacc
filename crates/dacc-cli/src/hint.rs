@@ -126,6 +126,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::VOID_NOT_A_REPAIR, No("the fold has no violations; void only repairs a broken fold")),
     (code::VOID_DOES_NOT_REPAIR, No("the named events do not repair the fold; name the events that break it")),
     (code::VOID_NOT_NECESSARY, No("remove the unnecessary positions the reason names from the command")),
+    (code::SINCE_INVALID, Fix("pass --since <revision> (a commit in the history of HEAD, for example --since 2f7d917) or --since YYYY-MM-DD (a committer date, for example --since 2026-10-12)")),
     (code::USAGE, Fix("cargo dacc help")),
     (code::UNKNOWN_COMMAND, Fix("cargo dacc help")),
     (code::COMMAND_FAILED, No("the command named no cause; read its stderr")),

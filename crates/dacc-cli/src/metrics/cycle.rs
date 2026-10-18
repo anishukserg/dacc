@@ -6,7 +6,7 @@
 //! вызов `work done` пишет все три события одной секундой. Поэтому цикл
 //! работы — разность дат коммитера двух коммитов: того, чья история впервые
 //! содержит запись `started`, и того, чья — запись `landed`. Дату коммита,
-//! внёсшего запись, даёт [`super::history::journal_times`]; здесь — разбор
+//! внёсшего запись, даёт [`super::history::journal_places`]; здесь — разбор
 //! самих событий и сведение в выборку.
 
 use dacc_journal::{Event, Kind, Subject};
@@ -33,7 +33,7 @@ pub(crate) struct Inputs {
 }
 
 /// Номер записи `journal.toml#N`; прежний файл события номера не имеет.
-fn entry(event: &Event) -> Option<usize> {
+pub(super) fn entry(event: &Event) -> Option<usize> {
     event.file.strip_prefix("journal.toml#")?.parse().ok()
 }
 
@@ -86,6 +86,22 @@ pub(super) fn spans(events: &[Event]) -> Vec<Span> {
         }
     }
     out
+}
+
+/// Позиция записи приземления каждой работы в `journal.toml`: окно метрик
+/// относит работу к себе по коммиту, внёсшему эту запись. Приземление без
+/// номера записи (прежний файл) позиции не имеет; повторное приземление
+/// работы не сдвигает первое.
+pub(super) fn landings(events: &[Event]) -> BTreeMap<String, usize> {
+    let mut at = BTreeMap::new();
+    for event in live(events) {
+        if let (Subject::Work(work), Kind::Landed { .. }, Some(position)) =
+            (&event.subject, &event.kind, entry(event))
+        {
+            at.entry(work.clone()).or_insert(position);
+        }
+    }
+    at
 }
 
 /// Данные журнала, которые нужны метрикам потока (требование `l4-flow-metrics`
@@ -227,6 +243,37 @@ mod tests {
                 named: 1,
                 spans: 0
             }
+        );
+    }
+
+    /// Позиция приземления — запись `landed` в `journal.toml`; приземление
+    /// прежним файлом позиции не имеет, отменённое `void` не считается, а
+    /// повторное не сдвигает первое.
+    #[test]
+    fn a_landing_has_the_position_of_its_journal_entry() {
+        let mut legacy = at(0, "w-9", landed(None));
+        legacy.file = "journal/2026-w-9-landed.toml".to_owned();
+        let void = at(
+            6,
+            "w-3",
+            Kind::Void {
+                voids: "journal.toml#5".to_owned(),
+                reason: "повтор".to_owned(),
+            },
+        );
+        let events = [
+            at(1, "w-1", started()),
+            at(2, "w-1", landed(None)),
+            at(3, "w-1", landed(None)),
+            at(4, "w-2", landed(Some("a-x"))),
+            at(5, "w-3", landed(None)),
+            void,
+            legacy,
+        ];
+        let found = landings(&events);
+        assert_eq!(
+            found.into_iter().collect::<Vec<_>>(),
+            [("w-1".to_owned(), 2), ("w-2".to_owned(), 4)]
         );
     }
 }

@@ -4,7 +4,10 @@
 //! (ADR-2026-066, работа w-flow-metrics) — модуль [`flow`]: коммиты на работу,
 //! доля служебных коммитов, время цикла, захваты против ёмкости, динамика
 //! известного долга и возраст заявок; в машинном формате они лежат в поле
-//! `flow` исхода.
+//! `flow` исхода. Окно `--since <ревизия|ГГГГ-ММ-ДД>` (работа
+//! w-metrics-window) — модуль [`window`]: оно сужает коммиты на работу, долю
+//! служебных коммитов, время цикла и приземления по исполнителям; остальное
+//! читается как прежде, и ответ называет окно первой строкой.
 
 pub(crate) mod cycle;
 mod debt;
@@ -12,24 +15,34 @@ mod flow;
 mod history;
 mod render;
 mod stats;
+mod window;
 
 use crate::code;
 use crate::work::{finish, usage, words, Context, Refusal};
 use dacc_journal::{Kind, Stage};
 use std::ffi::OsString;
+use window::Window;
 
-/// `cargo dacc metrics` — счётчики реестра и журнала одной командой.
+/// `cargo dacc metrics [--since <ревизия|ГГГГ-ММ-ДД>]` — счётчики реестра и
+/// журнала одной командой.
 pub(crate) fn run(args: &[OsString]) -> u8 {
     finish(words(args).and_then(|(words, _)| {
-        if !words.is_empty() {
-            return Err(usage(code::USAGE, "metrics"));
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        match words.as_slice() {
+            [] => metrics(None),
+            ["--since", since] => metrics(Some(since)),
+            ["--since"] => Err(usage(
+                code::FLAG_NEEDS_VALUE,
+                "--since needs a revision or a YYYY-MM-DD date",
+            )),
+            _ => Err(usage(code::USAGE, "metrics")),
         }
-        metrics()
     }))
 }
 
-/// Считает счётчики из реестра и журнала и печатает их построчно.
-fn metrics() -> Result<u8, Refusal> {
+/// Считает счётчики из реестра и журнала и печатает их построчно; `since` —
+/// значение `--since`.
+fn metrics(since: Option<&str>) -> Result<u8, Refusal> {
     let context = Context::open_reading()?;
     let root = &context.repo.root;
 
@@ -39,6 +52,9 @@ fn metrics() -> Result<u8, Refusal> {
     let total = crate::git::read(root, &["rev-list", "--count", "HEAD"])
         .and_then(|out| out.trim().parse::<usize>().ok())
         .unwrap_or(0);
+    // Окно названо до первой строки вывода: негодное значение не печатает
+    // ничего, кроме отказа.
+    let window = Window::open(root, since, total)?;
     let with_basis = crate::git::read(root, &["log", "--format=%x1e%H%n%B"])
         .map(|log| basis_commits(&log))
         .unwrap_or(0);
@@ -68,12 +84,27 @@ fn metrics() -> Result<u8, Refusal> {
     for event in file_events.iter().chain(&dir_events) {
         kinds[kind_index(&event.kind)] += 1;
     }
-    let landings = landings_by_executor(file_events.iter().chain(&dir_events));
+    // Приземления окна: запись `journal.toml` — по коммиту, внёсшему её;
+    // прежний файл к коммиту не привязан и в ограниченное окно не входит.
+    let places = history::journal_places(root, &context.repo.config.journal_file());
+    let commit_of = |event: &dacc_journal::Event| {
+        let place = cycle::entry(event).and_then(|at| places.get(at));
+        place.map(|place| place.commit.as_str())
+    };
+    let landings = landings_by_executor(
+        file_events
+            .iter()
+            .filter(|event| window.has(commit_of(event)))
+            .chain(dir_events.iter().filter(|_| window.has(None))),
+    );
 
     // Drift-индекс (гипотеза H1 решения 52): тот же счётчик, что и у команды
     // drift, — осиротевшие якоря, на которые не ссылается ни одна запись.
     let drift = crate::access::orphaned_anchors(root, &context.repo.config.doc).len();
 
+    for line in window.text() {
+        println!("{line}");
+    }
     println!("commits: {total} total, {with_basis} with basis");
     println!(
         "work states: {} planned, {} started, {} landed, {} from history, {} abandoned",
@@ -97,7 +128,7 @@ fn metrics() -> Result<u8, Refusal> {
     println!("drift: {drift} orphaned anchors");
 
     // Метрики потока: из журнала и git, без часов машины.
-    let flow = flow::collect(&context, &works, &file_events, total);
+    let flow = flow::collect(&context, &works, &file_events, &places, window);
     for line in flow.text() {
         println!("{line}");
     }
