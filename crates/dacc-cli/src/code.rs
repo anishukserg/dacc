@@ -54,6 +54,7 @@ pub const RULES_STALE: Code = "rules-stale";
 pub const RULES_NOT_READ: Code = "rules-not-read";
 pub const RULE_PATH_NO_MEMBER: Code = "rule-path-no-member";
 pub const PACKAGED_MARKER_IN_TREE: Code = "packaged-marker-in-tree";
+pub const RULE_SCOPE_EMPTY: Code = "rule-scope-empty";
 pub const DEBT_OVER_CAPACITY: Code = "debt-over-capacity";
 pub const INTAKE_EXPIRED: Code = "intake-expired";
 pub const LEVEL_UNMET: Code = "level-unmet";
@@ -222,6 +223,10 @@ pub const ALL: &[(&str, &str)] = &[
     (
         PACKAGED_MARKER_IN_TREE,
         "gate: a source tree holds Cargo.toml.orig, which switches check_crate!() off",
+    ),
+    (
+        RULE_SCOPE_EMPTY,
+        "gate: the scope of a rule matches no file in any workspace member, so the rule checks nothing",
     ),
     (
         DEBT_OVER_CAPACITY,

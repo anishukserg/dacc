@@ -2,7 +2,7 @@
 //! молчаливое уменьшение — одинаково ошибки, а погашенная запись убирается явно. Код
 //! вердикта один с макросом `check_crate!()` и шагом калитки `rules`.
 
-use dacc_rules::{check_crate, AllowEntry, Measure, Rule};
+use dacc_rules::{check_crate, AllowEntry, MeasureBuf, Rule};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -31,7 +31,7 @@ impl Fixture {
     fn errors(&self, recorded: Option<usize>) -> Vec<String> {
         let rules = [Rule {
             id: "r-file-size".to_owned(),
-            measure: Measure::FileLines {
+            measure: MeasureBuf::FileLines {
                 limit: LIMIT,
                 test_limit: LIMIT,
             },

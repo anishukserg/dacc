@@ -286,3 +286,159 @@ fn rule_id_must_equal_the_file_name() {
     let err = emit(&root).expect_err("расхождение принято");
     assert!(err.to_string().contains("r-x.rs"), "{err}");
 }
+
+// --- ForbiddenPattern: строки, список и флаг в записи (работа w-rule-forbidden-pattern) ---
+
+const FORBIDDEN: &str = "dacc_rules::Measure::ForbiddenPattern { pattern: \"std::env::var\", scope: &[\"src/**\", \"!src/gen/**\"], production_only: true }";
+
+/// Скан называет меру с параметрами тем же текстом, что `Measure::params`: строка, список и
+/// флаг записываются литералами, а запятая, `;`, табуляция и перевод строки в шаблоне
+/// экранируются одинаково.
+#[test]
+fn scanned_pattern_measures_match_the_measure_type() {
+    use dacc_rules::Measure;
+    let cases: [(&str, Measure); 4] = [
+        (
+            FORBIDDEN,
+            Measure::ForbiddenPattern {
+                pattern: "std::env::var",
+                scope: &["src/**", "!src/gen/**"],
+                production_only: true,
+            },
+        ),
+        (
+            "dacc_rules::Measure::ForbiddenPattern { scope: [\"a/**\"], pattern: r#\"Rc\"#, production_only: false }",
+            Measure::ForbiddenPattern {
+                pattern: "Rc",
+                scope: &["a/**"],
+                production_only: false,
+            },
+        ),
+        (
+            "dacc_rules::Measure::ForbiddenPattern { pattern: \"Foo<A,\\tB>\\n::new\", scope: &[\"src/**\"], production_only: false }",
+            Measure::ForbiddenPattern {
+                pattern: "Foo<A,\tB>\n::new",
+                scope: &["src/**"],
+                production_only: false,
+            },
+        ),
+        (
+            "dacc_rules::Measure::ForbiddenPattern { pattern: \"unsafe fn\", scope: &[\"src/**\", \"tests/**\", \"!src/a;b/**\"], production_only: true }",
+            Measure::ForbiddenPattern {
+                pattern: "unsafe fn",
+                scope: &["src/**", "tests/**", "!src/a;b/**"],
+                production_only: true,
+            },
+        ),
+    ];
+    for (index, (expr, measure)) in cases.into_iter().enumerate() {
+        let text = NO_MOD_RS.replace("dacc_rules::Measure::NoModRs", expr);
+        let root = fixture(&format!("pattern{index}"), &[("r-no-mod-rs.rs", &text)]);
+        let rules = scan_rules(&root).unwrap_or_else(|e| panic!("{expr}: {e}"));
+        assert_eq!(rules[0].measure_kind, "forbidden-pattern", "{expr}");
+        assert_eq!(rules[0].measure_params, measure.params(), "{expr}");
+        // Проекция разбирается обратно в ту же меру.
+        let parsed =
+            dacc_rules::MeasureBuf::parse(&rules[0].measure_kind, &rules[0].measure_params);
+        assert_eq!(parsed, measure.to_buf(), "{expr}");
+    }
+}
+
+#[test]
+fn a_pattern_rule_keeps_its_known_counts() {
+    let known = entry("crates/dacc-cli/src/a.rs", "211", "w_split_gate");
+    let text = rule(FORBIDDEN, &known);
+    let root = fixture("pattern-known", &[("r-x.rs", &text)]);
+    let rules = scan_rules(&root).expect("a valid pattern rule");
+    assert_eq!(rules[0].known[0].measure, 211);
+    assert_eq!(rules[0].known[0].path, "crates/dacc-cli/src/a.rs");
+}
+
+#[test]
+fn malformed_pattern_parameters_are_refused_with_the_file_and_the_reason() {
+    let with = |params: &str| format!("dacc_rules::Measure::ForbiddenPattern {{ {params} }}");
+    for (tag, params, reason) in [
+        (
+            "no-scope",
+            "pattern: \"Rc\", production_only: true",
+            "scope",
+        ),
+        (
+            "no-flag",
+            "pattern: \"Rc\", scope: &[\"src/**\"]",
+            "production_only",
+        ),
+        (
+            "extra",
+            "pattern: \"Rc\", scope: &[\"src/**\"], production_only: true, window: 3",
+            "window",
+        ),
+        (
+            "pattern-const",
+            "pattern: PATTERN, scope: &[\"src/**\"], production_only: true",
+            "string literal",
+        ),
+        (
+            "pattern-number",
+            "pattern: 5, scope: &[\"src/**\"], production_only: true",
+            "string literal",
+        ),
+        (
+            "pattern-concat",
+            "pattern: concat!(\"R\", \"c\"), scope: &[\"src/**\"], production_only: true",
+            "string literal",
+        ),
+        (
+            "scope-string",
+            "pattern: \"Rc\", scope: \"src/**\", production_only: true",
+            "list",
+        ),
+        (
+            "scope-const",
+            "pattern: \"Rc\", scope: GLOBS, production_only: true",
+            "list",
+        ),
+        (
+            "scope-element",
+            "pattern: \"Rc\", scope: &[\"src/**\", GLOB], production_only: true",
+            "string literal",
+        ),
+        (
+            "flag-number",
+            "pattern: \"Rc\", scope: &[\"src/**\"], production_only: 1",
+            "true",
+        ),
+        (
+            "flag-const",
+            "pattern: \"Rc\", scope: &[\"src/**\"], production_only: ONLY",
+            "true",
+        ),
+        (
+            "empty-pattern",
+            "pattern: \"\", scope: &[\"src/**\"], production_only: true",
+            "parameter `pattern`",
+        ),
+        (
+            "literal-pattern",
+            "pattern: \"\\\"x\\\"\", scope: &[\"src/**\"], production_only: true",
+            "parameter `pattern`",
+        ),
+        (
+            "empty-scope",
+            "pattern: \"Rc\", scope: &[], production_only: true",
+            "parameter `scope`",
+        ),
+        (
+            "exclude-only",
+            "pattern: \"Rc\", scope: &[\"!src/**\"], production_only: true",
+            "no include glob",
+        ),
+        (
+            "bad-glob",
+            "pattern: \"Rc\", scope: &[\"src/ a\"], production_only: true",
+            "parameter `scope`",
+        ),
+    ] {
+        assert_refused(tag, &rule(&with(params), ""), reason);
+    }
+}

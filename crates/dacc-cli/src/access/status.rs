@@ -213,11 +213,16 @@ fn rules(context: &Context) -> Rules {
             ));
         }
         Ok(None) => out.note = "not checked (no rule projections or workspace snapshot)".to_owned(),
-        Ok(Some(members)) => {
+        Ok(Some(judgement)) => {
             out.checked = true;
-            out.members = members.len();
-            out.note = format!("ok ({} members checked)", members.len());
-            for (member, lines) in members.iter().filter(|(_, lines)| !lines.is_empty()) {
+            out.members = judgement.members.len();
+            out.note = format!("ok ({} members checked)", judgement.members.len());
+            // Члены, затем рабочее пространство: правило с пустой областью принадлежит ему.
+            for (member, lines) in judgement
+                .listing()
+                .iter()
+                .filter(|(_, lines)| !lines.is_empty())
+            {
                 out.violations += lines.len();
                 let count = lines.len();
                 let noun = if count == 1 {

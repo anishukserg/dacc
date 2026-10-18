@@ -12,7 +12,7 @@
 use crate::code::{self, Code};
 use crate::config::Config;
 use crate::work::{refused, usage, Refusal};
-use dacc_rules::{AllowEntry, Measure, Rule};
+use dacc_rules::{AllowEntry, MeasureBuf, Rule};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -89,7 +89,7 @@ pub fn render(tree: &Path, config: &Config) -> Result<Fresh, Problem> {
         .map(|dir| (dir.as_str(), Vec::new()))
         .collect();
     for rule in &scanned {
-        let measure = Measure::parse(&rule.measure_kind, &rule.measure_params)
+        let measure = MeasureBuf::parse(&rule.measure_kind, &rule.measure_params)
             .map_err(|problem| (code::RULES_NOT_READ, format!("{}: {problem}", rule.id)))?;
         rules.push(Rule {
             id: rule.id.clone(),

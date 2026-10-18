@@ -11,7 +11,7 @@ dacc-journal	crates/dacc-journal	src/lib.rs	lints=workspace	build=no	deps=dacc-c
 dacc-knowledge	crates/dacc-knowledge	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-rules-macro:normal
 dacc-rules	crates/dacc-rules	src/lib.rs	lints=workspace	build=no	deps=
 dacc-rules-macro	crates/dacc-rules-macro	src/lib.rs	lints=workspace	build=no	deps=dacc-rules:normal
-dacc-scan	crates/dacc-scan	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-journal:normal,dacc-rules:dev,dacc-rules-macro:normal
+dacc-scan	crates/dacc-scan	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-journal:normal,dacc-rules:normal,dacc-rules-macro:normal
 dacc-work	crates/dacc-work	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-rules:normal,dacc-rules-macro:normal
 dacc-doc	doc	lib.rs	lints=own	build=yes	deps=dacc-access:normal,dacc-core:normal,dacc-derive:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:build,dacc-work:normal
 demo-doc	examples/demo-doc	lib.rs	lints=own	build=yes	deps=dacc-core:normal,dacc-knowledge:normal,dacc-rules-macro:normal,dacc-scan:build

@@ -5,8 +5,11 @@ shape of the source tree. A procedure macro and the gate both call it, so the tw
 never disagree.
 
 - **`Measure`** — what a rule measures: production lines per file, `mod.rs` files,
-  part files, inline test modules, `pub mod` count. It is `Copy` and can be built in a
-  `const` context.
+  part files, inline test modules, `pub mod` count, and a forbidden token pattern
+  (`ForbiddenPattern { pattern, scope, production_only }`: matched on lexer tokens outside
+  comments and strings, in files selected by path globs, with known debt as a count per
+  file). It is `Copy` and can be built in a `const` context; the parsed form of a projection
+  is `MeasureBuf`, and `MeasureBuf::loosened_by` names what a change of a parameter loosens.
 - **`production_lines`** — an own lexer: strings, raw strings, characters and nested
   comments are skipped correctly, and items under `#[cfg(test)]` are not counted.
 - **`parse_rules` / `parse_allow`** — the `dacc.rules` and `dacc.allow` projections.

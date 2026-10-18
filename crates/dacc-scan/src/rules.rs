@@ -18,6 +18,9 @@ use syn::{parse::ParseStream, Expr, ExprLit, Ident, Lit, LitStr, Member, Token};
 
 use crate::{debt, plan, ScanError, ScannedSlug, Status};
 
+mod measure;
+use measure::measure_of;
+
 /// Правило реестра: данные проекции `dacc.rules` и долга для `dacc.allow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScannedRule {
@@ -43,17 +46,6 @@ pub struct ScannedKnown {
     /// Погашение: идентификатор работы (`w-split-gate`) или `debt:<id>` долга продукта.
     pub discharge: String,
 }
-
-/// Меры, которые скан узнаёт: вариант `Measure`, имя в проекции и параметры
-/// в каноническом порядке. Список закрыт: новый вариант без строки здесь —
-/// отказ скана, а не молчаливо пропущенная мера.
-const MEASURES: &[(&str, &str, &[&str])] = &[
-    ("FileLines", "file-lines", &["limit", "test_limit"]),
-    ("NoModRs", "no-mod-rs", &[]),
-    ("NoPartFiles", "no-part-files", &[]),
-    ("TestLocality", "test-locality", &[]),
-    ("PubModCount", "pub-mod-count", &["max"]),
-];
 
 /// Сканирует каталог `rule` реестра. Нет каталога — нет правил.
 pub fn scan_rules(registry_dir: &Path) -> Result<Vec<ScannedRule>, ScanError> {
@@ -227,56 +219,6 @@ fn number(what: &str, expr: &Expr, fail: &dyn Fn(String) -> ScanError) -> Result
         )));
     }
     Ok(value)
-}
-
-/// Имя и параметры меры в формате проекции из выражения `Measure::…`.
-fn measure_of(
-    expr: &Expr,
-    fail: &dyn Fn(String) -> ScanError,
-) -> Result<(String, String), ScanError> {
-    let (path, named): (&syn::Path, Vec<(&Member, &Expr)>) = match expr {
-        Expr::Path(p) => (&p.path, Vec::new()),
-        Expr::Struct(s) if s.rest.is_none() => (
-            &s.path,
-            s.fields.iter().map(|f| (&f.member, &f.expr)).collect(),
-        ),
-        other => {
-            return Err(fail(format!(
-                "measure must be a `Measure` variant, found `{}`",
-                tokens(other)
-            )))
-        }
-    };
-    let variant = last_ident(path).map(Ident::to_string).unwrap_or_default();
-    if parent_ident(path).is_none_or(|parent| parent != "Measure") {
-        return Err(fail(format!(
-            "measure must be written `Measure::<variant>`, found `{}`",
-            tokens(path)
-        )));
-    }
-    let Some((_, kind, keys)) = MEASURES.iter().find(|(name, _, _)| *name == variant) else {
-        return Err(fail(format!("unknown measure `{variant}`")));
-    };
-    let mut values: Vec<Option<usize>> = vec![None; keys.len()];
-    for (member, value) in named {
-        let Member::Named(key) = member else {
-            return Err(fail("measure parameters must be named".to_owned()));
-        };
-        let slot = keys
-            .iter()
-            .position(|k| key == k)
-            .ok_or_else(|| fail(format!("unknown parameter `{key}` of `{variant}`")))?;
-        if values[slot].is_some() {
-            return Err(fail(format!("duplicate parameter `{key}`")));
-        }
-        values[slot] = Some(number(&format!("parameter `{key}`"), value, fail)?);
-    }
-    let mut params = Vec::new();
-    for (key, value) in keys.iter().zip(values) {
-        let value = value.ok_or_else(|| fail(format!("missing parameter `{key}`")))?;
-        params.push(format!("{key}={value}"));
-    }
-    Ok(((*kind).to_owned(), params.join(",")))
 }
 
 /// Записи известного долга из выражения `&[Known { … }, …]`.

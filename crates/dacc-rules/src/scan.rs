@@ -43,7 +43,29 @@ pub(crate) fn test_path(rel_path: &str) -> bool {
     parts.contains(&"tests") || name == "tests.rs" || name.ends_with("_tests.rs")
 }
 
+/// Файл, разобранный целиком: итог разбора, токены и пометка токенов тестового кода.
+pub(crate) struct Parsed<'a> {
+    pub analysis: Analysis,
+    /// Токены файла без комментариев; литералы — токены без содержимого.
+    pub toks: Vec<Token<'a>>,
+    /// `skip[i]` — токен `i` внутри элемента под `#[cfg(test)]`.
+    skip: Vec<bool>,
+}
+
+impl Parsed<'_> {
+    /// Токен `i` — тестовый код: внутри элемента под `#[cfg(test)]` или в файле с внутренним
+    /// `#![cfg(test)]`. Определение то же, по которому считаются production-строки.
+    pub(crate) fn is_test(&self, i: usize) -> bool {
+        self.analysis.whole_file_test || self.skip.get(i).copied().unwrap_or(false)
+    }
+}
+
 pub(crate) fn analyze(text: &str) -> Result<Analysis, String> {
+    parse_file(text).map(|parsed| parsed.analysis)
+}
+
+/// Полный разбор файла: то же, что `analyze`, и токены с пометкой тестового кода.
+pub(crate) fn parse_file(text: &str) -> Result<Parsed<'_>, String> {
     let toks = tokenize(text)?;
     let close = match_delims(&toks)?;
     let total = text.lines().count();
@@ -65,7 +87,12 @@ pub(crate) fn analyze(text: &str) -> Result<Analysis, String> {
     if st.out.whole_file_test {
         st.out.production = 0;
     }
-    Ok(st.out)
+    let (analysis, skip) = (st.out, st.skip);
+    Ok(Parsed {
+        analysis,
+        toks,
+        skip,
+    })
 }
 
 /// Для каждой открывающей скобки — индекс парной закрывающей. Рассогласование — ошибка.

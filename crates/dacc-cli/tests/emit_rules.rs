@@ -204,3 +204,86 @@ fn without_records_and_projections_the_gate_step_is_not_run() {
         run.output()
     );
 }
+
+/// Запись правила `ForbiddenPattern` с одним долгом числом вхождений в `known_path`.
+fn pattern_record(known_path: &str, count: usize) -> String {
+    format!(
+        "dacc_work::rule!(\"r-env\",\n    origin: crate::adr::adr_direct_plan,\n    \
+         measure: dacc_rules::Measure::ForbiddenPattern {{\n        pattern: \"std::env::var\",\n        \
+         scope: &[\"src/**\", \"!src/settings/**\"],\n        production_only: true,\n    }},\n    \
+         known: &[\n        dacc_work::Known {{\n            path: \"{known_path}\",\n            \
+         measure: {count},\n            discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_gate),\n        \
+         }},\n    ],\n);\n"
+    )
+}
+
+/// Правило с параметрами порождается строкой с типизированными значениями; долг — числом
+/// вхождений, как у остальных мер, в `dacc.allow` члена, путь которого от каталога члена.
+#[test]
+fn emit_rules_writes_a_pattern_rule_and_its_counts() {
+    let repo = rules_repo("emit-rules-pattern");
+    repo.write(
+        "doc/rule/r-env.rs",
+        &pattern_record("crates/alpha/src/env.rs", 211),
+    );
+    let run = repo.tool(&["emit", "rules"]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert_eq!(
+        read(&repo, "dacc.rules"),
+        format!(
+            "{HEADER}r-env\tforbidden-pattern\tpattern=std::env::var,scope=src/**;!src/settings/**,production_only=true\n\
+             r-file-size\tfile-lines\tlimit=500,test_limit=1000\n"
+        )
+    );
+    assert_eq!(
+        read(&repo, "crates/alpha/dacc.allow"),
+        format!(
+            "{HEADER}r-env\tsrc/env.rs\t211\tw-split-gate\nr-file-size\tsrc/big.rs\t1148\tw-split-gate\n"
+        )
+    );
+    // Повторный запуск и сверка: проекция детерминирована и свежа.
+    let again = repo.tool(&["emit", "rules"]);
+    assert_eq!(again.code, 0, "{}", again.output());
+    let check = repo.tool(&["emit", "rules", "--check"]);
+    assert_eq!(check.code, 0, "{}", check.output());
+    // Правка шаблона, области, флага или числа делает проекции устаревшими.
+    for (what, from, to) in [
+        ("pattern", "std::env::var", "std::env::vars"),
+        ("scope", "!src/settings/**", "!src/config/**"),
+        ("flag", "production_only: true", "production_only: false"),
+    ] {
+        let edited = pattern_record("crates/alpha/src/env.rs", 211).replace(from, to);
+        repo.write("doc/rule/r-env.rs", &edited);
+        let stale = repo.tool(&["emit", "rules", "--check"]);
+        assert_eq!(stale.code, 1, "{what}: {}", stale.output());
+        assert!(
+            stale.output().contains("rules-stale"),
+            "{what}: {}",
+            stale.output()
+        );
+    }
+    repo.write(
+        "doc/rule/r-env.rs",
+        &pattern_record("crates/alpha/src/env.rs", 210),
+    );
+    assert_eq!(repo.tool(&["emit", "rules", "--check"]).code, 1);
+}
+
+/// Негодный шаблон в записи останавливает порождение с именем файла и параметра, ничего не
+/// записано.
+#[test]
+fn emit_rules_refuses_a_bad_pattern_by_file_and_parameter() {
+    let repo = rules_repo("emit-rules-pattern-bad");
+    let bad = pattern_record("crates/alpha/src/env.rs", 1)
+        .replace("pattern: \"std::env::var\"", "pattern: \"\"");
+    repo.write("doc/rule/r-env.rs", &bad);
+    let run = repo.tool(&["emit", "rules"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(run.output().contains("r-env.rs"), "{}", run.output());
+    assert!(
+        run.output().contains("parameter `pattern`"),
+        "{}",
+        run.output()
+    );
+    assert!(!repo.path("dacc.rules").exists());
+}

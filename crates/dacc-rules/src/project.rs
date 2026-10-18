@@ -1,6 +1,7 @@
 //! Проекции `dacc.rules` и `dacc.allow` (§4): TSV, первая строка — комментарий.
 
-use crate::measure::{parse_number, Measure};
+use crate::measure::MeasureBuf;
+use crate::params::parse_number;
 
 /// Первая строка обеих проекций.
 pub const PROJECTION_HEADER: &str = "# порождено cargo dacc emit rules — не править";
@@ -11,7 +12,7 @@ pub struct Rule {
     /// Идентификатор записи, например `r-file-size`.
     pub id: String,
     /// Что правило измеряет.
-    pub measure: Measure,
+    pub measure: MeasureBuf,
 }
 
 /// Строка `dacc.allow`: известный долг одного файла.
@@ -49,7 +50,7 @@ pub fn parse_rules(text: &str) -> Result<Vec<Rule>, String> {
         if params == Some("") {
             return Err(at("empty parameter field".to_owned()));
         }
-        let measure = Measure::parse(fields[1], params.unwrap_or("")).map_err(at)?;
+        let measure = MeasureBuf::parse(fields[1], params.unwrap_or("")).map_err(at)?;
         if rules.iter().any(|rule| rule.id == fields[0]) {
             return Err(at(format!("duplicate rule `{}`", fields[0])));
         }

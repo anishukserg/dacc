@@ -66,6 +66,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::RULES_NOT_READ, No("a rule record cannot be read; the reason names the record to repair")),
     (code::RULE_PATH_NO_MEMBER, No("edit the rule record: a known debt path must lie in a workspace member")),
     (code::PACKAGED_MARKER_IN_TREE, Derive(packaged_marker)),
+    (code::RULE_SCOPE_EMPTY, Derive(rule_scope_empty)),
     (code::DEBT_OVER_CAPACITY, Fix("discharge debt, or raise debt_capacity as a loosening with Dacc-Loosen")),
     (code::INTAKE_EXPIRED, Fix("decide the intake: set its outcome to BecameWork, DecidedBy, Answered, Noted (an Observation only) or Rejected, or extend its due date as a loosening with a Dacc-Loosen trailer")),
     (code::LEVEL_UNMET, Fix("meet the requirement named in the reason, or lower the level in its level! record as a loosening with a Dacc-Loosen trailer")),
@@ -263,6 +264,26 @@ fn packaged_marker(reason: &str) -> Option<String> {
     ))
 }
 
+/// Исправление отказа о пустой области: правило и шаблоны берутся из текста «rules: the scope
+/// <шаблоны> of the rule <правило> matches no file …»; когда нарушений несколько, текст их не
+/// называет, и исправление отсылает к перечню выше.
+fn rule_scope_empty(reason: &str) -> Option<String> {
+    const SCOPE: &str = "rules: the scope ";
+    const RULE: &str = " of the rule ";
+    const GENERAL: &str = "correct the scope of each rule the list above names, or remove the rule";
+    let Some(start) = reason.find(SCOPE) else {
+        return Some(GENERAL.to_owned());
+    };
+    let after = &reason[start + SCOPE.len()..];
+    let Some((scope, _)) = after.split_once(RULE) else {
+        return Some(GENERAL.to_owned());
+    };
+    let rule = word_after(after, RULE)?;
+    Some(format!(
+        "the scope {scope} of {rule} matches no file: correct it or remove the rule"
+    ))
+}
+
 /// Исправление шага калитки по тексту отказа: пол атак, порождаемый файл,
 /// форматирование. Чужой шаг (clippy, тесты) механического исправления не имеет.
 fn gate_step(reason: &str) -> Option<String> {
@@ -391,6 +412,28 @@ mod tests {
             )
             .as_deref(),
             Some("cargo dacc work land w-2")
+        );
+    }
+
+    /// Отказ о пустой области называет правило и шаблоны; когда нарушений несколько, исправление
+    /// отсылает к перечню.
+    #[test]
+    fn an_empty_scope_fix_names_the_rule_and_the_globs() {
+        assert_eq!(
+            fix(
+                code::RULE_SCOPE_EMPTY,
+                "rules: the scope `src/qeury/**`, `!src/gen/**` of the rule r-env matches no file the rule scans in any member"
+            )
+            .as_deref(),
+            Some("the scope `src/qeury/**`, `!src/gen/**` of r-env matches no file: correct it or remove the rule")
+        );
+        assert_eq!(
+            fix(
+                code::RULE_SCOPE_EMPTY,
+                "rules: 3 violations in the tree, among them a rule scope that matches no file — see the list above"
+            )
+            .as_deref(),
+            Some("correct the scope of each rule the list above names, or remove the rule")
         );
     }
 }

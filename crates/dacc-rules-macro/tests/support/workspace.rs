@@ -1,0 +1,154 @@
+//! Рабочее пространство-фикстура с членом, чей `lib.rs` вызывает `check_crate!()`, и сборка его
+//! `cargo check`: общая часть тестов макроса.
+//!
+//! Макрос — единственный вход проверки в сборку, и сказать о нём что-либо можно только собрав
+//! крейт. Ожидаемый текст вердикта тест берёт у самого `dacc-rules` (`check_crate` на каталоге
+//! члена), поэтому сборка и калитка печатают одно и то же дословно (§5 технического проекта).
+
+// Каждый файл тестов пользуется своей частью помощников.
+#![allow(dead_code)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::time::Instant;
+
+/// Первая строка проекций.
+pub const HEADER: &str = "# порождено cargo dacc emit rules — не править\n";
+
+/// Каталог фикстуры — в каталоге сборки тестов, а не в TMPDIR (TMPDIR может указывать внутрь
+/// чужого проекта и чужого `rust-toolchain.toml`).
+pub fn fixture_root(name: &str) -> PathBuf {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("dacc-rules-macro")
+        .join(format!("{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("member/src")).expect("каталог фикстуры создан");
+    root
+}
+
+/// Рабочее пространство с одним членом `member`, чей `src/lib.rs` — `lib_rs`.
+pub fn write_workspace(root: &Path, lib_rs: &str) {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("корень репозитория");
+    fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nresolver = \"2\"\nmembers = [\"member\"]\n",
+    )
+    .expect("манифест рабочего пространства записан");
+    fs::write(
+        root.join("member/Cargo.toml"),
+        format!(
+            "[package]\nname = \"fixture-member\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
+             [dependencies]\ndacc-rules-macro = {{ path = {macro_dir:?} }}\n",
+            macro_dir = Path::new(env!("CARGO_MANIFEST_DIR")),
+        ),
+    )
+    .expect("манифест члена записан");
+    // Версии зависимостей те же, что у репозитория: сборка идёт без сети.
+    fs::copy(repo.join("Cargo.lock"), root.join("Cargo.lock")).expect("Cargo.lock скопирован");
+    fs::write(root.join("member/src/lib.rs"), lib_rs).expect("lib.rs записан");
+}
+
+/// `cargo check` фикстуры без сети и с отдельным каталогом сборки. Переменные родительского
+/// cargo, git и тест-раннера не утекают: они направили бы вложенную сборку в чужой каталог
+/// сборки, манифест или индекс.
+pub fn cargo_check(root: &Path) -> Output {
+    let mut command = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+    for (key, _) in std::env::vars_os() {
+        let key_text = key.to_string_lossy();
+        let leaked = key_text.starts_with("GIT_")
+            || key_text.starts_with("CARGO_PKG_")
+            || key_text.starts_with("CARGO_BIN_")
+            || key_text.starts_with("CARGO_MANIFEST_")
+            || key_text.starts_with("CARGO_ENCODED_")
+            || matches!(
+                key_text.as_ref(),
+                "CARGO_CRATE_NAME"
+                    | "CARGO_PRIMARY_PACKAGE"
+                    | "CARGO_TARGET_TMPDIR"
+                    | "CARGO_TARGET_DIR"
+                    | "CARGO_MAKEFLAGS"
+                    | "RUSTFLAGS"
+                    | "RUSTDOCFLAGS"
+                    | "RUSTC_WORKSPACE_WRAPPER"
+            );
+        if leaked {
+            command.env_remove(key);
+        }
+    }
+    // RUSTUP_TOOLCHAIN остаётся: фикстура собирается тем же тулчейном, что и сам тест, и не
+    // тянет другой из сети.
+    let started = Instant::now();
+    let output = command
+        .current_dir(root)
+        // Свой каталог сборки у каждой фикстуры: у членов рабочего пространства хеш сборки не
+        // зависит от абсолютного пути, и общий каталог принимал бы свежую фикстуру за уже
+        // собранную.
+        .env("CARGO_TARGET_DIR", root.join("target"))
+        .args(["check", "--offline", "--color", "never"])
+        .output()
+        .expect("cargo не запустился");
+    eprintln!("cargo check фикстуры: {:?}", started.elapsed());
+    output
+}
+
+pub fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// Вердикт `dacc-rules` на члене фикстуры при проекции правил `rules_text` — то, что макрос
+/// обязан напечатать.
+pub fn expected_errors(root: &Path, rules_text: &str) -> Vec<String> {
+    let rules = dacc_rules::parse_rules(rules_text).expect("правила разбираются");
+    let allow_text = fs::read_to_string(root.join("member/dacc.allow")).unwrap_or_default();
+    let allow = dacc_rules::parse_allow(&allow_text).expect("записи разбираются");
+    dacc_rules::check_crate(
+        &root.join("member"),
+        Path::new("src/lib.rs"),
+        &rules,
+        &allow,
+    )
+    .errors
+}
+
+/// Сборка прошла, а в её выводе нет ни одной строки `warning:` (макрос не пишет предупреждений
+/// ни в каком виде).
+pub fn assert_builds_quietly(output: &Output) {
+    let text = stderr(output);
+    assert!(output.status.success(), "сборка упала:\n{text}");
+    assert!(
+        !text
+            .lines()
+            .any(|line| line.trim_start().starts_with("warning:")),
+        "в выводе сборки есть предупреждение:\n{text}"
+    );
+    assert!(
+        output.stdout.is_empty(),
+        "макрос или сборка пишут в stdout: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}
+
+/// Сборка упала, и каждая ошибка вердикта `dacc-rules` при проекции `rules_text` — отдельная
+/// `error: <строка>`, дословно; других ошибок нет.
+pub fn assert_refused_with_verdict(root: &Path, rules_text: &str, output: &Output) -> Vec<String> {
+    let text = stderr(output);
+    assert!(!output.status.success(), "нарушение собралось:\n{text}");
+    let expected = expected_errors(root, rules_text);
+    assert!(!expected.is_empty(), "фикстура не нарушает правила");
+    for line in &expected {
+        assert!(
+            text.contains(&format!("error: {line}\n")),
+            "нет строки вердикта `{line}`:\n{text}"
+        );
+    }
+    let errors = text
+        .lines()
+        .filter(|line| line.starts_with("error") && !line.starts_with("error: could not compile"))
+        .count();
+    assert_eq!(errors, expected.len(), "лишние ошибки сборки:\n{text}");
+    expected
+}

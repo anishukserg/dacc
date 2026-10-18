@@ -1,8 +1,9 @@
 //! Проверка крейта и строгий двусторонний храповик (§5).
 
-use crate::measure::Measure;
+use crate::forbidden::Forbidden;
+use crate::measure::{MeasureBuf, MeasureOf};
 use crate::project::{AllowEntry, Rule};
-use crate::scan::{analyze, test_path, Analysis};
+use crate::scan::{parse_file, test_path, Analysis};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
@@ -15,6 +16,11 @@ pub struct Verdict {
     pub errors: Vec<String>,
     /// Сколько файлов `.rs` просканировано: каталог корня крейта и его `tests/`.
     pub files: usize,
+    /// Для каждого правила с областью — сколько файлов крейта оно сканирует: файлы области, за
+    /// вычетом тестовых при `production_only`. Правило с нулём во всех членах рабочего
+    /// пространства ничего не проверяет: макрос видит один крейт и этого не знает, калитка
+    /// суммирует по членам и отказывает. Правила без области и негодные в счёт не входят.
+    pub scope_files: BTreeMap<String, usize>,
 }
 
 impl Verdict {
@@ -33,6 +39,9 @@ impl Verdict {
 struct Source {
     rel: String,
     analysis: Analysis,
+    /// Строки вхождений по правилам (индекс — как у списка правил); `None` — правило с шаблоном
+    /// этот файл не смотрит (вне области, тестовый при `production_only`) или это не такое правило.
+    hits: Vec<Option<Vec<usize>>>,
 }
 
 /// Нарушение одного правила в одном файле.
@@ -64,6 +73,23 @@ pub fn check_crate(
             errors.push(format!(".: {}: duplicate rule — keep one", rule.id));
         }
     }
+    // Меры с шаблоном разбираются один раз на правило. Негодная мера (правило собрано руками, а не
+    // разбором проекции) — ошибка, а не молчаливый пропуск проверки.
+    let mut judges: Vec<Option<Forbidden>> = Vec::with_capacity(rules.len());
+    let mut unusable = BTreeSet::new();
+    for rule in rules {
+        match Forbidden::compile(&rule.measure) {
+            Ok(judge) => judges.push(judge),
+            Err(error) => {
+                errors.push(format!(
+                    ".: {}: invalid measure ({error}) — fix the measure of the rule",
+                    rule.id
+                ));
+                unusable.insert(rule.id.as_str());
+                judges.push(None);
+            }
+        }
+    }
     let paths = walk_crate(crate_dir, root_file, &mut errors);
     if paths.is_empty() {
         errors.push(
@@ -74,7 +100,7 @@ pub fn check_crate(
     let mut sources = Vec::new();
     let mut broken = BTreeSet::new();
     for rel in &paths {
-        match read_source(crate_dir, rel) {
+        match read_source(crate_dir, rel, &judges) {
             Ok(source) => sources.push(source),
             Err(error) => {
                 errors.push(format!("{rel}: check: {error}"));
@@ -83,10 +109,29 @@ pub fn check_crate(
         }
     }
     let scanned: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
-    for rule in rules {
-        let found = violations(&rule.measure, &sources);
+    let mut scope_files = BTreeMap::new();
+    for (index, rule) in rules.iter().enumerate() {
+        if unusable.contains(rule.id.as_str()) {
+            continue;
+        }
+        let judge = judges[index].as_ref();
+        let found = violations(index, rule, judge, &sources);
         let entries: Vec<&AllowEntry> = allow.iter().filter(|e| e.rule == rule.id).collect();
-        ratchet(&rule.id, &found, &entries, &scanned, &broken, &mut errors);
+        // Правило с областью сканирует не все файлы: запись на остальные — запись на файл,
+        // которого правило не сканирует.
+        let in_scope: BTreeSet<&str>;
+        let applicable = if judge.is_some() {
+            in_scope = sources
+                .iter()
+                .filter(|s| s.hits[index].is_some())
+                .map(|s| s.rel.as_str())
+                .collect();
+            scope_files.insert(rule.id.clone(), in_scope.len());
+            &in_scope
+        } else {
+            &scanned
+        };
+        ratchet(&rule.id, &found, &entries, applicable, &broken, &mut errors);
     }
     for entry in allow {
         if !ids.contains(entry.rule.as_str()) {
@@ -101,6 +146,7 @@ pub fn check_crate(
     Verdict {
         errors,
         files: paths.len(),
+        scope_files,
     }
 }
 
@@ -230,7 +276,11 @@ fn walk(
     }
 }
 
-fn read_source(crate_dir: &Path, rel: &str) -> Result<Source, String> {
+fn read_source(
+    crate_dir: &Path,
+    rel: &str,
+    judges: &[Option<Forbidden>],
+) -> Result<Source, String> {
     let text = fs::read_to_string(crate_dir.join(rel)).map_err(|e| {
         format!(
             "cannot read file ({:?}) — fix permissions or encoding",
@@ -238,19 +288,34 @@ fn read_source(crate_dir: &Path, rel: &str) -> Result<Source, String> {
         )
     })?;
     // Разбор безусловный: файл, который не разбирается, — ошибка при любом наборе правил.
-    let analysis =
-        analyze(&text).map_err(|e| format!("cannot parse file ({e}) — fix the syntax"))?;
+    let parsed =
+        parse_file(&text).map_err(|e| format!("cannot parse file ({e}) — fix the syntax"))?;
+    let test = test_path(rel);
+    let hits = judges
+        .iter()
+        .map(|judge| {
+            judge
+                .as_ref()
+                .and_then(|judge| judge.hits(rel, test, &parsed))
+        })
+        .collect();
     Ok(Source {
         rel: rel.to_owned(),
-        analysis,
+        analysis: parsed.analysis,
+        hits,
     })
 }
 
-/// Нарушения меры по всем файлам, в порядке путей.
-fn violations(measure: &Measure, sources: &[Source]) -> Vec<Violation> {
+/// Нарушения правила `index` по всем файлам, в порядке путей.
+fn violations(
+    index: usize,
+    rule: &Rule,
+    judge: Option<&Forbidden>,
+    sources: &[Source],
+) -> Vec<Violation> {
     let mut out = Vec::new();
     for s in sources {
-        if let Some((measure, what)) = violation_of(measure, s) {
+        if let Some((measure, what)) = violation_of(&rule.measure, index, judge, s) {
             out.push(Violation {
                 path: s.rel.clone(),
                 measure,
@@ -261,13 +326,18 @@ fn violations(measure: &Measure, sources: &[Source]) -> Vec<Violation> {
     out
 }
 
-/// Мера нарушения и его описание, если файл нарушает правило.
-fn violation_of(measure: &Measure, s: &Source) -> Option<(usize, String)> {
+/// Мера нарушения и его описание, если файл нарушает правило номер `index`.
+fn violation_of(
+    measure: &MeasureBuf,
+    index: usize,
+    judge: Option<&Forbidden>,
+    s: &Source,
+) -> Option<(usize, String)> {
     let name = s.rel.rsplit('/').next().unwrap_or("");
     let a = &s.analysis;
     let test = test_path(&s.rel) || a.whole_file_test;
     match *measure {
-        Measure::FileLines { limit, test_limit } => {
+        MeasureOf::FileLines { limit, test_limit } => {
             let (n, max, kind) = if test {
                 (a.total, test_limit, "lines in a test file, test limit")
             } else {
@@ -275,18 +345,25 @@ fn violation_of(measure: &Measure, s: &Source) -> Option<(usize, String)> {
             };
             (n > max).then(|| (n, format!("{n} {kind} {max}")))
         }
-        Measure::NoModRs => (name == "mod.rs").then(|| (1, "mod.rs file".to_owned())),
-        Measure::NoPartFiles => {
+        MeasureOf::NoModRs => (name == "mod.rs").then(|| (1, "mod.rs file".to_owned())),
+        MeasureOf::NoPartFiles => {
             is_part_file(name).then(|| (1, "part file `part_<letter>.rs`".to_owned()))
         }
-        Measure::TestLocality => {
+        MeasureOf::TestLocality => {
             let n = a.inline_test_mods;
             (!test && n > 0).then(|| (n, format!("{n} inline test module(s) in a production file")))
         }
-        Measure::PubModCount { max } => {
+        MeasureOf::PubModCount { max } => {
             let root = s.rel == "src/lib.rs" || s.rel == "src/main.rs";
             let n = a.pub_mods;
             (root && n > max).then(|| (n, format!("{n} `pub mod` declarations, max {max}")))
+        }
+        MeasureOf::ForbiddenPattern { .. } => {
+            let lines = s.hits.get(index)?.as_ref()?;
+            if lines.is_empty() {
+                return None;
+            }
+            Some((lines.len(), judge?.describe(lines)))
         }
     }
 }

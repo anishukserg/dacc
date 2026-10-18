@@ -5,7 +5,9 @@
 //! состояний, поэтому коммит сравнивается со своим родителем. Ручки:
 //!
 //! - строка `dacc.allow` добавлена или её мера выросла;
-//! - параметр меры в `dacc.rules` вырос, мера сменилась или правило исчезло;
+//! - параметр меры в `dacc.rules` вырос, мера сменилась или правило исчезло; у меры с шаблоном —
+//!   область шире, шаблон ловит меньше, `production_only` стал true (ручки называет мера,
+//!   `dacc_rules::MeasureBuf::loosened_by`);
 //! - вызов `check_crate!(` пропал из корня члена рабочего пространства;
 //! - компонент переведён с `RulesEntry::Macro` на `RulesEntry::Exempt`;
 //! - `doctest_floor` в `dacc.toml` снижен;
@@ -262,7 +264,9 @@ fn allow_knobs(sides: &Sides, path: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// Правила `dacc.rules`: удалённые, со сменившейся мерой и с выросшим пределом.
+/// Правила `dacc.rules`: удалённые и с ослабленной мерой. Что в мере ослабляет правило, говорит
+/// сама мера (`MeasureBuf::loosened_by`): выросший предел, другой вид меры, область шире, шаблон,
+/// который ловит меньше, `production_only` из false в true.
 fn rules_knobs(sides: &Sides, path: &str) -> Result<Vec<String>, String> {
     let read = |text: Option<String>| {
         dacc_rules::parse_rules(&text.unwrap_or_default())
@@ -276,38 +280,14 @@ fn rules_knobs(sides: &Sides, path: &str) -> Result<Vec<String>, String> {
             out.push(format!("dacc.rules rule removed: {}", old.id));
             continue;
         };
-        if old.measure.kind() != new.measure.kind() {
+        for loosening in old.measure.loosened_by(&new.measure) {
             out.push(format!(
-                "dacc.rules measure changed: {} {} -> {}",
-                old.id,
-                old.measure.kind(),
-                new.measure.kind()
+                "dacc.rules {}: {} {}",
+                loosening.knob, old.id, loosening.detail
             ));
-            continue;
-        }
-        let (old_params, new_params) =
-            (params(&old.measure.params()), params(&new.measure.params()));
-        for (key, was) in &old_params {
-            let now = new_params.iter().find(|(name, _)| name == key);
-            if let Some((_, now)) = now.filter(|(_, now)| now > was) {
-                out.push(format!(
-                    "dacc.rules limit raised: {} {key} {was} -> {now}",
-                    old.id
-                ));
-            }
         }
     }
     Ok(out)
-}
-
-/// Параметры меры `limit=500,test_limit=1000` парами имя — число.
-fn params(text: &str) -> Vec<(String, usize)> {
-    text.split(',')
-        .filter_map(|part| {
-            let (key, value) = part.split_once('=')?;
-            Some((key.to_owned(), value.parse().ok()?))
-        })
-        .collect()
 }
 
 /// Компоненты, переведённые с Macro на Exempt. Член опознаётся по полю
@@ -467,16 +447,6 @@ mod tests {
         assert_eq!(parse_version("0.7.0-dev"), Some((0, 7, 0)));
         assert!(parse_version("0.10.0") > parse_version("0.9.9"));
         assert_eq!(parse_version("0.7"), None);
-    }
-
-    /// Параметры меры читаются парами имя — число.
-    #[test]
-    fn params_are_read_as_pairs() {
-        assert_eq!(
-            params("limit=500,test_limit=1000"),
-            vec![("limit".to_owned(), 500), ("test_limit".to_owned(), 1000)]
-        );
-        assert!(params("").is_empty());
     }
 
     /// Запись компонента читается по имени входа, а не по тексту причины.

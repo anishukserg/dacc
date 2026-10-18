@@ -15,11 +15,14 @@ use super::{fail, Fail, Gate};
 use crate::code;
 use crate::config::Config;
 use crate::record;
-use dacc_rules::{AllowEntry, Rule};
+use dacc_rules::{AllowEntry, Rule, Verdict};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
+
+mod scope;
+use scope::{empty_scopes, EmptyScope};
 
 /// Файл проекции правил в корне дерева.
 const RULES_FILE: &str = "dacc.rules";
@@ -95,8 +98,9 @@ impl Gate {
             });
         }
 
+        let judgement = judge(&self.tree, &rules, &members, &entries)?;
         let mut errors = Vec::new();
-        for (name, lines) in judge(&self.tree, &rules, &members, &entries)? {
+        for (name, lines) in judgement.listing() {
             errors.extend(lines.into_iter().map(|line| format!("{name}: {line}")));
         }
         errors.sort();
@@ -108,10 +112,27 @@ impl Gate {
         for error in &errors {
             println!("  {error}");
         }
-        Err(fail(format!(
-            "rules: {} violations in the tree — see the list above",
-            errors.len()
-        )))
+        // Правило без единого сканируемого файла ничего не проверяет: пустая проверка не бывает
+        // зелёной, и отказ несёт собственный код даже рядом с другими нарушениями.
+        Err(match judgement.empty.as_slice() {
+            [] => fail(format!(
+                "rules: {} violations in the tree — see the list above",
+                errors.len()
+            )),
+            [only] if errors.len() == 1 => Fail {
+                step: only.reason(),
+                refusal: code::RULE_SCOPE_EMPTY,
+                exit_code: 1,
+            },
+            _ => Fail {
+                step: format!(
+                    "rules: {} violations in the tree, among them a rule scope that matches no file — see the list above",
+                    errors.len()
+                ),
+                refusal: code::RULE_SCOPE_EMPTY,
+                exit_code: 1,
+            },
+        })
     }
 }
 
@@ -185,20 +206,50 @@ fn presence(tree: &Path, member: &Member) -> Option<String> {
     }
 }
 
+/// Вердикт калитки по дереву: нарушения по членам и правила, чья область не выбирает ни одного
+/// файла ни в одном члене — нарушение рабочего пространства, а не члена.
+pub(crate) struct Judgement {
+    /// Члены в порядке снимка и отсортированные строки их нарушений.
+    pub(crate) members: Vec<MemberLines>,
+    /// Правила с пустой областью.
+    empty: Vec<EmptyScope>,
+}
+
+/// Имя в перечне для нарушений, которые принадлежат не члену, а рабочему пространству.
+const WORKSPACE: &str = "workspace";
+
+impl Judgement {
+    /// Перечень нарушений: члены, затем рабочее пространство, если у него есть своё.
+    pub(crate) fn listing(&self) -> Vec<MemberLines> {
+        let mut out = self.members.clone();
+        if !self.empty.is_empty() {
+            let lines = self.empty.iter().map(EmptyScope::line).collect();
+            out.push((WORKSPACE.to_owned(), lines));
+        }
+        out
+    }
+}
+
 /// Строки нарушений по членам: вердикт `dacc-rules` и присутствие вызова
-/// `check_crate!(` у члена, не освобождённого записью компонента. Общая часть
-/// шага калитки и `cargo dacc status`: одно дерево — один вердикт.
+/// `check_crate!(` у члена, не освобождённого записью компонента; затем правила с областью,
+/// пустой во всех членах сразу. Общая часть шага калитки и `cargo dacc status`: одно дерево —
+/// один вердикт.
 fn judge(
     tree: &Path,
     rules: &[Rule],
     members: &[Member],
     entries: &BTreeMap<String, Entry>,
-) -> Result<Vec<MemberLines>, Fail> {
+) -> Result<Judgement, Fail> {
     let mut out = Vec::new();
+    let mut scanned: BTreeMap<String, usize> = BTreeMap::new();
     for member in members {
         let dir = tree.join(&member.dir);
         let allow = allow(&dir, &member.name)?;
-        let mut lines = check(&dir, &member.root, rules, &allow);
+        let verdict = check(&dir, &member.root, rules, &allow);
+        for (rule, files) in verdict.scope_files {
+            *scanned.entry(rule).or_default() += files;
+        }
+        let mut lines = verdict.errors;
         let ident = member.name.replace('-', "_");
         if entries.get(&ident) != Some(&Entry::Exempt) {
             lines.extend(presence(tree, member));
@@ -207,7 +258,10 @@ fn judge(
         lines.dedup();
         out.push((member.name.clone(), lines));
     }
-    Ok(out)
+    Ok(Judgement {
+        members: out,
+        empty: empty_scopes(rules, &scanned),
+    })
 }
 
 /// Текст файла; `None` — файла нет, прочие ошибки — отказ.
@@ -252,25 +306,21 @@ fn allow(dir: &Path, name: &str) -> Result<Vec<AllowEntry>, Fail> {
     }
 }
 
-/// Строки вердикта `dacc-rules` для одного члена; корень — из снимка. Члену без корня
+/// Вердикт `dacc-rules` для одного члена; корень — из снимка. Члену без корня
 /// (`-`) остаётся обход по умолчанию: `src/` и `tests/`, а об отсутствии корня
 /// говорит проверка присутствия вызова макроса.
-fn check(dir: &Path, root: &str, rules: &[Rule], allow: &[AllowEntry]) -> Vec<String> {
+fn check(dir: &Path, root: &str, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
     let root = if root == "-" { "src/lib.rs" } else { root };
-    dacc_rules::check_crate(dir, Path::new(root), rules, allow).errors
+    dacc_rules::check_crate(dir, Path::new(root), rules, allow)
 }
 
 /// Член и отсортированные строки его нарушений.
 pub(crate) type MemberLines = (String, Vec<String>);
 
-/// Нарушения правил по членам для `cargo dacc status`: тот же вердикт
-/// `dacc-rules`, что у шага калитки, без остановки на первой ошибке. `Ok(None)` —
-/// у шага нет предмета (нет проекции правил или снимка рабочего пространства);
-/// иначе пара для каждого члена.
-pub(crate) fn member_violations(
-    tree: &Path,
-    config: &Config,
-) -> Result<Option<Vec<MemberLines>>, String> {
+/// Нарушения правил для `cargo dacc status`: тот же вердикт `dacc-rules`, что у шага калитки, без
+/// остановки на первой ошибке. `Ok(None)` — у шага нет предмета (нет проекции правил или снимка
+/// рабочего пространства); иначе пара для каждого члена и нарушения рабочего пространства.
+pub(crate) fn member_violations(tree: &Path, config: &Config) -> Result<Option<Judgement>, String> {
     let rules_path = tree.join(RULES_FILE);
     let snapshot = crate::workspace::path(tree, config);
     if !rules_path.is_file() || !snapshot.is_file() {

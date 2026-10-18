@@ -1,8 +1,52 @@
 //! Меры правил и их параметры в формате проекции `dacc.rules` (§2, §4).
+//!
+//! Мера бывает в двух видах одного перечисления [`MeasureOf`]:
+//!
+//! - [`Measure`] — вид записи реестра: `Copy`, строится в `const`-контексте, строки и списки
+//!   — `&'static`, поэтому `pattern: "Rc"` и `scope: &["src/**"]` пишутся литералами;
+//! - [`MeasureBuf`] — вид разобранной проекции: владеет строками, потому что их читают из
+//!   файла. Его читают макрос, калитка и ручки ослабления.
+//!
+//! Мост между ними — проекция: [`MeasureOf::kind`] и [`MeasureOf::params`] у любого вида, а
+//! [`MeasureBuf::parse`] — обратный разбор с проверкой параметров. Новая мера добавляется
+//! вариантом здесь, строкой в [`SCHEMA`](crate::SCHEMA), ветками `to_values` и `assemble`,
+//! веткой проверки в `check.rs` и веткой `loosened_by`.
 
-/// Что измеряет правило. `Copy` и конструируется в `const`-контексте записей реестра.
+use crate::glob::Scope;
+use crate::params::{self, MeasureSchema, Value};
+use crate::pattern::Pattern;
+use std::fmt::Debug;
+
+/// Как мера хранит свои строки и списки.
+pub trait Storage {
+    /// Строка.
+    type Str: AsRef<str> + Clone + Debug + PartialEq + Eq;
+    /// Список строк.
+    type List: AsRef<[Self::Str]> + Clone + Debug + PartialEq + Eq;
+}
+
+/// Хранение записи реестра: ссылки `'static`, мера остаётся `Copy` и строится в `const`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Measure {
+pub struct Static;
+
+/// Хранение разобранной проекции: мера владеет строками.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Owned;
+
+impl Storage for Static {
+    type Str = &'static str;
+    type List = &'static [&'static str];
+}
+
+impl Storage for Owned {
+    type Str = String;
+    type List = Vec<String>;
+}
+
+/// Что измеряет правило. Вид записи реестра — [`Measure`], вид разобранной проекции —
+/// [`MeasureBuf`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeasureOf<S: Storage> {
     /// Production-строки файла не выше `limit`; тестовый файл целиком — не выше `test_limit`.
     FileLines {
         /// Предел production-строк обычного файла.
@@ -21,94 +65,145 @@ pub enum Measure {
         /// Наибольшее допустимое число объявлений.
         max: usize,
     },
+    /// Шаблон лексем запрещён вне комментариев и строк в файлах области. Мера файла — число
+    /// вхождений: известный долг записывается числом. Синтаксис шаблона — в `pattern.rs`,
+    /// области — в `glob.rs`.
+    ForbiddenPattern {
+        /// Шаблон лексем, например `std::env::var` или `Rc`.
+        pattern: S::Str,
+        /// Шаблоны путей от корня крейта; `!` в начале — исключение.
+        scope: S::List,
+        /// Не искать в тестовом коде (по определению лексера: `#[cfg(test)]`, `tests/`, …).
+        production_only: bool,
+    },
 }
 
-impl Measure {
+/// Мера в виде записи реестра.
+pub type Measure = MeasureOf<Static>;
+
+/// Мера в виде разобранной проекции.
+pub type MeasureBuf = MeasureOf<Owned>;
+
+impl<S: Storage> MeasureOf<S> {
+    /// Строка схемы меры; единственное место, где вариант назван именем проекции.
+    pub(crate) const fn schema(&self) -> &'static MeasureSchema {
+        match self {
+            MeasureOf::FileLines { .. } => &params::FILE_LINES,
+            MeasureOf::NoModRs => &params::NO_MOD_RS,
+            MeasureOf::NoPartFiles => &params::NO_PART_FILES,
+            MeasureOf::TestLocality => &params::TEST_LOCALITY,
+            MeasureOf::PubModCount { .. } => &params::PUB_MOD_COUNT,
+            MeasureOf::ForbiddenPattern { .. } => &params::FORBIDDEN_PATTERN,
+        }
+    }
+
     /// Имя меры в проекции: `file-lines`, `no-mod-rs`, `no-part-files`, `test-locality`,
-    /// `pub-mod-count`.
+    /// `pub-mod-count`, `forbidden-pattern`.
     pub const fn kind(&self) -> &'static str {
-        match self {
-            Measure::FileLines { .. } => "file-lines",
-            Measure::NoModRs => "no-mod-rs",
-            Measure::NoPartFiles => "no-part-files",
-            Measure::TestLocality => "test-locality",
-            Measure::PubModCount { .. } => "pub-mod-count",
-        }
+        self.schema().kind
     }
 
-    /// Параметры в формате проекции: `limit=500,test_limit=1000`, `max=22`; у мер без
-    /// параметров — пустая строка.
-    pub fn params(&self) -> String {
+    /// Значения параметров в порядке схемы.
+    pub(crate) fn to_values(&self) -> Vec<Value> {
         match self {
-            Measure::FileLines { limit, test_limit } => {
-                format!("limit={limit},test_limit={test_limit}")
+            MeasureOf::FileLines { limit, test_limit } => {
+                vec![Value::Num(*limit), Value::Num(*test_limit)]
             }
-            Measure::PubModCount { max } => format!("max={max}"),
-            Measure::NoModRs | Measure::NoPartFiles | Measure::TestLocality => String::new(),
+            MeasureOf::NoModRs | MeasureOf::NoPartFiles | MeasureOf::TestLocality => Vec::new(),
+            MeasureOf::PubModCount { max } => vec![Value::Num(*max)],
+            MeasureOf::ForbiddenPattern {
+                pattern,
+                scope,
+                production_only,
+            } => vec![
+                Value::Text(pattern.as_ref().to_owned()),
+                Value::List(
+                    scope
+                        .as_ref()
+                        .iter()
+                        .map(|g| g.as_ref().to_owned())
+                        .collect(),
+                ),
+                Value::Flag(*production_only),
+            ],
         }
     }
 
+    /// Область меры — шаблоны путей в том виде, как они записаны (`!` в начале — исключение);
+    /// `None` у мер без области. Калитка называет область в отказе о правиле, которое не
+    /// выбирает ни одного файла.
+    pub fn scope(&self) -> Option<Vec<&str>> {
+        match self {
+            MeasureOf::ForbiddenPattern { scope, .. } => {
+                Some(scope.as_ref().iter().map(AsRef::as_ref).collect())
+            }
+            MeasureOf::FileLines { .. }
+            | MeasureOf::NoModRs
+            | MeasureOf::NoPartFiles
+            | MeasureOf::TestLocality
+            | MeasureOf::PubModCount { .. } => None,
+        }
+    }
+
+    /// Параметры в формате проекции: `limit=500,test_limit=1000`, `max=22`,
+    /// `pattern=Rc,scope=src/**,production_only=true`; у мер без параметров — пустая строка.
+    pub fn params(&self) -> String {
+        self.schema().render(&self.to_values())
+    }
+
+    /// Разобранный вид меры: тот же путь, что у записи реестра через проекцию в макрос. Ошибка —
+    /// негодные параметры (шаблон, область).
+    pub fn to_buf(&self) -> Result<MeasureBuf, String> {
+        MeasureBuf::parse(self.kind(), &self.params())
+    }
+}
+
+impl MeasureOf<Owned> {
     /// Разбор имени меры и её параметров. Строго: неизвестное имя, неизвестный, повторный или
-    /// пропущенный ключ, нецифровое значение и лишние параметры — ошибка.
-    pub fn parse(kind: &str, params: &str) -> Result<Measure, String> {
-        match kind {
-            "file-lines" => {
-                let v = parse_params(params, &["limit", "test_limit"])?;
-                Ok(Measure::FileLines {
-                    limit: v[0],
-                    test_limit: v[1],
+    /// пропущенный ключ, значение не своего типа, лишние параметры, негодный шаблон или область —
+    /// ошибка. Ошибка о шаблоне или области называет параметр.
+    pub fn parse(kind: &str, params: &str) -> Result<MeasureBuf, String> {
+        let schema =
+            MeasureSchema::by_kind(kind).ok_or_else(|| format!("unknown measure `{kind}`"))?;
+        let measure = Self::assemble(schema, schema.parse(params)?)?;
+        measure.validate()?;
+        Ok(measure)
+    }
+
+    /// Собирает меру из значений в порядке схемы.
+    fn assemble(schema: &MeasureSchema, values: Vec<Value>) -> Result<MeasureBuf, String> {
+        match (schema.kind, values.as_slice()) {
+            ("file-lines", [Value::Num(limit), Value::Num(test_limit)]) => {
+                Ok(MeasureOf::FileLines {
+                    limit: *limit,
+                    test_limit: *test_limit,
                 })
             }
-            "pub-mod-count" => Ok(Measure::PubModCount {
-                max: parse_params(params, &["max"])?[0],
+            ("no-mod-rs", []) => Ok(MeasureOf::NoModRs),
+            ("no-part-files", []) => Ok(MeasureOf::NoPartFiles),
+            ("test-locality", []) => Ok(MeasureOf::TestLocality),
+            ("pub-mod-count", [Value::Num(max)]) => Ok(MeasureOf::PubModCount { max: *max }),
+            (
+                "forbidden-pattern",
+                [Value::Text(pattern), Value::List(scope), Value::Flag(production_only)],
+            ) => Ok(MeasureOf::ForbiddenPattern {
+                pattern: pattern.clone(),
+                scope: scope.clone(),
+                production_only: *production_only,
             }),
-            "no-mod-rs" => no_params(params).map(|()| Measure::NoModRs),
-            "no-part-files" => no_params(params).map(|()| Measure::NoPartFiles),
-            "test-locality" => no_params(params).map(|()| Measure::TestLocality),
-            other => Err(format!("unknown measure `{other}`")),
+            (kind, _) => Err(format!(
+                "measure `{kind}` cannot be built from its parameters: the schema and the measure disagree"
+            )),
         }
     }
-}
 
-fn no_params(params: &str) -> Result<(), String> {
-    if params.is_empty() {
+    /// Проверка параметров, которую не выразить типом: шаблон лексем и область разбираются.
+    /// Проверяет и разбор проекции, и проверка крейта — правило, собранное руками, не обходит её.
+    pub fn validate(&self) -> Result<(), String> {
+        if let MeasureOf::ForbiddenPattern { pattern, scope, .. } = self {
+            Pattern::parse(pattern).map_err(|e| format!("parameter `pattern`: {e}"))?;
+            Scope::parse(scope).map_err(|e| format!("parameter `scope`: {e}"))?;
+        }
         Ok(())
-    } else {
-        Err(format!("unexpected parameters `{params}`"))
     }
-}
-
-/// Значения параметров в порядке `keys`; порядок в тексте любой, но канонический вывод — как в
-/// `keys`.
-fn parse_params(params: &str, keys: &[&str]) -> Result<Vec<usize>, String> {
-    let mut values: Vec<Option<usize>> = vec![None; keys.len()];
-    for part in params.split(',') {
-        let (key, value) = part
-            .split_once('=')
-            .ok_or_else(|| format!("parameter `{part}` is not `key=value`"))?;
-        let slot = keys
-            .iter()
-            .position(|k| *k == key)
-            .ok_or_else(|| format!("unknown parameter `{key}`"))?;
-        if values[slot].is_some() {
-            return Err(format!("duplicate parameter `{key}`"));
-        }
-        values[slot] = Some(parse_number(key, value)?);
-    }
-    keys.iter()
-        .zip(values)
-        .map(|(key, value)| value.ok_or_else(|| format!("missing parameter `{key}`")))
-        .collect()
-}
-
-/// Каноническое десятичное число: только цифры, без ведущих нулей (кроме самого `0`).
-pub(crate) fn parse_number(what: &str, text: &str) -> Result<usize, String> {
-    let canonical = !text.is_empty()
-        && text.bytes().all(|b| b.is_ascii_digit())
-        && (text == "0" || !text.starts_with('0'));
-    if !canonical {
-        return Err(format!("`{what}` is not a canonical number: `{text}`"));
-    }
-    text.parse()
-        .map_err(|_| format!("`{what}` is out of range: `{text}`"))
 }

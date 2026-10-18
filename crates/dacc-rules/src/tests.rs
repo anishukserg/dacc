@@ -4,10 +4,10 @@
 use crate::scan::analyze;
 use crate::{
     is_test_file, parse_allow, parse_rules, production_lines, render_allow, render_rules,
-    AllowEntry, Measure, Rule, PROJECTION_HEADER,
+    AllowEntry, Measure, MeasureBuf, MeasureSchema, Rule, PROJECTION_HEADER,
 };
 
-const ALL: [Measure; 5] = [
+const ALL: [Measure; 6] = [
     Measure::FileLines {
         limit: 500,
         test_limit: 1000,
@@ -16,7 +16,17 @@ const ALL: [Measure; 5] = [
     Measure::NoPartFiles,
     Measure::TestLocality,
     Measure::PubModCount { max: 22 },
+    Measure::ForbiddenPattern {
+        pattern: "std::env::var",
+        scope: &["src/**", "!src/gen/**"],
+        production_only: true,
+    },
 ];
+
+/// Мера, прошедшая через проекцию: так её видят макрос и калитка.
+fn buf(measure: Measure) -> MeasureBuf {
+    measure.to_buf().expect("the sample measure is valid")
+}
 
 // --- Measure ---
 
@@ -30,7 +40,8 @@ fn kinds_are_the_projection_names() {
             "no-mod-rs",
             "no-part-files",
             "test-locality",
-            "pub-mod-count"
+            "pub-mod-count",
+            "forbidden-pattern"
         ]
     );
 }
@@ -38,11 +49,68 @@ fn kinds_are_the_projection_names() {
 #[test]
 fn every_measure_round_trips_through_kind_and_params() {
     for m in ALL {
-        assert_eq!(Measure::parse(m.kind(), &m.params()), Ok(m), "{m:?}");
+        let parsed = MeasureBuf::parse(m.kind(), &m.params());
+        assert_eq!(parsed, m.to_buf(), "{m:?}");
+        assert!(parsed.is_ok(), "{m:?}");
     }
     assert_eq!(ALL[0].params(), "limit=500,test_limit=1000");
     assert_eq!(ALL[4].params(), "max=22");
     assert_eq!(ALL[1].params(), "");
+    assert_eq!(
+        ALL[5].params(),
+        "pattern=std::env::var,scope=src/**;!src/gen/**,production_only=true"
+    );
+}
+
+/// Каждая мера описана схемой: имя, имя варианта и ключи с типами в том же порядке, в каком
+/// мера их выводит.
+#[test]
+fn every_measure_agrees_with_its_schema() {
+    for m in ALL {
+        let schema = MeasureSchema::by_kind(m.kind()).expect("a schema row");
+        assert_eq!(m.schema(), schema, "{m:?}");
+        assert_eq!(schema.params.len(), m.to_values().len(), "{m:?}");
+        assert_eq!(schema.render(&m.to_values()), m.params(), "{m:?}");
+        let variant = format!("{m:?}");
+        assert!(
+            variant.starts_with(schema.variant),
+            "{variant} vs {}",
+            schema.variant
+        );
+    }
+}
+
+/// Область есть только у мер с областью: шаблоны как записаны, исключения с `!`.
+#[test]
+fn only_measures_with_a_scope_name_one() {
+    assert_eq!(ALL[5].scope(), Some(vec!["src/**", "!src/gen/**"]));
+    assert_eq!(buf(ALL[5]).scope(), Some(vec!["src/**", "!src/gen/**"]));
+    for m in &ALL[..5] {
+        assert_eq!(m.scope(), None, "{m:?}");
+    }
+}
+
+/// Мера с параметрами `Copy` и строится в `const`; разобранная мера владеет своими строками.
+#[test]
+fn the_registry_form_is_copy_and_the_parsed_form_owns_its_text() {
+    fn copy<T: Copy>(_: T) {}
+    copy(ALL[5]);
+    const F: Measure = Measure::ForbiddenPattern {
+        pattern: "Rc",
+        scope: &["src/**"],
+        production_only: false,
+    };
+    const K: &str = F.kind();
+    assert_eq!(K, "forbidden-pattern");
+    let owned = buf(F);
+    assert_eq!(
+        owned,
+        MeasureBuf::ForbiddenPattern {
+            pattern: "Rc".to_owned(),
+            scope: vec!["src/**".to_owned()],
+            production_only: false,
+        }
+    );
 }
 
 #[test]
@@ -58,11 +126,21 @@ fn measure_is_const_constructible() {
 #[test]
 fn params_may_come_in_any_order() {
     assert_eq!(
-        Measure::parse("file-lines", "test_limit=9,limit=3"),
-        Ok(Measure::FileLines {
+        MeasureBuf::parse("file-lines", "test_limit=9,limit=3"),
+        Ok(MeasureBuf::FileLines {
             limit: 3,
             test_limit: 9
         })
+    );
+    assert_eq!(
+        MeasureBuf::parse(
+            "forbidden-pattern",
+            "production_only=false,scope=src/**,pattern=Rc"
+        ),
+        MeasureBuf::parse(
+            "forbidden-pattern",
+            "pattern=Rc,scope=src/**,production_only=false"
+        )
     );
 }
 
@@ -83,8 +161,43 @@ fn malformed_measures_are_rejected() {
         ("pub-mod-count", "max=99999999999999999999999"),
         ("no-mod-rs", "max=1"),
         ("test-locality", "x"),
+        ("forbidden-pattern", ""),
+        ("forbidden-pattern", "pattern=Rc,scope=src/**"),
+        (
+            "forbidden-pattern",
+            "pattern=Rc,scope=src/**,production_only=yes",
+        ),
+        (
+            "forbidden-pattern",
+            "pattern=Rc,scope=src/**,production_only=true,x=1",
+        ),
     ] {
-        assert!(Measure::parse(kind, params).is_err(), "{kind} {params}");
+        assert!(MeasureBuf::parse(kind, params).is_err(), "{kind} {params}");
+    }
+}
+
+/// Негодный шаблон или область отвергаются там же, где разбирается проекция, и ошибка называет
+/// параметр.
+#[test]
+fn a_bad_pattern_or_scope_is_refused_by_name() {
+    let with = |pattern: &str, scope: &str| {
+        MeasureBuf::parse(
+            "forbidden-pattern",
+            &format!("pattern={pattern},scope={scope},production_only=true"),
+        )
+    };
+    assert!(with("Rc", "src/**").is_ok());
+    for (pattern, scope, reason) in [
+        ("", "src/**", "parameter `pattern`"),
+        ("\"open", "src/**", "parameter `pattern`"),
+        ("42", "src/**", "parameter `pattern`"),
+        ("Rc", "", "parameter `scope`"),
+        ("Rc", "!src/**", "no include glob"),
+        ("Rc", "src/a b", "parameter `scope`"),
+        ("Rc", "src/**;/abs", "parameter `scope`"),
+    ] {
+        let err = with(pattern, scope).expect_err(&format!("{pattern} {scope}"));
+        assert!(err.contains(reason), "{pattern} {scope}: {err}");
     }
 }
 
@@ -97,12 +210,13 @@ fn sample_rules() -> Vec<Rule> {
         "r-no-part",
         "r-locality",
         "r-pub-mod",
+        "r-env",
     ]
     .iter()
     .zip(ALL)
     .map(|(id, measure)| Rule {
         id: (*id).to_owned(),
-        measure,
+        measure: buf(measure),
     })
     .collect()
 }
@@ -118,9 +232,42 @@ fn rules_render_matches_the_spec_and_round_trips() {
         Some("r-file-size\tfile-lines\tlimit=500,test_limit=1000")
     );
     assert_eq!(lines.next(), Some("r-no-mod-rs\tno-mod-rs"));
-    assert!(text.ends_with("r-pub-mod\tpub-mod-count\tmax=22\n"));
+    assert!(text.ends_with(
+        "r-env\tforbidden-pattern\tpattern=std::env::var,scope=src/**;!src/gen/**,production_only=true\n"
+    ));
     assert_eq!(parse_rules(&text), Ok(rules));
     assert_eq!(parse_rules(&render_rules(&[])), Ok(Vec::new()));
+}
+
+/// Шаблон с табуляцией, переводом строки и запятой остаётся одной строкой TSV и читается
+/// обратно тем же.
+#[test]
+fn an_escaped_pattern_keeps_the_projection_one_line_per_rule() {
+    let rules = vec![Rule {
+        id: "r-odd".to_owned(),
+        measure: MeasureBuf::ForbiddenPattern {
+            pattern: "Foo<A,\tB>\n::new".to_owned(),
+            scope: vec!["src/**".to_owned()],
+            production_only: false,
+        },
+    }];
+    let text = render_rules(&rules);
+    assert_eq!(text.lines().count(), 2, "{text:?}");
+    assert_eq!(text.lines().nth(1).map(|l| l.split('\t').count()), Some(3));
+    assert!(text.contains("pattern=Foo<A\\,\\tB>\\n::new"), "{text:?}");
+    assert_eq!(parse_rules(&text), Ok(rules));
+}
+
+/// Проекция, порождённая прежним инструментом, читается и выводится без единого байта различия:
+/// формат расширен, а не сменён.
+#[test]
+fn a_projection_written_before_the_extension_round_trips_byte_for_byte() {
+    let old = format!(
+        "{PROJECTION_HEADER}\nr-file-size\tfile-lines\tlimit=500,test_limit=500\nr-no-part-files\tno-part-files\nr-pub\tpub-mod-count\tmax=22\n"
+    );
+    let rules = parse_rules(&old).expect("an old projection parses");
+    assert_eq!(rules.len(), 3);
+    assert_eq!(render_rules(&rules), old);
 }
 
 #[test]
@@ -133,6 +280,8 @@ fn rules_reject_bad_lines_with_the_line_number() {
         ("r a\tno-mod-rs\n", "invalid rule id"),
         ("\tno-mod-rs\n", "invalid rule id"),
         ("r-a\tbogus\n", "unknown measure"),
+        ("r-a\tforbidden-pattern\n", "line 1"),
+        ("r-a\tforbidden-pattern\tpattern=Rc\n", "missing parameter"),
         ("r-a\tno-mod-rs\nr-a\tno-part-files\n", "duplicate rule"),
         ("r-a\tno-mod-rs\n\nr-b\tno-mod-rs\n", "line 2"),
         ("r-a\tfile-lines\tlimit=1\n", "missing parameter"),

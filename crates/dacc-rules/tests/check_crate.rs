@@ -3,46 +3,16 @@
 
 use dacc_rules::{check_crate, AllowEntry, Measure, Rule, Verdict};
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::Path;
 
-/// Крейт-фикстура; каталог удаляется вместе с ней.
-struct Fixture(PathBuf);
-
-impl Fixture {
-    fn new() -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "dacc-rules-fixture-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        Fixture(dir)
-    }
-
-    fn file(&self, rel: &str, text: &str) -> &Self {
-        let path = self.0.join(rel);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-        self
-    }
-
-    fn check(&self, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
-        check_crate(&self.0, Path::new("src/lib.rs"), rules, allow)
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+#[path = "support/fixture.rs"]
+mod fixture;
+use fixture::Fixture;
 
 fn rule(id: &str, measure: Measure) -> Rule {
     Rule {
         id: id.to_owned(),
-        measure,
+        measure: measure.to_buf().expect("the sample measure is valid"),
     }
 }
 

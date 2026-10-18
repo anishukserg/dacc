@@ -28,7 +28,8 @@ pub struct Rule {
 pub struct Known {
     /// Путь файла от корня рабочего пространства.
     pub path: &'static str,
-    /// Записанная мера файла; ноль не выражает долга.
+    /// Записанная мера файла: строки, число объявлений или, у `ForbiddenPattern`, число
+    /// вхождений шаблона; ноль не выражает долга.
     pub measure: usize,
     /// Чем долг погашается.
     pub discharge: DebtDischarge,
