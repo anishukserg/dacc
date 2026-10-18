@@ -13,10 +13,18 @@ const WORK_TRAILER: &str = "Dacc-Work:";
 const SLICE_TRAILER: &str = "Dacc-Slice:";
 
 /// Значения оси подсистем из текста таксономии, в нижнем регистре.
+pub fn subsystem_scopes(taxonomy: &str) -> Vec<String> {
+    subsystem_values(taxonomy)
+        .iter()
+        .map(|value| value.to_lowercase())
+        .collect()
+}
+
+/// Значения оси подсистем из текста таксономии, как они записаны.
 ///
 /// Берётся первое `Subsystem => [ … ]`; упоминание имени без списка, например в
 /// комментарии, пропускается.
-pub fn subsystem_scopes(taxonomy: &str) -> Vec<String> {
+pub fn subsystem_values(taxonomy: &str) -> Vec<String> {
     let mut rest = taxonomy;
     while let Some(at) = rest.find("Subsystem") {
         rest = &rest[at + "Subsystem".len()..];
@@ -31,7 +39,7 @@ pub fn subsystem_scopes(taxonomy: &str) -> Vec<String> {
         };
         return values
             .split(',')
-            .map(|value| value.trim().to_lowercase())
+            .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty())
             .collect();
     }

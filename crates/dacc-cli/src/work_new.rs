@@ -66,8 +66,9 @@ struct OriginArgs {
 /// `cargo dacc work new <w-slug> --slice <s-slug> --title … --outcome …
 /// --taxon … --radius … --origin …`.
 pub fn work_new(words: &[String]) -> Result<u8, crate::work::Refusal> {
-    let spec = WorkSpec::parse(words)?;
+    let mut spec = WorkSpec::parse(words)?;
     let context = crate::work::Context::open()?;
+    spec.taxon = resolve_taxon(&context.repo, &spec.taxon)?;
     crate::work::ensure_no_drift(&context.repo)?;
     let path = context
         .repo
@@ -226,8 +227,7 @@ impl WorkSpec {
         let slice = slice.ok_or_else(|| usage(code::USAGE, "--slice <s-slug> is required"))?;
         let title = title.ok_or_else(|| usage(code::USAGE, "--title is required"))?;
         let outcome = outcome.ok_or_else(|| usage(code::USAGE, "--outcome is required"))?;
-        let taxon =
-            normalize_taxon(&taxon.ok_or_else(|| usage(code::USAGE, "--taxon is required"))?)?;
+        let taxon = taxon.ok_or_else(|| usage(code::USAGE, "--taxon is required"))?;
         let radius =
             normalize_radius(&radius.ok_or_else(|| usage(code::USAGE, "--radius is required"))?)?;
         let origin = parse_origin(
@@ -408,21 +408,27 @@ fn parse_origin(
     }
 }
 
-fn normalize_taxon(value: &str) -> Result<String, crate::work::Refusal> {
-    match value {
-        "knowledge" => Ok("Knowledge".to_owned()),
-        "work" => Ok("Work".to_owned()),
-        "access" => Ok("Access".to_owned()),
-        "scan" => Ok("Scan".to_owned()),
-        "cli" => Ok("Cli".to_owned()),
-        "methodology" => Ok("Methodology".to_owned()),
-        other => Err(usage(
-            code::USAGE,
-            format!(
-                "--taxon is a subsystem: knowledge, work, access, scan, cli or methodology, not {other}"
-            ),
-        )),
-    }
+/// Таксон из таксономии проекта (`doc/taxonomy.rs`, ось `Subsystem`): имя
+/// без учёта регистра приводится к записи таксономии; чужое — отказ со
+/// списком допустимых значений.
+fn resolve_taxon(repo: &crate::git::Repo, value: &str) -> Result<String, crate::work::Refusal> {
+    let file = repo.config.taxonomy();
+    let text = fs::read_to_string(repo.root.join(&file))
+        .map_err(|error| usage(code::USAGE, format!("taxonomy {file} not read: {error}")))?;
+    let allowed = crate::message_rules::subsystem_values(&text);
+    allowed
+        .iter()
+        .find(|name| name.eq_ignore_ascii_case(value))
+        .cloned()
+        .ok_or_else(|| {
+            usage(
+                code::USAGE,
+                format!(
+                    "--taxon is a Subsystem of {file}: {}, not {value}",
+                    allowed.join(", ")
+                ),
+            )
+        })
 }
 
 fn normalize_radius(value: &str) -> Result<String, crate::work::Refusal> {

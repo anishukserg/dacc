@@ -113,7 +113,8 @@ fn parses_a_decision_invocation() {
         "adr-2026-005",
     ]))
     .unwrap();
-    assert_eq!(parsed.taxon, "Cli");
+    // Имя таксона сверяется с таксономией проекта позже, при открытии репозитория.
+    assert_eq!(parsed.taxon, "cli");
     assert_eq!(parsed.radius, "Local");
     assert!(matches!(parsed.origin, Origin::Decision(_)));
 }
