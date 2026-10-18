@@ -127,6 +127,7 @@ pub const LOOSENING_UNSTATED: Code = "loosening-unstated";
 // Калитка.
 pub const STEP_FAILED: Code = "step-failed";
 pub const JOURNAL_EXECUTOR: Code = "journal-executor-unknown";
+pub const BOOTSTRAP_UNJUSTIFIED: Code = "bootstrap-unjustified";
 pub const START_ERROR: Code = "start-error";
 
 /// Реестр всех кодов с их смыслом. Каждый код встречается ровно один раз;
@@ -433,6 +434,10 @@ pub const ALL: &[(&str, &str)] = &[
     (
         JOURNAL_EXECUTOR,
         "gate: a new journal event names no executor or one with no admission record",
+    ),
+    (
+        BOOTSTRAP_UNJUSTIFIED,
+        "gate: a new journal event is marked bootstrap, but its commit does not introduce admission_approved_through into a history that never had it",
     ),
     (START_ERROR, "gate: the gate cannot start"),
 ];

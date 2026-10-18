@@ -60,11 +60,21 @@ impl Gate {
         }
         problems.extend(self.self_landed_problems(&events));
         let executors = self.executor_problems(&events);
-        for problem in problems.iter().chain(&executors) {
+        let bootstraps = self.bootstrap_problems(&events);
+        for problem in problems.iter().chain(&executors).chain(&bootstraps) {
             println!("  journal: {problem}");
         }
         if !problems.is_empty() {
             return Err(fail("journal differs from history (decision 15)"));
+        }
+        if !bootstraps.is_empty() {
+            // Пометка начального приземления без оснований (w-admission-bootstrap).
+            return Err(Fail {
+                step: "journal marks a bootstrap landing that the history does not justify"
+                    .to_owned(),
+                refusal: code::BOOTSTRAP_UNJUSTIFIED,
+                exit_code: 1,
+            });
         }
         if !executors.is_empty() {
             // Одна причина — свой код и исправление (w-landing-executor).

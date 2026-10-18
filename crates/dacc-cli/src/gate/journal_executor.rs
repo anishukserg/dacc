@@ -28,15 +28,27 @@ impl Gate {
             return Vec::new();
         }
         let profiles = self.admission_profiles();
+        // Начальное приземление читает права из дерева самого коммита
+        // (w-admission-bootstrap): до коммита записей может не быть совсем.
+        let own = if fresh.iter().any(|event| event.bootstrap) {
+            self.own_profiles()
+        } else {
+            BTreeSet::new()
+        };
         let mut problems = Vec::new();
         for event in fresh {
             let Some(executor) = executor_of(&event.kind) else {
                 continue;
             };
+            let (known, whose) = if event.bootstrap {
+                (&own, "the tree of the bootstrap commit")
+            } else {
+                (&profiles, "the tree before the commit")
+            };
             match executor {
-                Some(name) if profiles.contains(name) => {}
+                Some(name) if known.contains(name) => {}
                 Some(name) => problems.push(format!(
-                    "{}: the executor {name} has no admission record in the tree before the commit",
+                    "{}: the executor {name} has no admission record in {whose}",
                     event.file
                 )),
                 None if exempt(&event.kind) => {}
@@ -51,7 +63,7 @@ impl Gate {
     }
 
     /// Число записей `journal.toml` в опоре; нет опоры или файла — ноль.
-    fn base_entries(&self) -> usize {
+    pub(super) fn base_entries(&self) -> usize {
         let journal = self.config.journal_file();
         git::read(&self.root, &["show", &format!("{}:{journal}", self.base)])
             .and_then(|text| dacc_journal::format::parse_events(&text).ok())
@@ -63,36 +75,47 @@ impl Gate {
     fn admission_profiles(&self) -> BTreeSet<String> {
         let dir = format!("{}/admission/", self.config.doc);
         let object = format!("{}^{{commit}}", self.base);
-        let listing = if git::succeeds(&self.root, &["rev-parse", "--verify", "-q", &object]) {
-            git::read(
-                &self.root,
-                &["ls-tree", "--name-only", &self.base, "--", &dir],
-            )
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|path| path.strip_prefix(&dir))
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-        } else {
-            fs::read_dir(self.tree.join(&dir))
-                .map(|entries| {
-                    entries
-                        .flatten()
-                        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
-        listing
-            .iter()
-            .filter_map(|name| name.strip_suffix(".rs"))
-            .map(str::to_owned)
-            .collect()
+        if !git::succeeds(&self.root, &["rev-parse", "--verify", "-q", &object]) {
+            return self.own_profiles();
+        }
+        let listing = git::read(
+            &self.root,
+            &["ls-tree", "--name-only", &self.base, "--", &dir],
+        )
+        .unwrap_or_default();
+        slugs(
+            listing
+                .lines()
+                .filter_map(|path| path.strip_prefix(&dir))
+                .map(str::to_owned),
+        )
+    }
+
+    /// Профили записей допуска проверяемого дерева.
+    fn own_profiles(&self) -> BTreeSet<String> {
+        let dir = format!("{}/admission/", self.config.doc);
+        let names = fs::read_dir(self.tree.join(dir))
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        slugs(names)
     }
 }
 
+/// Профили по именам файлов записей `<profile>.rs`.
+fn slugs(names: impl IntoIterator<Item = String>) -> BTreeSet<String> {
+    names
+        .into_iter()
+        .filter_map(|name| name.strip_suffix(".rs").map(str::to_owned))
+        .collect()
+}
+
 /// Номер записи `journal.toml#N`; у файла прежнего формата номера нет.
-fn entry_number(event: &Event) -> Option<usize> {
+pub(super) fn entry_number(event: &Event) -> Option<usize> {
     event.file.strip_prefix("journal.toml#")?.parse().ok()
 }
 

@@ -13,6 +13,7 @@
 dacc_rules_macro::check_crate!();
 
 pub mod event;
+mod event_parse;
 pub mod fold;
 pub mod format;
 pub mod proof;

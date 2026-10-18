@@ -38,6 +38,7 @@ mod intake;
 mod level;
 
 pub(crate) use cutoff::resolve as resolve_cutoff;
+pub(crate) use cutoff::KEY as CUTOFF_KEY;
 pub(crate) use grants::unlanded_grant;
 
 use crate::code;

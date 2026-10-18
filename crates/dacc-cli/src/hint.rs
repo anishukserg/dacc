@@ -136,6 +136,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     // Калитка.
     (code::STEP_FAILED, Derive(gate_step)),
     (code::JOURNAL_EXECUTOR, Fix("land the work with cargo dacc work land or work done under a declared profile (dacc.executor or DACC_EXECUTOR) that has doc/admission/<profile>.rs in the commit before")),
+    (code::BOOTSTRAP_UNJUSTIFIED, No("a bootstrap landing is possible once: the landed commit sets admission_approved_through in dacc.toml and no commit of its parent's history ever had that key; land the work again without the mark by a profile that holds the rights in the commit before it")),
     (code::START_ERROR, No("the gate cannot start; the reason names the missing file or tool")),
 ];
 

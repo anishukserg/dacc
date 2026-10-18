@@ -8,6 +8,7 @@
 //! [`scan_args`], [`crate::format::string`], [`crate::record`].
 
 pub(crate) mod admission;
+pub(crate) mod bootstrap;
 mod conformance;
 mod emit;
 mod form;

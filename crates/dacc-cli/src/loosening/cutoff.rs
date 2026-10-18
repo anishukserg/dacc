@@ -10,7 +10,7 @@ use crate::git;
 use std::path::Path;
 
 /// Ключ границы в `dacc.toml`; ручка названа им.
-pub(super) const KEY: &str = "admission_approved_through";
+pub(crate) const KEY: &str = "admission_approved_through";
 
 /// Полный хэш коммита, на который указывает значение; `None` — не разрешается.
 pub(crate) fn resolve(dir: &Path, value: &str) -> Option<String> {

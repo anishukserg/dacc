@@ -14,9 +14,9 @@
 //!   в истории, и дерево без журнала у него равно `tree`; событие, которого в
 //!   истории ещё нет, сверяется с деревом создаваемого коммита.
 
+use crate::event_parse::parse_fields;
 use crate::format::{self, Record};
 pub use crate::proof::Proof;
-use crate::time;
 
 /// Предмет события: единица работы, срез или обязательство, адресуемый slug.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -142,6 +142,11 @@ pub struct Event {
     /// Время в UTC, `ГГГГ-ММ-ДДTЧЧ:ММ:ССZ`.
     pub at: String,
     pub kind: Kind,
+    /// Событие начального приземления (w-admission-bootstrap): права читались
+    /// из дерева самого коммита. Только у gate и landed; прежние события поля не
+    /// несут, и это не ошибка. Признак лежит рядом с видом, а не в нём, чтобы
+    /// не менять вид, который строят и читают другие крейты.
+    pub bootstrap: bool,
 }
 
 impl Event {
@@ -152,18 +157,27 @@ impl Event {
             subject,
             at,
             kind,
+            bootstrap: false,
         }
+    }
+
+    /// То же событие с пометкой начального приземления.
+    #[must_use]
+    pub fn bootstrapped(mut self) -> Event {
+        self.bootstrap = true;
+        self
     }
 
     /// Событие из разобранного файла. Поля проверяются строго: лишнее,
     /// недостающее или неверно записанное поле — ошибка с названием поля.
     pub fn from_record(file: &str, record: &Record) -> Result<Event, String> {
-        let (subject, at, kind) = parse_fields(record)?;
+        let (subject, at, kind, bootstrap) = parse_fields(record)?;
         let event = Event {
             file: file.to_owned(),
             subject,
             at,
             kind,
+            bootstrap,
         };
         if !event.file_matches() {
             return Err(format!(
@@ -177,12 +191,13 @@ impl Event {
     /// Событие из таблицы одной записи журнала (решение 43): события адресуются
     /// позицией, а не именем файла, поэтому имя файла не сверяется.
     pub fn from_entry(record: &Record, index: usize) -> Result<Event, String> {
-        let (subject, at, kind) = parse_fields(record)?;
+        let (subject, at, kind, bootstrap) = parse_fields(record)?;
         Ok(Event {
             file: format!("journal.toml#{index}"),
             subject,
             at,
             kind,
+            bootstrap,
         })
     }
 
@@ -262,6 +277,9 @@ impl Event {
                 fields.push(("reason".to_owned(), reason.clone()));
             }
         }
+        if self.bootstrap {
+            fields.push(("bootstrap".to_owned(), "true".to_owned()));
+        }
         format::render(&fields)
     }
 
@@ -287,193 +305,6 @@ impl Event {
     }
 }
 
-/// Поля события из записи: (subject, at, kind). Имя файла не участвует — его
-/// сверяет `from_record`, а `from_entry` событий одной записи не сверяет.
-fn parse_fields(record: &Record) -> Result<(Subject, String, Kind), String> {
-    let name = record.get("event").ok_or("no event field")?;
-    let (subject_key, own): (&str, &[&str]) = match name {
-        "started" => ("work", &[]),
-        "gate" => (
-            "work",
-            &[
-                "gate", "tree", "verdict", "passed", "total", "skipped", "attacks", "msrv",
-                "executor",
-            ],
-        ),
-        "landed" => (
-            "work",
-            &[
-                "commit",
-                "tree",
-                "evidence",
-                "red_before",
-                "mutation_proof",
-                "anti_vacuum",
-                "executor",
-            ],
-        ),
-        "abandoned" => ("work", &["reason"]),
-        "closed" => ("slice", &[]),
-        // Предмет отмены — предмет отменяемого события: work или slice.
-        "void" => (
-            if record.get("slice").is_some() {
-                "slice"
-            } else {
-                "work"
-            },
-            &["voids", "reason"],
-        ),
-        other => {
-            return Err(format!(
-                "unknown event `{other}`: started, gate, landed, abandoned, closed, void"
-            ))
-        }
-    };
-    for (key, _) in &record.fields {
-        let known = key == "event" || key == "at" || key == subject_key;
-        if !known && !own.contains(&key.as_str()) {
-            return Err(format!("extra field `{key}` on a {name} event"));
-        }
-    }
-
-    let subject_text = record
-        .get(subject_key)
-        .ok_or_else(|| format!("no {subject_key} field on a {name} event"))?;
-    let subject = Subject::parse(subject_text)
-        .filter(|subject| {
-            matches!(
-                (subject, subject_key),
-                (Subject::Work(_), "work") | (Subject::Slice(_), "slice")
-            )
-        })
-        .ok_or_else(|| {
-            let example = if subject_key == "work" {
-                "w-fix-gitignore"
-            } else {
-                "s-versioning"
-            };
-            format!("field {subject_key} is an identifier like {example}, not {subject_text:?}")
-        })?;
-
-    let at = record.get("at").ok_or("no at field")?;
-    if !time::is_timestamp(at) {
-        return Err(format!(
-            "field at is a UTC time like 2026-09-11T03:15:00Z, not {at:?}"
-        ));
-    }
-
-    let required = |key: &str| {
-        record
-            .get(key)
-            .filter(|value| !value.trim().is_empty())
-            .map(str::to_owned)
-            .ok_or_else(|| format!("no non-empty field {key} on a {name} event"))
-    };
-    let number = |key: &str| {
-        let value = required(key)?;
-        value
-            .parse::<usize>()
-            .map_err(|_| format!("field {key} is a non-negative number, not {value:?}"))
-    };
-    let hash = |key: &str| {
-        let value = required(key)?;
-        if is_hash(&value) {
-            Ok(value)
-        } else {
-            Err(format!(
-                "field {key} is a git hash of 40 or 64 lowercase hexadecimal characters"
-            ))
-        }
-    };
-    // Профиль исполнителя необязателен: прежние события его не несут. Но
-    // присутствующий ключ несёт непустое значение без пробелов.
-    let executor = || match record.get("executor") {
-        None => Ok(None),
-        Some(_) => {
-            let value = required("executor")?;
-            if value.trim() == value && !value.contains(char::is_whitespace) {
-                Ok(Some(value))
-            } else {
-                Err(format!(
-                    "field executor is a profile slug without spaces, not {value:?}"
-                ))
-            }
-        }
-    };
-    let kind = match name {
-        "started" => Kind::Started,
-        "gate" => Kind::Gate {
-            gate: required("gate")?,
-            executor: executor()?,
-            tree: hash("tree")?,
-            verdict: match record.get("verdict") {
-                Some(verdict) => GateVerdict::Prose(verdict.to_owned()),
-                None => GateVerdict::Structured {
-                    passed: number("passed")?,
-                    total: number("total")?,
-                    skipped: record.get("skipped").map_or_else(Vec::new, |skipped| {
-                        skipped
-                            .split(',')
-                            .map(str::trim)
-                            .filter(|step| !step.is_empty())
-                            .map(str::to_owned)
-                            .collect()
-                    }),
-                    attacks: number("attacks")?,
-                    msrv: record.get("msrv").map(str::to_owned),
-                },
-            },
-        },
-        "landed" => {
-            let mut proofs = Vec::new();
-            for (key, build) in [
-                ("red_before", Proof::RedBefore as fn(String) -> Proof),
-                ("mutation_proof", Proof::MutationProof),
-                ("anti_vacuum", Proof::AntiVacuum),
-            ] {
-                // Вид без предмета невыразим: присутствующий ключ обязан нести
-                // непустой предмет, иначе отказ с именем поля.
-                if record.get(key).is_some() {
-                    proofs.push(build(required(key)?));
-                }
-            }
-            let evidence = match record.get("evidence") {
-                None => Evidence::Gate,
-                Some("history") => Evidence::History,
-                Some(other) => {
-                    return Err(format!("field evidence is only history, not {other:?}"))
-                }
-            };
-            // `self` — приземление с доказательством калитки в собственном коммите;
-            // у восстановленного из истории коммит назван хэшем.
-            let commit = match record.get("commit") {
-                Some(SELF_COMMIT) if evidence == Evidence::Gate => SELF_COMMIT.to_owned(),
-                Some(SELF_COMMIT) => {
-                    return Err("field commit is self only with the gate evidence".to_owned())
-                }
-                _ => hash("commit")?,
-            };
-            Kind::Landed {
-                commit,
-                tree: hash("tree")?,
-                evidence,
-                proofs,
-                executor: executor()?,
-            }
-        }
-        "abandoned" => Kind::Abandoned {
-            reason: required("reason")?,
-        },
-        "void" => Kind::Void {
-            voids: required("voids")?,
-            reason: required("reason")?,
-        },
-        _ => Kind::Closed,
-    };
-
-    Ok((subject, at.to_owned(), kind))
-}
-
 /// Путь файла события от каталога журнала; `attempt` больше нуля добавляет
 /// суффикс для событий с одинаковым временем.
 pub fn relative_path(subject: &Subject, at: &str, kind: &Kind, attempt: u32) -> String {
@@ -485,13 +316,6 @@ pub fn relative_path(subject: &Subject, at: &str, kind: &Kind, attempt: u32) -> 
     } else {
         format!("{id}/{compact}-{name}-{attempt}.toml")
     }
-}
-
-fn is_hash(text: &str) -> bool {
-    matches!(text.len(), 40 | 64)
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 #[cfg(test)]
@@ -792,6 +616,49 @@ mod tests {
         );
         assert!(!Kind::Started.is_self_landed());
     }
+    /// Пометка начального приземления (работа w-admission-bootstrap): gate и
+    /// landed пишут её плоским полем `bootstrap = "true"` и читают обратно;
+    /// событие без поля читается как прежде; иное значение и пометка на другом
+    /// виде отвергаются.
+    #[test]
+    fn bootstrap_round_trips_and_stays_optional() {
+        let at = "2026-09-11T03:15:00Z".to_owned();
+        let landed = Kind::Landed {
+            commit: TREE.into(),
+            tree: TREE.into(),
+            evidence: Evidence::Gate,
+            proofs: Vec::new(),
+            executor: Some("a-x".into()),
+        };
+        let plain = Event::new(Subject::Work("w-022".to_owned()), at.clone(), landed);
+        assert!(!plain.to_text().contains("bootstrap"));
+        assert!(!event(&plain.file, &plain.to_text()).unwrap().bootstrap);
+        let marked = plain.clone().bootstrapped();
+        let text = marked.to_text();
+        assert!(text.ends_with("bootstrap = \"true\"\n"), "{text}");
+        assert_eq!(event(&marked.file, &text).unwrap(), marked);
+        let gate = Event::new(
+            Subject::Work("w-022".to_owned()),
+            at.clone(),
+            Kind::Gate {
+                gate: "commit".into(),
+                tree: TREE.into(),
+                verdict: GateVerdict::Prose("GATE OK".into()),
+                executor: None,
+            },
+        )
+        .bootstrapped();
+        assert_eq!(event(&gate.file, &gate.to_text()).unwrap(), gate);
+        let wrong = text.replace("bootstrap = \"true\"", "bootstrap = \"yes\"");
+        let error = event(&marked.file, &wrong).unwrap_err();
+        assert!(error.contains("bootstrap"), "{error}");
+        let started = Event::new(Subject::Work("w-022".to_owned()), at, Kind::Started);
+        let extra = format!("{}bootstrap = \"true\"\n", started.to_text());
+        assert!(event(&started.file, &extra)
+            .unwrap_err()
+            .contains("bootstrap"));
+    }
+
     /// Профиль исполнителя (работа w-landing-executor): gate и landed несут
     /// его плоским полем и читают его обратно; прежние события без поля
     /// читаются без правки; пустой или составной профиль отвергается.

@@ -73,6 +73,15 @@ pub(crate) fn rights_in_force(repo: &Repo, at: &str) -> Result<Records, Refusal>
             ));
         }
     }
+    Ok(tree_records(repo, at))
+}
+
+/// Записи каталога `admission/` в дереве `at`, без проверки одобрения выдач.
+/// Права в силе — [`rights_in_force`]; прямое чтение дерева нужно только
+/// начальному приземлению, где права берутся из дерева самого коммита
+/// (`bootstrap`).
+pub(crate) fn tree_records(repo: &Repo, at: &str) -> Records {
+    let root = repo.root.as_path();
     let dir = format!("{}/admission/", repo.config.doc);
     let listing = git::read(root, &["ls-tree", "--name-only", at, "--", &dir]);
     let mut records: Records = listing
@@ -85,7 +94,7 @@ pub(crate) fn rights_in_force(repo: &Repo, at: &str) -> Result<Records, Refusal>
         })
         .collect();
     records.sort();
-    Ok(records)
+    records
 }
 
 /// Вердикт допуска: профиль, идентичность, требуемое право, разрешение и

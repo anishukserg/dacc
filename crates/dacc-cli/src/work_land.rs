@@ -61,7 +61,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
     // Права профиля (w-landing-right-enforced, w-loosen-right): приземление и,
     // для коммита, ослабляющего храповик, право loosen. Проверка стоит до
     // красных прогонов: профиль без права не тратит на них время.
-    let executor = crate::land_rights::check(&context.repo, id, &commit)?;
+    let landing = crate::land_rights::check(&context.repo, id, &commit)?;
     resolve_proofs(&context.repo, &work, &commit, &mut proofs)?;
     let journal = context.repo.config.journal_dir();
     let tree = proof::content_hash(root, &journal, &commit).ok_or_else(|| {
@@ -80,7 +80,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
         )
     })?;
     let area = work.area(id)?;
-    let events = landing_events(&number, stage, tree, verdict, &commit, proofs, &executor);
+    let events = landing_events(&number, stage, tree, verdict, &commit, proofs, &landing);
     let message = message(
         &config::fill(&context.repo.config.subject_landed, area, id),
         &format!("{}\nCommit {}.", work.title, short(&commit)),
@@ -240,8 +240,9 @@ pub(crate) fn resolve_proofs(
 /// События приземления (решение 42): started пишется здесь же, вместе с gate и
 /// landed — церемония не стоит отдельного коммита за started. Работа, начатая
 /// прежним work start, уже несёт started, и второй не пишется. `commit` — хэш
-/// коммита или `self` (ADR-2026-063). `executor` — профиль, чьи права на
-/// приземление проверены: gate и landed называют его (w-landing-executor).
+/// коммита или `self` (ADR-2026-063). `landing` — итог проверки прав: gate и
+/// landed называют профиль (w-landing-executor) и несут пометку начального
+/// приземления (w-admission-bootstrap).
 pub(crate) fn landing_events(
     number: &str,
     stage: Stage,
@@ -249,15 +250,23 @@ pub(crate) fn landing_events(
     verdict: GateVerdict,
     commit: &str,
     proofs: Vec<Proof>,
-    executor: &str,
+    landing: &crate::land_rights::Landing,
 ) -> Vec<Event> {
+    let executor = landing.executor.as_str();
     let at = time::now();
     let subject = || Subject::Work(number.to_owned());
     let mut events = Vec::new();
     if stage == Stage::Planned {
         events.push(Event::new(subject(), at.clone(), Kind::Started));
     }
-    events.push(Event::new(
+    let mark = |event: Event| {
+        if landing.bootstrap {
+            event.bootstrapped()
+        } else {
+            event
+        }
+    };
+    events.push(mark(Event::new(
         subject(),
         at.clone(),
         Kind::Gate {
@@ -266,8 +275,8 @@ pub(crate) fn landing_events(
             verdict,
             executor: Some(executor.to_owned()),
         },
-    ));
-    events.push(Event::new(
+    )));
+    events.push(mark(Event::new(
         subject(),
         at,
         Kind::Landed {
@@ -277,6 +286,6 @@ pub(crate) fn landing_events(
             proofs,
             executor: Some(executor.to_owned()),
         },
-    ));
+    )));
     events
 }

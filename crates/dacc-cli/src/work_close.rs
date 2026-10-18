@@ -42,7 +42,7 @@ pub(crate) enum Autoclose {
     /// Работа не последняя в срезе, среза нет или он уже закрыт.
     NotLast,
     /// Работа последняя и контракт исполняется: коммит несёт это событие.
-    Close(Event),
+    Close(Box<Event>),
     /// Работа последняя, но срез закрыть нельзя: причина отказа.
     Stays(String),
 }
@@ -55,11 +55,11 @@ pub(crate) fn on_landing(context: &Context, landing: &str, slice: Option<&str>) 
         return Autoclose::NotLast;
     };
     match check_closable_landing(context, slice, slice, Some(landing)) {
-        Ok(_) => Autoclose::Close(Event::new(
+        Ok(_) => Autoclose::Close(Box::new(Event::new(
             Subject::Slice(slice.to_owned()),
             time::now(),
             Kind::Closed,
-        )),
+        ))),
         Err(refusal)
             if matches!(
                 refusal.code(),
