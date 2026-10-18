@@ -14,6 +14,9 @@
 // Каждый файл сценариев пользуется своей частью помощников.
 #![allow(dead_code)]
 
+pub mod json;
+pub mod records;
+
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;

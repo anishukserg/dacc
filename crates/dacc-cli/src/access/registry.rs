@@ -1,6 +1,7 @@
 //! Перечень и чтение записей реестра: `ls`, `show`, `refs` и `find` —
 //! ответы из дерева реестра, без обхода каталогов и текстового поиска.
 
+use super::facts::{self, Edge, Reading};
 use super::form::{cap_text, json_string, MAP_LIMIT};
 use super::governed;
 use super::{all_records, record_not_found, records, scan_args};
@@ -8,6 +9,22 @@ use crate::format::Format;
 use crate::work::{refused, stage_text, usage, Context, Refusal};
 use crate::{code, record};
 use std::ffi::OsString;
+
+/// Статус, заголовок и поля записи: у видов с полями (заявка, компонент,
+/// правило) их читает [`facts`], у остальных статус даёт стадия работы по
+/// журналу или статус документа, а полей нет.
+fn reading(context: &Context, kind: &str, id: &str, text: &str) -> Reading {
+    let repo = &context.repo;
+    facts::read(kind, text, &repo.root, &repo.config).unwrap_or_else(|| Reading {
+        status: if kind == "work" {
+            stage_text(context.journal.stage(id)).to_owned()
+        } else {
+            record::doc_status(text).unwrap_or_else(|| "-".to_owned())
+        },
+        title: record::title(text),
+        fields: None,
+    })
+}
 
 pub(super) fn ls(args: &[OsString]) -> Result<u8, Refusal> {
     let scan = scan_args(args, "ls <kind> [--status <status>] [--format json]")?;
@@ -17,7 +34,14 @@ pub(super) fn ls(args: &[OsString]) -> Result<u8, Refusal> {
     let Some((kind_name, dir)) = super::KINDS.iter().find(|(_, dir)| **dir == kind).copied() else {
         return Err(refused(
             code::KIND_UNKNOWN,
-            format!("unknown kind {kind}: expected one of the registry directories"),
+            format!(
+                "unknown kind {kind}: expected one of {}",
+                super::KINDS
+                    .iter()
+                    .map(|(_, dir)| *dir)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         ));
     };
     let context = Context::open()?;
@@ -27,17 +51,13 @@ pub(super) fn ls(args: &[OsString]) -> Result<u8, Refusal> {
         .join(format!("{}/{}", context.repo.config.doc, dir));
     let mut entries: Vec<(String, String, String)> = Vec::new();
     for (id, text) in records(root) {
-        let status = if dir == "work" {
-            stage_text(context.journal.stage(&id)).to_owned()
-        } else {
-            record::doc_status(&text).unwrap_or_else(|| "-".to_owned())
-        };
+        let Reading { status, title, .. } = reading(&context, kind_name, &id, &text);
         let keep = scan
             .status
             .as_deref()
             .is_none_or(|wanted| status.eq_ignore_ascii_case(wanted));
         if keep {
-            entries.push((id, status, record::title(&text)));
+            entries.push((id, status, title));
         }
     }
     match scan.format {
@@ -111,12 +131,11 @@ pub(super) fn show(args: &[OsString]) -> Result<u8, Refusal> {
             if record_id != id {
                 continue;
             }
-            let status = if *dir == "work" {
-                stage_text(context.journal.stage(&id)).to_owned()
-            } else {
-                record::doc_status(&text).unwrap_or_else(|| "-".to_owned())
-            };
-            let title = record::title(&text);
+            let Reading {
+                status,
+                title,
+                fields,
+            } = reading(&context, kind_name, &id, &text);
             match scan.format {
                 Format::Xml => {
                     return Err(usage(
@@ -124,16 +143,25 @@ pub(super) fn show(args: &[OsString]) -> Result<u8, Refusal> {
                         "xml is supported by map and where",
                     ))
                 }
-                Format::Json => println!(
-                    "{{\"schema\": \"dacc-show\", \"kind\": {}, \"id\": {}, \"status\": {}, \"title\": {}, \"text\": {}}}",
-                    json_string(kind_name),
-                    json_string(&id),
-                    json_string(&status),
-                    json_string(&title),
-                    json_string(&text)
-                ),
+                Format::Json => {
+                    // Поля — добавка видов с полями; у остальных форма прежняя.
+                    let fields = fields.as_deref().map_or_else(String::new, |fields| {
+                        format!(", \"fields\": {}", facts::pairs_json(fields))
+                    });
+                    println!(
+                        "{{\"schema\": \"dacc-show\", \"kind\": {}, \"id\": {}, \"status\": {}, \"title\": {}, \"text\": {}{fields}}}",
+                        json_string(kind_name),
+                        json_string(&id),
+                        json_string(&status),
+                        json_string(&title),
+                        json_string(&text)
+                    );
+                }
                 Format::Text => {
                     println!("{kind_name} {id} [{status}] {title}");
+                    if let Some(fields) = &fields {
+                        println!("{}", facts::lines(fields));
+                    }
                     print!("{text}");
                 }
             }
@@ -150,33 +178,39 @@ pub(super) fn refs(args: &[OsString]) -> Result<u8, Refusal> {
         .ok_or_else(|| usage(code::USAGE, "refs <id> [--format json] is required"))?;
     let context = Context::open()?;
     let entries = all_records(&context);
-    let Some((_, _, text)) = entries.iter().find(|(_, record_id, _)| *record_id == id) else {
+    let Some((kind, _, text)) = entries.iter().find(|(_, record_id, _)| *record_id == id) else {
         return Err(record_not_found(&id));
     };
     let ident = id.replace('-', "_");
 
-    let mut outgoing: Vec<(String, String)> = Vec::new();
-    for (module, target) in crate_refs(text) {
+    let mut outgoing: Vec<Edge> = Vec::new();
+    for (module, target) in record::crate_refs(text) {
         if module == "anchor" {
             continue;
         }
         let slug = target.replace('_', "-");
         if slug != id
             && entries.iter().any(|(_, record_id, _)| *record_id == slug)
-            && !outgoing.iter().any(|(_, hit)| *hit == slug)
+            && !outgoing.iter().any(|hit| hit.id == slug)
         {
-            outgoing.push((module.clone(), slug));
+            outgoing.push(Edge::named(&module, &slug));
         }
     }
-    let mut incoming: Vec<(String, String)> = Vec::new();
+    let mut incoming: Vec<Edge> = Vec::new();
     for (kind, record_id, record_text) in &entries {
         if *record_id != id
             && mentions(record_text, &format!("::{ident}"))
-            && !incoming.iter().any(|(_, hit)| hit == record_id)
+            && !incoming.iter().any(|hit| hit.id == *record_id)
         {
-            incoming.push((kind.clone(), record_id.clone()));
+            incoming.push(Edge::named(kind, record_id));
         }
     }
+    // Связи, которых текст записи не называет: член и правила компонента,
+    // компоненты правила.
+    let repo = &context.repo;
+    let (more_out, more_in) = facts::links(kind, text, &entries, &repo.root, &repo.config);
+    outgoing.extend(more_out);
+    incoming.extend(more_in);
 
     let places = governed::places(&context, &id)?;
 
@@ -191,27 +225,9 @@ pub(super) fn refs(args: &[OsString]) -> Result<u8, Refusal> {
             let mut out = String::from("{\"schema\": \"dacc-refs\", \"id\": ");
             out.push_str(&json_string(&id));
             out.push_str(", \"outgoing\": [");
-            for (i, (kind, target)) in outgoing.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                out.push_str(&format!(
-                    "{{\"kind\": {}, \"id\": {}}}",
-                    json_string(kind),
-                    json_string(target)
-                ));
-            }
+            out.push_str(&facts::edges_json(&outgoing));
             out.push_str("], \"incoming\": [");
-            for (i, (kind, source)) in incoming.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                out.push_str(&format!(
-                    "{{\"kind\": {}, \"id\": {}}}",
-                    json_string(kind),
-                    json_string(source)
-                ));
-            }
+            out.push_str(&facts::edges_json(&incoming));
             out.push_str("], \"code\": [");
             for (i, (file, line)) in places.iter().enumerate() {
                 if i > 0 {
@@ -230,11 +246,11 @@ pub(super) fn refs(args: &[OsString]) -> Result<u8, Refusal> {
             if outgoing.is_empty() && incoming.is_empty() && places.is_empty() {
                 println!("no references");
             }
-            for (kind, target) in &outgoing {
-                println!("  -> {kind} {target}");
+            for edge in &outgoing {
+                println!("  -> {edge}");
             }
-            for (kind, source) in &incoming {
-                println!("  <- {kind} {source}");
+            for edge in &incoming {
+                println!("  <- {edge}");
             }
             for (file, line) in &places {
                 println!("  <- code {file}:{line}");
@@ -250,24 +266,6 @@ fn mentions(text: &str, needle: &str) -> bool {
     record::strip_comments(text).contains(needle)
 }
 
-/// Ссылки вида `crate::модуль::идентификатор` в тексте записи.
-fn crate_refs(text: &str) -> Vec<(String, String)> {
-    let text = record::strip_comments(text);
-    let mut out = Vec::new();
-    for segment in text.split("crate::").skip(1) {
-        let end = segment
-            .find([',', ')', '\n', '"', ' '])
-            .unwrap_or(segment.len());
-        let mut parts = segment[..end].split("::");
-        if let (Some(module), Some(ident), None) = (parts.next(), parts.next(), parts.next()) {
-            if !module.is_empty() && !ident.is_empty() {
-                out.push((module.to_owned(), ident.to_owned()));
-            }
-        }
-    }
-    out
-}
-
 pub(super) fn find(args: &[OsString]) -> Result<u8, Refusal> {
     let scan = scan_args(args, "find <text> [--format json]")?;
     let query = scan
@@ -276,8 +274,11 @@ pub(super) fn find(args: &[OsString]) -> Result<u8, Refusal> {
         .to_lowercase();
     let context = Context::open()?;
     let mut matches: Vec<(String, String, String)> = Vec::new();
+    let repo = &context.repo;
     for (kind, id, text) in all_records(&context) {
-        let title = record::title(&text);
+        // Заявке, компоненту и правилу заголовок даёт чтение полей.
+        let title = facts::read(&kind, &text, &repo.root, &repo.config)
+            .map_or_else(|| record::title(&text), |reading| reading.title);
         if id.to_lowercase().contains(&query)
             || title.to_lowercase().contains(&query)
             || text.to_lowercase().contains(&query)

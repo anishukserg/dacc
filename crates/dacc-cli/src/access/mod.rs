@@ -11,6 +11,7 @@ pub(crate) mod admission;
 pub(crate) mod bootstrap;
 mod conformance;
 mod emit;
+mod facts;
 mod form;
 mod governed;
 mod help;
@@ -243,6 +244,9 @@ pub(super) const KINDS: &[(&str, &str)] = &[
     ("admission", "admission"),
     ("decision", "adr"),
     ("specification", "rfc"),
+    ("intake", "intake"),
+    ("component", "component"),
+    ("rule", "rule"),
 ];
 
 /// Файлы записей каталога: имя файла без расширения — slug, текст — запись.

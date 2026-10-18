@@ -76,6 +76,29 @@ fn workspace(check: bool) -> Result<u8, Refusal> {
     Ok(0)
 }
 
+/// Слова через запятую, перенесённые по ширине строки с отступом `indent`.
+fn wrap(words: &[&str], indent: &str, width: usize) -> String {
+    let mut lines = vec![indent.to_owned()];
+    for (index, word) in words.iter().enumerate() {
+        let token = if index + 1 == words.len() {
+            (*word).to_owned()
+        } else {
+            format!("{word},")
+        };
+        let current = lines.last_mut().expect("строка есть всегда");
+        let started = current.len() > indent.len();
+        if started && current.len() + 1 + token.len() > width {
+            lines.push(format!("{indent}{token}"));
+        } else {
+            if started {
+                current.push(' ');
+            }
+            current.push_str(&token);
+        }
+    }
+    lines.join("\n")
+}
+
 /// Текст директивы агентов: навигация, ритуалы и что отвечают команды.
 /// Правила коммитов продукта берутся из настройки, а не повторяются руками.
 pub(crate) fn directives(config: &crate::config::Config) -> String {
@@ -90,8 +113,20 @@ pub(crate) fn directives(config: &crate::config::Config) -> String {
          - `cargo dacc map [--format json]` — the registry map: thrusts, slices,\n\
          \x20 works with journal states, and counters.\n\
          - `cargo dacc where --file <path> [--format json]` — a place in code: its\n\
-         \x20 `#[doc_anchor]` markup, the documents citing it, the related works.\n\
-         - `cargo dacc work state [<w-slug>]` and `cargo dacc metrics` — work states\n\
+         \x20 `#[doc_anchor]` markup, the documents citing it, the related works.\n",
+    );
+    // Виды `ls` берутся из таблицы видов: новый вид попадает в директиву сам.
+    let kinds: Vec<&str> = super::KINDS.iter().map(|(_, dir)| *dir).collect();
+    out.push_str(&format!(
+        "- `cargo dacc ls <kind> [--status <status>]`, `show <id>`, `refs <id>` and\n\
+         \x20 `find <text>` — a record of the registry, not a search of the tree: a\n\
+         \x20 kind listed with statuses, a record with its fields, its links in and\n\
+         \x20 out, a search over records; `--format json` on each. Kinds of `ls`:\n\
+         {}.\n",
+        wrap(&kinds, "  ", 76)
+    ));
+    out.push_str(
+        "- `cargo dacc work state [<w-slug>]` and `cargo dacc metrics` — work states\n\
          \x20 and counters from the journal fold.\n\
          - Do not navigate the registry with find, grep or ls; ripgrep is allowed\n\
          \x20 for sources only.\n\n\

@@ -69,6 +69,17 @@ fn members(tree: &Path, config: &Config) -> Option<Vec<Member>> {
     )
 }
 
+/// Имя пакета члена по идентификатору из записи компонента
+/// (`crate::workspace::dacc_cli` — `dacc_cli`): имя берётся из снимка, потому
+/// что дефис и подчёркивание в идентификаторе не различаются. Нет снимка или
+/// члена в нём — `None`.
+pub(super) fn member_name(tree: &Path, config: &Config, ident: &str) -> Option<String> {
+    members(tree, config)?
+        .into_iter()
+        .map(|member| member.name)
+        .find(|name| name.replace('-', "_") == ident)
+}
+
 /// Каталоги членов рабочего пространства от корня дерева; пусто, когда снимка
 /// нет. Корневой крейт (`.`) представлен своим `src`: корень дерева содержит и
 /// чужие каталоги.
@@ -107,7 +118,7 @@ fn member_of<'a>(members: &'a [Member], file: &str) -> Option<&'a Member> {
 }
 
 /// Имя из `taxon!(<kind>, X)`.
-fn taxon_name(value: &str, kind: &str) -> Option<String> {
+pub(super) fn taxon_name(value: &str, kind: &str) -> Option<String> {
     let marker = format!("taxon!({kind}, ");
     let after = &value[value.find(&marker)? + marker.len()..];
     let name = after[..after.find(')')?].trim();
@@ -115,7 +126,7 @@ fn taxon_name(value: &str, kind: &str) -> Option<String> {
 }
 
 /// Вход правил компонента: `macro` или `exempt (причина)`.
-fn rules_entry(value: &str) -> String {
+pub(super) fn rules_entry(value: &str) -> String {
     let flat = record::flat(value);
     if flat.contains("Exempt") {
         match record::string_literal(value) {

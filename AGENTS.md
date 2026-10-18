@@ -12,6 +12,12 @@ this file is fresh. Do not edit it by hand — the generator is the source.
   works with journal states, and counters.
 - `cargo dacc where --file <path> [--format json]` — a place in code: its
   `#[doc_anchor]` markup, the documents citing it, the related works.
+- `cargo dacc ls <kind> [--status <status>]`, `show <id>`, `refs <id>` and
+  `find <text>` — a record of the registry, not a search of the tree: a
+  kind listed with statuses, a record with its fields, its links in and
+  out, a search over records; `--format json` on each. Kinds of `ls`:
+  thrust, slice, work, obligation, limitation, upgrade, invariant, review,
+  guarantee, level, admission, adr, rfc, intake, component, rule.
 - `cargo dacc work state [<w-slug>]` and `cargo dacc metrics` — work states
   and counters from the journal fold.
 - Do not navigate the registry with find, grep or ls; ripgrep is allowed

@@ -158,7 +158,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         "<kind> [--status <status>] [--format json]",
         false,
         Cost::Registry,
-        "one registry directory with the status of every record",
+        "one registry directory with the status of every record: the outcome of an intake, the rules entry of a component, the debt of a rule",
         access::run_ls,
     ),
     command(
@@ -166,7 +166,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         "<id> [--format json]",
         false,
         Cost::Registry,
-        "one registry record",
+        "one registry record; an intake, a component and a rule also by their fields",
         access::run_show,
     ),
     command(
@@ -174,7 +174,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         "<id> [--format json]",
         false,
         Cost::Registry,
-        "the links of a record and the records linking to it",
+        "the links of a record and the records linking to it, with the member and rules of a component",
         access::run_refs,
     ),
     command(

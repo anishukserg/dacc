@@ -195,6 +195,89 @@ pub(crate) fn obligation_ref(value: &str) -> Option<String> {
     slug_of(value[start..end].trim().trim_end_matches(','))
 }
 
+/// Ссылки вида `crate::модуль::идентификатор` в тексте записи без
+/// комментариев — в порядке появления. Модуль и идентификатор остаются так,
+/// как записаны (`adr`, `adr_2026_040`).
+pub(crate) fn crate_refs(text: &str) -> Vec<(String, String)> {
+    let text = strip_comments(text);
+    let mut out = Vec::new();
+    for segment in text.split("crate::").skip(1) {
+        let end = segment
+            .find([',', ')', '\n', '"', ' '])
+            .unwrap_or(segment.len());
+        let mut parts = segment[..end].split("::");
+        if let (Some(module), Some(ident), None) = (parts.next(), parts.next(), parts.next()) {
+            if !module.is_empty() && !ident.is_empty() {
+                out.push((module.to_owned(), ident.to_owned()));
+            }
+        }
+    }
+    out
+}
+
+/// Имя варианта в значении поля: последний сегмент пути до скобки —
+/// `IntakeOutcome::Answered { … }` — `Answered`, `IntakeKind::Request` —
+/// `Request`.
+pub(crate) fn variant_name(value: &str) -> String {
+    let head = value.split(['(', '{']).next().unwrap_or("");
+    head.rsplit("::").next().unwrap_or("").trim().to_owned()
+}
+
+/// Вариант со структурными полями: `Measure::Limit { a: 1, b: 2 }` — имя
+/// варианта и его поля тем же разбором, что поля записи. У варианта без
+/// фигурных скобок полей нет.
+pub(crate) fn variant_fields(value: &str) -> (String, Vec<(String, String)>) {
+    let value = value.trim();
+    let fields = match value.find('{') {
+        Some(at) if !value[..at].contains('(') => {
+            let end = value
+                .rfind('}')
+                .filter(|end| *end > at)
+                .unwrap_or(value.len());
+            record_fields(&format!("x({})", &value[at + 1..end]))
+        }
+        _ => Vec::new(),
+    };
+    (variant_name(value), fields)
+}
+
+/// Элементы списка `&[a, b]` по запятым верхнего уровня: строки и вложенные
+/// скобки не делятся. Значение, не являющееся списком, даёт пустой перечень.
+pub(crate) fn list_items(value: &str) -> Vec<String> {
+    let value = value.trim().trim_start_matches('&').trim_start();
+    let Some(inner) = value
+        .strip_prefix('[')
+        .and_then(|rest| rest.trim_end().strip_suffix(']'))
+    else {
+        return Vec::new();
+    };
+    let chars: Vec<char> = inner.chars().collect();
+    let mut items = Vec::new();
+    let (mut start, mut depth, mut i) = (0, 0i32, 0);
+    while i < chars.len() {
+        match chars[i] {
+            '"' => {
+                i = skip_string(&chars, i);
+                continue;
+            }
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ',' if depth == 0 => {
+                items.push(chars[start..i].iter().collect::<String>());
+                start = i + 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    items.push(chars[start..].iter().collect());
+    items
+        .into_iter()
+        .map(|item| item.trim().to_owned())
+        .filter(|item| !item.is_empty())
+        .collect()
+}
+
 /// Текст без пробелов: сравнение путей и идентификаторов без формы.
 pub(crate) fn flat(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
@@ -280,6 +363,52 @@ mod tests {
             Some("Active".to_owned())
         );
         assert_eq!(doc_status("slice!(\"s-001\",),"), None);
+    }
+
+    /// Список делится по запятым верхнего уровня: запятая в строке и во
+    /// вложенных скобках остаётся внутри элемента; хвостовая запятая и пустой
+    /// список не дают пустых элементов; не список — пусто.
+    #[test]
+    fn list_items_split_at_the_top_level_only() {
+        assert_eq!(
+            list_items("&[\"a, b\", K { x: [1, 2] }, f(1, 2),]"),
+            ["\"a, b\"", "K { x: [1, 2] }", "f(1, 2)"]
+        );
+        assert_eq!(list_items("&[]"), Vec::<String>::new());
+        assert_eq!(list_items("[ ]"), Vec::<String>::new());
+        assert_eq!(list_items("crate::x::y"), Vec::<String>::new());
+    }
+
+    /// Вариант читается по имени и полям: вложенный путь значения поля и
+    /// запятая в строке не сбивают разбор.
+    #[test]
+    fn variant_fields_read_name_and_fields() {
+        let (name, fields) = variant_fields(
+            "dacc_rules::Measure::Limit { limit: 500, scope: &[\"a\", \"b\"], via: crate::work::w_x }",
+        );
+        assert_eq!(name, "Limit");
+        assert_eq!(field_value(&fields, "limit"), Some("500"));
+        assert_eq!(field_value(&fields, "scope"), Some("&[\"a\", \"b\"]"));
+        assert_eq!(field_value(&fields, "via"), Some("crate::work::w_x"));
+        let (unit, none) = variant_fields("dacc_rules::Measure::NoModRs");
+        assert_eq!((unit.as_str(), none.len()), ("NoModRs", 0));
+        let (tuple, none) = variant_fields("IntakeOutcome::BecameWork(crate::work::w_x)");
+        assert_eq!((tuple.as_str(), none.len()), ("BecameWork", 0));
+    }
+
+    /// Ссылки на записи читаются в порядке появления; комментарий ссылки не
+    /// даёт.
+    #[test]
+    fn crate_refs_keep_the_order_and_skip_comments() {
+        let refs =
+            crate_refs("x!(a: crate::adr::adr_1, // crate::adr::adr_2\n b: Y(crate::work::w_3))");
+        assert_eq!(
+            refs,
+            [
+                ("adr".to_owned(), "adr_1".to_owned()),
+                ("work".to_owned(), "w_3".to_owned())
+            ]
+        );
     }
 
     /// Вложенный блочный комментарий снимается целиком: хвост после первого
