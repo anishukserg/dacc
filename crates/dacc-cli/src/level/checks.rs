@@ -227,10 +227,41 @@ pub(super) fn review_independence(project: &Project, _: &str) -> Check {
     }
 }
 
-/// Требование, которого эта версия DACC проверить не умеет: оно отказывает,
-/// а не проходит, пока строку таблицы не заменит работа с настоящей проверкой.
-pub(super) fn not_yet(_: &Project, _: &str) -> Check {
-    unmet("not yet verifiable by this DACC version")
+/// L4: журнал даёт метрикам потока то, из чего они считаются.
+///
+/// Шаг уровней судит дерево без часов и процессов (см. `gate/levels.rs`), а
+/// `metrics` читает ещё и историю git, поэтому требование не запускает
+/// `metrics`, а проверяет, что лежит в дереве и без чего метрики пусты:
+///
+/// - журнал читается и хранит приземление — иначе считать нечего;
+/// - приземление называет исполнителя (`executor`) — иначе поток нельзя
+///   разнести по исполнителям, а `landings by executor` состоит из `unnamed`;
+/// - у приземлённой работы есть и `started`, и `landed` в `journal.toml` —
+///   иначе у времени цикла нет ни одной пары позиций.
+///
+/// Время захвата в это требование не входит: захват — ссылка в git, а не файл
+/// дерева, и он снимается при приземлении; его читает `metrics` по месту.
+/// Данные проверяются теми же функциями, что разбирают события для `metrics`
+/// ([`crate::metrics::cycle`]), поэтому требование и метрика не расходятся.
+pub(super) fn flow_metrics(project: &Project, _: &str) -> Check {
+    let events = match project.journal() {
+        Ok(events) => events,
+        Err(problem) => return unmet(problem),
+    };
+    let inputs = crate::metrics::cycle::inputs(events);
+    if inputs.landings == 0 {
+        unmet("the journal holds no landed work — there is nothing for the flow metrics to count")
+    } else if inputs.named == 0 {
+        unmet(
+            "no landing names its executor — the flow metrics cannot attribute the work; land under a declared profile (DACC_EXECUTOR or git config dacc.executor)",
+        )
+    } else if inputs.spans == 0 {
+        unmet(
+            "no landed work has both its started and landed event in journal.toml — the cycle time has no sample; take work with cargo dacc work next",
+        )
+    } else {
+        Check::Met
+    }
 }
 
 #[cfg(test)]
@@ -393,13 +424,49 @@ mod tests {
         fs::remove_dir_all(&root).expect("уборка");
     }
 
+    /// Журнал работы w-1: `started` — писать ли начало, `executor` — писать
+    /// ли исполнителя приземления.
+    fn journal(started: bool, executor: bool) -> String {
+        let tree = "a".repeat(40);
+        let begin = if started {
+            format!(
+                "[[events]]\nevent = \"started\"\nwork = \"w-1\"\nat = \"2026-10-10T10:00:00Z\"\n[[events]]\nevent = \"gate\"\nwork = \"w-1\"\nat = \"2026-10-10T10:01:00Z\"\ngate = \"commit\"\ntree = \"{tree}\"\npassed = \"1\"\ntotal = \"1\"\nattacks = \"0\"\n"
+            )
+        } else {
+            String::new()
+        };
+        let proof = if started {
+            ""
+        } else {
+            "evidence = \"history\"\n"
+        };
+        let by = if executor { "executor = \"a-x\"\n" } else { "" };
+        format!(
+            "{begin}[[events]]\nevent = \"landed\"\nwork = \"w-1\"\nat = \"2026-10-10T10:02:00Z\"\ncommit = \"{commit}\"\ntree = \"{tree}\"\n{proof}{by}",
+            commit = "b".repeat(40)
+        )
+    }
+
+    /// Метрики потока получают от журнала приземление, исполнителя и пару
+    /// начало–приземление; без любого из трёх требование называет, чего нет.
     #[test]
-    fn what_the_tool_cannot_check_does_not_pass() {
-        let root = tree("not-yet");
+    fn flow_metrics_need_a_landing_an_executor_and_a_cycle() {
+        let root = tree("flow");
         let config = Config::default();
-        assert_eq!(
-            not_yet(&Project::new(&root, &config), "cli"),
-            Check::Unmet("not yet verifiable by this DACC version".into())
-        );
+        let reason = |check: Check| match check {
+            Check::Unmet(reason) => reason,
+            Check::Met => String::new(),
+        };
+        let judge = || reason(flow_metrics(&Project::new(&root, &config), "cli"));
+        assert!(judge().contains("holds no landed work"));
+        write(&root, "doc/journal.toml", &journal(true, false));
+        assert!(judge().contains("no landing names its executor"));
+        write(&root, "doc/journal.toml", &journal(false, true));
+        assert!(judge().contains("both its started and landed event"));
+        write(&root, "doc/journal.toml", &journal(true, true));
+        assert_eq!(judge(), "");
+        write(&root, "doc/journal.toml", "[[events]]\nevent = \"bogus\"\n");
+        assert!(judge().contains("unreadable"));
+        fs::remove_dir_all(&root).expect("уборка");
     }
 }

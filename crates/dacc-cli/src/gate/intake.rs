@@ -38,12 +38,16 @@ use std::path::Path;
 /// За сколько дней до срока `status` называет открытую заявку.
 pub(crate) const NEAR_DAYS: i64 = 7;
 
-/// Заявка, как её видят срок и ручка продления.
+/// Заявка, как её видят срок, ручка продления и метрики потока.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Intake {
     /// Slug по имени файла записи.
     pub(crate) id: String,
     pub(crate) due: Day,
+    /// День открытия (`opened: date!(г, м, д)`). Шаг срока его не судит, и
+    /// запись без читаемой даты открытия остаётся читаемой: `None` называет
+    /// возраст заявки неизвестным, а не отказывает.
+    pub(crate) opened: Option<Day>,
     /// Исход — `Open`.
     pub(crate) open: bool,
 }
@@ -60,6 +64,13 @@ pub(crate) enum Standing {
 }
 
 impl Intake {
+    /// Сколько дней заявке на день `today`: от дня открытия; открытая «в
+    /// будущем» заявка — 0, а не отрицательный возраст. Нет даты открытия —
+    /// `None`.
+    pub(crate) fn age_days(&self, today: Day) -> Option<i64> {
+        self.opened.map(|opened| opened.days_until(today).max(0))
+    }
+
     pub(crate) fn standing(&self, today: Day) -> Standing {
         if !self.open {
             return Standing::Quiet;
@@ -91,6 +102,7 @@ pub(crate) fn parse(id: &str, text: &str) -> Result<Intake, String> {
     Ok(Intake {
         id: id.to_owned(),
         due,
+        opened: field_value(&fields, "opened").and_then(Day::from_macro),
         open,
     })
 }
@@ -179,7 +191,7 @@ mod tests {
 
     fn record(due: &str, outcome: &str) -> String {
         format!(
-            "dacc_work::intake!(\"i-x\",\n    title: NonEmptyStr::new(\"due: date!(2020, 1, 1)\"),\n    // due: date!(2019, 1, 1)\n    due: {due},\n    outcome: {outcome},\n);\n"
+            "dacc_work::intake!(\"i-x\",\n    title: NonEmptyStr::new(\"due: date!(2020, 1, 1)\"),\n    // due: date!(2019, 1, 1)\n    opened: date!(2026, 10, 1),\n    due: {due},\n    outcome: {outcome},\n);\n"
         )
     }
 
@@ -194,9 +206,16 @@ mod tests {
             Ok(Intake {
                 id: "i-x".into(),
                 due: Day::new(2026, 10, 15).expect("день"),
+                opened: Day::new(2026, 10, 1),
                 open: true,
             })
         );
+        // Запись без даты открытия читается: возраст неизвестен, срок судится.
+        let unopened = parse(
+            "i-x",
+            "dacc_work::intake!(\"i-x\",\n    due: date!(2026, 10, 15),\n    outcome: IntakeOutcome::Open,\n);\n",
+        );
+        assert!(unopened.is_ok_and(|intake| intake.opened.is_none() && intake.open));
         let decided = parse(
             "i-x",
             &record(
@@ -219,6 +238,7 @@ mod tests {
         let intake = |open| Intake {
             id: "i".into(),
             due: day(10),
+            opened: Some(day(2)),
             open,
         };
         assert_eq!(intake(true).standing(day(11)), Standing::Expired(1));
@@ -226,5 +246,24 @@ mod tests {
         assert_eq!(intake(true).standing(day(3)), Standing::Near(7));
         assert_eq!(intake(true).standing(day(2)), Standing::Quiet);
         assert_eq!(intake(false).standing(day(30)), Standing::Quiet);
+    }
+
+    #[test]
+    fn age_counts_days_from_the_opening_and_never_goes_negative() {
+        let day = |d| Day::new(2026, 10, d).expect("день");
+        let intake = Intake {
+            id: "i".into(),
+            due: day(30),
+            opened: Some(day(5)),
+            open: true,
+        };
+        assert_eq!(intake.age_days(day(5)), Some(0));
+        assert_eq!(intake.age_days(day(20)), Some(15));
+        assert_eq!(intake.age_days(day(3)), Some(0));
+        let unopened = Intake {
+            opened: None,
+            ..intake
+        };
+        assert_eq!(unopened.age_days(day(20)), None);
     }
 }

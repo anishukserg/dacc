@@ -321,7 +321,7 @@ pub(crate) const COMMANDS: &[Command] = &[
             "[--format json]",
             false,
             Cost::Registry,
-            "pilot counters: commits with a basis, journal events, radii, stages, drift index",
+            "pilot counters (commits with a basis, journal events, radii, stages, drift index) and flow metrics (commits per work, service-commit share, cycle time, claims in flight, known-debt trend, intake age)",
             metrics::run,
         ),
         &[],

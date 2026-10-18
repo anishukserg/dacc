@@ -55,17 +55,11 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
             let limit = context.repo.config.verification_capacity;
             // Захваты других копий: их работы журнал этой копии ещё не видит.
             let foreign = claims::foreign(&context.repo);
-            let mut inflight: Vec<String> = works
-                .iter()
-                .filter(|(number, _)| context.journal.stage(number) == Stage::Started)
-                .map(|(number, _)| number.clone())
+            // Та же функция считает полёт для `metrics`: числа не расходятся.
+            let inflight: Vec<String> = claims::in_flight(&context, &works, &foreign)
+                .into_iter()
+                .map(|flight| flight.work)
                 .collect();
-            for claim in &foreign {
-                let stage = context.journal.stage(&claim.work);
-                if stage == Stage::Planned && !inflight.contains(&claim.work) {
-                    inflight.push(claim.work.clone());
-                }
-            }
             if inflight.len() >= limit {
                 return Err(refused(
                 code::WIP_LIMIT,
@@ -123,7 +117,10 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
             let started = Kind::Started {
                 executor: Some(admission.profile.clone()),
             };
-            let event = Event::new(Subject::Work(number.clone()), time::now(), started);
+            // Одно время на событие и на захват: метрики потока читают его из
+            // захвата, пока работа в полёте.
+            let at = time::now();
+            let event = Event::new(Subject::Work(number.clone()), at.clone(), started);
             let text = message(
                 &config::fill(&context.repo.config.subject_started, &area, &id),
                 &work.title,
@@ -131,7 +128,7 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
                 &[],
             );
             // Захват — до события: у кого захват, тот и пишет started.
-            let oid = claims::acquire(&context.repo, &id)?;
+            let oid = claims::acquire(&context.repo, &id, &at)?;
             claimed.set(Some((id.clone(), oid)));
             taken.set(Some((id, work.title.clone(), inflight.len() + 1, limit)));
             Ok((vec![event], text))

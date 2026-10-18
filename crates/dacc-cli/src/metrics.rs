@@ -1,6 +1,17 @@
 //! `cargo dacc metrics` (решение 44, работа w-drift-index): счётчики пилота
 //! одной командой — коммиты с основанием, записи журнала по видам, радиусы,
-//! стадии работ и drift-индекс гипотезы H1 (решение 52).
+//! стадии работ и drift-индекс гипотезы H1 (решение 52). Метрики потока
+//! (ADR-2026-066, работа w-flow-metrics) — модуль [`flow`]: коммиты на работу,
+//! доля служебных коммитов, время цикла, захваты против ёмкости, динамика
+//! известного долга и возраст заявок; в машинном формате они лежат в поле
+//! `flow` исхода.
+
+pub(crate) mod cycle;
+mod debt;
+mod flow;
+mod history;
+mod render;
+mod stats;
 
 use crate::code;
 use crate::work::{finish, usage, words, Context, Refusal};
@@ -84,7 +95,14 @@ fn metrics() -> Result<u8, Refusal> {
     );
     println!("landings by executor: {}", landings.text());
     println!("drift: {drift} orphaned anchors");
+
+    // Метрики потока: из журнала и git, без часов машины.
+    let flow = flow::collect(&context, &works, &file_events, total);
+    for line in flow.text() {
+        println!("{line}");
+    }
     crate::outcome::data("landings_by_executor", landings.json());
+    crate::outcome::data("flow", flow.json());
     Ok(0)
 }
 

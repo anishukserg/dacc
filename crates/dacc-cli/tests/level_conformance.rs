@@ -68,12 +68,64 @@ fn text_marks_every_requirement_with_its_reason() {
         debt.contains('✗') && debt.contains("no `debt_capacity` key"),
         "{debt}"
     );
-    let honest = row("l4-flow-metrics");
+    // Требование метрик потока судит данные журнала; журнала нет — нечего считать.
+    let flow = row("l4-flow-metrics");
     assert!(
-        honest.contains('✗') && honest.contains("not yet verifiable by this DACC version"),
-        "{honest}"
+        flow.contains('✗') && flow.contains("holds no landed work"),
+        "{flow}"
+    );
+    // Независимость проверки (работа w-land-independence) судит профили допуска;
+    // профилей нет — отказ называет это, а не «пока не проверяется».
+    let independence = row("l4-review-independence");
+    assert!(
+        independence.contains('✗') && independence.contains("0 distinct identities"),
+        "{independence}"
     );
     assert!(out.contains("verified: L1"), "{out}");
+}
+
+/// Журнал событий работы w-001: начата, проверена, приземлена; `executor` —
+/// профиль приземления (пусто — поле не пишется).
+fn journal_of_w_001(executor: &str) -> String {
+    let tree = "a".repeat(40);
+    let by = if executor.is_empty() {
+        String::new()
+    } else {
+        format!("executor = \"{executor}\"\n")
+    };
+    format!(
+        "[[events]]\nevent = \"started\"\nwork = \"w-001\"\nat = \"2026-10-10T10:00:00Z\"\n[[events]]\nevent = \"gate\"\nwork = \"w-001\"\nat = \"2026-10-10T10:01:00Z\"\ngate = \"commit\"\ntree = \"{tree}\"\npassed = \"1\"\ntotal = \"1\"\nattacks = \"0\"\n{by}[[events]]\nevent = \"landed\"\nwork = \"w-001\"\nat = \"2026-10-10T10:02:00Z\"\ncommit = \"{}\"\ntree = \"{tree}\"\n{by}",
+        "b".repeat(40)
+    )
+}
+
+/// Красный до работы: строка `l4-flow-metrics` была заглушкой «пока не
+/// проверяется». Теперь она судит данные, из которых метрики потока считают:
+/// приземление называет исполнителя и у работы есть начало и конец. Журнал без
+/// исполнителя метрик не прокормит, с исполнителем — прокормит.
+#[test]
+fn the_flow_metrics_requirement_judges_the_journal_data() {
+    let repo = repo("level-conf-flow");
+    let row = |repo: &TempRepo| {
+        let run = repo.tool(&["conformance"]);
+        assert_eq!(run.code, 0, "{}", run.output());
+        run.stdout
+            .lines()
+            .find(|line| line.contains("l4-flow-metrics"))
+            .unwrap_or_else(|| panic!("нет требования:\n{}", run.stdout))
+            .to_owned()
+    };
+
+    repo.write("doc/journal.toml", &journal_of_w_001(""));
+    let anonymous = row(&repo);
+    assert!(
+        anonymous.contains('✗') && anonymous.contains("no landing names its executor"),
+        "{anonymous}"
+    );
+
+    repo.write("doc/journal.toml", &journal_of_w_001("a-agent"));
+    let named = row(&repo);
+    assert!(named.contains('✓'), "{named}");
 }
 
 #[test]

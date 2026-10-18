@@ -3,14 +3,14 @@
 //!
 //! Требования — таблица [`REQUIREMENTS`]: уровень, идентификатор, описание и
 //! функция проверки. Проверка отвечает [`Check::Met`] или
-//! [`Check::Unmet`] с причиной; то, что инструмент проверить пока не умеет,
-//! не проходит, а отказывает ([`checks::not_yet`]). Уровни кумулятивны: L3
-//! включает требования L1 и L2. Таблицу читают два читателя — шаг калитки
+//! [`Check::Unmet`] с причиной; то, что инструмент проверить не умеет, не
+//! проходит, а отказывает (так и заводится новая строка, пока работа не
+//! построит проверку). Уровни кумулятивны: L3 включает требования L1 и L2. Таблицу читают два читателя — шаг калитки
 //! `levels` и отчёт `conformance` — поэтому их вердикты не расходятся.
 //!
 //! Требования ниже названы в порядке уровней; строку заменяет работа,
-//! которая строит проверку (строка L4 про метрики потока ждёт работу
-//! w-flow-metrics; независимость ревью проверена работой w-land-independence).
+//! которая строит проверку (строку L4 про независимость ревью заменила работа
+//! w-land-independence, строку метрик потока — w-flow-metrics).
 
 mod checks;
 
@@ -193,8 +193,8 @@ pub(crate) const REQUIREMENTS: &[Requirement] = &[
     Requirement {
         level: Level::L4,
         id: "l4-flow-metrics",
-        what: "flow metrics are kept (work w-flow-metrics)",
-        check: checks::not_yet,
+        what: "the journal feeds the flow metrics: a landing names its executor and a landed work has its start and landing in journal.toml",
+        check: checks::flow_metrics,
     },
 ];
 

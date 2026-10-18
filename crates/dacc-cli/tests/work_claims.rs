@@ -114,8 +114,7 @@ fn next_in_another_worktree_skips_the_claimed_work() {
         "{}",
         second.output()
     );
-    let holder = format!("worktree={}\n", toplevel(&tree));
-    assert_eq!(claim_of(&repo, "w-002"), Some(holder));
+    assert_held_by(claim_of(&repo, "w-002"), &toplevel(&tree));
 }
 
 /// Захват чужой копии занимает пропускную способность: при ёмкости 1 вторая
@@ -208,6 +207,83 @@ fn a_claim_of_a_removed_worktree_is_taken_over() {
         "{}",
         second.output()
     );
-    let holder = format!("worktree={}\n", toplevel(&repo.root));
-    assert_eq!(claim_of(&repo, "w-001"), Some(holder));
+    assert_held_by(claim_of(&repo, "w-001"), &toplevel(&repo.root));
+}
+
+/// Захват называет владельца и время захвата: `worktree=<корень>` и
+/// `claimed_at=<время журнала>` — по строке.
+fn assert_held_by(claim: Option<String>, owner: &str) {
+    let claim = claim.expect("захват есть");
+    let head = format!("worktree={owner}\nclaimed_at=");
+    let time = claim.strip_prefix(&head).unwrap_or_else(|| {
+        panic!("захват не называет владельца {owner} и время захвата: {claim:?}")
+    });
+    let time = time
+        .strip_suffix('\n')
+        .expect("строка заканчивается переводом");
+    assert_eq!(time.len(), 20, "{claim:?}");
+    assert!(
+        time.ends_with('Z') && time.as_bytes()[10] == b'T',
+        "{claim:?}"
+    );
+}
+
+/// Время захвата — время события started, записанного той же командой: одно
+/// значение, не два замера часов. Метрики потока читают его из захвата.
+#[test]
+fn the_claim_carries_the_time_of_the_started_event() {
+    let repo = planned_repo("claims-time", 2);
+    assert_eq!(repo.tool(&["work", "next"]).code, 0);
+
+    let journal = std::fs::read_to_string(repo.path("doc/journal.toml")).expect("журнал");
+    let at = journal
+        .lines()
+        .find_map(|line| line.strip_prefix("at = \""))
+        .expect("событие started")
+        .trim_end_matches('"');
+    let claim = claim_of(&repo, "w-001").expect("захват");
+    assert_eq!(
+        claim,
+        format!("worktree={}\nclaimed_at={at}\n", toplevel(&repo.root))
+    );
+}
+
+/// Захват прежнего формата — без времени — читается: он держит работу, его
+/// чужая копия обходит, а метрики называют время захвата неизвестным.
+#[test]
+fn an_old_claim_without_a_time_stays_readable() {
+    let repo = planned_repo("claims-old", 2);
+    let tree = worktree(&repo, "wt-old");
+    // Захват прежней версии инструмента: одна строка владельца.
+    let old = repo.outside("old-claim", &format!("worktree={}\n", toplevel(&repo.root)));
+    let oid = repo.git(&["hash-object", "-w", old.to_str().expect("UTF-8")]);
+    repo.git(&["update-ref", "refs/dacc/claims/w-001", oid.trim()]);
+
+    // Чужая копия обходит работу, захваченную старым захватом.
+    let other = repo.tool_in(&tree, &["work", "next"]);
+    assert_eq!(other.code, 0, "{}", other.output());
+    assert!(
+        other.stdout.contains("work w-002 taken"),
+        "{}",
+        other.output()
+    );
+
+    // Владелец берёт свою работу и оставляет захват как есть.
+    let own = repo.tool(&["work", "next"]);
+    assert_eq!(own.code, 0, "{}", own.output());
+    assert!(own.stdout.contains("work w-001 taken"), "{}", own.output());
+    assert_eq!(
+        claim_of(&repo, "w-001"),
+        Some(format!("worktree={}\n", toplevel(&repo.root)))
+    );
+
+    let run = repo.tool(&["metrics", "--format", "json"]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert!(
+        run.stdout.contains(
+            "{\"work\":\"w-001\",\"state\":\"started\",\"worktree\":null,\"claimed_at\":null}"
+        ),
+        "{}",
+        run.output()
+    );
 }

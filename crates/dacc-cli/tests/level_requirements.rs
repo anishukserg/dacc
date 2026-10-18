@@ -120,12 +120,12 @@ fn a_subsystem_without_a_component_does_not_meet_l1() {
     assert!(!out.contains("cli declares"), "{out}");
 }
 
-/// L4 нельзя объявить, пока метрики потока не построены: требование не
-/// проходит, а отказывает, и причина честная. Независимость проверки проверена
-/// (работа w-land-independence): проект без профилей допуска её не выполняет и
-/// получает собственную причину, не «пока не проверяется».
+/// L4 нельзя объявить проекту без данных для обеих проверок, и каждая
+/// называет свою причину, а не «пока не проверяется»: независимость проверки
+/// (работа w-land-independence) отказывает без профилей допуска, метрики потока
+/// (работа w-flow-metrics) — без журнала с приземлением.
 #[test]
-fn l4_names_flow_metrics_as_unverifiable_and_independence_by_its_own_reason() {
+fn l4_names_its_own_reason_for_independence_and_for_flow_metrics() {
     let repo = repo_with("level-l4", &level("Cli", "L4"), "");
     let out = repo.tool(&["gate"]).output();
     let row = |id: &str| {
@@ -134,19 +134,16 @@ fn l4_names_flow_metrics_as_unverifiable_and_independence_by_its_own_reason() {
             .unwrap_or_else(|| panic!("нет требования {id}:\n{out}"))
             .to_owned()
     };
-    assert!(
-        row("l4-flow-metrics").contains("not yet verifiable by this DACC version"),
-        "{out}"
-    );
     let independence = row("l4-review-independence");
     assert!(
         independence.contains("0 distinct identities"),
         "{independence}"
     );
-    assert!(
-        !independence.contains("not yet verifiable"),
-        "{independence}"
-    );
+    let flow = row("l4-flow-metrics");
+    assert!(flow.contains("holds no landed work"), "{flow}");
+    for line in [&independence, &flow] {
+        assert!(!line.contains("not yet verifiable"), "{line}");
+    }
 }
 
 /// Нет записей `level!` — у шага нет предмета, он называется невыполненным.
