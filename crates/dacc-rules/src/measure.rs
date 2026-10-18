@@ -14,6 +14,7 @@
 
 use crate::attr;
 use crate::glob::Scope;
+use crate::inventory::Mode;
 use crate::marker::check_marker;
 use crate::params::{self, MeasureSchema, Value};
 use crate::pattern::Pattern;
@@ -103,6 +104,22 @@ pub enum MeasureOf<S: Storage> {
         /// Целый внутренний атрибут, например `#![cfg_attr(not(test), deny(clippy::unwrap_used))]`.
         attr: S::Str,
     },
+    /// Вхождения шаблона лексем в файлах области сверяются с закреплённым списком: число
+    /// вхождений каждого файла записано в `dacc.allow` правила. В режиме `exact` число должно
+    /// быть равно закреплённому в обе стороны — новое вхождение и убранное одинаково ошибки; в
+    /// режиме `ratchet-down` вхождений не больше закреплённого, а меньше — не ошибка. Закрепление
+    /// не долг: исполнителя у него нет и в `debt_capacity` оно не входит. Шаблон, область и
+    /// `production_only` те же, что у `ForbiddenPattern`; режим и вердикт — в `inventory.rs`.
+    PatternInventory {
+        /// Шаблон лексем, например `unsafe {` или `.unwrap(`.
+        pattern: S::Str,
+        /// Шаблоны путей от корня крейта; `!` в начале — исключение.
+        scope: S::List,
+        /// Не считать вхождения в тестовом коде (по определению лексера).
+        production_only: bool,
+        /// `exact` или `ratchet-down`.
+        mode: S::Str,
+    },
 }
 
 /// Мера в виде записи реестра.
@@ -123,11 +140,12 @@ impl<S: Storage> MeasureOf<S> {
             MeasureOf::ForbiddenPattern { .. } => &params::FORBIDDEN_PATTERN,
             MeasureOf::MarkerNear { .. } => &params::MARKER_NEAR,
             MeasureOf::RequiredAttr { .. } => &params::REQUIRED_ATTR,
+            MeasureOf::PatternInventory { .. } => &params::PATTERN_INVENTORY,
         }
     }
 
     /// Имя меры в проекции: `file-lines`, `no-mod-rs`, `no-part-files`, `test-locality`,
-    /// `pub-mod-count`, `forbidden-pattern`, `marker-near`, `required-attr`.
+    /// `pub-mod-count`, `forbidden-pattern`, `marker-near`, `required-attr`, `pattern-inventory`.
     pub const fn kind(&self) -> &'static str {
         self.schema().kind
     }
@@ -175,6 +193,23 @@ impl<S: Storage> MeasureOf<S> {
                 Value::Flag(*production_only),
             ],
             MeasureOf::RequiredAttr { attr } => vec![Value::Text(attr.as_ref().to_owned())],
+            MeasureOf::PatternInventory {
+                pattern,
+                scope,
+                production_only,
+                mode,
+            } => vec![
+                Value::Text(pattern.as_ref().to_owned()),
+                Value::List(
+                    scope
+                        .as_ref()
+                        .iter()
+                        .map(|g| g.as_ref().to_owned())
+                        .collect(),
+                ),
+                Value::Flag(*production_only),
+                Value::Text(mode.as_ref().to_owned()),
+            ],
         }
     }
 
@@ -183,7 +218,9 @@ impl<S: Storage> MeasureOf<S> {
     /// выбирает ни одного файла.
     pub fn scope(&self) -> Option<Vec<&str>> {
         match self {
-            MeasureOf::ForbiddenPattern { scope, .. } | MeasureOf::MarkerNear { scope, .. } => {
+            MeasureOf::ForbiddenPattern { scope, .. }
+            | MeasureOf::MarkerNear { scope, .. }
+            | MeasureOf::PatternInventory { scope, .. } => {
                 Some(scope.as_ref().iter().map(AsRef::as_ref).collect())
             }
             MeasureOf::FileLines { .. }
@@ -197,8 +234,9 @@ impl<S: Storage> MeasureOf<S> {
 
     /// Параметры в формате проекции: `limit=500,test_limit=1000`, `max=22`,
     /// `pattern=Rc,scope=src/**,production_only=true`, `pattern=unsafe {,marker=SAFETY:,window=2,
-    /// scope=src/**,production_only=true`, `attr=#![forbid(unsafe_code)]` (в одну строку); у мер
-    /// без параметров — пустая строка.
+    /// scope=src/**,production_only=true`, `attr=#![forbid(unsafe_code)]` (в одну строку),
+    /// `pattern=unsafe {,scope=src/**,production_only=true,mode=exact`; у мер без параметров —
+    /// пустая строка.
     pub fn params(&self) -> String {
         self.schema().render(&self.to_values())
     }
@@ -254,6 +292,15 @@ impl MeasureOf<Owned> {
                 production_only: *production_only,
             }),
             ("required-attr", [Value::Text(attr)]) => Ok(MeasureOf::RequiredAttr { attr: attr.clone() }),
+            (
+                "pattern-inventory",
+                [Value::Text(pattern), Value::List(scope), Value::Flag(production_only), Value::Text(mode)],
+            ) => Ok(MeasureOf::PatternInventory {
+                pattern: pattern.clone(),
+                scope: scope.clone(),
+                production_only: *production_only,
+                mode: mode.clone(),
+            }),
             (kind, _) => Err(format!(
                 "measure `{kind}` cannot be built from its parameters: the schema and the measure disagree"
             )),
@@ -281,6 +328,16 @@ impl MeasureOf<Owned> {
             }
             MeasureOf::RequiredAttr { attr } => {
                 attr::parse(attr).map_err(|e| format!("parameter `attr`: {e}"))?;
+            }
+            MeasureOf::PatternInventory {
+                pattern,
+                scope,
+                mode,
+                ..
+            } => {
+                Pattern::parse(pattern).map_err(|e| format!("parameter `pattern`: {e}"))?;
+                Scope::parse(scope).map_err(|e| format!("parameter `scope`: {e}"))?;
+                Mode::parse(mode).map_err(|e| format!("parameter `mode`: {e}"))?;
             }
             MeasureOf::FileLines { .. }
             | MeasureOf::NoModRs

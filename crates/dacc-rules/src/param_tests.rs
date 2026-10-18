@@ -29,7 +29,21 @@ fn the_schema_names_every_kind_once_with_its_parameters() {
             "pub-mod-count",
             "forbidden-pattern",
             "marker-near",
-            "required-attr"
+            "required-attr",
+            "pattern-inventory"
+        ]
+    );
+    // Инвентарь вхождений: параметры те же типы, что у запрещённого шаблона, и режим текстом.
+    let inventory = schema("pattern-inventory");
+    assert_eq!(inventory.variant, "PatternInventory");
+    let params: Vec<(&str, Ty)> = inventory.params.iter().map(|p| (p.name, p.ty)).collect();
+    assert_eq!(
+        params,
+        [
+            ("pattern", Ty::Text),
+            ("scope", Ty::List),
+            ("production_only", Ty::Flag),
+            ("mode", Ty::Text)
         ]
     );
     let marker = schema("marker-near");

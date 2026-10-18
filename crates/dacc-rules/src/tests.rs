@@ -7,7 +7,7 @@ use crate::{
     AllowEntry, Measure, MeasureBuf, MeasureSchema, Rule, PROJECTION_HEADER,
 };
 
-const ALL: [Measure; 8] = [
+const ALL: [Measure; 9] = [
     Measure::FileLines {
         limit: 500,
         test_limit: 1000,
@@ -31,6 +31,12 @@ const ALL: [Measure; 8] = [
     Measure::RequiredAttr {
         attr: "#![forbid(unsafe_code)]",
     },
+    Measure::PatternInventory {
+        pattern: "unsafe {",
+        scope: &["src/**"],
+        production_only: true,
+        mode: "exact",
+    },
 ];
 
 /// Мера, прошедшая через проекцию: так её видят макрос и калитка.
@@ -53,7 +59,8 @@ fn kinds_are_the_projection_names() {
             "pub-mod-count",
             "forbidden-pattern",
             "marker-near",
-            "required-attr"
+            "required-attr",
+            "pattern-inventory"
         ]
     );
 }
@@ -77,6 +84,10 @@ fn every_measure_round_trips_through_kind_and_params() {
         "pattern=unsafe {,marker=SAFETY:,window=2,scope=src/**,production_only=true"
     );
     assert_eq!(ALL[7].params(), "attr=#![forbid(unsafe_code)]");
+    assert_eq!(
+        ALL[8].params(),
+        "pattern=unsafe {,scope=src/**,production_only=true,mode=exact"
+    );
 }
 
 /// Каждая мера описана схемой: имя, имя варианта и ключи с типами в том же порядке, в каком
@@ -104,7 +115,9 @@ fn only_measures_with_a_scope_name_one() {
     assert_eq!(buf(ALL[5]).scope(), Some(vec!["src/**", "!src/gen/**"]));
     assert_eq!(ALL[6].scope(), Some(vec!["src/**"]));
     assert_eq!(buf(ALL[6]).scope(), Some(vec!["src/**"]));
-    for m in ALL[..5].iter().chain(&ALL[7..]) {
+    assert_eq!(ALL[8].scope(), Some(vec!["src/**"]));
+    assert_eq!(buf(ALL[8]).scope(), Some(vec!["src/**"]));
+    for m in ALL[..5].iter().chain(&ALL[7..8]) {
         assert_eq!(m.scope(), None, "{m:?}");
         assert_eq!(buf(*m).scope(), None, "{m:?}");
     }
@@ -241,6 +254,7 @@ fn sample_rules() -> Vec<Rule> {
         "r-env",
         "r-safety",
         "r-attr",
+        "r-unsafe-inventory",
     ]
     .iter()
     .zip(ALL)
@@ -268,7 +282,10 @@ fn rules_render_matches_the_spec_and_round_trips() {
     assert!(text.contains(
         "r-safety\tmarker-near\tpattern=unsafe {,marker=SAFETY:,window=2,scope=src/**,production_only=true\n"
     ));
-    assert!(text.ends_with("r-attr\trequired-attr\tattr=#![forbid(unsafe_code)]\n"));
+    assert!(text.contains("r-attr\trequired-attr\tattr=#![forbid(unsafe_code)]\n"));
+    assert!(text.ends_with(
+        "r-unsafe-inventory\tpattern-inventory\tpattern=unsafe {,scope=src/**,production_only=true,mode=exact\n"
+    ));
     assert_eq!(parse_rules(&text), Ok(rules));
     assert_eq!(parse_rules(&render_rules(&[])), Ok(Vec::new()));
 }

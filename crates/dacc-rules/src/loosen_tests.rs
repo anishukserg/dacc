@@ -321,3 +321,99 @@ fn a_marker_rule_and_a_forbidden_rule_are_different_measures() {
         ["measure changed: marker-near -> forbidden-pattern"]
     );
 }
+
+// --- PatternInventory: режим, шаблон, область и флаг (работа w-rule-pattern-inventory) ---
+
+fn inventory(pattern: &str, scope: &str, production_only: bool, mode: &str) -> MeasureBuf {
+    measure(
+        "pattern-inventory",
+        &format!("pattern={pattern},scope={scope},production_only={production_only},mode={mode}"),
+    )
+}
+
+fn unsafe_sites(mode: &str) -> MeasureBuf {
+    inventory("unsafe {", "src/ffi/**;!src/ffi/gen/**", true, mode)
+}
+
+/// Режим мягче, когда вхождений может быть меньше закреплённого без ошибки: `exact` в
+/// `ratchet-down` ослабляет, обратный переход ужесточает.
+#[test]
+fn relaxing_exact_to_ratchet_down_is_a_loosening_and_the_reverse_is_not() {
+    assert_eq!(
+        knobs(&unsafe_sites("exact"), &unsafe_sites("ratchet-down")),
+        ["mode relaxed: `exact` -> `ratchet-down`"]
+    );
+    assert!(knobs(&unsafe_sites("ratchet-down"), &unsafe_sites("exact")).is_empty());
+    assert!(knobs(&unsafe_sites("exact"), &unsafe_sites("exact")).is_empty());
+    assert!(knobs(&unsafe_sites("ratchet-down"), &unsafe_sites("ratchet-down")).is_empty());
+}
+
+/// Шаблон, область и флаг подчиняются тем же правилам, что у `ForbiddenPattern`: инвентарь
+/// вхождений ловит ровно то, что ловит шаблон в области.
+#[test]
+fn pattern_scope_and_flag_follow_the_common_rules() {
+    let old = unsafe_sites("exact");
+    let with = |pattern: &str, scope: &str| inventory(pattern, scope, true, "exact");
+    let scope = "src/ffi/**;!src/ffi/gen/**";
+    assert_eq!(
+        knobs(&old, &with("unsafe fn", scope)),
+        ["pattern changed: `unsafe{` -> `unsafe fn`"]
+    );
+    // Короче — ловит больше: строже.
+    assert!(knobs(&old, &with("unsafe", scope)).is_empty());
+    assert_eq!(
+        knobs(
+            &old,
+            &with("unsafe {", "src/ffi/**;src/io/**;!src/ffi/gen/**")
+        ),
+        ["scope widened: added `src/io/**`"]
+    );
+    assert_eq!(
+        knobs(&old, &with("unsafe {", "src/ffi/**")),
+        ["scope widened: removed the exclusion `src/ffi/gen/**`"]
+    );
+    assert!(knobs(
+        &old,
+        &with("unsafe {", "src/ffi/**;!src/ffi/gen/**;!src/ffi/old/**")
+    )
+    .is_empty());
+    let strict = inventory("unsafe {", "src/ffi/**", false, "exact");
+    let lax = inventory("unsafe {", "src/ffi/**", true, "exact");
+    assert_eq!(
+        knobs(&strict, &lax),
+        ["production_only enabled: false -> true"]
+    );
+    assert!(knobs(&lax, &strict).is_empty());
+}
+
+#[test]
+fn every_loosened_parameter_of_an_inventory_rule_is_named_in_schema_order() {
+    let old = inventory("unsafe {", "src/ffi/**", false, "exact");
+    let new = inventory("unsafe fn", "src/**", true, "ratchet-down");
+    let names: Vec<&str> = old.loosened_by(&new).into_iter().map(|l| l.knob).collect();
+    assert_eq!(
+        names,
+        [
+            "pattern changed",
+            "scope widened",
+            "production_only enabled",
+            "mode relaxed"
+        ]
+    );
+}
+
+/// Инвентарь и запрет шаблона — разные меры: смена вида в любую сторону ослабляет, потому что
+/// параметры разных мер не сравниваются.
+#[test]
+fn an_inventory_rule_and_a_forbidden_rule_are_different_measures() {
+    let inventory = unsafe_sites("exact");
+    let forbidden = forbidden("unsafe {", "src/ffi/**;!src/ffi/gen/**", true);
+    assert_eq!(
+        knobs(&forbidden, &inventory),
+        ["measure changed: forbidden-pattern -> pattern-inventory"]
+    );
+    assert_eq!(
+        knobs(&inventory, &forbidden),
+        ["measure changed: pattern-inventory -> forbidden-pattern"]
+    );
+}

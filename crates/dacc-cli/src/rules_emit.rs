@@ -69,6 +69,26 @@ fn member_of<'a>(members: &'a [String], path: &'a str) -> Option<(&'a str, &'a s
         .max_by_key(|(dir, _)| if *dir == "." { 0 } else { dir.len() })
 }
 
+/// Что стоит в колонке погашения у закрепления правила `PatternInventory`: исполнителя долга у
+/// него нет.
+const PINNED: &str = "inventory";
+
+/// Член и путь внутри него для пути записи правила; путь вне всех членов — отказ с правилом,
+/// видом пути и самим путём.
+fn placed<'a>(
+    members: &'a [String],
+    rule: &str,
+    noun: &str,
+    path: &'a str,
+) -> Result<(&'a str, &'a str), Problem> {
+    member_of(members, path).ok_or_else(|| {
+        (
+            code::RULE_PATH_NO_MEMBER,
+            format!("{rule}: the {noun} {path} lies in no workspace member"),
+        )
+    })
+}
+
 /// Путь файла проекции члена от корня дерева.
 fn allow_path(dir: &str) -> String {
     if dir == "." {
@@ -96,20 +116,23 @@ pub fn render(tree: &Path, config: &Config) -> Result<Fresh, Problem> {
             measure,
         });
         for known in &rule.known {
-            let (dir, inside) = member_of(&members, &known.path).ok_or_else(|| {
-                (
-                    code::RULE_PATH_NO_MEMBER,
-                    format!(
-                        "{}: the known path {} lies in no workspace member",
-                        rule.id, known.path
-                    ),
-                )
-            })?;
+            let (dir, inside) = placed(&members, &rule.id, "known path", &known.path)?;
             allow.entry(dir).or_default().push(AllowEntry {
                 rule: rule.id.clone(),
                 path: inside.to_owned(),
                 measure: known.measure,
                 discharge: known.discharge.clone(),
+            });
+        }
+        // Закрепление идёт в тот же `dacc.allow`, что и долг, но исполнителя у него нет: в колонке
+        // стоит слово `inventory`, а что запись значит, говорит мера правила.
+        for pin in &rule.inventory {
+            let (dir, inside) = placed(&members, &rule.id, "inventory path", &pin.path)?;
+            allow.entry(dir).or_default().push(AllowEntry {
+                rule: rule.id.clone(),
+                path: inside.to_owned(),
+                measure: pin.count,
+                discharge: PINNED.to_owned(),
             });
         }
     }

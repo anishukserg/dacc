@@ -54,6 +54,21 @@
 //! };
 //! assert_eq!(attr.kind(), "required-attr");
 //! assert_eq!(attr.scope(), None);
+//!
+//! // Мера с закреплёнными вхождениями: число `unsafe {` в каждом файле области записано в
+//! // `dacc.allow` правила. `exact` требует равенства в обе стороны, `ratchet-down` — не больше
+//! // закреплённого. Закрепление не долг; сам список в мере не лежит, поэтому параметров четыре.
+//! let inventory = Measure::PatternInventory {
+//!     pattern: "unsafe {",
+//!     scope: &["src/**"],
+//!     production_only: true,
+//!     mode: "exact",
+//! };
+//! assert_eq!(inventory.kind(), "pattern-inventory");
+//! assert_eq!(
+//!     inventory.params(),
+//!     "pattern=unsafe {,scope=src/**,production_only=true,mode=exact"
+//! );
 //! ```
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
@@ -68,6 +83,9 @@ mod forbidden;
 mod glob;
 #[cfg(test)]
 mod glob_tests;
+mod inventory;
+#[cfg(test)]
+mod inventory_tests;
 mod judge;
 mod lexer;
 mod loosen;

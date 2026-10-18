@@ -29,10 +29,25 @@ impl Forbidden {
             return Ok(None);
         };
         measure.validate()?;
-        Ok(Some(Forbidden {
+        Forbidden::new(pattern, scope, *production_only).map(Some)
+    }
+
+    /// Судья шаблона в области: его же берёт `PatternInventory` (`inventory.rs`), которому нужны
+    /// те же вхождения.
+    pub(crate) fn new(
+        pattern: &str,
+        scope: &[String],
+        production_only: bool,
+    ) -> Result<Forbidden, String> {
+        Ok(Forbidden {
             pattern: Pattern::parse(pattern)?,
-            scoped: Scoped::new(scope, *production_only)?,
-        }))
+            scoped: Scoped::new(scope, production_only)?,
+        })
+    }
+
+    /// Шаблон в каноническом виде для сообщений.
+    pub(crate) fn pattern_display(&self) -> String {
+        self.pattern.display()
     }
 
     /// Строки вхождений в файле `rel` (от каталога крейта). `None` — правило файл не смотрит:
@@ -51,7 +66,7 @@ impl Forbidden {
     pub(crate) fn describe(&self, lines: &[usize]) -> String {
         format!(
             "pattern `{}` forbidden at {}",
-            self.pattern.display(),
+            self.pattern_display(),
             lines_phrase(lines)
         )
     }

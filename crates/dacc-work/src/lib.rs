@@ -129,11 +129,30 @@ macro_rules! admission {
 
 /// Регистрация правила о форме дерева (срез s-rules-entry). Файл обязан
 /// называться по slug-идентификатору (`r-file-size.rs`), а slug — первый
-/// аргумент. Поля `origin`, `measure` и `known` обязательны.
+/// аргумент. Поля `origin`, `measure` и `known` обязательны, в любом порядке.
+///
+/// Поле `inventory` — закрепления правила `PatternInventory` — необязательно:
+/// запись без него собирается как прежде и закреплений не имеет. С ним поля
+/// пишутся строго в порядке `origin`, `measure`, `known`, `inventory`; скан
+/// отказывает при другом порядке раньше компилятора.
 #[macro_export]
 macro_rules! rule {
+    ($id:literal,
+     origin: $origin:expr,
+     measure: $measure:expr,
+     known: $known:expr,
+     inventory: $inventory:expr $(,)?) => {
+        /// Запись правила этого файла.
+        pub static RULE: $crate::Rule = $crate::Rule {
+            id: $id,
+            origin: $origin,
+            measure: $measure,
+            known: $known,
+            inventory: $inventory,
+        };
+    };
     ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
         /// Запись правила этого файла.
-        pub static RULE: $crate::Rule = $crate::Rule { id: $id, $($field: $value),* };
+        pub static RULE: $crate::Rule = $crate::Rule { id: $id, $($field: $value,)* inventory: &[] };
     };
 }

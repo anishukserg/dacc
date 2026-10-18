@@ -18,6 +18,7 @@ use syn::{parse::ParseStream, Expr, ExprLit, Ident, Lit, LitStr, Member, Token};
 
 use crate::{debt, plan, ScanError, ScannedSlug, Status};
 
+mod inventory;
 mod measure;
 use measure::measure_of;
 
@@ -34,6 +35,18 @@ pub struct ScannedRule {
     pub measure_params: String,
     /// Известный долг в порядке записи.
     pub known: Vec<ScannedKnown>,
+    /// Закрепления правила `PatternInventory` в порядке записи; у остальных мер пусто. Не долг:
+    /// в `debt_capacity` не входят.
+    pub inventory: Vec<ScannedPin>,
+}
+
+/// Закрепление файла правилом `PatternInventory`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScannedPin {
+    /// Путь файла от корня рабочего пространства.
+    pub path: String,
+    /// Допустимое число вхождений шаблона; всегда положительное.
+    pub count: usize,
 }
 
 /// Запись известного долга правила.
@@ -139,7 +152,7 @@ fn parse_rule(
         .map_err(|e| ScanError::syntax(file, &e))?;
 
     let mut seen: HashSet<String> = HashSet::new();
-    let (mut measure, mut known) = (None, None);
+    let (mut measure, mut known, mut pins) = (None, None, None);
     for (name, value) in &fields {
         if !seen.insert(name.to_string()) {
             return Err(fail(format!("duplicate field `{name}`")));
@@ -148,6 +161,7 @@ fn parse_rule(
             "origin" => {}
             "measure" => measure = Some(value),
             "known" => known = Some(value),
+            "inventory" => pins = Some(value),
             other => return Err(fail(format!("unknown field `{other}` of rule!"))),
         }
     }
@@ -156,13 +170,23 @@ fn parse_rule(
             return Err(fail(format!("missing field `{field}` of rule!")));
         }
     }
+    if pins.is_some() {
+        inventory::check_order(&fields, &fail)?;
+    }
     let (measure_kind, measure_params) = measure_of(measure.expect("checked"), &fail)?;
+    let known = known_of(known.expect("checked"), registry_dir, &fail)?;
+    let inventory = match pins {
+        Some(expr) => inventory::pins_of(expr, &fail)?,
+        None => Vec::new(),
+    };
+    inventory::check_belonging(&measure_kind, known.len(), inventory.len(), &fail)?;
     Ok(ScannedRule {
         id: id.to_owned(),
         file: file.to_owned(),
         measure_kind,
         measure_params,
-        known: known_of(known.expect("checked"), registry_dir, &fail)?,
+        known,
+        inventory,
     })
 }
 
@@ -289,28 +313,39 @@ fn known_entry(
     let measure = measure.ok_or_else(|| missing("measure"))?;
     let discharge = discharge.ok_or_else(|| missing("discharge"))?;
 
+    let path = path_literal("a known entry", path, fail)?;
+    Ok(ScannedKnown {
+        measure: number(&format!("the measure of `{path}`"), measure, fail)?,
+        discharge: discharge_of(discharge, registry_dir, fail)?,
+        path,
+    })
+}
+
+/// Путь файла записи — непустой строковый литерал без управляющих символов; `owner` называет запись
+/// в отказе: «a known entry», «an inventory entry».
+fn path_literal(
+    owner: &str,
+    expr: &Expr,
+    fail: &dyn Fn(String) -> ScanError,
+) -> Result<String, ScanError> {
     let Expr::Lit(ExprLit {
         lit: Lit::Str(path),
         ..
-    }) = path
+    }) = expr
     else {
         return Err(fail(format!(
-            "the path of a known entry must be a string literal, found `{}`",
-            tokens(path)
+            "the path of {owner} must be a string literal, found `{}`",
+            tokens(expr)
         )));
     };
     let path = path.value();
     // Проекция — строки TSV: путь с управляющим символом её разорвал бы.
     if path.is_empty() || path.chars().any(char::is_control) {
         return Err(fail(format!(
-            "the path of a known entry is empty or has a control character: {path:?}"
+            "the path of {owner} is empty or has a control character: {path:?}"
         )));
     }
-    Ok(ScannedKnown {
-        measure: number(&format!("the measure of `{path}`"), measure, fail)?,
-        discharge: discharge_of(discharge, registry_dir, fail)?,
-        path,
-    })
+    Ok(path)
 }
 
 /// Погашение из `DebtDischarge::ByWork(crate::work::w_slug)` или
@@ -410,6 +445,7 @@ mod tests {
                 measure: 1,
                 discharge: "w-a".into(),
             }],
+            inventory: Vec::new(),
         };
         let code = emit_checks(&[rule]);
         crate::tests::assert_no_swallowed_checks("rule checks", &code);
@@ -433,6 +469,7 @@ mod tests {
                 measure: 1,
                 discharge: "debt:TD-2026-1".into(),
             }],
+            inventory: Vec::new(),
         };
         let code = emit_checks(&[rule]);
         crate::tests::assert_no_swallowed_checks("debt checks", &code);

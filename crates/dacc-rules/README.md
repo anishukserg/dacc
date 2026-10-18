@@ -14,7 +14,11 @@ never disagree.
   count; known debt is the count of unmarked occurrences per file), and a required inner
   attribute in the crate root (`RequiredAttr { attr }`: the root file carries the attribute
   token for token, so a lint that the compiler or clippy judges stays switched on; no scope,
-  no subsumption between attributes; known debt is 1 per root). It is `Copy` and can be
+  no subsumption between attributes; known debt is 1 per root), and a pinned inventory of
+  occurrences (`PatternInventory { pattern, scope, production_only, mode }`: the occurrences
+  of the pattern in each file are compared with a pinned count, `exact` requires equality
+  both ways and `ratchet-down` only forbids growth; the pins are not debt, they have no
+  executor and are not counted in `debt_capacity`). It is `Copy` and can be
   built in a `const` context; the parsed form of a projection is `MeasureBuf`, and
   `MeasureBuf::loosened_by` names what a change of a parameter loosens.
 - **`production_lines`** — an own lexer: strings, raw strings, characters and nested

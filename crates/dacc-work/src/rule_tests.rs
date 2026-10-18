@@ -15,6 +15,7 @@ fn rule_with(known: &'static [Known]) -> Rule {
         origin: AdrRef::__from_scan("adr-2026-040"),
         measure: Measure::NoModRs,
         known,
+        inventory: &[],
     }
 }
 
@@ -78,4 +79,70 @@ fn unknown_product_debt_is_refused() {
     static KNOWN: [Known; 1] = [by_debt(DebtRef::__from_scan("TD-unknown"))];
     assert!(!rule_discharges_live(&rule_with(&KNOWN), STATES, DEBTS));
     assert!(!rule_discharges_live(&rule_with(&KNOWN), STATES, &[]));
+}
+
+// --- поле inventory (работа w-rule-pattern-inventory) ---
+
+/// Записи правил, как их разворачивает `rule!`: прежняя форма без `inventory`, в любом порядке
+/// полей, и новая — с закреплениями последним полем.
+mod records {
+    pub mod bare {
+        use dacc_core::AdrRef;
+        use dacc_rules::Measure;
+
+        crate::rule!("r-bare",
+            origin: AdrRef::__from_scan("adr-2026-040"),
+            measure: Measure::NoModRs,
+            known: &[],
+        );
+    }
+
+    pub mod shuffled {
+        use dacc_core::AdrRef;
+        use dacc_rules::Measure;
+
+        crate::rule!("r-shuffled",
+            known: &[],
+            measure: Measure::NoModRs,
+            origin: AdrRef::__from_scan("adr-2026-040"),
+        );
+    }
+
+    pub mod pinned {
+        use dacc_core::AdrRef;
+        use dacc_rules::Measure;
+
+        crate::rule!("r-pinned",
+            origin: AdrRef::__from_scan("adr-2026-068"),
+            measure: Measure::PatternInventory {
+                pattern: "unsafe {",
+                scope: &["crates/**"],
+                production_only: true,
+                mode: "exact",
+            },
+            known: &[],
+            inventory: &[("crates/a/src/ffi.rs", 3), ("crates/b/src/raw.rs", 1)],
+        );
+    }
+}
+
+/// Прежняя запись не меняется: закреплений у неё нет, и порядок полей по-прежнему любой.
+#[test]
+fn a_record_of_the_earlier_form_has_no_pins() {
+    assert!(records::bare::RULE.inventory.is_empty());
+    assert!(records::shuffled::RULE.inventory.is_empty());
+    assert_eq!(records::shuffled::RULE.id, "r-shuffled");
+}
+
+#[test]
+fn a_record_with_pins_keeps_them_in_the_order_of_writing() {
+    let rule = &records::pinned::RULE;
+    assert_eq!(rule.id, "r-pinned");
+    assert_eq!(
+        rule.inventory,
+        [("crates/a/src/ffi.rs", 3), ("crates/b/src/raw.rs", 1)]
+    );
+    // Закрепление не долг: долга у правила нет, и сверка исполнителей его не касается.
+    assert!(rule.known.is_empty());
+    assert!(rule_discharges_live(rule, &[], &[]));
 }

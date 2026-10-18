@@ -12,6 +12,11 @@
 //! - шаблон: не часть прежнего — мягче (короче или тот же шаблон строже или равен);
 //! - вид меры сменился — мягче: параметры разных мер не сравниваются.
 //!
+//! Только у `PatternInventory`: режим. Из `exact` в `ratchet-down` — мягче, потому что убыль
+//! вхождений перестаёт быть ошибкой; обратный переход строже. Шаблон, область и флаг те же, что у
+//! `ForbiddenPattern`. Закрепления лежат в `dacc.allow`, и их рост — прежняя ручка этого файла,
+//! а не ручка меры: в режиме `exact` новое вхождение в инвентарь и есть рост числа.
+//!
 //! Только у `RequiredAttr`: атрибут. Направление его смены не доказывается — подчинения у атрибутов
 //! нет (`attr.rs`), — поэтому любая смена токенов ослабляет; тот же атрибут в другой раскладке
 //! пробелов не меняется. Запись известного долга корня — прежняя ручка `dacc.allow`.
@@ -26,6 +31,7 @@
 //!   сравнению не поддаётся и считается мягче.
 
 use crate::glob::widened;
+use crate::inventory::Mode;
 use crate::measure::{MeasureBuf, MeasureOf};
 use crate::pattern::Pattern;
 
@@ -67,6 +73,29 @@ fn scope_knobs(old: &[String], new: &[String]) -> impl Iterator<Item = Loosening
 /// `production_only` из false в true: тестовый код выпал из проверки.
 fn production_only_knob(old: bool, new: bool) -> Option<Loosening> {
     (!old && new).then(|| knob("production_only enabled", "false -> true".to_owned()))
+}
+
+/// Ручки шаблона, области и `production_only` вместе, в порядке параметров: общая часть
+/// `ForbiddenPattern` и `PatternInventory`, которые ловят одни и те же вхождения.
+fn pattern_scope_knobs(
+    old: (&str, &[String], bool),
+    new: (&str, &[String], bool),
+) -> Vec<Loosening> {
+    let mut out: Vec<Loosening> = pattern_knob(old.0, new.0).into_iter().collect();
+    out.extend(scope_knobs(old.1, new.1));
+    out.extend(production_only_knob(old.2, new.2));
+    out
+}
+
+/// Режим инвентаря изменён на более мягкий: из `exact` в `ratchet-down` убыль вхождений перестаёт
+/// быть ошибкой. Обратный переход строже. Режим, который не разобрать, сравнению не поддаётся, и
+/// его смена считается мягче.
+fn mode_knob(old: &str, new: &str) -> Option<Loosening> {
+    let relaxed = match (Mode::parse(old), Mode::parse(new)) {
+        (Ok(old), Ok(new)) => old == Mode::Exact && new == Mode::RatchetDown,
+        _ => old != new,
+    };
+    relaxed.then(|| knob("mode relaxed", format!("`{old}` -> `{new}`")))
 }
 
 /// Пометка изменена на ту, что не является расширением прежней: новая, содержащая прежнюю
@@ -125,11 +154,29 @@ impl MeasureBuf {
                     scope: new_scope,
                     production_only: new_production_only,
                 },
+            ) => pattern_scope_knobs(
+                (pattern, scope, *production_only),
+                (new_pattern, new_scope, *new_production_only),
+            ),
+            (
+                MeasureOf::PatternInventory {
+                    pattern,
+                    scope,
+                    production_only,
+                    mode,
+                },
+                MeasureOf::PatternInventory {
+                    pattern: new_pattern,
+                    scope: new_scope,
+                    production_only: new_production_only,
+                    mode: new_mode,
+                },
             ) => {
-                let mut out: Vec<Loosening> =
-                    pattern_knob(pattern, new_pattern).into_iter().collect();
-                out.extend(scope_knobs(scope, new_scope));
-                out.extend(production_only_knob(*production_only, *new_production_only));
+                let mut out = pattern_scope_knobs(
+                    (pattern, scope, *production_only),
+                    (new_pattern, new_scope, *new_production_only),
+                );
+                out.extend(mode_knob(mode, new_mode));
                 out
             }
             (

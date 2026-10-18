@@ -88,6 +88,18 @@ mod tests {
         }
     }
 
+    fn inventory_rule(id: &str, scope: &[&str], mode: &str) -> Rule {
+        Rule {
+            id: id.to_owned(),
+            measure: MeasureBuf::PatternInventory {
+                pattern: "unsafe {".to_owned(),
+                scope: scope.iter().map(|g| (*g).to_owned()).collect(),
+                production_only: true,
+                mode: mode.to_owned(),
+            },
+        }
+    }
+
     fn size_rule() -> Rule {
         Rule {
             id: "r-size".to_owned(),
@@ -108,6 +120,9 @@ mod tests {
             size_rule(),
             marker_rule("r-marker-live", &["src/**"]),
             marker_rule("r-marker-typo", &["src/ffi/**", "!src/ffi/gen/**"]),
+            inventory_rule("r-inv-live", &["src/**"], "exact"),
+            inventory_rule("r-inv-typo", &["src/unsafe_/**"], "exact"),
+            inventory_rule("r-inv-down-typo", &["src/unsafe_/**"], "ratchet-down"),
         ];
         let scanned = BTreeMap::from([
             ("r-live".to_owned(), 2),
@@ -115,10 +130,26 @@ mod tests {
             ("r-size".to_owned(), 0),
             ("r-marker-live".to_owned(), 1),
             ("r-marker-typo".to_owned(), 0),
+            ("r-inv-live".to_owned(), 4),
+            ("r-inv-typo".to_owned(), 0),
+            ("r-inv-down-typo".to_owned(), 0),
         ]);
         let empty = empty_scopes(&rules, &scanned);
         let names: Vec<&str> = empty.iter().map(|e| e.rule.as_str()).collect();
-        assert_eq!(names, ["r-typo", "r-absent", "r-marker-typo"]);
+        assert_eq!(
+            names,
+            [
+                "r-typo",
+                "r-absent",
+                "r-marker-typo",
+                "r-inv-typo",
+                "r-inv-down-typo"
+            ]
+        );
+        assert_eq!(
+            empty[3].line(),
+            "r-inv-typo: the scope `src/unsafe_/**` matches no file the rule scans in any member — correct the scope or remove the rule"
+        );
         assert_eq!(
             empty[0].line(),
             "r-typo: the scope `src/qeury/**`, `!src/gen/**` matches no file the rule scans in any member — correct the scope or remove the rule"

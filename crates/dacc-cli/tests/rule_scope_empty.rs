@@ -335,3 +335,72 @@ fn a_marker_scope_that_matches_a_file_in_one_member_only_passes() {
     );
     assert_scope_empty(&none.tool(&["gate"]), &scope);
 }
+
+// --- PatternInventory (работа w-rule-pattern-inventory): та же пустота, тот же отказ ---
+
+/// Запись правила `PatternInventory` под тем же идентификатором `r-env`, режим `mode`, без
+/// закреплений: проверки отказа общие с `ForbiddenPattern`.
+fn inventory_record(scope: &[&str], production_only: bool, mode: &str) -> String {
+    let globs: Vec<String> = scope.iter().map(|glob| format!("{glob:?}")).collect();
+    format!(
+        "dacc_work::rule!(\"r-env\",\n    origin: crate::adr::adr_2026_068,\n    \
+         measure: dacc_rules::Measure::PatternInventory {{\n        pattern: \"unsafe {{\",\n        \
+         scope: &[{}],\n        production_only: {production_only},\n        mode: \"{mode}\",\n    }},\n    \
+         known: &[],\n    inventory: &[],\n);\n",
+        globs.join(", ")
+    )
+}
+
+/// Опечатка в области инвентаря выключила бы правило так же молча — и в `exact`, и в
+/// `ratchet-down`: сверять нечего, и пустая проверка не бывает зелёной. Калитка отказывает тем же
+/// кодом, называет правило и область, а `status` — то же нарушение. Контроль: верная область.
+#[test]
+fn a_typo_in_the_scope_of_an_inventory_rule_is_refused_in_both_modes() {
+    let scope = ["src/qeury/**", "!src/gen/**"];
+    for mode in ["exact", "ratchet-down"] {
+        let typo = repo_with(
+            &format!("scope-empty-inventory-typo-{mode}"),
+            &inventory_record(&scope, true, mode),
+            false,
+        );
+        assert_scope_empty(&typo.tool(&["gate"]), &scope);
+        let json = typo.tool(&["gate", "--format", "json"]);
+        assert!(
+            json.stdout.contains("\"code\":\"rule-scope-empty\""),
+            "{mode}: {}",
+            json.output()
+        );
+        let run = status(&typo);
+        assert!(
+            run.stdout.contains("r-env: the scope `src/qeury/**`"),
+            "{mode}: {}",
+            run.output()
+        );
+
+        let fine = repo_with(
+            &format!("scope-empty-inventory-control-{mode}"),
+            &inventory_record(&["src/query/**"], true, mode),
+            false,
+        );
+        assert_rules_step_passes(&fine.tool(&["gate"]));
+    }
+}
+
+/// Область из одних тестовых файлов пуста при `production_only`, а без него — нет, как у
+/// остальных мер с областью.
+#[test]
+fn an_inventory_scope_that_selects_only_test_files_is_empty_under_production_only() {
+    let scope = ["tests/**"];
+    let strict = repo_with(
+        "scope-empty-inventory-tests-only",
+        &inventory_record(&scope, true, "exact"),
+        false,
+    );
+    assert_scope_empty(&strict.tool(&["gate"]), &scope);
+    let lax = repo_with(
+        "scope-empty-inventory-tests-scanned",
+        &inventory_record(&scope, false, "exact"),
+        false,
+    );
+    assert_rules_step_passes(&lax.tool(&["gate"]));
+}

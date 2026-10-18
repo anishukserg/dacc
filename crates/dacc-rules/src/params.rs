@@ -117,6 +117,19 @@ pub(crate) const REQUIRED_ATTR: MeasureSchema = MeasureSchema {
     params: &[param("attr", Ty::Text)],
 };
 
+/// Режим — текст из двух допустимых значений (`inventory.rs`), а не новый тип параметра: схема
+/// остаётся прежней, и негодное значение отказывает разбор меры с именем параметра.
+pub(crate) const PATTERN_INVENTORY: MeasureSchema = MeasureSchema {
+    variant: "PatternInventory",
+    kind: "pattern-inventory",
+    params: &[
+        param("pattern", Ty::Text),
+        param("scope", Ty::List),
+        param("production_only", Ty::Flag),
+        param("mode", Ty::Text),
+    ],
+};
+
 /// Все меры. Новая мера добавляется строкой здесь, вариантом `MeasureOf` и ветками проверки.
 pub const SCHEMA: &[MeasureSchema] = &[
     FILE_LINES,
@@ -127,6 +140,7 @@ pub const SCHEMA: &[MeasureSchema] = &[
     FORBIDDEN_PATTERN,
     MARKER_NEAR,
     REQUIRED_ATTR,
+    PATTERN_INVENTORY,
 ];
 
 /// Значение параметра.

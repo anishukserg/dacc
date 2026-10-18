@@ -40,7 +40,8 @@ struct Source {
     rel: String,
     analysis: Analysis,
     /// Строки нарушений по правилам (индекс — как у списка правил): вхождения запрещённого шаблона,
-    /// вхождения шаблона без пометки или единица у корня без требуемого атрибута; `None` — правило
+    /// вхождения шаблона без пометки, вхождения шаблона инвентаря (их сверяют с закреплениями) или
+    /// единица у корня без требуемого атрибута; `None` — правило
     /// с судьёй этот файл не смотрит (вне области, тестовый при `production_only`, не корень) или
     /// это не такое правило.
     hits: Vec<Option<Vec<usize>>>,
@@ -149,7 +150,16 @@ pub fn check_crate(
         } else {
             &scanned
         };
-        ratchet(&rule.id, &found, &entries, applicable, &broken, &mut errors);
+        if let Some(Judge::Inventory(inventory)) = judge {
+            // Записи правила — закрепления, а не долг: их сверяет инвентарь, не храповик долга.
+            let seen: Vec<(&str, &[usize])> = sources
+                .iter()
+                .filter_map(|s| Some((s.rel.as_str(), s.hits[index].as_deref()?)))
+                .collect();
+            inventory.judge(&rule.id, &seen, &entries, &broken, &mut errors);
+        } else {
+            ratchet(&rule.id, &found, &entries, applicable, &broken, &mut errors);
+        }
     }
     for entry in allow {
         if !ids.contains(entry.rule.as_str()) {
@@ -379,8 +389,10 @@ fn violation_of(
             if lines.is_empty() {
                 return None;
             }
-            Some((lines.len(), judge?.describe(lines)))
+            Some((lines.len(), judge?.describe(lines)?))
         }
+        // Число вхождений инвентаря сверяет не храповик долга, а закрепления (`inventory.rs`).
+        MeasureOf::PatternInventory { .. } => None,
     }
 }
 

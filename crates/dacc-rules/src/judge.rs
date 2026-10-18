@@ -5,11 +5,14 @@
 //! файла у каждого судьи — число нарушений (вхождений), поэтому известный долг записывается
 //! числом и подчиняется одному храповику (`check.rs`). Новая мера с шаблоном добавляет вариант
 //! сюда и модуль рядом с `forbidden.rs` и `marker.rs`. `RequiredAttr` судит единственный файл,
-//! корень, а не файлы области, но тем же способом: нарушений ноль или одно.
+//! корень, а не файлы области, но тем же способом: нарушений ноль или одно. `PatternInventory`
+//! находит вхождения тем же судьёй, что `ForbiddenPattern`, но числа файлов сверяет не храповиком
+//! долга, а закреплениями (`inventory.rs`), поэтому описания нарушения у него нет.
 
 use crate::attr::Attr;
 use crate::forbidden::Forbidden;
 use crate::glob::Scope;
+use crate::inventory::Inventory;
 use crate::marker::Marker;
 use crate::measure::MeasureBuf;
 use crate::scan::Parsed;
@@ -68,6 +71,7 @@ pub(crate) enum Judge {
     Forbidden(Forbidden),
     Marker(Marker),
     Attr(Attr),
+    Inventory(Inventory),
 }
 
 impl Judge {
@@ -81,6 +85,9 @@ impl Judge {
         if let Some(judge) = Marker::compile(measure)? {
             return Ok(Some(Judge::Marker(judge)));
         }
+        if let Some(judge) = Inventory::compile(measure)? {
+            return Ok(Some(Judge::Inventory(judge)));
+        }
         Ok(Attr::compile(measure, root)?.map(Judge::Attr))
     }
 
@@ -89,7 +96,7 @@ impl Judge {
     pub(crate) fn required_root(&self) -> Option<&str> {
         match self {
             Judge::Attr(judge) => Some(judge.root()),
-            Judge::Forbidden(_) | Judge::Marker(_) => None,
+            Judge::Forbidden(_) | Judge::Marker(_) | Judge::Inventory(_) => None,
         }
     }
 
@@ -100,15 +107,18 @@ impl Judge {
             Judge::Forbidden(judge) => judge.hits(rel, test_path, file),
             Judge::Marker(judge) => judge.hits(rel, test_path, file),
             Judge::Attr(judge) => judge.hits(rel, file),
+            Judge::Inventory(judge) => judge.hits(rel, test_path, file),
         }
     }
 
-    /// Описание нарушения для вердикта: шаблон и строки.
-    pub(crate) fn describe(&self, lines: &[usize]) -> String {
+    /// Описание нарушения для вердикта: шаблон и строки. `None` — судья не описывает нарушение
+    /// одного файла: инвентарь сверяет число с закреплением и называет оба числа сам.
+    pub(crate) fn describe(&self, lines: &[usize]) -> Option<String> {
         match self {
-            Judge::Forbidden(judge) => judge.describe(lines),
-            Judge::Marker(judge) => judge.describe(lines),
-            Judge::Attr(judge) => judge.describe(),
+            Judge::Forbidden(judge) => Some(judge.describe(lines)),
+            Judge::Marker(judge) => Some(judge.describe(lines)),
+            Judge::Attr(judge) => Some(judge.describe()),
+            Judge::Inventory(_) => None,
         }
     }
 }
