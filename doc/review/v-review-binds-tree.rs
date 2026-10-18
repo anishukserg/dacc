@@ -8,14 +8,14 @@ dacc_knowledge::review!("v-review-binds-tree",
     ),
     work: crate::work::w_review_binds_tree,
     reviewer: Reviewer::Profile(crate::admission::a_claude_opus),
-    reviewed: Reviewed::Commit(CommitSha::new("81ee76efd873c3d6dc7f0eb73fdc29b8abba70a3")),
+    reviewed: Reviewed::Commit(CommitSha::new("f651c093a9d66bb593c971ecd9078ef15ecadd7e")),
     findings: &[
         Finding {
             text: NonEmptyStr::new(
                 "Сравниваются деревья названного коммита и приземляемого (git diff-tree), поэтому перебазирование, не тронувшее путей вне перечня, проверку не обесценивает; прощены записи проверок, журнал, порождённые DACC файлы и derived_paths из dacc.toml дерева родителя — правка в самом приземлении ничего не прощает, а новый путь — ручка ослабления; отсутствующий коммит — отказ review-stale, а не пропуск; прежние записи честно переведены в Reviewed::Unbound."
             ),
             state: FindingState::Resolved {
-                note: NonEmptyStr::new("Подтверждено чтением снимка 81ee76e (review_binding.rs, land_independence.rs, схема review!) и тестами review_binds_tree, derived_paths_loosening."),
+                note: NonEmptyStr::new("Подтверждено чтением снимка 81ee76e (review_binding.rs, land_independence.rs, схема review!) и тестами review_binds_tree, derived_paths_loosening; названный снимок f651c09 равен 81ee76e с точностью до этой записи и заявки i-review-snapshot-ref (сверено по хэшам файлов)."),
             },
         },
         Finding {
