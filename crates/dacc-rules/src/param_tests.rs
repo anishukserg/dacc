@@ -28,7 +28,8 @@ fn the_schema_names_every_kind_once_with_its_parameters() {
             "test-locality",
             "pub-mod-count",
             "forbidden-pattern",
-            "marker-near"
+            "marker-near",
+            "required-attr"
         ]
     );
     let marker = schema("marker-near");

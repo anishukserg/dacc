@@ -28,7 +28,14 @@ impl Fixture {
     }
 
     pub fn check(&self, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
-        check_crate(&self.0, Path::new("src/lib.rs"), rules, allow)
+        self.check_root("src/lib.rs", rules, allow)
+    }
+
+    /// Проверка с корневым файлом `root` от каталога крейта: `src/main.rs`, `lib.rs`.
+    // Корень, отличный от `src/lib.rs`, нужен не каждому файлу тестов.
+    #[allow(dead_code)]
+    pub fn check_root(&self, root: &str, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
+        check_crate(&self.0, Path::new(root), rules, allow)
     }
 }
 

@@ -12,6 +12,7 @@
 //! вариантом здесь, строкой в [`SCHEMA`](crate::SCHEMA), ветками `to_values` и `assemble`,
 //! веткой проверки в `check.rs` и веткой `loosened_by`.
 
+use crate::attr;
 use crate::glob::Scope;
 use crate::marker::check_marker;
 use crate::params::{self, MeasureSchema, Value};
@@ -93,6 +94,15 @@ pub enum MeasureOf<S: Storage> {
         /// Не требовать пометку в тестовом коде (по определению лексера).
         production_only: bool,
     },
+    /// Корневой файл крейта несёт внутренний атрибут, равный `attr` токен в токен. Где у
+    /// компилятора или clippy есть lint, правило не повторяет его проверку, а требует, чтобы lint
+    /// был включён. Области нет: судится один файл члена, корень. Мера файла — 0 или 1, известный
+    /// долг записывается единицей на корень. Что считается равенством и почему подчинения нет —
+    /// в `attr.rs`.
+    RequiredAttr {
+        /// Целый внутренний атрибут, например `#![cfg_attr(not(test), deny(clippy::unwrap_used))]`.
+        attr: S::Str,
+    },
 }
 
 /// Мера в виде записи реестра.
@@ -112,11 +122,12 @@ impl<S: Storage> MeasureOf<S> {
             MeasureOf::PubModCount { .. } => &params::PUB_MOD_COUNT,
             MeasureOf::ForbiddenPattern { .. } => &params::FORBIDDEN_PATTERN,
             MeasureOf::MarkerNear { .. } => &params::MARKER_NEAR,
+            MeasureOf::RequiredAttr { .. } => &params::REQUIRED_ATTR,
         }
     }
 
     /// Имя меры в проекции: `file-lines`, `no-mod-rs`, `no-part-files`, `test-locality`,
-    /// `pub-mod-count`, `forbidden-pattern`, `marker-near`.
+    /// `pub-mod-count`, `forbidden-pattern`, `marker-near`, `required-attr`.
     pub const fn kind(&self) -> &'static str {
         self.schema().kind
     }
@@ -163,6 +174,7 @@ impl<S: Storage> MeasureOf<S> {
                 ),
                 Value::Flag(*production_only),
             ],
+            MeasureOf::RequiredAttr { attr } => vec![Value::Text(attr.as_ref().to_owned())],
         }
     }
 
@@ -178,13 +190,15 @@ impl<S: Storage> MeasureOf<S> {
             | MeasureOf::NoModRs
             | MeasureOf::NoPartFiles
             | MeasureOf::TestLocality
-            | MeasureOf::PubModCount { .. } => None,
+            | MeasureOf::PubModCount { .. }
+            | MeasureOf::RequiredAttr { .. } => None,
         }
     }
 
     /// Параметры в формате проекции: `limit=500,test_limit=1000`, `max=22`,
     /// `pattern=Rc,scope=src/**,production_only=true`, `pattern=unsafe {,marker=SAFETY:,window=2,
-    /// scope=src/**,production_only=true` (в одну строку); у мер без параметров — пустая строка.
+    /// scope=src/**,production_only=true`, `attr=#![forbid(unsafe_code)]` (в одну строку); у мер
+    /// без параметров — пустая строка.
     pub fn params(&self) -> String {
         self.schema().render(&self.to_values())
     }
@@ -239,13 +253,14 @@ impl MeasureOf<Owned> {
                 scope: scope.clone(),
                 production_only: *production_only,
             }),
+            ("required-attr", [Value::Text(attr)]) => Ok(MeasureOf::RequiredAttr { attr: attr.clone() }),
             (kind, _) => Err(format!(
                 "measure `{kind}` cannot be built from its parameters: the schema and the measure disagree"
             )),
         }
     }
 
-    /// Проверка параметров, которую не выразить типом: шаблон лексем, пометка и область
+    /// Проверка параметров, которую не выразить типом: шаблон лексем, пометка, область и атрибут
     /// разбираются. Проверяет и разбор проекции, и проверка крейта — правило, собранное руками, не
     /// обходит её.
     pub fn validate(&self) -> Result<(), String> {
@@ -263,6 +278,9 @@ impl MeasureOf<Owned> {
                 Pattern::parse(pattern).map_err(|e| format!("parameter `pattern`: {e}"))?;
                 check_marker(marker).map_err(|e| format!("parameter `marker`: {e}"))?;
                 Scope::parse(scope).map_err(|e| format!("parameter `scope`: {e}"))?;
+            }
+            MeasureOf::RequiredAttr { attr } => {
+                attr::parse(attr).map_err(|e| format!("parameter `attr`: {e}"))?;
             }
             MeasureOf::FileLines { .. }
             | MeasureOf::NoModRs

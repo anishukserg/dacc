@@ -46,12 +46,23 @@
 //!     marker.params(),
 //!     "pattern=unsafe {,marker=SAFETY:,window=2,scope=src/**,production_only=true"
 //! );
+//!
+//! // Мера с требуемым атрибутом: корень крейта несёт его токен в токен, а запрет проверяет
+//! // clippy; у меры нет области, известный долг корня — 0 или 1.
+//! let attr = Measure::RequiredAttr {
+//!     attr: "#![cfg_attr(not(test), deny(clippy::unwrap_used))]",
+//! };
+//! assert_eq!(attr.kind(), "required-attr");
+//! assert_eq!(attr.scope(), None);
 //! ```
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
 #![doc(test(attr(forbid(unstable_features))))]
 
+mod attr;
+#[cfg(test)]
+mod attr_tests;
 mod check;
 mod forbidden;
 mod glob;

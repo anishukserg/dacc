@@ -39,9 +39,10 @@ impl Verdict {
 struct Source {
     rel: String,
     analysis: Analysis,
-    /// Строки нарушений по правилам (индекс — как у списка правил): вхождения запрещённого шаблона
-    /// или вхождения шаблона без пометки; `None` — правило с шаблоном этот файл не смотрит (вне
-    /// области, тестовый при `production_only`) или это не такое правило.
+    /// Строки нарушений по правилам (индекс — как у списка правил): вхождения запрещённого шаблона,
+    /// вхождения шаблона без пометки или единица у корня без требуемого атрибута; `None` — правило
+    /// с судьёй этот файл не смотрит (вне области, тестовый при `production_only`, не корень) или
+    /// это не такое правило.
     hits: Vec<Option<Vec<usize>>>,
 }
 
@@ -74,12 +75,15 @@ pub fn check_crate(
             errors.push(format!(".: {}: duplicate rule — keep one", rule.id));
         }
     }
+    // Корневой файл от каталога крейта: его судит `RequiredAttr`. Не разбираемый путь — ошибка
+    // обхода ниже, а здесь корень остаётся как есть.
+    let root_rel = relative_text(root_file).unwrap_or_else(|| root_file.display().to_string());
     // Меры с шаблоном разбираются один раз на правило. Негодная мера (правило собрано руками, а не
     // разбором проекции) — ошибка, а не молчаливый пропуск проверки.
     let mut judges: Vec<Option<Judge>> = Vec::with_capacity(rules.len());
     let mut unusable = BTreeSet::new();
     for rule in rules {
-        match Judge::compile(&rule.measure) {
+        match Judge::compile(&rule.measure, &root_rel) {
             Ok(judge) => judges.push(judge),
             Err(error) => {
                 errors.push(format!(
@@ -116,6 +120,16 @@ pub fn check_crate(
             continue;
         }
         let judge = judges[index].as_ref();
+        // Корень, который правило обязано судить, но которого нет среди файлов, — ошибка: проверять
+        // нечем, и это не «атрибут есть».
+        if let Some(root) = judge.and_then(Judge::required_root) {
+            if !scanned.contains(root) {
+                errors.push(format!(
+                    "{root}: {}: the crate root file is not among the scanned sources — pass the root file of the crate",
+                    rule.id
+                ));
+            }
+        }
         let found = violations(index, rule, judge, &sources);
         let entries: Vec<&AllowEntry> = allow.iter().filter(|e| e.rule == rule.id).collect();
         // Правило с областью сканирует не все файлы: запись на остальные — запись на файл,
@@ -127,7 +141,10 @@ pub fn check_crate(
                 .filter(|s| s.hits[index].is_some())
                 .map(|s| s.rel.as_str())
                 .collect();
-            scope_files.insert(rule.id.clone(), in_scope.len());
+            // В счёт областей входят правила с областью; корень — не область.
+            if rule.measure.scope().is_some() {
+                scope_files.insert(rule.id.clone(), in_scope.len());
+            }
             &in_scope
         } else {
             &scanned
@@ -355,7 +372,9 @@ fn violation_of(
             let n = a.pub_mods;
             (root && n > max).then(|| (n, format!("{n} `pub mod` declarations, max {max}")))
         }
-        MeasureOf::ForbiddenPattern { .. } | MeasureOf::MarkerNear { .. } => {
+        MeasureOf::ForbiddenPattern { .. }
+        | MeasureOf::MarkerNear { .. }
+        | MeasureOf::RequiredAttr { .. } => {
             let lines = s.hits.get(index)?.as_ref()?;
             if lines.is_empty() {
                 return None;

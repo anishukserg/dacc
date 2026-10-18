@@ -6,126 +6,15 @@
 
 mod common;
 
-use common::{Run, TempRepo};
-
-const TAXONOMY: &str = "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli],\n}\n";
-const WORK: &str = "dacc_work::work!(\"w-dec\",\n    title: NonEmptyStr::new(\"Решение\"),\n    origin: WorkOrigin::Decision { adr: crate::adr::a_x },\n);\n";
-const LOCK: &str = "version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"1.0.0\"\n";
-const HEADER: &str = "# порождено cargo dacc emit rules — не править\n";
-const ALLOW_PATH: &str = "crates/a/dacc.allow";
+#[path = "support/loosening.rs"]
+mod loosening;
+use loosening::{allow, base, commit, loosens, tightens, Change, ALLOW_PATH, HEADER};
 
 /// Проекция правил с одним правилом `ForbiddenPattern`.
 fn rules(pattern: &str, scope: &str, production_only: bool) -> String {
     format!(
         "{HEADER}r-env\tforbidden-pattern\tpattern={pattern},scope={scope},production_only={production_only}\n"
     )
-}
-
-/// Список долга члена `a`: один файл с `count` вхождениями.
-fn allow(count: usize) -> String {
-    format!("{HEADER}r-env\tsrc/query/a.rs\t{count}\tw-dec\n")
-}
-
-/// Исходное состояние: правило `from`, долг в три вхождения, коммит с хуком commit-msg.
-fn base(name: &str, from: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write("doc/taxonomy.rs", TAXONOMY);
-    repo.write("doc/work/w-dec.rs", WORK);
-    repo.write("Cargo.lock", LOCK);
-    repo.write("dacc.toml", "doctest_floor = \"47\"\n");
-    repo.write("dacc.rules", from);
-    repo.write(ALLOW_PATH, &allow(3));
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): база",
-        "-m",
-        "Dacc-Work: w-dec",
-    ]);
-    repo
-}
-
-fn message(trailer: Option<&str>) -> String {
-    let extra = trailer.map(|t| format!("{t}\n")).unwrap_or_default();
-    format!("[FEAT](cli): правило\n\nDacc-Work: w-dec\n{extra}")
-}
-
-/// Путь команды commit: хук проверяет индекс.
-fn commit(repo: &TempRepo, trailer: Option<&str>, paths: &[&str]) -> Run {
-    let file = repo.outside("message.txt", &message(trailer));
-    let mut args = vec![
-        "commit",
-        "--no-regen",
-        "-F",
-        file.to_str().expect("путь в UTF-8"),
-        "--",
-    ];
-    args.extend_from_slice(paths);
-    repo.tool(&args)
-}
-
-/// Что меняет коммит: проекция правил или список долга.
-enum Change<'a> {
-    Rules(&'a str),
-    Allow(String),
-}
-
-impl Change<'_> {
-    fn apply(&self, repo: &TempRepo) -> &'static str {
-        match self {
-            Change::Rules(text) => {
-                repo.write("dacc.rules", text);
-                "dacc.rules"
-            }
-            Change::Allow(text) => {
-                repo.write(ALLOW_PATH, text);
-                ALLOW_PATH
-            }
-        }
-    }
-}
-
-/// Ослабление отказывается без трейлера и с пустой причиной, принимается с причиной; ручка и
-/// названные части видны в отказе. `msg-check --range` отказывает так же.
-fn loosens(name: &str, from: &str, change: &Change, knob: &str, names: &[&str]) {
-    let repo = base(&format!("{name}-hook"), from);
-    let path = change.apply(&repo);
-    for trailer in [None, Some("Dacc-Loosen:"), Some("Dacc-Loosen:   ")] {
-        let run = commit(&repo, trailer, &[path]);
-        assert_eq!(run.code, 4, "{trailer:?}: {}", run.output());
-        let out = run.output();
-        assert!(out.contains("loosening-unstated"), "{out}");
-        assert!(out.contains(knob), "нет ручки «{knob}»: {out}");
-        for named in names {
-            assert!(out.contains(named), "нет «{named}»: {out}");
-        }
-    }
-    let run = commit(&repo, Some("Dacc-Loosen: осознанное решение"), &[path]);
-    assert_eq!(run.code, 0, "{}", run.output());
-
-    let repo = base(&format!("{name}-range"), from);
-    let before = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
-    let path = change.apply(&repo);
-    repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "--no-verify", "-m", &message(None)]);
-    let run = repo.tool(&["msg-check", "--range", &format!("{before}..HEAD")]);
-    assert_eq!(run.code, 1, "{path}: {}", run.output());
-    assert!(run.stderr.contains(knob), "{}", run.output());
-}
-
-/// Ужесточение принимается без трейлера.
-fn tightens(name: &str, from: &str, change: &Change) {
-    let repo = base(name, from);
-    let path = change.apply(&repo);
-    let run = commit(&repo, None, &[path]);
-    assert_eq!(run.code, 0, "{}", run.output());
 }
 
 const SCOPE: &str = "src/query/**;src/engine/**;!src/query/gen/**;!src/engine/gen/**";

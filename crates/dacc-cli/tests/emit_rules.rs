@@ -369,3 +369,75 @@ fn emit_rules_refuses_a_bad_marker_by_file_and_parameter() {
         assert!(!repo.path("dacc.rules").exists(), "{name}");
     }
 }
+
+// --- RequiredAttr (работа w-rule-required-attr): у меры один параметр-текст и нет области ---
+
+const UNWRAP_ATTR: &str = "#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]";
+
+/// Запись правила `RequiredAttr` с атрибутом сырой строкой и долгом корня `known_path`.
+fn attr_record(attr: &str, known_path: &str) -> String {
+    format!(
+        "dacc_work::rule!(\"r-unwrap\",\n    origin: crate::adr::adr_direct_plan,\n    \
+         measure: dacc_rules::Measure::RequiredAttr {{\n        attr: r#\"{attr}\"#,\n    }},\n    \
+         known: &[\n        dacc_work::Known {{\n            path: \"{known_path}\",\n            \
+         measure: 1,\n            discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_gate),\n        \
+         }},\n    ],\n);\n"
+    )
+}
+
+/// Правило с атрибутом порождается строкой, где запятые атрибута экранированы; долг корня — 1 в
+/// `dacc.allow` члена от его каталога. Правка атрибута делает проекции устаревшими.
+#[test]
+fn emit_rules_writes_an_attribute_rule_and_its_root_debt() {
+    let repo = rules_repo("emit-rules-attr");
+    repo.write(
+        "doc/rule/r-unwrap.rs",
+        &attr_record(UNWRAP_ATTR, "crates/alpha/src/lib.rs"),
+    );
+    let run = repo.tool(&["emit", "rules"]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert_eq!(
+        read(&repo, "dacc.rules"),
+        format!(
+            "{HEADER}r-file-size\tfile-lines\tlimit=500,test_limit=1000\n\
+             r-unwrap\trequired-attr\tattr=#![cfg_attr(not(test)\\, deny(clippy::unwrap_used\\, clippy::expect_used))]\n"
+        )
+    );
+    assert_eq!(
+        read(&repo, "crates/alpha/dacc.allow"),
+        format!("{HEADER}r-file-size\tsrc/big.rs\t1148\tw-split-gate\nr-unwrap\tsrc/lib.rs\t1\tw-split-gate\n")
+    );
+    let check = repo.tool(&["emit", "rules", "--check"]);
+    assert_eq!(check.code, 0, "{}", check.output());
+    let edited = attr_record(UNWRAP_ATTR, "crates/alpha/src/lib.rs")
+        .replace("deny(clippy::unwrap_used", "forbid(clippy::unwrap_used");
+    repo.write("doc/rule/r-unwrap.rs", &edited);
+    let stale = repo.tool(&["emit", "rules", "--check"]);
+    assert_eq!(stale.code, 1, "{}", stale.output());
+    assert!(stale.output().contains("rules-stale"), "{}", stale.output());
+}
+
+/// Негодный атрибут в записи останавливает порождение с именем файла и параметра `attr`.
+#[test]
+fn emit_rules_refuses_a_bad_attribute_by_file_and_parameter() {
+    let repo = rules_repo("emit-rules-attr-bad");
+    for (name, attr) in [
+        ("not inner", "#[deny(clippy::unwrap_used)]"),
+        ("bare", "deny(clippy::unwrap_used)"),
+        ("empty", ""),
+    ] {
+        repo.write(
+            "doc/rule/r-unwrap.rs",
+            &attr_record(attr, "crates/alpha/src/lib.rs"),
+        );
+        let run = repo.tool(&["emit", "rules"]);
+        assert_eq!(run.code, 1, "{name}: {}", run.output());
+        assert!(run.output().contains("r-unwrap.rs"), "{}", run.output());
+        assert!(
+            run.output().contains("parameter `attr`"),
+            "{name}: {}",
+            run.output()
+        );
+        assert!(!repo.path("dacc.rules").exists(), "{name}");
+    }
+}

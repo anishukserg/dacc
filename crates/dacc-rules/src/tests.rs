@@ -7,7 +7,7 @@ use crate::{
     AllowEntry, Measure, MeasureBuf, MeasureSchema, Rule, PROJECTION_HEADER,
 };
 
-const ALL: [Measure; 7] = [
+const ALL: [Measure; 8] = [
     Measure::FileLines {
         limit: 500,
         test_limit: 1000,
@@ -27,6 +27,9 @@ const ALL: [Measure; 7] = [
         window: 2,
         scope: &["src/**"],
         production_only: true,
+    },
+    Measure::RequiredAttr {
+        attr: "#![forbid(unsafe_code)]",
     },
 ];
 
@@ -49,7 +52,8 @@ fn kinds_are_the_projection_names() {
             "test-locality",
             "pub-mod-count",
             "forbidden-pattern",
-            "marker-near"
+            "marker-near",
+            "required-attr"
         ]
     );
 }
@@ -72,6 +76,7 @@ fn every_measure_round_trips_through_kind_and_params() {
         ALL[6].params(),
         "pattern=unsafe {,marker=SAFETY:,window=2,scope=src/**,production_only=true"
     );
+    assert_eq!(ALL[7].params(), "attr=#![forbid(unsafe_code)]");
 }
 
 /// Каждая мера описана схемой: имя, имя варианта и ключи с типами в том же порядке, в каком
@@ -99,8 +104,9 @@ fn only_measures_with_a_scope_name_one() {
     assert_eq!(buf(ALL[5]).scope(), Some(vec!["src/**", "!src/gen/**"]));
     assert_eq!(ALL[6].scope(), Some(vec!["src/**"]));
     assert_eq!(buf(ALL[6]).scope(), Some(vec!["src/**"]));
-    for m in &ALL[..5] {
+    for m in ALL[..5].iter().chain(&ALL[7..]) {
         assert_eq!(m.scope(), None, "{m:?}");
+        assert_eq!(buf(*m).scope(), None, "{m:?}");
     }
 }
 
@@ -234,6 +240,7 @@ fn sample_rules() -> Vec<Rule> {
         "r-pub-mod",
         "r-env",
         "r-safety",
+        "r-attr",
     ]
     .iter()
     .zip(ALL)
@@ -258,9 +265,10 @@ fn rules_render_matches_the_spec_and_round_trips() {
     assert!(text.contains(
         "r-env\tforbidden-pattern\tpattern=std::env::var,scope=src/**;!src/gen/**,production_only=true\n"
     ));
-    assert!(text.ends_with(
+    assert!(text.contains(
         "r-safety\tmarker-near\tpattern=unsafe {,marker=SAFETY:,window=2,scope=src/**,production_only=true\n"
     ));
+    assert!(text.ends_with("r-attr\trequired-attr\tattr=#![forbid(unsafe_code)]\n"));
     assert_eq!(parse_rules(&text), Ok(rules));
     assert_eq!(parse_rules(&render_rules(&[])), Ok(Vec::new()));
 }

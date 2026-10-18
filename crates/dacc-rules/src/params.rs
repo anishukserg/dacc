@@ -111,6 +111,12 @@ pub(crate) const MARKER_NEAR: MeasureSchema = MeasureSchema {
     ],
 };
 
+pub(crate) const REQUIRED_ATTR: MeasureSchema = MeasureSchema {
+    variant: "RequiredAttr",
+    kind: "required-attr",
+    params: &[param("attr", Ty::Text)],
+};
+
 /// Все меры. Новая мера добавляется строкой здесь, вариантом `MeasureOf` и ветками проверки.
 pub const SCHEMA: &[MeasureSchema] = &[
     FILE_LINES,
@@ -120,6 +126,7 @@ pub const SCHEMA: &[MeasureSchema] = &[
     PUB_MOD_COUNT,
     FORBIDDEN_PATTERN,
     MARKER_NEAR,
+    REQUIRED_ATTR,
 ];
 
 /// Значение параметра.

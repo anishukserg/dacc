@@ -11,7 +11,10 @@ never disagree.
   file), and a marker near a pattern (`MarkerNear { pattern, marker, window, scope,
   production_only }`: every occurrence of the pattern needs a comment holding the marker text
   within `window` lines before or after it; a marker in a string or an attribute does not
-  count; known debt is the count of unmarked occurrences per file). It is `Copy` and can be
+  count; known debt is the count of unmarked occurrences per file), and a required inner
+  attribute in the crate root (`RequiredAttr { attr }`: the root file carries the attribute
+  token for token, so a lint that the compiler or clippy judges stays switched on; no scope,
+  no subsumption between attributes; known debt is 1 per root). It is `Copy` and can be
   built in a `const` context; the parsed form of a projection is `MeasureBuf`, and
   `MeasureBuf::loosened_by` names what a change of a parameter loosens.
 - **`production_lines`** — an own lexer: strings, raw strings, characters and nested

@@ -12,6 +12,10 @@
 //! - шаблон: не часть прежнего — мягче (короче или тот же шаблон строже или равен);
 //! - вид меры сменился — мягче: параметры разных мер не сравниваются.
 //!
+//! Только у `RequiredAttr`: атрибут. Направление его смены не доказывается — подчинения у атрибутов
+//! нет (`attr.rs`), — поэтому любая смена токенов ослабляет; тот же атрибут в другой раскладке
+//! пробелов не меняется. Запись известного долга корня — прежняя ручка `dacc.allow`.
+//!
 //! Только у `MarkerNear`:
 //!
 //! - окно: больше — мягче (пометка дальше от вхождения засчитывается);
@@ -69,6 +73,21 @@ fn production_only_knob(old: bool, new: bool) -> Option<Loosening> {
 /// подстрокой, принимает подмножество принимаемого прежней (см. описание выше).
 fn marker_knob(old: &str, new: &str) -> Option<Loosening> {
     (!new.contains(old)).then(|| knob("marker changed", format!("`{old}` -> `{new}`")))
+}
+
+/// Атрибут изменён: токены другие. Подчинения у атрибутов нет, поэтому направление не доказать,
+/// и любая смена — ослабление; та же последовательность токенов в другой раскладке — нет.
+fn attr_knob(old: &str, new: &str) -> Option<Loosening> {
+    let same = matches!(
+        (Pattern::parse(old), Pattern::parse(new)),
+        (Ok(old), Ok(new)) if old == new
+    );
+    (!same).then(|| {
+        knob(
+            "attr changed",
+            format!("`{}` -> `{}`", shown(old), shown(new)),
+        )
+    })
 }
 
 impl MeasureBuf {
@@ -140,6 +159,9 @@ impl MeasureBuf {
                 out.extend(scope_knobs(scope, new_scope));
                 out.extend(production_only_knob(*production_only, *new_production_only));
                 out
+            }
+            (MeasureOf::RequiredAttr { attr }, MeasureOf::RequiredAttr { attr: new_attr }) => {
+                attr_knob(attr, new_attr).into_iter().collect()
             }
             // Меры без параметров равны сами себе (отсёк `==` выше), а разные виды не сравниваются.
             (old, new) => vec![knob(

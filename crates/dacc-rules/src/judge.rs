@@ -1,11 +1,13 @@
-//! Меры, которые судят вхождения шаблона лексем в файлах области, и то, что у них общее
-//! (решение 68): область, `production_only`, строки нарушений в сообщении.
+//! Меры, которые судят файлы по токенам, и то, что у них общее (решение 68): область,
+//! `production_only`, строки нарушений в сообщении.
 //!
 //! [`Judge`] — разобранная мера такого рода, разобранная один раз на правило, а не на файл. Мера
 //! файла у каждого судьи — число нарушений (вхождений), поэтому известный долг записывается
 //! числом и подчиняется одному храповику (`check.rs`). Новая мера с шаблоном добавляет вариант
-//! сюда и модуль рядом с `forbidden.rs` и `marker.rs`.
+//! сюда и модуль рядом с `forbidden.rs` и `marker.rs`. `RequiredAttr` судит единственный файл,
+//! корень, а не файлы области, но тем же способом: нарушений ноль или одно.
 
+use crate::attr::Attr;
 use crate::forbidden::Forbidden;
 use crate::glob::Scope;
 use crate::marker::Marker;
@@ -65,16 +67,30 @@ pub(crate) fn lines_phrase(lines: &[usize]) -> String {
 pub(crate) enum Judge {
     Forbidden(Forbidden),
     Marker(Marker),
+    Attr(Attr),
 }
 
 impl Judge {
-    /// `Ok(None)` — мера не судит вхождения шаблона; ошибка — параметры не разбираются (правило,
-    /// собранное руками, а не разбором проекции).
-    pub(crate) fn compile(measure: &MeasureBuf) -> Result<Option<Judge>, String> {
+    /// `Ok(None)` — мера не судит файлы по токенам; ошибка — параметры не разбираются (правило,
+    /// собранное руками, а не разбором проекции). `root` — корневой файл крейта от его каталога:
+    /// его судит `RequiredAttr`.
+    pub(crate) fn compile(measure: &MeasureBuf, root: &str) -> Result<Option<Judge>, String> {
         if let Some(judge) = Forbidden::compile(measure)? {
             return Ok(Some(Judge::Forbidden(judge)));
         }
-        Ok(Marker::compile(measure)?.map(Judge::Marker))
+        if let Some(judge) = Marker::compile(measure)? {
+            return Ok(Some(Judge::Marker(judge)));
+        }
+        Ok(Attr::compile(measure, root)?.map(Judge::Attr))
+    }
+
+    /// Корневой файл, который судья обязан увидеть среди просканированных; `None` — судья смотрит
+    /// файлы области, а не корень.
+    pub(crate) fn required_root(&self) -> Option<&str> {
+        match self {
+            Judge::Attr(judge) => Some(judge.root()),
+            Judge::Forbidden(_) | Judge::Marker(_) => None,
+        }
     }
 
     /// Строки нарушений в файле `rel` (от каталога крейта). `None` — правило файл не смотрит:
@@ -83,6 +99,7 @@ impl Judge {
         match self {
             Judge::Forbidden(judge) => judge.hits(rel, test_path, file),
             Judge::Marker(judge) => judge.hits(rel, test_path, file),
+            Judge::Attr(judge) => judge.hits(rel, file),
         }
     }
 
@@ -91,6 +108,7 @@ impl Judge {
         match self {
             Judge::Forbidden(judge) => judge.describe(lines),
             Judge::Marker(judge) => judge.describe(lines),
+            Judge::Attr(judge) => judge.describe(),
         }
     }
 }
