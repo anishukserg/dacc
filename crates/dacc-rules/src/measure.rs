@@ -13,6 +13,7 @@
 //! веткой проверки в `check.rs` и веткой `loosened_by`.
 
 use crate::attr;
+use crate::edges;
 use crate::glob::Scope;
 use crate::inventory::Mode;
 use crate::marker::check_marker;
@@ -125,6 +126,21 @@ pub enum MeasureOf<S: Storage> {
     /// (`is_graph`), а не `check_crate`, и у неё нет параметров и области. Известный долг — манифест
     /// члена (путь от корня рабочего пространства, мера 1).
     LintsInherited,
+    /// Запрещено ребро зависимости члена `from` от члена `to` рабочего пространства: заданных видов
+    /// `kinds` или, если список пуст, любого вида. Мера графа: её судит скан реестра по снимку
+    /// (`is_graph`), а не `check_crate`; области нет. Причина `reason` обязательна и непуста.
+    /// Известного долга у меры нет: ребро убирают или правило ослабляют ручкой. Параметры и ослабление
+    /// — в `edges.rs`.
+    BannedEdges {
+        /// Член, чья зависимость запрещена, — имя пакета из снимка.
+        from: S::Str,
+        /// Член, от которого зависеть запрещено.
+        to: S::Str,
+        /// Виды `normal`, `build`, `dev`; пусто — все.
+        kinds: S::List,
+        /// Почему ребро запрещено; в сообщении о нарушении.
+        reason: S::Str,
+    },
 }
 
 /// Мера в виде записи реестра.
@@ -147,6 +163,7 @@ impl<S: Storage> MeasureOf<S> {
             MeasureOf::RequiredAttr { .. } => &params::REQUIRED_ATTR,
             MeasureOf::PatternInventory { .. } => &params::PATTERN_INVENTORY,
             MeasureOf::LintsInherited => &params::LINTS_INHERITED,
+            MeasureOf::BannedEdges { .. } => &params::BANNED_EDGES,
         }
     }
 
@@ -203,6 +220,23 @@ impl<S: Storage> MeasureOf<S> {
                 Value::Flag(*production_only),
             ],
             MeasureOf::RequiredAttr { attr } => vec![Value::Text(attr.as_ref().to_owned())],
+            MeasureOf::BannedEdges {
+                from,
+                to,
+                kinds,
+                reason,
+            } => vec![
+                Value::Text(from.as_ref().to_owned()),
+                Value::Text(to.as_ref().to_owned()),
+                Value::List(
+                    kinds
+                        .as_ref()
+                        .iter()
+                        .map(|k| k.as_ref().to_owned())
+                        .collect(),
+                ),
+                Value::Text(reason.as_ref().to_owned()),
+            ],
             MeasureOf::PatternInventory {
                 pattern,
                 scope,
@@ -239,7 +273,8 @@ impl<S: Storage> MeasureOf<S> {
             | MeasureOf::TestLocality
             | MeasureOf::PubModCount { .. }
             | MeasureOf::RequiredAttr { .. }
-            | MeasureOf::LintsInherited => None,
+            | MeasureOf::LintsInherited
+            | MeasureOf::BannedEdges { .. } => None,
         }
     }
 
@@ -248,7 +283,10 @@ impl<S: Storage> MeasureOf<S> {
     /// крейт видит только себя. Запись долга такого правила называет манифест члена, а не файл
     /// крейта.
     pub const fn is_graph(&self) -> bool {
-        matches!(self, MeasureOf::LintsInherited)
+        matches!(
+            self,
+            MeasureOf::LintsInherited | MeasureOf::BannedEdges { .. }
+        )
     }
 
     /// Параметры в формате проекции: `limit=500,test_limit=1000`, `max=22`,
@@ -321,6 +359,15 @@ impl MeasureOf<Owned> {
                 mode: mode.clone(),
             }),
             ("lints-inherited", []) => Ok(MeasureOf::LintsInherited),
+            (
+                "banned-edges",
+                [Value::Text(from), Value::Text(to), Value::List(kinds), Value::Text(reason)],
+            ) => Ok(MeasureOf::BannedEdges {
+                from: from.clone(),
+                to: to.clone(),
+                kinds: kinds.clone(),
+                reason: reason.clone(),
+            }),
             (kind, _) => Err(format!(
                 "measure `{kind}` cannot be built from its parameters: the schema and the measure disagree"
             )),
@@ -365,6 +412,12 @@ impl MeasureOf<Owned> {
             | MeasureOf::TestLocality
             | MeasureOf::PubModCount { .. }
             | MeasureOf::LintsInherited => {}
+            MeasureOf::BannedEdges {
+                from,
+                to,
+                kinds,
+                reason,
+            } => edges::check(from, to, kinds, reason)?,
         }
         Ok(())
     }

@@ -75,6 +75,24 @@ impl Kind {
             _ => None,
         }
     }
+
+    /// Вариант `dacc_work::DepKind` в порождённом коде.
+    pub(crate) fn variant(self) -> &'static str {
+        match self {
+            Kind::Normal => "Normal",
+            Kind::Build => "Build",
+            Kind::Dev => "Dev",
+        }
+    }
+
+    /// Имя вида в снимке, как его видит человек в сообщении.
+    pub(crate) fn shown(self) -> &'static str {
+        match self {
+            Kind::Normal => "normal",
+            Kind::Build => "build",
+            Kind::Dev => "dev",
+        }
+    }
 }
 
 /// Зависимость члена от другого члена этого же пространства: запись `имя:вид`.

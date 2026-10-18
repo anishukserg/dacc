@@ -30,6 +30,7 @@
 //!   в пометке нет перевода строки. Любая другая смена (другой текст, короче, другой регистр)
 //!   сравнению не поддаётся и считается мягче.
 
+use crate::edges;
 use crate::glob::widened;
 use crate::inventory::Mode;
 use crate::measure::{MeasureBuf, MeasureOf};
@@ -158,6 +159,17 @@ impl MeasureBuf {
                 (pattern, scope, *production_only),
                 (new_pattern, new_scope, *new_production_only),
             ),
+            (
+                MeasureOf::BannedEdges {
+                    from, to, kinds, ..
+                },
+                MeasureOf::BannedEdges {
+                    from: new_from,
+                    to: new_to,
+                    kinds: new_kinds,
+                    ..
+                },
+            ) => edges::loosenings((from, to, kinds), (new_from, new_to, new_kinds)),
             (
                 MeasureOf::PatternInventory {
                     pattern,

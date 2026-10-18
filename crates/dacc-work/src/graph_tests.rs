@@ -121,3 +121,100 @@ fn the_judgement_is_a_const_function() {
     const _: () = assert!(lints_inherited_or_known(&RULE, MANIFEST, Lints::Workspace));
     const _: () = assert!(lints_known_still_needed(&RULE, MANIFEST, Lints::Own));
 }
+
+// --- BannedEdges ---
+
+fn edge_rule(kinds: &'static [&'static str]) -> Rule {
+    rule(
+        Measure::BannedEdges {
+            from: "dacc-core",
+            to: "dacc-cli",
+            kinds,
+            reason: "the core stays below the tool",
+        },
+        &[],
+    )
+}
+
+const KINDS: [DepKind; 3] = [DepKind::Normal, DepKind::Build, DepKind::Dev];
+
+/// Пустой список видов запрещает ребро любого вида.
+#[test]
+fn without_kinds_the_edge_is_banned_in_every_kind() {
+    for kind in KINDS {
+        assert!(
+            !edge_not_banned(&edge_rule(&[]), "dacc-core", "dacc-cli", kind),
+            "{kind:?}"
+        );
+    }
+}
+
+/// С перечнем видов запрещены только названные; остальные виды того же ребра разрешены.
+#[test]
+fn with_kinds_only_the_listed_kinds_are_banned() {
+    let rule = edge_rule(&["dev", "build"]);
+    assert!(edge_not_banned(
+        &rule,
+        "dacc-core",
+        "dacc-cli",
+        DepKind::Normal
+    ));
+    assert!(!edge_not_banned(
+        &rule,
+        "dacc-core",
+        "dacc-cli",
+        DepKind::Build
+    ));
+    assert!(!edge_not_banned(
+        &rule,
+        "dacc-core",
+        "dacc-cli",
+        DepKind::Dev
+    ));
+}
+
+/// Запрещено ребро, а не член: другая пара, и обратное направление той же пары, разрешены.
+#[test]
+fn another_pair_and_the_opposite_direction_are_not_banned() {
+    let rule = edge_rule(&[]);
+    for (from, to) in [
+        ("dacc-core", "dacc-work"),
+        ("dacc-scan", "dacc-cli"),
+        ("dacc-cli", "dacc-core"),
+        ("dacc-cor", "dacc-cli"),
+        ("dacc-core", "dacc-cli2"),
+    ] {
+        assert!(
+            edge_not_banned(&rule, from, to, DepKind::Normal),
+            "{from} -> {to}"
+        );
+    }
+}
+
+/// Закрытое суждение: правило с мерой другого вида не разрешает ни одного ребра.
+#[test]
+fn a_rule_of_another_measure_judges_no_edge() {
+    let other = rule(Measure::LintsInherited, &[]);
+    for kind in KINDS {
+        assert!(!edge_not_banned(&other, "dacc-core", "dacc-work", kind));
+    }
+}
+
+#[test]
+fn the_edge_judgement_is_a_const_function() {
+    static RULE: Rule = Rule {
+        id: "r-edge",
+        origin: AdrRef::__from_scan("adr-2026-068"),
+        measure: Measure::BannedEdges {
+            from: "a",
+            to: "b",
+            kinds: &["dev"],
+            reason: "why",
+        },
+        known: &[],
+        inventory: &[],
+    };
+    const _: () = assert!(edge_not_banned(&RULE, "a", "b", DepKind::Normal));
+    const _: () = assert!(edge_not_banned(&RULE, "b", "a", DepKind::Dev));
+    assert_eq!(DepKind::Build.name(), "build");
+}

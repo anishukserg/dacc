@@ -22,7 +22,10 @@ never disagree.
   (`LintsInherited`: every member of the workspace snapshot has `lints=workspace`; it has no
   parameters and no scope, `is_graph()` is true, `check_crate` skips it because a crate sees
   only itself, and the registry scan judges it from `workspace.tsv` as a `const` assertion;
-  known debt is the manifest of a member with the measure 1). It is `Copy` and can be
+  known debt is the manifest of a member with the measure 1), and a banned dependency edge
+  (`BannedEdges { from, to, kinds, reason }`: the edge from member `from` to member `to` is
+  forbidden in the listed kinds, an empty list is every kind; the reason is required; another
+  graph measure, judged by the registry scan, with no known debt). It is `Copy` and can be
   built in a `const` context; the parsed form of a projection is `MeasureBuf`, and
   `MeasureBuf::loosened_by` names what a change of a parameter loosens.
 - **`production_lines`** — an own lexer: strings, raw strings, characters and nested

@@ -65,6 +65,59 @@ pub const fn lints_known_still_needed(rule: &Rule, manifest: &str, lints: Lints)
     !(matches!(lints, Lints::Workspace) && recorded(rule, manifest).is_some())
 }
 
+/// Вид зависимости ребра снимка: `normal`, `build` или `dev`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DepKind {
+    /// `[dependencies]`.
+    Normal,
+    /// `[build-dependencies]`.
+    Build,
+    /// `[dev-dependencies]`.
+    Dev,
+}
+
+impl DepKind {
+    /// Имя вида в снимке и в параметре `kinds` меры.
+    pub const fn name(self) -> &'static str {
+        match self {
+            DepKind::Normal => "normal",
+            DepKind::Build => "build",
+            DepKind::Dev => "dev",
+        }
+    }
+}
+
+/// Ребро `from -> to` заданного вида не запрещено правилом BannedEdges: пара не та, которую правило
+/// называет, или вид не из его перечня (пустой перечень — любой вид). Имена сравниваются целиком, а
+/// не по префиксу, и ребро направленное. Суждение закрыто: правило с мерой другого вида не
+/// разрешает ничего. Скан порождает утверждение на каждое ребро снимка между `from` и `to` правила;
+/// запрещает ли его запись, решает эта функция.
+pub const fn edge_not_banned(rule: &Rule, from: &str, to: &str, kind: DepKind) -> bool {
+    let Measure::BannedEdges {
+        from: banned_from,
+        to: banned_to,
+        kinds,
+        ..
+    } = &rule.measure
+    else {
+        return false;
+    };
+    if !(slug_eq(from, banned_from) && slug_eq(to, banned_to)) {
+        return true;
+    }
+    if kinds.is_empty() {
+        return false;
+    }
+    let mut i = 0;
+    while i < kinds.len() {
+        if slug_eq(kinds[i], kind.name()) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
 #[cfg(test)]
 #[path = "graph_tests.rs"]
 mod graph_tests;

@@ -76,6 +76,21 @@
 //! assert_eq!(graph.kind(), "lints-inherited");
 //! assert_eq!(graph.params(), "");
 //! assert!(graph.is_graph() && !Measure::NoModRs.is_graph());
+//!
+//! // Запрещённое ребро: член `dacc-core` не зависит от `dacc-cli`; пустой список видов — любой
+//! // вид, причина обязательна. Тоже мера графа; известного долга у неё нет.
+//! let edge = Measure::BannedEdges {
+//!     from: "dacc-core",
+//!     to: "dacc-cli",
+//!     kinds: &[],
+//!     reason: "the core stays below the tool",
+//! };
+//! assert_eq!(edge.kind(), "banned-edges");
+//! assert!(edge.is_graph());
+//! assert_eq!(
+//!     edge.params(),
+//!     "from=dacc-core,to=dacc-cli,kinds=,reason=the core stays below the tool"
+//! );
 //! ```
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
@@ -86,6 +101,9 @@ mod attr;
 #[cfg(test)]
 mod attr_tests;
 mod check;
+mod edges;
+#[cfg(test)]
+mod edges_tests;
 mod forbidden;
 mod glob;
 #[cfg(test)]
@@ -110,6 +128,8 @@ mod pattern;
 mod pattern_tests;
 mod project;
 mod scan;
+#[cfg(test)]
+mod scan_tests;
 #[cfg(test)]
 mod tests;
 

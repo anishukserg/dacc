@@ -12,6 +12,8 @@
 //! члена, — отказ скана: проверять нечем, а пустая проверка не бывает зелёной. Мера графа, у
 //! которой в скане нет судьи, тоже отказ: молчаливый проход был бы обходом.
 
+mod edges;
+
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -22,24 +24,35 @@ use crate::rules::{ScannedKnown, ScannedRule};
 use crate::workspace::{self, Member};
 use crate::ScanError;
 
-/// Мера записи графа: единственная мера записи — единица на манифест члена (долг члена — 0 или
-/// 1). Другая запись — отказ при чтении записи правила, до снимка и до порождения проекций.
+/// Известный долг правила графа, который не зависит от снимка. `LintsInherited`: единица на
+/// манифест члена (долг члена — 0 или 1). `BannedEdges`: долга нет — ребро убирают, а правило
+/// ослабляют ручкой. Другая запись — отказ при чтении записи правила, до снимка и до порождения
+/// проекций.
 pub(crate) fn check_known(
     kind: &str,
     params: &str,
     known: &[ScannedKnown],
     fail: &dyn Fn(String) -> ScanError,
 ) -> Result<(), ScanError> {
-    let graph = MeasureBuf::parse(kind, params).is_ok_and(|measure| measure.is_graph());
-    if !graph {
+    let Ok(measure) = MeasureBuf::parse(kind, params) else {
         return Ok(());
-    }
-    match known.iter().find(|entry| entry.measure != 1) {
-        Some(entry) => Err(fail(format!(
-            "the known measure of `{}` is {}, but a graph rule records one debt per member manifest: write 1",
-            entry.path, entry.measure
-        ))),
-        None => Ok(()),
+    };
+    match measure {
+        MeasureOf::LintsInherited => match known.iter().find(|entry| entry.measure != 1) {
+            Some(entry) => Err(fail(format!(
+                "the known measure of `{}` is {}, but a graph rule records one debt per member manifest: write 1",
+                entry.path, entry.measure
+            ))),
+            None => Ok(()),
+        },
+        MeasureOf::BannedEdges { .. } => match known.first() {
+            Some(entry) => Err(fail(format!(
+                "a banned-edges rule has no known debt, found `{}`: remove the dependency, or narrow or remove the rule",
+                entry.path
+            ))),
+            None => Ok(()),
+        },
+        _ => Ok(()),
     }
 }
 
@@ -77,6 +90,9 @@ pub(crate) fn emit_checks(registry_dir: &Path, rules: &[ScannedRule]) -> Result<
     for (rule, measure) in graph {
         match measure {
             MeasureOf::LintsInherited => lints_checks(rule, &members, &snapshot, &mut out)?,
+            MeasureOf::BannedEdges {
+                from, to, reason, ..
+            } => edges::checks(rule, (&from, &to, &reason), &members, &snapshot, &mut out)?,
             other => {
                 return Err(ScanError::parse(
                     &rule.file,

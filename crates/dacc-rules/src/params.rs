@@ -136,6 +136,17 @@ pub(crate) const LINTS_INHERITED: MeasureSchema = MeasureSchema {
     params: &[],
 };
 
+pub(crate) const BANNED_EDGES: MeasureSchema = MeasureSchema {
+    variant: "BannedEdges",
+    kind: "banned-edges",
+    params: &[
+        param("from", Ty::Text),
+        param("to", Ty::Text),
+        param("kinds", Ty::List),
+        param("reason", Ty::Text),
+    ],
+};
+
 /// Все меры. Новая мера добавляется строкой здесь, вариантом `MeasureOf` и ветками проверки.
 pub const SCHEMA: &[MeasureSchema] = &[
     FILE_LINES,
@@ -148,6 +159,7 @@ pub const SCHEMA: &[MeasureSchema] = &[
     REQUIRED_ATTR,
     PATTERN_INVENTORY,
     LINTS_INHERITED,
+    BANNED_EDGES,
 ];
 
 /// Значение параметра.

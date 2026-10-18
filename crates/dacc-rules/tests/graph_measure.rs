@@ -40,9 +40,34 @@ fn only_graph_measures_are_judged_by_the_registry_scan() {
         assert!(!m.is_graph(), "{m:?}");
         assert!(!m.to_buf().expect("a valid sample").is_graph(), "{m:?}");
     }
-    assert!(Measure::LintsInherited.is_graph());
-    assert!(Measure::LintsInherited.to_buf().unwrap().is_graph());
-    const _: () = assert!(Measure::LintsInherited.is_graph());
+    const EDGE: Measure = Measure::BannedEdges {
+        from: "dacc-core",
+        to: "dacc-cli",
+        kinds: &[],
+        reason: "the core stays below the tool",
+    };
+    for graph in [Measure::LintsInherited, EDGE] {
+        assert!(graph.is_graph(), "{graph:?}");
+        assert!(graph.to_buf().unwrap().is_graph(), "{graph:?}");
+        assert_eq!(graph.scope(), None, "{graph:?}");
+    }
+    const _: () = assert!(Measure::LintsInherited.is_graph() && EDGE.is_graph());
+}
+
+/// Мера ребра в `check_crate`: ни вердикта, ни области — судит скан реестра по снимку.
+#[test]
+fn a_banned_edge_rule_is_not_judged_by_the_crate() {
+    let f = Fixture::new();
+    f.file("src/lib.rs", "//! Crate.\n");
+    let edge = MeasureBuf::BannedEdges {
+        from: "a".to_owned(),
+        to: "b".to_owned(),
+        kinds: Vec::new(),
+        reason: "why".to_owned(),
+    };
+    let verdict = f.check(&[rule("r-edge", edge)], &[]);
+    assert!(verdict.is_ok(), "{}", verdict.render());
+    assert!(verdict.scope_files.is_empty(), "{:?}", verdict.scope_files);
 }
 
 fn rule(id: &str, measure: MeasureBuf) -> Rule {

@@ -132,3 +132,120 @@
 //! ```
 //!
 //! Контроль — то же правило с мерой LintsInherited (первый контроль выше).
+//!
+//! # BannedEdges
+//!
+//! Скан порождает на каждое ребро снимка между `from` и `to` правила утверждение над
+//! `dacc_work::edge_not_banned`; вид ребра — его факт, а запрещены ли ребро и вид, решает запись
+//! правила.
+//!
+//! ## Запрещённое ребро без перечня видов
+//!
+//! Пустой перечень запрещает ребро любого вида, и вид `build` — не исключение:
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-edge",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::BannedEdges {
+//!         from: "dacc-core", to: "dacc-cli", kinds: &[], reason: "the core stays below the tool",
+//!     },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::edge_not_banned(&RULE, "dacc-core", "dacc-cli", DepKind::Build));
+//! ```
+//!
+//! Контроль — то же ребро в обратном направлении: запрещено ребро, а не пара членов:
+//!
+//! ```
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-edge",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::BannedEdges {
+//!         from: "dacc-core", to: "dacc-cli", kinds: &[], reason: "the core stays below the tool",
+//!     },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::edge_not_banned(&RULE, "dacc-cli", "dacc-core", DepKind::Build));
+//! ```
+//!
+//! ## Запрещённый вид из перечня
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-edge",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::BannedEdges {
+//!         from: "dacc-core", to: "dacc-cli", kinds: &["dev"], reason: "tests must not reach the tool",
+//!     },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::edge_not_banned(&RULE, "dacc-core", "dacc-cli", DepKind::Dev));
+//! ```
+//!
+//! Контроль — тот же перечень и то же ребро другого вида: обычная зависимость не запрещена:
+//!
+//! ```
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-edge",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::BannedEdges {
+//!         from: "dacc-core", to: "dacc-cli", kinds: &["dev"], reason: "tests must not reach the tool",
+//!     },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::edge_not_banned(&RULE, "dacc-core", "dacc-cli", DepKind::Normal));
+//! ```
+//!
+//! ## Вид — не первый в перечне
+//!
+//! Просматривается весь перечень, а не его начало:
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-edge",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::BannedEdges {
+//!         from: "dacc-core", to: "dacc-cli", kinds: &["build", "dev"], reason: "no tool in the core",
+//!     },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::edge_not_banned(&RULE, "dacc-core", "dacc-cli", DepKind::Dev));
+//! ```
+//!
+//! Контроль — вид, которого в перечне нет:
+//!
+//! ```
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-edge",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::BannedEdges {
+//!         from: "dacc-core", to: "dacc-cli", kinds: &["build", "dev"], reason: "no tool in the core",
+//!     },
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::edge_not_banned(&RULE, "dacc-core", "dacc-cli", DepKind::Normal));
+//! ```
+//!
+//! ## Правило с другой мерой
+//!
+//! Суждение закрыто: правило не BannedEdges не разрешает ни одного ребра.
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::AdrRef;
+//! use dacc_work::DepKind;
+//! dacc_work::rule!("r-lints",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::LintsInherited,
+//!     known: &[],
+//! );
+//! const _: () = assert!(dacc_work::edge_not_banned(&RULE, "dacc-core", "dacc-work", DepKind::Normal));
+//! ```
+//!
+//! Контроль — правило с мерой BannedEdges и ребром другой пары (первый контроль выше).
