@@ -16,7 +16,7 @@ use std::{collections::HashSet, fmt::Write as _, path::Path};
 use quote::ToTokens;
 use syn::{parse::ParseStream, Expr, ExprLit, Ident, Lit, LitStr, Member, Token};
 
-use crate::{debt, plan, ScanError, ScannedSlug, Status};
+use crate::{debt, graph, plan, ScanError, ScannedSlug, Status};
 
 mod inventory;
 mod measure;
@@ -90,6 +90,8 @@ pub(crate) fn emit(registry_dir: &Path) -> Result<String, ScanError> {
         .collect();
     let mut code = plan::emit_plan(&entries, &plan::RULES);
     code.push_str(&emit_checks(&rules));
+    // Правила о графе рабочего пространства судятся по снимку, а не файлами крейта.
+    code.push_str(&graph::emit_checks(registry_dir, &rules)?);
     Ok(code)
 }
 
@@ -180,6 +182,7 @@ fn parse_rule(
         None => Vec::new(),
     };
     inventory::check_belonging(&measure_kind, known.len(), inventory.len(), &fail)?;
+    graph::check_known(&measure_kind, &measure_params, &known, &fail)?;
     Ok(ScannedRule {
         id: id.to_owned(),
         file: file.to_owned(),

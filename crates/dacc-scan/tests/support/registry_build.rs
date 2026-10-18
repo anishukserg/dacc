@@ -1,0 +1,287 @@
+//! Настоящий крейт реестра со снимком рабочего пространства и сборка его `cargo build`: общая
+//! часть тестов графа (срез s-workspace-graph). Граф судит компилятор, поэтому проверка — сборка,
+//! а не текст порождённого кода: нарушение роняет сборку ошибкой E0080 с сообщением, которое
+//! называет член и правило, а чистый снимок собирается.
+
+// Каждый файл тестов пользуется своей частью помощников.
+#![allow(dead_code)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+const ADR: &str = r#"
+use crate::taxonomy::{channel, Subsystem};
+use dacc_core::{nonempty_str, taxon};
+use dacc_knowledge::{Breaking, DocStatus};
+
+dacc_knowledge::adr!(
+    title: "Прямая передача плана",
+    status: DocStatus::Active,
+    introduces_norm: false,
+    channel: channel::Public,
+    subsystems: &[taxon!(Subsystem, Core)],
+    context: r"Контекст.",
+    decision: r"Решение.",
+    trade_offs: &["Плюс: проверка", "Минус: цена"],
+    constraints: &["Запрещено нарушать."],
+    authors: nonempty_str!["Анищук Сергей"],
+    decided_at: dacc_core::date!(2026, 9, 8),
+    breaking: Breaking::No,
+    code_refs: &[],
+    related_rfcs: &[],
+);
+"#;
+
+const RFC: &str = r#"
+use crate::taxonomy::{channel, Subsystem};
+use dacc_core::{nonempty_str, taxon};
+use dacc_knowledge::DocStatus;
+
+dacc_knowledge::rfc!(
+    title: "Слой знания",
+    status: DocStatus::Active,
+    introduces_norm: false,
+    channel: channel::Public,
+    target: &[taxon!(Subsystem, Core)],
+    goal: r"Цель.",
+    input_contract: r"Вход.",
+    output_contract: r"Выход.",
+    invariants: nonempty_str!["Инвариант."],
+    authors: nonempty_str!["Анищук Сергей"],
+    decided_at: dacc_core::date!(2026, 9, 8),
+    decided_by: &[crate::adr::adr_direct_plan],
+);
+"#;
+
+const THRUST: &str = "use dacc_core::NonEmptyStr;\n\
+    dacc_work::thrust!(\"t-x\", title: NonEmptyStr::new(\"Направление\"), outcome: NonEmptyStr::new(\"Исход\"),);\n";
+
+const SLICE: &str = "use dacc_core::{BlastRadius, NonEmptyStr};\n\
+    dacc_work::slice!(\"s-x\", title: NonEmptyStr::new(\"Срез\"), thrust: crate::thrust::t_x,\n\
+    outcome: NonEmptyStr::new(\"Исход\"), specification: crate::rfc::rfc_x, max_radius: BlastRadius::Crate,);\n";
+
+const WORK: &str = "use crate::taxonomy::Subsystem;\n\
+    use dacc_core::{taxon, BlastRadius, NonEmptyStr};\n\
+    use dacc_work::WorkOrigin;\n\
+    dacc_work::work!(\"w-x\", title: NonEmptyStr::new(\"Работа\"), slice: crate::slice::s_x,\n\
+    origin: WorkOrigin::Decision(crate::adr::adr_direct_plan), taxon: taxon!(Subsystem, Core),\n\
+    radius: BlastRadius::Crate, outcome: NonEmptyStr::new(\"Исход\"),);\n";
+
+/// Журнал нужен непустой: одно событие о работе плана.
+const JOURNAL: &str =
+    "[[events]]\nevent = \"started\"\nwork = \"w-x\"\nat = \"2026-10-09T10:00:00Z\"\n";
+
+/// Заголовок снимка, как его пишет `cargo dacc emit workspace`.
+pub const HEADER: &str = "# порождено cargo dacc emit workspace — не править\n";
+
+/// Строка снимка: имя, каталог от корня рабочего пространства, откуда линты, build-скрипт и
+/// зависимости. Корень цели не нужен ни скану, ни проверке.
+pub fn line(name: &str, dir: &str, lints: &str, build: &str, deps: &str) -> String {
+    format!("{name}\t{dir}\tsrc/lib.rs\tlints={lints}\tbuild={build}\tdeps={deps}\n")
+}
+
+/// Запись `rule!` с мерой и долгом: пары «путь манифеста — мера» с работой `w-x`.
+pub fn rule(id: &str, measure: &str, known: &[(&str, usize)]) -> String {
+    let entries: String = known
+        .iter()
+        .map(|(path, count)| {
+            format!(
+                "dacc_work::Known {{ path: \"{path}\", measure: {count}, \
+                 discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_x) }},\n"
+            )
+        })
+        .collect();
+    format!(
+        "dacc_work::rule!(\"{id}\",\n    origin: crate::adr::adr_direct_plan,\n    \
+         measure: {measure},\n    known: &[{entries}],\n);\n"
+    )
+}
+
+/// Запись `component!` члена: полноту покрытия судит скан, а запись обязана собираться.
+fn component(name: &str) -> String {
+    format!(
+        "use crate::taxonomy::{{Subsystem, Team}};\nuse dacc_core::taxon;\nuse dacc_work::RulesEntry;\n\n\
+         dacc_work::component!(\"c-{name}\",\n    member: crate::workspace::{ident},\n    \
+         subsystem: taxon!(Subsystem, Core),\n    owner: taxon!(Team, Core),\n    \
+         rules: RulesEntry::Macro,\n);\n",
+        ident = name.replace('-', "_")
+    )
+}
+
+/// Имена членов снимка: первое поле каждой строки без комментариев.
+fn members(snapshot: &str) -> Vec<&str> {
+    snapshot
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.is_empty())
+        .filter_map(|line| line.split('\t').next())
+        .collect()
+}
+
+/// Корень фикстуры: реестр `registry/` с настоящим `build.rs` и снимком `workspace.tsv` (если он
+/// задан), записью компонента на каждого его члена и заданными записями правил (имя файла →
+/// текст). Файл `dacc.toml` рядом нужен, чтобы ближайшая настройка была не репозитория.
+pub fn fixture(
+    group: &str,
+    tag: &str,
+    snapshot: Option<&str>,
+    rules: &[(&str, String)],
+) -> PathBuf {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("корень репозитория");
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(group)
+        .join(format!("{tag}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let registry = root.join("registry");
+    for dir in [
+        "adr",
+        "rfc",
+        "thrust",
+        "slice",
+        "work",
+        "obligation",
+        "limitation",
+        "upgrade",
+        "invariant",
+        "review",
+        "guarantee",
+        "level",
+        "admission",
+        "journal",
+        "component",
+        "rule",
+    ] {
+        fs::create_dir_all(registry.join(dir)).expect("каталог создан");
+    }
+    fs::write(registry.join("adr/adr-direct-plan.rs"), ADR).expect("решение записано");
+    for (path, text) in [
+        ("rfc/rfc-x.rs", RFC),
+        ("thrust/t-x.rs", THRUST),
+        ("slice/s-x.rs", SLICE),
+        ("work/w-x.rs", WORK),
+        ("journal.toml", JOURNAL),
+    ] {
+        fs::write(registry.join(path), text).expect("запись создана");
+    }
+    if let Some(text) = snapshot {
+        fs::write(registry.join("workspace.tsv"), text).expect("снимок записан");
+        for name in members(text) {
+            fs::write(
+                registry.join("component").join(format!("c-{name}.rs")),
+                component(name),
+            )
+            .expect("запись компонента записана");
+        }
+    }
+    for (name, text) in rules {
+        fs::write(registry.join("rule").join(name), text).expect("правило записано");
+    }
+    fs::write(root.join("dacc.toml"), "").expect("настройка записана");
+    fs::write(
+        registry.join("taxonomy.rs"),
+        "dacc_core::declare_channels! { Public }\n\
+         dacc_core::declare_taxonomy! { Subsystem => [Core], Team => [Core] }\n",
+    )
+    .expect("таксономия записана");
+    fs::write(
+        registry.join("Cargo.toml"),
+        format!(
+            "[package]\nname = \"fixture-registry\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\
+             build = \"build.rs\"\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n\
+             dacc-core = {{ path = {core:?} }}\ndacc-knowledge = {{ path = {knowledge:?} }}\n\
+             dacc-work = {{ path = {work:?} }}\ndacc-rules = {{ path = {rules:?} }}\n\
+             chrono = {{ version = \"0.4.32\", default-features = false, features = [\"std\"] }}\n\n\
+             [build-dependencies]\ndacc-scan = {{ path = {scan:?} }}\n",
+            core = repo.join("crates/dacc-core"),
+            knowledge = repo.join("crates/dacc-knowledge"),
+            work = repo.join("crates/dacc-work"),
+            rules = repo.join("crates/dacc-rules"),
+            scan = repo.join("crates/dacc-scan"),
+        ),
+    )
+    .expect("манифест записан");
+    // Версии зависимостей те же, что у репозитория: сборка идёт без сети.
+    fs::copy(repo.join("Cargo.lock"), registry.join("Cargo.lock")).expect("Cargo.lock скопирован");
+    fs::write(
+        registry.join("build.rs"),
+        "use std::{env, path::PathBuf};\n\
+         fn main() {\n\
+         \x20   let manifest = PathBuf::from(env::var(\"CARGO_MANIFEST_DIR\").unwrap());\n\
+         \x20   let out = PathBuf::from(env::var(\"OUT_DIR\").unwrap());\n\
+         \x20   if let Err(error) = dacc_scan::emit_registry(&manifest, &[], &out) {\n\
+         \x20       println!(\"cargo::error=dacc: {error}\");\n\
+         \x20       std::process::exit(1);\n\
+         \x20   }\n\
+         }\n",
+    )
+    .expect("build.rs записан");
+    let includes: String = [
+        "adr",
+        "rfc",
+        "derived",
+        "plan",
+        "journal",
+        "commit",
+        "debt",
+        "workspace",
+    ]
+    .iter()
+    .map(|name| format!("include!(concat!(env!(\"OUT_DIR\"), \"/{name}.rs\"));\n"))
+    .collect();
+    fs::write(
+        registry.join("lib.rs"),
+        format!("#![allow(warnings)]\npub mod taxonomy;\n{includes}"),
+    )
+    .expect("lib.rs записан");
+    root
+}
+
+/// `cargo build` фикстуры без сети. Переменные родительского cargo не утекают; каталог сборки
+/// общий у всех фикстур группы, чтобы зависимости собирались один раз.
+pub fn cargo_build(group: &str, root: &Path) -> Output {
+    let mut command = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+    for (key, _) in std::env::vars_os() {
+        let name = key.to_string_lossy();
+        let leaked = name.starts_with("GIT_")
+            || name.starts_with("CARGO_PKG_")
+            || name.starts_with("CARGO_BIN_")
+            || name.starts_with("CARGO_MANIFEST_")
+            || name.starts_with("CARGO_ENCODED_")
+            || matches!(
+                name.as_ref(),
+                "CARGO_CRATE_NAME"
+                    | "CARGO_PRIMARY_PACKAGE"
+                    | "CARGO_TARGET_TMPDIR"
+                    | "CARGO_TARGET_DIR"
+                    | "CARGO_MAKEFLAGS"
+                    | "RUSTFLAGS"
+                    | "RUSTDOCFLAGS"
+                    | "RUSTC_WORKSPACE_WRAPPER"
+            );
+        if leaked {
+            command.env_remove(key);
+        }
+    }
+    let shared = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{group}-target"));
+    command
+        .current_dir(root.join("registry"))
+        .env("CARGO_TARGET_DIR", shared)
+        .args(["build", "--offline", "--color", "never"])
+        .output()
+        .expect("cargo не запустился")
+}
+
+pub fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// Скан без компиляции: порождённый `plan.rs`, либо ошибка скана.
+pub fn emit(root: &Path) -> Result<String, dacc_scan::ScanError> {
+    let out = root.join("out");
+    fs::create_dir_all(&out).expect("каталог out создан");
+    dacc_scan::emit_registry(&root.join("registry"), &[], &out)?;
+    Ok(fs::read_to_string(out.join("plan.rs")).expect("plan.rs порождён"))
+}

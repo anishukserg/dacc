@@ -417,3 +417,19 @@ fn an_inventory_rule_and_a_forbidden_rule_are_different_measures() {
         ["measure changed: pattern-inventory -> forbidden-pattern"]
     );
 }
+
+/// Мера графа без параметров (решение 68): равная себе не ослабляет, а смена вида — ручка в обе
+/// стороны. Исчезновение правила и запись долга — прежние ручки `dacc.rules` и `dacc.allow`.
+#[test]
+fn a_graph_measure_has_no_parameter_and_a_change_of_kind_is_a_loosening() {
+    let graph = measure("lints-inherited", "");
+    assert!(knobs(&graph, &graph).is_empty());
+    assert_eq!(
+        knobs(&graph, &measure("no-mod-rs", "")),
+        ["measure changed: lints-inherited -> no-mod-rs"]
+    );
+    assert_eq!(
+        knobs(&measure("no-mod-rs", ""), &graph),
+        ["measure changed: no-mod-rs -> lints-inherited"]
+    );
+}

@@ -130,6 +130,12 @@ pub(crate) const PATTERN_INVENTORY: MeasureSchema = MeasureSchema {
     ],
 };
 
+pub(crate) const LINTS_INHERITED: MeasureSchema = MeasureSchema {
+    variant: "LintsInherited",
+    kind: "lints-inherited",
+    params: &[],
+};
+
 /// Все меры. Новая мера добавляется строкой здесь, вариантом `MeasureOf` и ветками проверки.
 pub const SCHEMA: &[MeasureSchema] = &[
     FILE_LINES,
@@ -141,6 +147,7 @@ pub const SCHEMA: &[MeasureSchema] = &[
     MARKER_NEAR,
     REQUIRED_ATTR,
     PATTERN_INVENTORY,
+    LINTS_INHERITED,
 ];
 
 /// Значение параметра.

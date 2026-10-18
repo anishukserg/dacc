@@ -1,0 +1,134 @@
+//! Атаки на суждение LintsInherited о члене снимка (работа w-rule-lints-inherited, решение 68).
+//! Скан реестра порождает на каждого члена `const _: () = assert!(…)` над этими функциями; здесь
+//! та же форма утверждения. Каждая атака — `compile_fail,E0080` и позитивный контроль той же
+//! формы: контроль без атаки не доказывает, что проверка жива, а атака без контроля — что она
+//! падает по своей причине.
+//!
+//! ## Член со своими линтами и без записи долга
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::AdrRef;
+//! use dacc_work::Lints;
+//! dacc_work::rule!("r-lints",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::LintsInherited, known: &[],
+//! );
+//! const _: () = assert!(dacc_work::lints_inherited_or_known(&RULE, "crates/a/Cargo.toml", Lints::Own));
+//! ```
+//!
+//! Контроль — тот же член, манифест которого записан долгом на единицу:
+//!
+//! ```
+//! use dacc_core::{AdrRef, WorkRef};
+//! use dacc_work::{DebtDischarge, Known, Lints};
+//! dacc_work::rule!("r-lints",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::LintsInherited,
+//!     known: &[Known {
+//!         path: "crates/a/Cargo.toml", measure: 1,
+//!         discharge: DebtDischarge::ByWork(WorkRef::__from_scan("w-lints")),
+//!     }],
+//! );
+//! const _: () = assert!(dacc_work::lints_inherited_or_known(&RULE, "crates/a/Cargo.toml", Lints::Own));
+//! ```
+//!
+//! ## Член без таблицы линтов и запись долга на другого члена
+//!
+//! Запись долга называет манифест, и чужой манифест этого члена не оправдывает:
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::{AdrRef, WorkRef};
+//! use dacc_work::{DebtDischarge, Known, Lints};
+//! dacc_work::rule!("r-lints",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::LintsInherited,
+//!     known: &[Known {
+//!         path: "crates/b/Cargo.toml", measure: 1,
+//!         discharge: DebtDischarge::ByWork(WorkRef::__from_scan("w-lints")),
+//!     }],
+//! );
+//! const _: () = assert!(dacc_work::lints_inherited_or_known(&RULE, "crates/a/Cargo.toml", Lints::Absent));
+//! ```
+//!
+//! Контроль — член, наследующий линты рабочего пространства, записи не требует:
+//!
+//! ```
+//! use dacc_core::AdrRef;
+//! use dacc_work::Lints;
+//! dacc_work::rule!("r-lints",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::LintsInherited, known: &[],
+//! );
+//! const _: () = assert!(dacc_work::lints_inherited_or_known(&RULE, "crates/a/Cargo.toml", Lints::Workspace));
+//! ```
+//!
+//! ## Запись долга не на единицу
+//!
+//! Мера члена — 0 или 1; запись на два долгом члена не считается:
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::{AdrRef, WorkRef};
+//! use dacc_work::{DebtDischarge, Known, Lints};
+//! dacc_work::rule!("r-lints",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::LintsInherited,
+//!     known: &[Known {
+//!         path: "crates/a/Cargo.toml", measure: 2,
+//!         discharge: DebtDischarge::ByWork(WorkRef::__from_scan("w-lints")),
+//!     }],
+//! );
+//! const _: () = assert!(dacc_work::lints_inherited_or_known(&RULE, "crates/a/Cargo.toml", Lints::Own));
+//! ```
+//!
+//! Контроль — запись на единицу (первый контроль выше): число решает, а не наличие записи.
+//!
+//! ## Устаревшая запись: член уже наследует линты
+//!
+//! Храповик двусторонний: погашенный долг остаётся ошибкой, пока запись не снята.
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::{AdrRef, WorkRef};
+//! use dacc_work::{DebtDischarge, Known, Lints};
+//! dacc_work::rule!("r-lints",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::LintsInherited,
+//!     known: &[Known {
+//!         path: "crates/a/Cargo.toml", measure: 1,
+//!         discharge: DebtDischarge::ByWork(WorkRef::__from_scan("w-lints")),
+//!     }],
+//! );
+//! const _: () = assert!(dacc_work::lints_known_still_needed(&RULE, "crates/a/Cargo.toml", Lints::Workspace));
+//! ```
+//!
+//! Контроль — запись на члена, у которого линты всё ещё свои:
+//!
+//! ```
+//! use dacc_core::{AdrRef, WorkRef};
+//! use dacc_work::{DebtDischarge, Known, Lints};
+//! dacc_work::rule!("r-lints",
+//!     origin: AdrRef::__from_scan("adr-2026-068"),
+//!     measure: dacc_rules::Measure::LintsInherited,
+//!     known: &[Known {
+//!         path: "crates/a/Cargo.toml", measure: 1,
+//!         discharge: DebtDischarge::ByWork(WorkRef::__from_scan("w-lints")),
+//!     }],
+//! );
+//! const _: () = assert!(dacc_work::lints_known_still_needed(&RULE, "crates/a/Cargo.toml", Lints::Own));
+//! ```
+//!
+//! ## Правило с другой мерой
+//!
+//! Суждение закрыто: правило не LintsInherited не оправдывает ни одного члена, даже наследующего
+//! линты, — утверждение, порождённое для чужой записи, не проходит молча.
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::AdrRef;
+//! use dacc_work::Lints;
+//! dacc_work::rule!("r-no-mod-rs",
+//!     origin: AdrRef::__from_scan("adr-2026-040"),
+//!     measure: dacc_rules::Measure::NoModRs, known: &[],
+//! );
+//! const _: () = assert!(dacc_work::lints_inherited_or_known(&RULE, "crates/a/Cargo.toml", Lints::Workspace));
+//! ```
+//!
+//! Контроль — то же правило с мерой LintsInherited (первый контроль выше).

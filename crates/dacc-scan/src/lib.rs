@@ -24,6 +24,7 @@ mod component;
 mod debt;
 mod derived;
 mod error;
+mod graph;
 mod inline_links;
 pub mod journal;
 pub mod plan;

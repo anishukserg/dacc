@@ -30,7 +30,8 @@ fn the_schema_names_every_kind_once_with_its_parameters() {
             "forbidden-pattern",
             "marker-near",
             "required-attr",
-            "pattern-inventory"
+            "pattern-inventory",
+            "lints-inherited"
         ]
     );
     // Инвентарь вхождений: параметры те же типы, что у запрещённого шаблона, и режим текстом.

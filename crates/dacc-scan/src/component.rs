@@ -30,12 +30,7 @@ pub(crate) fn scan(registry_dir: &Path) -> Result<Vec<ScannedSlug>, ScanError> {
     } else {
         Vec::new()
     };
-    let snapshot = registry_dir.join(workspace::FILE);
-    if snapshot.is_file() {
-        let file = snapshot.display().to_string();
-        let text = fs::read_to_string(&snapshot)
-            .map_err(|error| ScanError::Io(format!("{file}: {error}")))?;
-        let members = workspace::parse(&text, &file)?;
+    if let Some((file, members)) = workspace::read(registry_dir)? {
         let named = records
             .iter()
             .map(|record| Ok((record, member_of(record)?)))

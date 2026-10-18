@@ -69,6 +69,13 @@
 //!     inventory.params(),
 //!     "pattern=unsafe {,scope=src/**,production_only=true,mode=exact"
 //! );
+//!
+//! // Мера графа: у каждого члена снимка рабочего пространства `lints=workspace`. Параметров и
+//! // области нет; её судит скан реестра по снимку, а `check_crate` пропускает.
+//! let graph = Measure::LintsInherited;
+//! assert_eq!(graph.kind(), "lints-inherited");
+//! assert_eq!(graph.params(), "");
+//! assert!(graph.is_graph() && !Measure::NoModRs.is_graph());
 //! ```
 
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не

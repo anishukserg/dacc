@@ -117,7 +117,9 @@ pub fn check_crate(
     let scanned: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
     let mut scope_files = BTreeMap::new();
     for (index, rule) in rules.iter().enumerate() {
-        if unusable.contains(rule.id.as_str()) {
+        // Граф рабочего пространства судит скан реестра по снимку, а не крейт, который видит
+        // только себя; записи долга такого правила называют манифесты членов, а не файлы крейта.
+        if unusable.contains(rule.id.as_str()) || rule.measure.is_graph() {
             continue;
         }
         let judge = judges[index].as_ref();
@@ -382,6 +384,8 @@ fn violation_of(
             let n = a.pub_mods;
             (root && n > max).then(|| (n, format!("{n} `pub mod` declarations, max {max}")))
         }
+        // Меру графа судит скан реестра (`MeasureOf::is_graph`); `check_crate` её пропускает.
+        MeasureOf::LintsInherited => None,
         MeasureOf::ForbiddenPattern { .. }
         | MeasureOf::MarkerNear { .. }
         | MeasureOf::RequiredAttr { .. } => {

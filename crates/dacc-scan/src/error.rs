@@ -67,6 +67,12 @@ pub enum ScanError {
         file: String,
         detail: String,
     },
+    /// Снимок рабочего пространства прежнего формата: скан его не читает, потому что граф судится
+    /// по виду зависимости, а подставить вид нечем. Снимок порождён, и лечит его команда.
+    StaleSnapshot {
+        file: String,
+        detail: String,
+    },
 }
 
 impl ScanError {
@@ -112,6 +118,9 @@ impl ScanError {
                 "restore the generated constructor or update the scan pattern"
             }
             Self::Coverage { .. } => "keep exactly one component! record per workspace member",
+            Self::StaleSnapshot { .. } => {
+                "regenerate the workspace snapshot: run cargo dacc emit workspace"
+            }
         }
     }
 }
@@ -160,7 +169,7 @@ impl std::fmt::Display for ScanError {
                 "anti-vacuity: the scan pattern for `{ident}` is dead — its positive control no longer matches — fix: {}",
                 self.fix()
             ),
-            Self::Coverage { file, detail } => {
+            Self::Coverage { file, detail } | Self::StaleSnapshot { file, detail } => {
                 write!(f, "{file}: {detail} — fix: {}", self.fix())
             }
         }

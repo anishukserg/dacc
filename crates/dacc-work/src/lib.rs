@@ -19,6 +19,8 @@ dacc_rules_macro::check_crate!();
 
 pub mod attacks;
 mod component;
+mod graph;
+pub mod graph_attacks;
 pub mod guarantee_attacks;
 mod intake;
 pub mod intake_attacks;
@@ -29,6 +31,7 @@ mod schema;
 
 pub use component::{Component, RulesEntry};
 pub use dacc_core::date::CalendarDate;
+pub use graph::{lints_inherited_or_known, lints_known_still_needed, Lints};
 pub use intake::{
     due_not_before_opened, intakes_reconciled, Intake, IntakeKind, IntakeOutcome, KnowledgeRef,
 };

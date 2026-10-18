@@ -7,7 +7,7 @@ use crate::{
     AllowEntry, Measure, MeasureBuf, MeasureSchema, Rule, PROJECTION_HEADER,
 };
 
-const ALL: [Measure; 9] = [
+const ALL: [Measure; 10] = [
     Measure::FileLines {
         limit: 500,
         test_limit: 1000,
@@ -37,6 +37,7 @@ const ALL: [Measure; 9] = [
         production_only: true,
         mode: "exact",
     },
+    Measure::LintsInherited,
 ];
 
 /// Мера, прошедшая через проекцию: так её видят макрос и калитка.
@@ -60,7 +61,8 @@ fn kinds_are_the_projection_names() {
             "forbidden-pattern",
             "marker-near",
             "required-attr",
-            "pattern-inventory"
+            "pattern-inventory",
+            "lints-inherited"
         ]
     );
 }
@@ -88,6 +90,7 @@ fn every_measure_round_trips_through_kind_and_params() {
         ALL[8].params(),
         "pattern=unsafe {,scope=src/**,production_only=true,mode=exact"
     );
+    assert_eq!(ALL[9].params(), "");
 }
 
 /// Каждая мера описана схемой: имя, имя варианта и ключи с типами в том же порядке, в каком
@@ -117,7 +120,7 @@ fn only_measures_with_a_scope_name_one() {
     assert_eq!(buf(ALL[6]).scope(), Some(vec!["src/**"]));
     assert_eq!(ALL[8].scope(), Some(vec!["src/**"]));
     assert_eq!(buf(ALL[8]).scope(), Some(vec!["src/**"]));
-    for m in ALL[..5].iter().chain(&ALL[7..8]) {
+    for m in ALL[..5].iter().chain(&ALL[7..8]).chain(&ALL[9..]) {
         assert_eq!(m.scope(), None, "{m:?}");
         assert_eq!(buf(*m).scope(), None, "{m:?}");
     }
@@ -255,6 +258,7 @@ fn sample_rules() -> Vec<Rule> {
         "r-safety",
         "r-attr",
         "r-unsafe-inventory",
+        "r-lints",
     ]
     .iter()
     .zip(ALL)
@@ -283,9 +287,10 @@ fn rules_render_matches_the_spec_and_round_trips() {
         "r-safety\tmarker-near\tpattern=unsafe {,marker=SAFETY:,window=2,scope=src/**,production_only=true\n"
     ));
     assert!(text.contains("r-attr\trequired-attr\tattr=#![forbid(unsafe_code)]\n"));
-    assert!(text.ends_with(
+    assert!(text.contains(
         "r-unsafe-inventory\tpattern-inventory\tpattern=unsafe {,scope=src/**,production_only=true,mode=exact\n"
     ));
+    assert!(text.ends_with("r-lints\tlints-inherited\n"));
     assert_eq!(parse_rules(&text), Ok(rules));
     assert_eq!(parse_rules(&render_rules(&[])), Ok(Vec::new()));
 }

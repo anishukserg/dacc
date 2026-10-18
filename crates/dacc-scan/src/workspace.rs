@@ -19,43 +19,139 @@ use crate::ScanError;
 /// Имя файла снимка в каталоге реестра.
 pub(crate) const FILE: &str = "workspace.tsv";
 
+/// Откуда у члена линты (поле `lints=`): `workspace`, `own` или `none`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lints {
+    Workspace,
+    Own,
+    Absent,
+}
+
+impl Lints {
+    /// Значение поля `lints=`; незнакомое значение — `None`.
+    fn of(value: &str) -> Option<Lints> {
+        match value {
+            "workspace" => Some(Lints::Workspace),
+            "own" => Some(Lints::Own),
+            "none" => Some(Lints::Absent),
+            _ => None,
+        }
+    }
+
+    /// Вариант `dacc_work::Lints` в порождённом коде.
+    pub(crate) fn variant(self) -> &'static str {
+        match self {
+            Lints::Workspace => "Workspace",
+            Lints::Own => "Own",
+            Lints::Absent => "Absent",
+        }
+    }
+
+    /// Значение в снимке, как его видит человек в сообщении.
+    pub(crate) fn shown(self) -> &'static str {
+        match self {
+            Lints::Workspace => "workspace",
+            Lints::Own => "own",
+            Lints::Absent => "none",
+        }
+    }
+}
+
+/// Вид зависимости (решение 68): обычная, build и dev.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Normal,
+    Build,
+    Dev,
+}
+
+impl Kind {
+    /// Вид по записи снимка; незнакомый — `None`.
+    fn of(name: &str) -> Option<Kind> {
+        match name {
+            "normal" => Some(Kind::Normal),
+            "build" => Some(Kind::Build),
+            "dev" => Some(Kind::Dev),
+            _ => None,
+        }
+    }
+}
+
+/// Зависимость члена от другого члена этого же пространства: запись `имя:вид`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Dep {
+    pub(crate) name: String,
+    pub(crate) kind: Kind,
+}
+
 /// Член рабочего пространства из строки снимка.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Member {
     pub(crate) name: String,
     pub(crate) dir: String,
+    pub(crate) lints: Lints,
+    pub(crate) build: bool,
+    pub(crate) deps: Vec<Dep>,
 }
 
-/// Виды зависимости, которые называет снимок (решение 68): обычная, build и dev.
-const KINDS: [&str; 3] = ["normal", "build", "dev"];
+impl Member {
+    /// Манифест члена — путь от корня рабочего пространства: запись известного долга мер графа.
+    pub(crate) fn manifest(&self) -> String {
+        if self.dir == "." {
+            "Cargo.toml".to_owned()
+        } else {
+            format!("{}/Cargo.toml", self.dir)
+        }
+    }
+}
 
-/// Поле `deps=`: записи через запятую, каждая `имя:вид`. Запись прежнего формата
-/// — имя без вида — принимается: устаревшим снимок называет шаг калитки
-/// `workspace` с лечением `cargo dacc emit workspace`, а сборка реестра не
-/// должна падать раньше этого шага. Вид вне `KINDS`, пустое имя и пустая запись
-/// — отказ.
-fn check_deps(field: &str) -> Result<(), String> {
+/// Почему не разобралось поле `deps=`.
+enum DepsError {
+    /// Негодная запись: пустая, без имени или с незнакомым видом.
+    Malformed(String),
+    /// Запись прежнего формата — имя без вида: снимок устарел.
+    Legacy(String),
+}
+
+/// Поле `deps=`: записи через запятую, каждая `имя:вид`. Вид вне трёх, пустое имя и пустая запись
+/// — негодная запись. Запись прежнего формата — имя без вида — это устаревший снимок, а не
+/// негодный: граф судится по видам, подставить вид нечем, и отказ называет лечение. Негодная
+/// запись называется раньше устаревшей.
+fn deps_of(field: &str) -> Result<Vec<Dep>, DepsError> {
     let list = field.strip_prefix("deps=").unwrap_or(field);
     if list.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
+    let (mut deps, mut legacy) = (Vec::new(), None);
     for entry in list.split(',') {
         if entry.is_empty() {
-            return Err("empty dependency in `deps=`".to_owned());
+            return Err(DepsError::Malformed(
+                "empty dependency in `deps=`".to_owned(),
+            ));
         }
         let Some((name, kind)) = entry.split_once(':') else {
+            legacy.get_or_insert(entry);
             continue;
         };
         if name.is_empty() {
-            return Err(format!("dependency without a name in `{entry}`"));
+            return Err(DepsError::Malformed(format!(
+                "dependency without a name in `{entry}`"
+            )));
         }
-        if !KINDS.contains(&kind) {
-            return Err(format!(
+        let Some(kind) = Kind::of(kind) else {
+            return Err(DepsError::Malformed(format!(
                 "unknown dependency kind `{kind}` for `{name}` (normal, build or dev)"
-            ));
-        }
+            )));
+        };
+        deps.push(Dep {
+            name: name.to_owned(),
+            kind,
+        });
     }
-    Ok(())
+    match legacy {
+        Some(name) => Err(DepsError::Legacy(name.to_owned())),
+        None => Ok(deps),
+    }
 }
 
 /// Имя константы члена: имя пакета без дефисов. Допустимое имя пакета cargo
@@ -75,9 +171,11 @@ fn ident_of(name: &str) -> Result<String, String> {
     Ok(name.replace('-', "_"))
 }
 
-/// Разбор текста снимка. Строка — шесть полей через табуляцию: имя, каталог,
-/// корень цели и три поля `ключ=значение`, где `deps=` несёт зависимости с
-/// видом (`имя:вид`); комментарии `#` и пустые строки пропускаются. Неверная форма и два члена с одной константой — отказ.
+/// Разбор текста снимка. Строка — шесть полей через табуляцию: имя, каталог, корень цели и три
+/// поля `ключ=значение`: `lints=` (`workspace`, `own`, `none`), `build=` (`yes`, `no`) и `deps=`
+/// с зависимостями и их видом (`имя:вид`); комментарии `#` и пустые строки пропускаются. Неверная
+/// форма, незнакомое значение, два члена с одной константой и зависимость без вида (снимок
+/// прежнего формата, лечится `cargo dacc emit workspace`) — отказ.
 pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
     let mut members: Vec<Member> = Vec::new();
     for (number, line) in text.lines().enumerate() {
@@ -97,7 +195,32 @@ pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
                 return Err(at(format!("expected a `{key}` field, found `{field}`")));
             }
         }
-        check_deps(deps).map_err(at)?;
+        let lints = lints.strip_prefix("lints=").unwrap_or(lints);
+        let lints = Lints::of(lints).ok_or_else(|| {
+            at(format!(
+                "unknown `lints=` value `{lints}` (workspace, own or none)"
+            ))
+        })?;
+        let build = match build.strip_prefix("build=").unwrap_or(build) {
+            "yes" => true,
+            "no" => false,
+            other => {
+                return Err(at(format!("unknown `build=` value `{other}` (yes or no)")));
+            }
+        };
+        let deps = match deps_of(deps) {
+            Ok(deps) => deps,
+            Err(DepsError::Malformed(detail)) => return Err(at(detail)),
+            Err(DepsError::Legacy(dependency)) => {
+                return Err(ScanError::StaleSnapshot {
+                    file: file.to_owned(),
+                    detail: format!(
+                        "line {}: the dependency `{dependency}` has no kind, the snapshot is of the old format",
+                        number + 1
+                    ),
+                });
+            }
+        };
         let ident = ident_of(name).map_err(at)?;
         if ident == "ALL" {
             return Err(at(
@@ -116,6 +239,9 @@ pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
         members.push(Member {
             name: name.to_owned(),
             dir: dir.to_owned(),
+            lints,
+            build,
+            deps,
         });
     }
     Ok(members)
@@ -145,16 +271,24 @@ pub(crate) fn emit_members(members: &[Member]) -> String {
     out
 }
 
-/// Читает снимок каталога реестра и порождает модуль; нет файла — пустой модуль.
-pub(crate) fn emit(registry_dir: &Path) -> Result<String, ScanError> {
+/// Снимок каталога реестра: путь файла, как его видит скан, и члены; нет файла — `None`. Единое
+/// место чтения: полнота компонентов, модуль `workspace` и меры графа судят один и тот же разбор.
+pub(crate) fn read(registry_dir: &Path) -> Result<Option<(String, Vec<Member>)>, ScanError> {
     let path = registry_dir.join(FILE);
     if !path.is_file() {
-        return Ok(emit_members(&[]));
+        return Ok(None);
     }
     let file = path.display().to_string();
     let text =
         fs::read_to_string(&path).map_err(|error| ScanError::Io(format!("{file}: {error}")))?;
-    Ok(emit_members(&parse(&text, &file)?))
+    let members = parse(&text, &file)?;
+    Ok(Some((file, members)))
+}
+
+/// Читает снимок каталога реестра и порождает модуль; нет файла — пустой модуль.
+pub(crate) fn emit(registry_dir: &Path) -> Result<String, ScanError> {
+    let members = read(registry_dir)?.map(|(_, members)| members);
+    Ok(emit_members(&members.unwrap_or_default()))
 }
 
 #[cfg(test)]
@@ -196,16 +330,103 @@ mod tests {
         assert!(!code.contains("pub const dacc"), "{code}");
     }
 
-    /// Снимок прежнего формата (зависимости без вида) читается: устаревшим его
-    /// называет шаг калитки `workspace` с лечением `emit workspace`, а сборка
-    /// реестра не должна падать раньше этого шага.
+    /// Члены хранят то, что судят меры графа: откуда линты, есть ли build-скрипт и зависимости
+    /// с видом, в порядке снимка.
     #[test]
-    fn a_snapshot_without_dependency_kinds_is_still_read() {
+    fn members_carry_lints_build_script_and_typed_dependencies() {
+        let members = parse(SNAPSHOT, "workspace.tsv").unwrap();
+        let dep = |name: &str, kind| Dep {
+            name: name.to_owned(),
+            kind,
+        };
+        assert_eq!(members[0].lints, Lints::Workspace);
+        assert!(!members[0].build);
+        assert_eq!(
+            members[0].deps,
+            [
+                dep("dacc-core", Kind::Normal),
+                dep("dacc-journal", Kind::Dev)
+            ]
+        );
+        assert_eq!(members[1].lints, Lints::Own);
+        assert!(members[1].build);
+        assert!(members[1].deps.is_empty());
+        let both = "a\ta\ts\tlints=none\tbuild=no\tdeps=b:normal,b:build,b:dev\n";
+        let member = &parse(both, "workspace.tsv").unwrap()[0];
+        assert_eq!(member.lints, Lints::Absent);
+        assert_eq!(
+            member.deps,
+            [
+                dep("b", Kind::Normal),
+                dep("b", Kind::Build),
+                dep("b", Kind::Dev)
+            ]
+        );
+    }
+
+    /// Манифест члена — путь от корня рабочего пространства: запись известного долга мер графа.
+    #[test]
+    fn the_manifest_of_a_member_is_a_path_from_the_workspace_root() {
+        let line = |dir: &str| format!("a\t{dir}\ts\tlints=own\tbuild=no\tdeps=\n");
+        let manifest = |dir: &str| parse(&line(dir), "workspace.tsv").unwrap()[0].manifest();
+        assert_eq!(manifest("crates/a"), "crates/a/Cargo.toml");
+        assert_eq!(manifest("."), "Cargo.toml");
+    }
+
+    /// Снимок прежнего формата (зависимости без вида) больше не читается: вид нужен мерам графа,
+    /// а подставить его нечем. Отказ — устаревший снимок с лечением `emit workspace`, до любой
+    /// меры; он называет файл, строку и зависимость.
+    #[test]
+    fn a_snapshot_without_dependency_kinds_is_refused_with_the_fix() {
         let old = "# порождено cargo dacc emit workspace — не править\n\
-            dacc-cli\tcrates/dacc-cli\tsrc/main.rs\tlints=workspace\tbuild=no\tdeps=dacc-core,dacc-journal\n\
+            dacc-cli\tcrates/dacc-cli\tsrc/main.rs\tlints=workspace\tbuild=no\tdeps=dacc-core:normal,dacc-journal\n\
             dacc-doc\tdoc\tlib.rs\tlints=own\tbuild=yes\tdeps=\n";
-        let members = parse(old, "workspace.tsv").unwrap();
-        assert_eq!(members, parse(SNAPSHOT, "workspace.tsv").unwrap());
+        let error = parse(old, "workspace.tsv").unwrap_err();
+        assert!(
+            matches!(error, ScanError::StaleSnapshot { .. }),
+            "{error:?}"
+        );
+        let text = error.to_string();
+        for needle in [
+            "workspace.tsv",
+            "line 2",
+            "`dacc-journal` has no kind",
+            "cargo dacc emit workspace",
+        ] {
+            assert!(text.contains(needle), "{needle}: {text}");
+        }
+        // Одна бескиновая запись в ряду видовых тоже отказ; пустой список по-прежнему верен.
+        let line = |deps: &str| format!("a\ta\ts\tlints=own\tbuild=no\tdeps={deps}\n");
+        for deps in ["b", "b:normal,c", "c,b:dev"] {
+            let error = parse(&line(deps), "workspace.tsv").unwrap_err();
+            assert!(matches!(error, ScanError::StaleSnapshot { .. }), "{deps}");
+        }
+        assert!(parse(&line(""), "workspace.tsv").is_ok());
+    }
+
+    /// Значения `lints=` и `build=` закрыты: незнакомое значение — отказ, а не молчаливое «своё».
+    #[test]
+    fn lints_and_build_values_are_closed() {
+        let line =
+            |lints: &str, build: &str| format!("a\ta\ts\tlints={lints}\tbuild={build}\tdeps=\n");
+        for (lints, build) in [("workspace", "yes"), ("own", "no"), ("none", "no")] {
+            assert!(
+                parse(&line(lints, build), "workspace.tsv").is_ok(),
+                "{lints}"
+            );
+        }
+        for (lints, build, needle) in [
+            ("inherited", "no", "unknown `lints=` value `inherited`"),
+            ("", "no", "unknown `lints=` value ``"),
+            ("own", "maybe", "unknown `build=` value `maybe`"),
+            ("own", "", "unknown `build=` value ``"),
+        ] {
+            let error = parse(&line(lints, build), "workspace.tsv")
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(needle), "{lints}/{build}: {error}");
+            assert!(error.contains("line 1"), "{error}");
+        }
     }
 
     #[test]
@@ -220,6 +441,7 @@ mod tests {
             (":dev", "dependency without a name"),
             ("b:dev:build", "unknown dependency kind `dev:build`"),
             ("b,,c", "empty dependency"),
+            ("b:normal,", "empty dependency"),
         ] {
             let error = parse(&line(deps), "workspace.tsv").unwrap_err().to_string();
             assert!(error.contains(needle), "{deps}: {error}");

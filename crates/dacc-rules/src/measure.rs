@@ -120,6 +120,11 @@ pub enum MeasureOf<S: Storage> {
         /// `exact` или `ratchet-down`.
         mode: S::Str,
     },
+    /// У каждого члена снимка рабочего пространства `lints=workspace`: линты берутся из таблицы
+    /// рабочего пространства, а не пишутся своими. Мера графа: её судит скан реестра по снимку
+    /// (`is_graph`), а не `check_crate`, и у неё нет параметров и области. Известный долг — манифест
+    /// члена (путь от корня рабочего пространства, мера 1).
+    LintsInherited,
 }
 
 /// Мера в виде записи реестра.
@@ -141,11 +146,13 @@ impl<S: Storage> MeasureOf<S> {
             MeasureOf::MarkerNear { .. } => &params::MARKER_NEAR,
             MeasureOf::RequiredAttr { .. } => &params::REQUIRED_ATTR,
             MeasureOf::PatternInventory { .. } => &params::PATTERN_INVENTORY,
+            MeasureOf::LintsInherited => &params::LINTS_INHERITED,
         }
     }
 
     /// Имя меры в проекции: `file-lines`, `no-mod-rs`, `no-part-files`, `test-locality`,
-    /// `pub-mod-count`, `forbidden-pattern`, `marker-near`, `required-attr`, `pattern-inventory`.
+    /// `pub-mod-count`, `forbidden-pattern`, `marker-near`, `required-attr`, `pattern-inventory`,
+    /// `lints-inherited`.
     pub const fn kind(&self) -> &'static str {
         self.schema().kind
     }
@@ -156,7 +163,10 @@ impl<S: Storage> MeasureOf<S> {
             MeasureOf::FileLines { limit, test_limit } => {
                 vec![Value::Num(*limit), Value::Num(*test_limit)]
             }
-            MeasureOf::NoModRs | MeasureOf::NoPartFiles | MeasureOf::TestLocality => Vec::new(),
+            MeasureOf::NoModRs
+            | MeasureOf::NoPartFiles
+            | MeasureOf::TestLocality
+            | MeasureOf::LintsInherited => Vec::new(),
             MeasureOf::PubModCount { max } => vec![Value::Num(*max)],
             MeasureOf::ForbiddenPattern {
                 pattern,
@@ -228,8 +238,17 @@ impl<S: Storage> MeasureOf<S> {
             | MeasureOf::NoPartFiles
             | MeasureOf::TestLocality
             | MeasureOf::PubModCount { .. }
-            | MeasureOf::RequiredAttr { .. } => None,
+            | MeasureOf::RequiredAttr { .. }
+            | MeasureOf::LintsInherited => None,
         }
+    }
+
+    /// Мера судит граф рабочего пространства: её судит скан реестра по снимку
+    /// `workspace.tsv` при компиляции реестра (решение 68), а `check_crate` правило пропускает —
+    /// крейт видит только себя. Запись долга такого правила называет манифест члена, а не файл
+    /// крейта.
+    pub const fn is_graph(&self) -> bool {
+        matches!(self, MeasureOf::LintsInherited)
     }
 
     /// Параметры в формате проекции: `limit=500,test_limit=1000`, `max=22`,
@@ -301,6 +320,7 @@ impl MeasureOf<Owned> {
                 production_only: *production_only,
                 mode: mode.clone(),
             }),
+            ("lints-inherited", []) => Ok(MeasureOf::LintsInherited),
             (kind, _) => Err(format!(
                 "measure `{kind}` cannot be built from its parameters: the schema and the measure disagree"
             )),
@@ -343,7 +363,8 @@ impl MeasureOf<Owned> {
             | MeasureOf::NoModRs
             | MeasureOf::NoPartFiles
             | MeasureOf::TestLocality
-            | MeasureOf::PubModCount { .. } => {}
+            | MeasureOf::PubModCount { .. }
+            | MeasureOf::LintsInherited => {}
         }
         Ok(())
     }
