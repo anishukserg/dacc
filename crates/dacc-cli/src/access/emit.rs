@@ -49,7 +49,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
 /// Журнал не сворачивается: снимок от него не зависит.
 fn workspace(check: bool) -> Result<u8, Refusal> {
     let repo = crate::git::Repo::discover(std::path::Path::new("."))
-        .map_err(|problem| usage(code::REPO_DISCOVER, problem))?;
+        .map_err(|problem| usage(problem.code, problem.reason))?;
     let text = crate::workspace::render(&repo.root)
         .map_err(|problem| refused(code::WORKSPACE_NOT_READ, problem))?;
     let path = crate::workspace::path(&repo.root, &repo.config);

@@ -260,7 +260,7 @@ struct Gate {
 impl Gate {
     fn open(args: &Args) -> Result<Gate, Fail> {
         let start = args.repo.as_deref().unwrap_or(Path::new("."));
-        let repo = git::Repo::discover(start).map_err(start_fail)?;
+        let repo = git::Repo::discover(start).map_err(|problem| start_fail(problem.reason))?;
         let tree = args.tree.clone().unwrap_or_else(|| repo.root.clone());
         let tree = fs::canonicalize(&tree)
             .map_err(|_| start_fail(format!("no directory {}", tree.display())))?;

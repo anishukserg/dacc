@@ -312,7 +312,7 @@ impl Refusal {
 
 fn commit(args: &Args) -> Result<(String, Vec<OsString>), Refusal> {
     let repo = git::Repo::discover(Path::new("."))
-        .map_err(|problem| refuse(2, code::REPO_DISCOVER, problem))?;
+        .map_err(|problem| refuse(2, problem.code, problem.reason))?;
     let root = repo.root.as_path();
     let output = Output::open(args.log.as_deref())?;
 

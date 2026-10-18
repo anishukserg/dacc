@@ -222,7 +222,7 @@ pub fn write(root: &Path, fresh: &Fresh) -> Result<Vec<String>, Refusal> {
 /// `emit rules [--check]`. Журнал не сворачивается: проекции от него не зависят.
 pub fn run(check: bool) -> Result<u8, Refusal> {
     let repo = crate::git::Repo::discover(Path::new("."))
-        .map_err(|problem| usage(code::REPO_DISCOVER, problem))?;
+        .map_err(|problem| usage(problem.code, problem.reason))?;
     let fresh = render(&repo.root, &repo.config).map_err(|(code, text)| refused(code, text))?;
     let paths = stale(&repo.root, &fresh);
     if check {

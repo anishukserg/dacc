@@ -23,6 +23,7 @@ pub const MESSAGE_CONFIG: Code = "message-config-invalid";
 pub const NO_PATHS_LISTED: Code = "no-paths-listed";
 pub const NESTED_REPOSITORY: Code = "nested-repository";
 pub const REPO_DISCOVER: Code = "repo-not-discovered";
+pub const CONFIG_KEY: Code = "config-key";
 pub const MESSAGE_REFUSED: Code = "message-refused";
 pub const LOCK_NOT_ACQUIRED: Code = "lock-not-acquired";
 pub const GIT_ADD_FAILED: Code = "git-add-failed";
@@ -149,6 +150,10 @@ pub const ALL: &[(&str, &str)] = &[
         "commit: a path is, or lies in, a nested git repository",
     ),
     (REPO_DISCOVER, "commit: repository not discovered"),
+    (
+        CONFIG_KEY,
+        "dacc.toml is refused: unknown, renamed or malformed key",
+    ),
     (MESSAGE_REFUSED, "the message is refused by the form rules"),
     (
         LOCK_NOT_ACQUIRED,

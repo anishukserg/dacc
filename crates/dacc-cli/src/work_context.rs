@@ -21,7 +21,7 @@ impl Context {
     /// отказ: новое событие поверх нарушения ничего не прояснит.
     pub fn open() -> Result<Context, Refusal> {
         let repo = git::Repo::discover(Path::new("."))
-            .map_err(|problem| usage(code::REPO_DISCOVER, problem))?;
+            .map_err(|problem| usage(problem.code, problem.reason))?;
         let file = repo.root.join(repo.config.journal_file());
         let dir = repo.root.join(repo.config.journal_dir());
         let (mut events, mut read_violations) =

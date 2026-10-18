@@ -35,6 +35,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::NO_PATHS_LISTED, Fix("list the paths after --: cargo dacc commit -m \"<subject>\" -m \"Dacc-Work: <w-slug>\" -- <paths>")),
     (code::NESTED_REPOSITORY, Fix("drop the nested repository (a worktree under .claude/worktrees, a clone) from the path list, or add it to .gitignore")),
     (code::REPO_DISCOVER, Fix("run the command inside the git repository")),
+    (code::CONFIG_KEY, Derive(config_key)),
     (code::MESSAGE_REFUSED, No("the fix is chosen by the code of the first problem, which replaces this code in the verdict")),
     (code::LOCK_NOT_ACQUIRED, Fix("repeat the command when the other cargo dacc process ends, or pass a longer --timeout <seconds>")),
     (code::GIT_ADD_FAILED, No("git names the cause in the output above")),
@@ -162,6 +163,20 @@ fn word_after<'a>(text: &'a str, marker: &str) -> Option<&'a str> {
         .find(|c: char| c.is_whitespace() || c == ',' || c == ';' || c == ':')
         .unwrap_or(rest.len());
     Some(&rest[..end]).filter(|word| !word.is_empty())
+}
+
+/// Исправление негодной настройки: при переименовании — новый ключ из причины.
+fn config_key(reason: &str) -> Option<String> {
+    if let Some(new) = reason
+        .split_once("renamed to `")
+        .and_then(|(_, rest)| rest.split_once('`'))
+        .map(|(new, _)| new)
+    {
+        return Some(format!(
+            "in dacc.toml rename the key to `{new}`, keeping its value"
+        ));
+    }
+    Some("edit dacc.toml: remove the key the reason names, or correct its value".to_owned())
 }
 
 fn flag_value(reason: &str) -> Option<String> {

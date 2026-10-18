@@ -92,7 +92,7 @@ fn void(
     trailers: &[String],
 ) -> Result<u8, Refusal> {
     let repo = git::Repo::discover(Path::new("."))
-        .map_err(|problem| usage(code::REPO_DISCOVER, problem))?;
+        .map_err(|problem| usage(problem.code, problem.reason))?;
     // Отмена скрывает событие от свёртки — право приземления, а не авторства.
     let records = crate::access::admission::rights_in_force(&repo, "HEAD")?;
     let landing =

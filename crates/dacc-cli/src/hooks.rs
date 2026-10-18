@@ -81,7 +81,7 @@ pub fn install(args: &[OsString]) -> u8 {
         Ok(repo) => repo,
         Err(problem) => {
             eprintln!("hooks install: {problem}");
-            crate::outcome::refused(crate::code::REPO_DISCOVER, &problem);
+            crate::outcome::refused(problem.code, &problem.reason);
             return 2;
         }
     };

@@ -51,7 +51,7 @@ fn hash(revision: Option<&str>) -> u8 {
         Ok(repo) => repo,
         Err(problem) => {
             eprintln!("journal hash: {problem}");
-            outcome::refused(code::REPO_DISCOVER, &problem);
+            outcome::refused(problem.code, &problem.reason);
             return 2;
         }
     };

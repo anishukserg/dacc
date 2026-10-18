@@ -1,5 +1,6 @@
 //! Запуск git.
 
+use crate::code::{self, Code};
 use crate::config::Config;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -51,6 +52,21 @@ pub struct Repo {
     pub config: Config,
 }
 
+/// Отказ открытия репозитория: код причины и её текст. Негодная настройка
+/// имеет свой код (`config-key`): исправление ведёт к `dacc.toml`, а не
+/// «внутрь репозитория».
+#[derive(Debug)]
+pub struct DiscoverError {
+    pub code: Code,
+    pub reason: String,
+}
+
+impl std::fmt::Display for DiscoverError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.reason)
+    }
+}
+
 impl Repo {
     /// Репозиторий, которому принадлежит каталог `dir`, с настройкой из его
     /// рабочего дерева. `Err` — не репозиторий или негодная настройка: по
@@ -58,11 +74,13 @@ impl Repo {
     ///
     /// Общий каталог берётся в абсолютной форме; у git без такой формы он
     /// читается относительным и раскрывается от `dir`.
-    pub fn discover(dir: &Path) -> Result<Repo, String> {
-        let root = read(dir, &["rev-parse", "--show-toplevel"])
-            .ok_or_else(|| "not a git repository".to_owned())?;
-        let git_dir = read(dir, &["rev-parse", "--absolute-git-dir"])
-            .ok_or_else(|| "not a git repository".to_owned())?;
+    pub fn discover(dir: &Path) -> Result<Repo, DiscoverError> {
+        let not_repo = || DiscoverError {
+            code: code::REPO_DISCOVER,
+            reason: "not a git repository".to_owned(),
+        };
+        let root = read(dir, &["rev-parse", "--show-toplevel"]).ok_or_else(not_repo)?;
+        let git_dir = read(dir, &["rev-parse", "--absolute-git-dir"]).ok_or_else(not_repo)?;
         let common_dir = read(
             dir,
             &["rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -76,7 +94,10 @@ impl Repo {
         })
         .unwrap_or_else(|| PathBuf::from(&git_dir));
         let root = PathBuf::from(root);
-        let config = Config::read_dir(&root)?;
+        let config = Config::read_dir(&root).map_err(|reason| DiscoverError {
+            code: code::CONFIG_KEY,
+            reason,
+        })?;
         Ok(Repo {
             root,
             git_dir: PathBuf::from(git_dir),
