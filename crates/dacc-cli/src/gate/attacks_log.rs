@@ -11,6 +11,10 @@
 //! test result: ok. P passed; F failed; I ignored; ...
 //! ```
 //!
+//! У атаки в корне крейта (`//!` в lib.rs) имени элемента нет —
+//! `test src/lib.rs - (line 3) - compile fail ... ok` — и она входит в счёт
+//! наравне с остальными (работа w-crate-root-attacks).
+//!
 //! Прежний счёт брал любую строку «атака прошла» и верил всему остальному.
 //! Журнал, в который писали два прогона (общий файл, усечение без дозаписи,
 //! независимые смещения), оставлял после конца второго хвост первого, и число
@@ -188,6 +192,11 @@ fn shown(line: &str) -> String {
 }
 
 /// `test <файл> - <элемент> (line N) - compile fail ... ok`.
+///
+/// У doctest корня крейта (`//!` в lib.rs) путь элемента пуст, и rustdoc пишет
+/// `test src/lib.rs - (line N) - compile fail ... ok` (работа
+/// w-crate-root-attacks). Имя элемента — либо пусто, либо не из одних пробелов;
+/// файл назван всегда.
 pub(super) fn is_passed_attack(line: &str) -> bool {
     let Some(rest) = line
         .strip_prefix("test ")
@@ -207,9 +216,9 @@ pub(super) fn is_passed_attack(line: &str) -> bool {
     let head = &rest[..open];
     !number.is_empty()
         && number.bytes().all(|b| b.is_ascii_digit())
-        && head
-            .split_once(" - ")
-            .is_some_and(|(file, item)| !file.is_empty() && !item.trim().is_empty())
+        && head.split_once(" - ").is_some_and(|(file, item)| {
+            !file.is_empty() && (item.is_empty() || !item.trim().is_empty())
+        })
 }
 
 #[cfg(test)]
@@ -265,6 +274,68 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
         ] {
             assert!(!is_passed_attack(line), "{line}");
         }
+    }
+
+    /// Блок, где атака корня крейта (`//!` в lib.rs) стоит рядом с атакой
+    /// элемента; rustdoc пишет корню пустое имя элемента.
+    const ROOT_BLOCK: &str = "   Doc-tests probe
+
+running 3 tests
+test src/lib.rs - (line 3) - compile fail ... ok
+test src/lib.rs - probe (line 9) - compile fail ... ok
+test src/lib.rs - (line 14) ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+";
+
+    #[test]
+    fn a_crate_root_attack_without_an_item_name_is_an_attack() {
+        // Работа w-crate-root-attacks: у doctest корня крейта пустой путь
+        // элемента; прежний разбор требовал непустого имени и не считал его.
+        assert!(is_passed_attack(
+            "test src/lib.rs - (line 12) - compile fail ... ok"
+        ));
+        assert!(is_passed_attack(
+            "test crates/dacc-core/src/lib.rs - (line 1) - compile fail ... ok"
+        ));
+        for line in [
+            // Обычный пример корня пола не набирает.
+            "test src/lib.rs - (line 12) ... ok",
+            // Упавшая и пропущенная атаки не прошли.
+            "test src/lib.rs - (line 12) - compile fail ... FAILED",
+            "test src/lib.rs - (line 12) - compile fail ... ignored",
+            // Без файла, без разделителя, без номера строки — не строка rustdoc.
+            "test - (line 12) - compile fail ... ok",
+            "test  - (line 12) - compile fail ... ok",
+            "test src/lib.rs -(line 12) - compile fail ... ok",
+            "test src/lib.rs - (line ) - compile fail ... ok",
+            "test src/lib.rs - (line x) - compile fail ... ok",
+            // Имя из одних пробелов — не имя и не пустой путь корня.
+            "test src/lib.rs -   (line 12) - compile fail ... ok",
+        ] {
+            assert!(!is_passed_attack(line), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_crate_root_attack_enters_the_tally_of_its_block() {
+        assert_eq!(passed_attacks(&log(&[PREFIX, ROOT_BLOCK])), Ok(2));
+    }
+
+    #[test]
+    fn the_integrity_checks_still_hold_for_a_block_with_a_root_attack() {
+        let reason = refused(&log(&[PREFIX, ROOT_BLOCK, ROOT_BLOCK]));
+        assert!(
+            reason.contains("crate probe has a second block"),
+            "{reason}"
+        );
+        let torn = ROOT_BLOCK.replace(
+            "test src/lib.rs - (line 3) - compile fail ... ok\n",
+            "est src/lib.rs - (line 3) - compile fail ... ok\n",
+        );
+        let reason = refused(&log(&[PREFIX, &torn]));
+        assert!(reason.contains("says 3 tests"), "{reason}");
     }
 
     #[test]

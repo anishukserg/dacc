@@ -108,6 +108,25 @@ fn a_clean_attack_log_is_counted_exactly() {
 }
 
 #[test]
+fn a_crate_root_attack_counts_toward_the_exact_floor() {
+    // Работа w-crate-root-attacks: rustdoc пишет doctest корня крейта без имени
+    // элемента (`src/lib.rs - (line 3)`). Две атаки — корня и элемента — дают 2.
+    let (repo, path) = gate_repo("attack-log-crate-root", 2);
+    let root = CLEAN.replace(
+        "test src/lib.rs - probe (line 3) - compile fail ... ok",
+        "test src/lib.rs - (line 3) - compile fail ... ok",
+    );
+    assert_ne!(root, CLEAN, "строка корня подставлена");
+    let log = attack_log(&repo, &root);
+    let run = repo.tool_env(
+        &["gate"],
+        &[("PATH", &path), ("FAKE_ATTACK_LOG", log.to_str().unwrap())],
+    );
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert!(run.verdict().contains("attacks 2"), "{}", run.output());
+}
+
+#[test]
 fn a_duplicated_crate_block_is_refused_not_counted() {
     // Два прогона писали один журнал: блок крейта стоит в нём дважды. Прежний
     // счёт складывал оба блока и объявлял «4 выше пола 2».
