@@ -1,8 +1,9 @@
 //! Параметры меры `ForbiddenPattern` как ручки ослабления (ADR-2026-061 и 068, работа
-//! w-rule-forbidden-pattern): шире область, другой шаблон, `production_only` из false в true и
-//! рост известного долга числом вхождений ослабляют правило и требуют трейлер `Dacc-Loosen`;
-//! обратные шаги ужесточают и трейлера не требуют. Оба пути держат правило: команда commit
-//! (хук commit-msg по индексу) и `msg-check --range` по истории.
+//! w-rule-forbidden-pattern): уже область (исправлено работой w-scope-knob-direction), другой
+//! шаблон, `production_only` из false в true и рост известного долга числом вхождений ослабляют
+//! правило и требуют трейлер `Dacc-Loosen`; обратные шаги ужесточают и трейлера не требуют. Оба
+//! пути держат правило: команда commit (хук commit-msg по индексу) и `msg-check --range` по
+//! истории.
 
 mod common;
 
@@ -20,31 +21,36 @@ fn rules(pattern: &str, scope: &str, production_only: bool) -> String {
 const SCOPE: &str = "src/query/**;src/engine/**;!src/query/gen/**;!src/engine/gen/**";
 
 #[test]
-fn a_wider_scope_is_a_loosening() {
+fn a_narrower_scope_is_a_loosening() {
+    // Область — где правило действует (решение 68): меньше кода под правилом — мягче.
     let from = rules("std::env::var", SCOPE, false);
-    // Добавленный включающий шаблон.
-    let wider = rules("std::env::var", &format!("{SCOPE};src/other/**"), false);
-    loosens(
-        "scope-added",
-        &from,
-        &Change::Rules(&wider),
-        "dacc.rules scope widened",
-        &["r-env", "added `src/other/**`"],
-    );
-    // Снятое исключение.
-    let fewer = rules(
+    // Снятый включающий шаблон.
+    let fewer_includes = rules(
         "std::env::var",
-        "src/query/**;src/engine/**;!src/query/gen/**",
+        "src/query/**;!src/query/gen/**;!src/engine/gen/**",
         false,
     );
     loosens(
-        "scope-exclusion-removed",
+        "scope-include-removed",
         &from,
-        &Change::Rules(&fewer),
-        "dacc.rules scope widened",
-        &["r-env", "removed the exclusion `src/engine/gen/**`"],
+        &Change::Rules(&fewer_includes),
+        "dacc.rules scope narrowed",
+        &["r-env", "removed `src/engine/**`"],
     );
-    // Переписанный шаблон — новый шаблон: язык шаблонов не сравнивается.
+    // Добавленное исключение.
+    let more_excludes = rules(
+        "std::env::var",
+        &format!("{SCOPE};!src/query/old/**"),
+        false,
+    );
+    loosens(
+        "scope-exclusion-added",
+        &from,
+        &Change::Rules(&more_excludes),
+        "dacc.rules scope narrowed",
+        &["r-env", "added the exclusion `src/query/old/**`"],
+    );
+    // Переписанный шаблон: язык шаблонов не сравнивается, область несравнима — ослабление.
     let rewritten = rules(
         "std::env::var",
         "src/query/*;src/engine/**;!src/query/gen/**;!src/engine/gen/**",
@@ -54,34 +60,24 @@ fn a_wider_scope_is_a_loosening() {
         "scope-rewritten",
         &from,
         &Change::Rules(&rewritten),
-        "dacc.rules scope widened",
-        &["added `src/query/*`"],
+        "dacc.rules scope changed",
+        &["r-env", "removed `src/query/**`", "added `src/query/*`"],
     );
 }
 
 #[test]
-fn a_narrower_scope_is_a_tightening() {
+fn a_wider_scope_is_a_tightening() {
     let from = rules("std::env::var", SCOPE, false);
-    let fewer_includes = rules(
+    // Добавленный включающий шаблон.
+    let wider = rules("std::env::var", &format!("{SCOPE};src/other/**"), false);
+    tightens("scope-added", &from, &Change::Rules(&wider));
+    // Снятое исключение.
+    let fewer = rules(
         "std::env::var",
-        "src/query/**;!src/query/gen/**;!src/engine/gen/**",
+        "src/query/**;src/engine/**;!src/query/gen/**",
         false,
     );
-    tightens(
-        "scope-include-removed",
-        &from,
-        &Change::Rules(&fewer_includes),
-    );
-    let more_excludes = rules(
-        "std::env::var",
-        &format!("{SCOPE};!src/query/old/**"),
-        false,
-    );
-    tightens(
-        "scope-exclusion-added",
-        &from,
-        &Change::Rules(&more_excludes),
-    );
+    tightens("scope-exclusion-removed", &from, &Change::Rules(&fewer));
 }
 
 #[test]
@@ -170,8 +166,8 @@ fn adding_a_pattern_rule_tightens_and_removing_it_loosens() {
 /// Все ослабленные параметры одного коммита называются вместе, одной причиной.
 #[test]
 fn every_loosened_parameter_of_one_commit_is_named() {
-    let from = rules("std::env::var", "src/query/**", false);
-    let to = rules("Rc", "src/**", true);
+    let from = rules("std::env::var", "src/query/**;src/engine/**", false);
+    let to = rules("Rc", "src/query/**", true);
     let repo = base("patterns-many", &from);
     repo.write("dacc.rules", &to);
     let run = commit(&repo, None, &["dacc.rules"]);
@@ -179,7 +175,7 @@ fn every_loosened_parameter_of_one_commit_is_named() {
     let out = run.output();
     for named in [
         "dacc.rules pattern changed",
-        "dacc.rules scope widened",
+        "dacc.rules scope narrowed",
         "dacc.rules production_only enabled",
     ] {
         assert!(out.contains(named), "нет «{named}»: {out}");
@@ -271,11 +267,22 @@ fn the_pattern_scope_and_flag_of_a_marker_rule_are_knobs_like_a_forbidden_rule()
             "unsafe {",
             "SAFETY:",
             2,
+            &format!("{SCOPE};!src/other/**"),
+            false,
+        )),
+        "dacc.rules scope narrowed",
+        &["r-env", "added the exclusion `src/other/**`"],
+    );
+    tightens(
+        "marker-scope-wider",
+        &from,
+        &Change::Rules(&marker_rules(
+            "unsafe {",
+            "SAFETY:",
+            2,
             &format!("{SCOPE};src/other/**"),
             false,
         )),
-        "dacc.rules scope widened",
-        &["r-env", "added `src/other/**`"],
     );
     loosens(
         "marker-production-only",
@@ -324,8 +331,14 @@ fn a_change_between_a_marker_rule_and_a_forbidden_rule_is_a_loosening() {
 /// Все ослабленные параметры правила `MarkerNear` в одном коммите называются вместе.
 #[test]
 fn every_loosened_parameter_of_a_marker_rule_in_one_commit_is_named() {
-    let from = marker_rules("unsafe {", "SAFETY:", 2, "src/query/**", false);
-    let to = marker_rules("unsafe fn", "JUSTIFIED:", 5, "src/**", true);
+    let from = marker_rules(
+        "unsafe {",
+        "SAFETY:",
+        2,
+        "src/query/**;src/engine/**",
+        false,
+    );
+    let to = marker_rules("unsafe fn", "JUSTIFIED:", 5, "src/query/**", true);
     let repo = base("marker-many", &from);
     repo.write("dacc.rules", &to);
     let run = commit(&repo, None, &["dacc.rules"]);
@@ -335,7 +348,7 @@ fn every_loosened_parameter_of_a_marker_rule_in_one_commit_is_named() {
         "dacc.rules pattern changed",
         "dacc.rules marker changed",
         "dacc.rules window widened",
-        "dacc.rules scope widened",
+        "dacc.rules scope narrowed",
         "dacc.rules production_only enabled",
     ] {
         assert!(out.contains(named), "нет «{named}»: {out}");

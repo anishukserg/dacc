@@ -8,7 +8,13 @@
 //!
 //! - число: больше — мягче;
 //! - флаг ограничения области (`production_only`): включённый — мягче;
-//! - область: добавленный включающий шаблон и снятое исключение — шире;
+//! - область: область правила — там, где оно действует, и ослабляет правило то, что оно видит
+//!   меньше кода. Снятый включающий шаблон и добавленное исключение — уже, мягче (ручка
+//!   `scope narrowed`); расширение — добавленный включающий шаблон, снятое исключение — строже
+//!   и ничего не стоит. Шаблоны сравниваются по тексту, вложение языка шаблонов не вычисляется:
+//!   область, у которой что-то сужено, а что-то расширено (переписанный шаблон), несравнима и
+//!   мягче консервативно (ручка `scope changed`). Чтобы расширить область, добавляют шаблон,
+//!   сохраняя прежние, а не переписывают их;
 //! - шаблон: не часть прежнего — мягче (короче или тот же шаблон строже или равен);
 //! - вид меры сменился — мягче: параметры разных мер не сравниваются.
 //!
@@ -32,7 +38,7 @@
 
 use crate::build_scripts;
 use crate::edges;
-use crate::glob::widened;
+use crate::glob::{scope_change, ScopeChange};
 use crate::inventory::Mode;
 use crate::measure::{MeasureBuf, MeasureOf};
 use crate::pattern::Pattern;
@@ -40,7 +46,7 @@ use crate::pattern::Pattern;
 /// Одна ослабленная ручка параметра меры.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Loosening {
-    /// Название ручки: `limit raised`, `scope widened`, …
+    /// Название ручки: `limit raised`, `scope narrowed`, …
     pub knob: &'static str,
     /// Что именно изменилось, коротко: `limit 500 -> 600`.
     pub detail: String,
@@ -65,11 +71,21 @@ fn pattern_knob(old: &str, new: &str) -> Option<Loosening> {
     })
 }
 
-/// Область шире прежней, по одной ручке на каждое добавление или снятое исключение.
-fn scope_knobs(old: &[String], new: &[String]) -> impl Iterator<Item = Loosening> {
-    widened(old, new)
-        .into_iter()
-        .map(|detail| knob("scope widened", detail))
+/// Область правила — там, где оно действует, и мягче то, что видит меньше кода. Сужение (снятый
+/// включающий шаблон, добавленное исключение) — по ручке `scope narrowed` на каждое; область, у
+/// которой одно сужено, а другое расширено (переписанный шаблон), несравнима и ослабляет одной
+/// ручкой `scope changed`. Расширение — ужесточение, пустой ответ.
+fn scope_knobs(old: &[String], new: &[String]) -> Vec<Loosening> {
+    match scope_change(old, new) {
+        ScopeChange::NotNarrower => Vec::new(),
+        ScopeChange::Narrower(details) => details
+            .into_iter()
+            .map(|detail| knob("scope narrowed", detail))
+            .collect(),
+        ScopeChange::Incomparable(details) => {
+            vec![knob("scope changed", details.join(", "))]
+        }
+    }
 }
 
 /// `production_only` из false в true: тестовый код выпал из проверки.

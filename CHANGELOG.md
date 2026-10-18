@@ -241,23 +241,23 @@ around the block is yours.
   MeasureBuf and Measure::parse is MeasureBuf::parse; the dacc.rules projection
   takes flag, text and list parameters with escapes (a projection without the
   new measure is read and written byte for byte as before); the ratchet gains
-  the knobs scope widened, pattern changed and production_only enabled; the gate
-  step rules refuses a rule whose scope matches no file the rule scans in any
-  member with the new code rule-scope-empty, and dacc_rules::Verdict gains the
-  field scope_files`: to forbid a pattern create doc/rule/r-<name>.rs:
-  dacc_work::rule!("r-no-env", origin: crate::adr::adr_..., measure:
-  dacc_rules::Measure::ForbiddenPattern { pattern: "std::env::var", scope:
-  &["src/**", "!src/settings/**"], production_only: true }, known:
-  &[dacc_work::Known { path: "crates/x/src/a.rs", measure: 211, discharge:
-  dacc_work::DebtDischarge::ByWork(crate::work::w_split_a) }]) and run cargo
-  dacc emit rules; the pattern is a sequence of identifiers and signs lexed like
-  Rust (std::env::var, Rc, .unwrap(), unsafe fn): whitespace does not matter,
-  `env::var` also matches inside std::env::var, `Rcx` is not `Rc`, matches do
-  not overlap, there are no wildcards, and a comment, literal, number or
-  lifetime in a pattern is refused; comments and string literals of the checked
-  files hold no tokens and never match; the check is lexical, it knows neither
-  types nor name resolution, so renaming an import (use std::env::var as v)
-  bypasses it: forbid the import path as well, or require the lint of the
+  the knobs scope narrowed, scope changed, pattern changed and production_only
+  enabled; the gate step rules refuses a rule whose scope matches no file the
+  rule scans in any member with the new code rule-scope-empty, and
+  dacc_rules::Verdict gains the field scope_files`: to forbid a pattern create
+  doc/rule/r-<name>.rs: dacc_work::rule!("r-no-env", origin:
+  crate::adr::adr_..., measure: dacc_rules::Measure::ForbiddenPattern { pattern:
+  "std::env::var", scope: &["src/**", "!src/settings/**"], production_only: true
+  }, known: &[dacc_work::Known { path: "crates/x/src/a.rs", measure: 211,
+  discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_a) }]) and
+  run cargo dacc emit rules; the pattern is a sequence of identifiers and signs
+  lexed like Rust (std::env::var, Rc, .unwrap(), unsafe fn): whitespace does not
+  matter, `env::var` also matches inside std::env::var, `Rcx` is not `Rc`,
+  matches do not overlap, there are no wildcards, and a comment, literal, number
+  or lifetime in a pattern is refused; comments and string literals of the
+  checked files hold no tokens and never match; the check is lexical, it knows
+  neither types nor name resolution, so renaming an import (use std::env::var as
+  v) bypasses it: forbid the import path as well, or require the lint of the
   compiler where one exists; one record forbids one pattern, write one record
   per pattern; the scope is path globs relative to the crate directory of each
   member, and the rule applies in every member that calls check_crate!(), so a
@@ -271,27 +271,29 @@ around the block is yours.
   recorded is an error, fewer is a stale entry and also an error (lower the
   entry to the number the message names), and an entry for a file the rule does
   not scan (outside the scope, or a test file under production_only) is refused;
-  a message names the file, the lines, the rule and the pattern; widening the
-  scope (a new include glob, a removed exclusion), changing a pattern to one
-  that is not a contiguous part of the old one, turning production_only from
-  false to true, and raising a count in dacc.allow are loosenings and need a
-  Dacc-Loosen trailer, while narrowing the scope, shortening the pattern,
-  turning production_only off and lowering a count are free; the projection
-  keeps its header: a dacc.rules that uses no new measure is byte for byte what
-  the 1.0.0 tool wrote, and a 1.0.0 tool refuses a dacc.rules with the new
-  measure as an unknown measure; Rust API: add a ForbiddenPattern arm (or a
-  wildcard) to every exhaustive match on dacc_rules::Measure; build a
-  dacc_rules::Rule from a registry measure with measure.to_buf()? or from a
-  MeasureBuf variant; replace Measure::parse(kind, params) by
-  MeasureBuf::parse(kind, params); a scope that matches no file the rule scans
-  in any member (a typo, a directory that does not exist, only test files under
-  production_only) is refused by the gate step rules and listed by cargo dacc
-  status as rule-scope-empty: correct the scope or remove the rule, the build of
-  one crate does not judge it because a scope may legitimately select nothing in
-  one crate; code that builds a dacc_rules::Verdict by hand adds the field
-  scope_files; dacc_scan now depends on dacc-rules and validates the pattern and
-  the scope of a rule! record when it scans the registry, so a bad pattern stops
-  the registry build with the file name and the parameter
+  a message names the file, the lines, the rule and the pattern; narrowing the
+  scope (a removed include glob or an added exclusion is the knob scope
+  narrowed, a rewritten glob or a narrowing together with a widening is the knob
+  scope changed), changing a pattern to one that is not a contiguous part of the
+  old one, turning production_only from false to true, and raising a count in
+  dacc.allow are loosenings and need a Dacc-Loosen trailer, while widening the
+  scope (add a glob and keep the old ones), shortening the pattern, turning
+  production_only off and lowering a count are free; the projection keeps its
+  header: a dacc.rules that uses no new measure is byte for byte what the 1.0.0
+  tool wrote, and a 1.0.0 tool refuses a dacc.rules with the new measure as an
+  unknown measure; Rust API: add a ForbiddenPattern arm (or a wildcard) to every
+  exhaustive match on dacc_rules::Measure; build a dacc_rules::Rule from a
+  registry measure with measure.to_buf()? or from a MeasureBuf variant; replace
+  Measure::parse(kind, params) by MeasureBuf::parse(kind, params); a scope that
+  matches no file the rule scans in any member (a typo, a directory that does
+  not exist, only test files under production_only) is refused by the gate step
+  rules and listed by cargo dacc status as rule-scope-empty: correct the scope
+  or remove the rule, the build of one crate does not judge it because a scope
+  may legitimately select nothing in one crate; code that builds a
+  dacc_rules::Verdict by hand adds the field scope_files; dacc_scan now depends
+  on dacc-rules and validates the pattern and the scope of a rule! record when
+  it scans the registry, so a bad pattern stops the registry build with the file
+  name and the parameter
 - `the gate step journal judges a new landed event with evidence = "history":
   until now such an event, written into the journal by hand, passed the whole
   gate without a right of landing, an independent review or any proof, because
@@ -439,11 +441,11 @@ around the block is yours.
   production_only (a projection without the new measure is read and written byte
   for byte as before, and an older tool refuses a dacc.rules with it as an
   unknown measure); the ratchet gains the knobs window widened and marker
-  changed besides the knobs pattern changed, scope widened and production_only
-  enabled that MarkerNear shares with ForbiddenPattern; the gate step rules
-  refuses a MarkerNear rule whose scope matches no file in any member with
-  rule-scope-empty, like a ForbiddenPattern rule`: to require a marker create
-  doc/rule/r-<name>.rs: dacc_work::rule!("r-unsafe-safety", origin:
+  changed besides the knobs pattern changed, scope narrowed, scope changed and
+  production_only enabled that MarkerNear shares with ForbiddenPattern; the gate
+  step rules refuses a MarkerNear rule whose scope matches no file in any member
+  with rule-scope-empty, like a ForbiddenPattern rule`: to require a marker
+  create doc/rule/r-<name>.rs: dacc_work::rule!("r-unsafe-safety", origin:
   crate::adr::adr_..., measure: dacc_rules::Measure::MarkerNear { pattern:
   "unsafe {", marker: "SAFETY:", window: 2, scope: &["src/**"], production_only:
   true }, known: &[dacc_work::Known { path: "crates/x/src/a.rs", measure: 4,
@@ -479,16 +481,19 @@ around the block is yours.
   contain the old marker as a substring (a longer marker that contains the old
   one is provably stricter, because a comment holding the new marker holds the
   old one on the same line), changing the pattern to one that is not a
-  contiguous part of the old one, widening the scope, turning production_only
+  contiguous part of the old one, narrowing the scope (a removed include glob or
+  an added exclusion is the knob scope narrowed, a rewritten glob or a narrowing
+  together with a widening is the knob scope changed), turning production_only
   from false to true and raising a count in dacc.allow are loosenings and need a
-  Dacc-Loosen trailer, while narrowing the window or the scope, extending the
-  marker, shortening the pattern, turning production_only off and lowering a
-  count are free; a scope that matches no file the rule scans in any member is
-  refused by the gate step rules (rule-scope-empty); Rust API: add a MarkerNear
-  arm (or a wildcard) to every exhaustive match on dacc_rules::MeasureOf and a
-  Count arm (or a wildcard) to every exhaustive match on dacc_rules::Ty; the
-  scan accepts window: 0 in a rule! record because the parameter is a Count,
-  while a zero limit stays refused
+  Dacc-Loosen trailer, while narrowing the window, widening the scope (add a
+  glob and keep the old ones), extending the marker, shortening the pattern,
+  turning production_only off and lowering a count are free; a scope that
+  matches no file the rule scans in any member is refused by the gate step rules
+  (rule-scope-empty); Rust API: add a MarkerNear arm (or a wildcard) to every
+  exhaustive match on dacc_rules::MeasureOf and a Count arm (or a wildcard) to
+  every exhaustive match on dacc_rules::Ty; the scan accepts window: 0 in a
+  rule! record because the parameter is a Count, while a zero limit stays
+  refused
 - `cargo dacc metrics takes --since <revision|YYYY-MM-DD> and its answer names
   the window: the text output gains a first line "window: whole history, N
   commits" (with --since: "window: since <short hash> (<committer day>), N
@@ -552,9 +557,10 @@ around the block is yours.
   rules refuses a scope that matches no file with rule-scope-empty in both
   modes; the ratchet gains the knob mode relaxed (exact to ratchet-down) besides
   the existing dacc.allow knobs, which already name a raised pin and a new
-  pinned file, and the existing knobs of a pattern scope: a wider scope, a
-  pattern that catches less, production_only turned on`: to pin the occurrences
-  create doc/rule/r-<name>.rs: dacc_work::rule!("r-unsafe-inventory", origin:
+  pinned file, and the existing knobs of a pattern scope: a narrower scope (the
+  knobs scope narrowed and scope changed), a pattern that catches less,
+  production_only turned on`: to pin the occurrences create
+  doc/rule/r-<name>.rs: dacc_work::rule!("r-unsafe-inventory", origin:
   crate::adr::adr_..., measure: dacc_rules::Measure::PatternInventory { pattern:
   "unsafe {", scope: &["src/**"], production_only: true, mode: "exact" }, known:
   &[], inventory: &[("crates/x/src/ffi.rs", 3), ("crates/y/src/raw.rs", 1)]) and
@@ -592,14 +598,16 @@ around the block is yours.
   pinned site needs no discharge; a scope that matches no file the rule scans in
   any member is refused by the gate step rules (rule-scope-empty), also with
   pins; raising a pin, pinning a new file, relaxing exact to ratchet-down,
-  widening the scope, changing the pattern to one that is not a contiguous part
-  of the old one, turning production_only on and removing the rule are
+  narrowing the scope (a removed include glob or an added exclusion is the knob
+  scope narrowed, a rewritten glob or a narrowing together with a widening is
+  the knob scope changed), changing the pattern to one that is not a contiguous
+  part of the old one, turning production_only on and removing the rule are
   loosenings and need a Dacc-Loosen trailer (introducing a rule with its pins is
   the same as introducing a rule with known debt), while lowering or removing a
-  pin, tightening ratchet-down to exact, narrowing the scope, shortening the
-  pattern and turning production_only off are free; Rust API: add a
-  PatternInventory arm (or a wildcard) to every exhaustive match on
-  dacc_rules::MeasureOf, add inventory: &[] to every struct literal
+  pin, tightening ratchet-down to exact, widening the scope (add a glob and keep
+  the old ones), shortening the pattern and turning production_only off are
+  free; Rust API: add a PatternInventory arm (or a wildcard) to every exhaustive
+  match on dacc_rules::MeasureOf, add inventory: &[] to every struct literal
   dacc_work::Rule { .. } and inventory: Vec::new() to every
   dacc_scan::rules::ScannedRule { .. } (dacc_scan::rules::ScannedPin is the new
   element), and note that dacc_rules::check_crate treats the dacc.allow entries

@@ -79,34 +79,40 @@ fn a_pattern_that_is_not_a_part_of_the_old_one_is_a_loosening() {
 }
 
 #[test]
-fn a_wider_scope_is_a_loosening_and_a_narrower_one_is_not() {
+fn a_narrower_scope_is_a_loosening_and_a_wider_one_is_not() {
+    // Область правила — там, где оно действует: меньше кода под правилом — мягче (решение 68).
     let old = forbidden("Rc", "src/query/**;!src/query/gen/**", true);
     assert_eq!(
         knobs(
             &old,
-            &forbidden("Rc", "src/query/**;src/engine/**;!src/query/gen/**", true)
+            &forbidden("Rc", "src/query/**;!src/query/gen/**;!src/query/x/**", true)
         ),
-        ["scope widened: added `src/engine/**`"]
+        ["scope narrowed: added the exclusion `src/query/x/**`"]
     );
+    let two = forbidden("Rc", "src/a/**;src/b/**", true);
     assert_eq!(
-        knobs(&old, &forbidden("Rc", "src/query/**", true)),
-        ["scope widened: removed the exclusion `src/query/gen/**`"]
+        knobs(&two, &forbidden("Rc", "src/a/**", true)),
+        ["scope narrowed: removed `src/b/**`"]
     );
+    // Добавленный включающий шаблон и снятое исключение — шире: строже, пустой ответ.
     assert!(knobs(
         &old,
-        &forbidden("Rc", "src/query/**;!src/query/gen/**;!src/query/x/**", true)
+        &forbidden("Rc", "src/query/**;src/engine/**;!src/query/gen/**", true)
     )
     .is_empty());
-    // Сужение, записанное другим шаблоном, консервативно считается новым шаблоном.
+    assert!(knobs(&old, &forbidden("Rc", "src/query/**", true)).is_empty());
+    // Переписанный шаблон сравнению не поддаётся, даже когда он на деле шире: ослабляет.
     assert_eq!(
         knobs(
             &old,
             &forbidden("Rc", "src/query/exec/**;!src/query/gen/**", true)
         ),
-        ["scope widened: added `src/query/exec/**`"]
+        ["scope changed: removed `src/query/**`, added `src/query/exec/**`"]
     );
-    let two = forbidden("Rc", "src/a/**;src/b/**", true);
-    assert!(knobs(&two, &forbidden("Rc", "src/a/**", true)).is_empty());
+    assert_eq!(
+        knobs(&old, &forbidden("Rc", "src/**;!src/query/gen/**", true)),
+        ["scope changed: removed `src/query/**`, added `src/**`"]
+    );
 }
 
 #[test]
@@ -122,8 +128,8 @@ fn turning_production_only_on_is_a_loosening_and_turning_it_off_is_not() {
 
 #[test]
 fn every_loosened_parameter_is_named_in_one_call() {
-    let old = forbidden("std::env::var", "src/query/**", false);
-    let new = forbidden("env_var", "src/**", true);
+    let old = forbidden("std::env::var", "src/query/**;src/engine/**", false);
+    let new = forbidden("env_var", "src/query/**", true);
     let names: Vec<String> = old
         .loosened_by(&new)
         .into_iter()
@@ -133,7 +139,7 @@ fn every_loosened_parameter_is_named_in_one_call() {
         names,
         [
             "pattern changed",
-            "scope widened",
+            "scope narrowed",
             "production_only enabled"
         ]
     );
@@ -267,22 +273,18 @@ fn the_scope_and_the_flag_of_a_marker_rule_follow_the_forbidden_pattern_rule() {
     let with = |scope: &str, production_only: bool| {
         marker_near("unsafe {", "SAFETY:", 2, scope, production_only)
     };
+    assert!(knobs(&old, &with("src/ffi/**;src/io/**;!src/ffi/gen/**", false)).is_empty());
+    assert!(knobs(&old, &with("src/ffi/**", false)).is_empty());
     assert_eq!(
-        knobs(&old, &with("src/ffi/**;src/io/**;!src/ffi/gen/**", false)),
-        ["scope widened: added `src/io/**`"]
+        knobs(
+            &old,
+            &with("src/ffi/**;!src/ffi/gen/**;!src/ffi/old/**", false)
+        ),
+        ["scope narrowed: added the exclusion `src/ffi/old/**`"]
     );
-    assert_eq!(
-        knobs(&old, &with("src/ffi/**", false)),
-        ["scope widened: removed the exclusion `src/ffi/gen/**`"]
-    );
-    assert!(knobs(
-        &old,
-        &with("src/ffi/**;!src/ffi/gen/**;!src/ffi/old/**", false)
-    )
-    .is_empty());
     assert_eq!(
         knobs(&old, &with("src/ffi/a.rs;!src/ffi/gen/**", false)),
-        ["scope widened: added `src/ffi/a.rs`"]
+        ["scope changed: removed `src/ffi/**`, added `src/ffi/a.rs`"]
     );
     assert_eq!(
         knobs(&old, &with("src/ffi/**;!src/ffi/gen/**", true)),
@@ -293,8 +295,8 @@ fn the_scope_and_the_flag_of_a_marker_rule_follow_the_forbidden_pattern_rule() {
 
 #[test]
 fn every_loosened_parameter_of_a_marker_rule_is_named_in_schema_order() {
-    let old = marker_near("unsafe {", "SAFETY:", 2, "src/ffi/**", false);
-    let new = marker_near("unsafe fn", "JUSTIFIED:", 4, "src/**", true);
+    let old = marker_near("unsafe {", "SAFETY:", 2, "src/ffi/**;src/io/**", false);
+    let new = marker_near("unsafe fn", "JUSTIFIED:", 4, "src/ffi/**", true);
     let names: Vec<&str> = old.loosened_by(&new).into_iter().map(|l| l.knob).collect();
     assert_eq!(
         names,
@@ -302,7 +304,7 @@ fn every_loosened_parameter_of_a_marker_rule_is_named_in_schema_order() {
             "pattern changed",
             "marker changed",
             "window widened",
-            "scope widened",
+            "scope narrowed",
             "production_only enabled"
         ]
     );
@@ -361,22 +363,24 @@ fn pattern_scope_and_flag_follow_the_common_rules() {
     );
     // Короче — ловит больше: строже.
     assert!(knobs(&old, &with("unsafe", scope)).is_empty());
+    // Область шире — строже, уже — мягче (решение 68).
+    assert!(knobs(
+        &old,
+        &with("unsafe {", "src/ffi/**;src/io/**;!src/ffi/gen/**")
+    )
+    .is_empty());
+    assert!(knobs(&old, &with("unsafe {", "src/ffi/**")).is_empty());
     assert_eq!(
         knobs(
             &old,
-            &with("unsafe {", "src/ffi/**;src/io/**;!src/ffi/gen/**")
+            &with("unsafe {", "src/ffi/**;!src/ffi/gen/**;!src/ffi/old/**")
         ),
-        ["scope widened: added `src/io/**`"]
+        ["scope narrowed: added the exclusion `src/ffi/old/**`"]
     );
     assert_eq!(
-        knobs(&old, &with("unsafe {", "src/ffi/**")),
-        ["scope widened: removed the exclusion `src/ffi/gen/**`"]
+        knobs(&old, &with("unsafe {", "src/io/**;!src/ffi/gen/**")),
+        ["scope changed: removed `src/ffi/**`, added `src/io/**`"]
     );
-    assert!(knobs(
-        &old,
-        &with("unsafe {", "src/ffi/**;!src/ffi/gen/**;!src/ffi/old/**")
-    )
-    .is_empty());
     let strict = inventory("unsafe {", "src/ffi/**", false, "exact");
     let lax = inventory("unsafe {", "src/ffi/**", true, "exact");
     assert_eq!(
@@ -388,14 +392,14 @@ fn pattern_scope_and_flag_follow_the_common_rules() {
 
 #[test]
 fn every_loosened_parameter_of_an_inventory_rule_is_named_in_schema_order() {
-    let old = inventory("unsafe {", "src/ffi/**", false, "exact");
-    let new = inventory("unsafe fn", "src/**", true, "ratchet-down");
+    let old = inventory("unsafe {", "src/ffi/**;src/io/**", false, "exact");
+    let new = inventory("unsafe fn", "src/ffi/**", true, "ratchet-down");
     let names: Vec<&str> = old.loosened_by(&new).into_iter().map(|l| l.knob).collect();
     assert_eq!(
         names,
         [
             "pattern changed",
-            "scope widened",
+            "scope narrowed",
             "production_only enabled",
             "mode relaxed"
         ]

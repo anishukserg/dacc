@@ -1,9 +1,10 @@
 //! Параметры меры `PatternInventory` и её закрепления как ручки ослабления (ADR-2026-061 и 068,
-//! работа w-rule-pattern-inventory): режим из `exact` в `ratchet-down`, область шире, шаблон,
-//! что ловит меньше, `production_only` из false в true — ручки меры в `dacc.rules`; выросшее
-//! число закрепления и новое закрепление — ручки `dacc.allow`, потому что в режиме `exact` новое
-//! вхождение в инвентарь есть именно рост числа. Обратные шаги ужесточают и трейлера не требуют.
-//! Оба пути держат правило: команда commit (хук commit-msg по индексу) и `msg-check --range`.
+//! работа w-rule-pattern-inventory): режим из `exact` в `ratchet-down`, область уже (исправлено
+//! работой w-scope-knob-direction), шаблон, что ловит меньше, `production_only` из false в true —
+//! ручки меры в `dacc.rules`; выросшее число закрепления и новое закрепление — ручки
+//! `dacc.allow`, потому что в режиме `exact` новое вхождение в инвентарь есть именно рост числа.
+//! Обратные шаги ужесточают и трейлера не требуют. Оба пути держат правило: команда commit (хук
+//! commit-msg по индексу) и `msg-check --range`.
 
 mod common;
 
@@ -48,25 +49,43 @@ fn relaxing_exact_to_ratchet_down_is_a_loosening_and_tightening_it_back_is_not()
 }
 
 #[test]
-fn a_wider_scope_a_looser_pattern_and_production_only_are_loosenings() {
+fn a_narrower_scope_a_looser_pattern_and_production_only_are_loosenings() {
+    // Область — где правило действует (решение 68): меньше кода под правилом — мягче.
     loosens(
         "inventory-scope",
         &exact(),
         &Change::Rules(&rules(
             "unsafe {",
-            &format!("{SCOPE};src/other/**"),
+            &format!("{SCOPE};!src/io/old/**"),
             true,
             "exact",
         )),
-        "dacc.rules scope widened",
-        &["r-env", "added `src/other/**`"],
+        "dacc.rules scope narrowed",
+        &["r-env", "added the exclusion `src/io/old/**`"],
     );
     loosens(
-        "inventory-exclusion",
+        "inventory-include",
         &exact(),
-        &Change::Rules(&rules("unsafe {", "src/ffi/**;src/io/**", true, "exact")),
-        "dacc.rules scope widened",
-        &["removed the exclusion `src/ffi/gen/**`"],
+        &Change::Rules(&rules(
+            "unsafe {",
+            "src/ffi/**;!src/ffi/gen/**",
+            true,
+            "exact",
+        )),
+        "dacc.rules scope narrowed",
+        &["r-env", "removed `src/io/**`"],
+    );
+    loosens(
+        "inventory-rewritten",
+        &exact(),
+        &Change::Rules(&rules(
+            "unsafe {",
+            "src/ffi/**;src/io/*;!src/ffi/gen/**",
+            true,
+            "exact",
+        )),
+        "dacc.rules scope changed",
+        &["r-env", "removed `src/io/**`", "added `src/io/*`"],
     );
     loosens(
         "inventory-pattern",
@@ -85,16 +104,21 @@ fn a_wider_scope_a_looser_pattern_and_production_only_are_loosenings() {
 }
 
 #[test]
-fn a_narrower_scope_a_stricter_pattern_and_production_only_off_are_free() {
+fn a_wider_scope_a_stricter_pattern_and_production_only_off_are_free() {
     tightens(
-        "inventory-narrow",
+        "inventory-wide",
         &exact(),
         &Change::Rules(&rules(
             "unsafe {",
-            "src/ffi/**;!src/ffi/gen/**",
+            &format!("{SCOPE};src/other/**"),
             true,
             "exact",
         )),
+    );
+    tightens(
+        "inventory-exclusion-removed",
+        &exact(),
+        &Change::Rules(&rules("unsafe {", "src/ffi/**;src/io/**", true, "exact")),
     );
     tightens(
         "inventory-shorter-pattern",

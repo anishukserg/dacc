@@ -1,6 +1,7 @@
-//! Тесты области: шаблоны путей от корня члена, исключения и сравнение для ручки ослабления.
+//! Тесты области: шаблоны путей от корня члена, исключения и сравнение областей для ручки
+//! ослабления (сужение — ослабление).
 
-use crate::glob::{widened, Glob, Scope};
+use crate::glob::{scope_change, Glob, Scope, ScopeChange};
 
 fn glob(text: &str) -> Glob {
     Glob::parse(text).unwrap_or_else(|e| panic!("{text}: {e}"))
@@ -138,51 +139,113 @@ fn a_scope_needs_an_include_and_valid_globs() {
     }
 }
 
-// --- сравнение областей: что делает область шире ---
+// --- сравнение областей: что делает область уже (область — там, где правило действует) ---
+
+fn narrower(lines: &[&str]) -> ScopeChange {
+    ScopeChange::Narrower(texts(lines))
+}
+
+fn incomparable(lines: &[&str]) -> ScopeChange {
+    ScopeChange::Incomparable(texts(lines))
+}
 
 #[test]
-fn an_added_include_or_a_removed_exclude_widens_the_scope() {
-    let old = texts(&["src/query/**", "!src/query/gen/**"]);
+fn a_removed_include_or_an_added_exclude_narrows_the_scope() {
+    let old = texts(&["src/query/**", "src/engine/**", "!src/query/gen/**"]);
     assert_eq!(
-        widened(
+        scope_change(&old, &texts(&["src/query/**", "!src/query/gen/**"])),
+        narrower(&["removed `src/engine/**`"])
+    );
+    assert_eq!(
+        scope_change(
             &old,
-            &texts(&["src/query/**", "src/engine/**", "!src/query/gen/**"])
+            &texts(&[
+                "src/query/**",
+                "src/engine/**",
+                "!src/query/gen/**",
+                "!src/engine/x/**"
+            ])
         ),
-        ["added `src/engine/**`"]
+        narrower(&["added the exclusion `src/engine/x/**`"])
     );
+    // Каждое сужение — своя строка: снятые включающие шаблоны, потом добавленные исключения.
     assert_eq!(
-        widened(&old, &texts(&["src/query/**"])),
-        ["removed the exclusion `src/query/gen/**`"]
-    );
-    assert_eq!(
-        widened(&old, &texts(&["src/**", "!src/query/gen/**", "!src/x/**"])),
-        ["added `src/**`"]
-    );
-    // Переписанный шаблон — новый шаблон: язык шаблонов не сравнивается, сравниваются тексты.
-    assert_eq!(
-        widened(&old, &texts(&["src/query/*", "!src/query/gen/**"])),
-        ["added `src/query/*`"]
+        scope_change(
+            &old,
+            &texts(&["src/query/**", "!src/query/gen/**", "!src/x/**"])
+        ),
+        narrower(&["removed `src/engine/**`", "added the exclusion `src/x/**`"])
     );
 }
 
 #[test]
-fn a_removed_include_or_an_added_exclude_never_widens() {
-    let old = texts(&["src/query/**", "src/engine/**", "!src/query/gen/**"]);
-    assert!(widened(&old, &texts(&["src/query/**", "!src/query/gen/**"])).is_empty());
-    assert!(widened(
-        &old,
-        &texts(&[
+fn an_added_include_or_a_removed_exclude_never_narrows() {
+    let old = texts(&["src/query/**", "!src/query/gen/**", "!src/query/old/**"]);
+    for wider in [
+        &[
             "src/query/**",
             "src/engine/**",
             "!src/query/gen/**",
-            "!src/engine/x/**"
-        ])
-    )
-    .is_empty());
+            "!src/query/old/**",
+        ][..],
+        &["src/query/**", "!src/query/gen/**"],
+        &["src/query/**"],
+        &["src/query/**", "src/engine/**"],
+    ] {
+        assert_eq!(
+            scope_change(&old, &texts(wider)),
+            ScopeChange::NotNarrower,
+            "{wider:?}"
+        );
+    }
     // Порядок и повторы не важны.
-    assert!(widened(
-        &old,
-        &texts(&["!src/query/gen/**", "src/engine/**", "src/query/**"])
-    )
-    .is_empty());
+    assert_eq!(
+        scope_change(
+            &old,
+            &texts(&[
+                "!src/query/old/**",
+                "src/query/**",
+                "src/query/**",
+                "!src/query/gen/**"
+            ])
+        ),
+        ScopeChange::NotNarrower
+    );
+    assert_eq!(scope_change(&old, &old), ScopeChange::NotNarrower);
+}
+
+#[test]
+fn a_rewritten_glob_or_a_mixed_change_is_incomparable() {
+    let old = texts(&["src/query/**", "!src/query/gen/**"]);
+    // Переписанный шаблон — снятый и добавленный: язык шаблонов не сравнивается, даже когда новый
+    // шире прежнего (`src/**` покрывает `src/query/**`).
+    assert_eq!(
+        scope_change(&old, &texts(&["src/query/*", "!src/query/gen/**"])),
+        incomparable(&["removed `src/query/**`", "added `src/query/*`"])
+    );
+    assert_eq!(
+        scope_change(&old, &texts(&["src/**", "!src/query/gen/**"])),
+        incomparable(&["removed `src/query/**`", "added `src/**`"])
+    );
+    // Исключение, переписанное другим: одно добавлено, другое снято.
+    assert_eq!(
+        scope_change(&old, &texts(&["src/query/**", "!src/query/old/**"])),
+        incomparable(&[
+            "added the exclusion `src/query/old/**`",
+            "removed the exclusion `src/query/gen/**`"
+        ])
+    );
+    // Расширение и сужение в одном изменении: добавлен шаблон и добавлено исключение.
+    assert_eq!(
+        scope_change(
+            &old,
+            &texts(&[
+                "src/query/**",
+                "src/engine/**",
+                "!src/query/gen/**",
+                "!src/x/**"
+            ])
+        ),
+        incomparable(&["added the exclusion `src/x/**`", "added `src/engine/**`"])
+    );
 }

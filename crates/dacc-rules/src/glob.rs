@@ -144,34 +144,61 @@ impl Scope {
     }
 }
 
-/// Чем область `new` шире области `old`, по текстам элементов: добавленный включающий шаблон и
-/// снятое исключение. Вложение языков шаблонов не вычисляется, поэтому переписанный шаблон —
-/// новый шаблон и считается расширением. Снятый включающий шаблон и добавленное исключение
-/// область только сужают и расширением не считаются. Сравнение консервативно в нужную сторону:
-/// пустой ответ значит, что `new` не шире `old`.
-pub(crate) fn widened(old: &[String], new: &[String]) -> Vec<String> {
-    let split = |globs: &[String]| -> (Vec<String>, Vec<String>) {
-        let mut parts = (Vec::new(), Vec::new());
-        for glob in globs {
-            match glob.strip_prefix('!') {
-                Some(rest) => parts.1.push(rest.to_owned()),
-                None => parts.0.push(glob.clone()),
-            }
+/// Как область `new` относится к области `old`, по текстам элементов. Область — то, где правило
+/// действует (решение 68): шире — строже, уже — мягче. Вложение языков шаблонов не вычисляется,
+/// поэтому сравниваются наборы текстов, порядок и повторы не важны, а переписанный шаблон — это
+/// снятый и добавленный сразу. Ответ консервативен в сторону ослабления: расширением считается
+/// только то, что расширяет наверняка.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ScopeChange {
+    /// Не уже прежней: тот же набор, или только добавленные включающие шаблоны и снятые исключения.
+    NotNarrower,
+    /// Только уже: снятые включающие шаблоны и добавленные исключения, по строке на каждое.
+    Narrower(Vec<String>),
+    /// Сужение вместе с расширением, например переписанный шаблон: области не сравнить. Все
+    /// различия, по строке на каждое.
+    Incomparable(Vec<String>),
+}
+
+/// Включающие шаблоны и исключения (без `!`) списка области.
+fn split(globs: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut parts = (Vec::new(), Vec::new());
+    for glob in globs {
+        match glob.strip_prefix('!') {
+            Some(rest) => parts.1.push(rest.to_owned()),
+            None => parts.0.push(glob.clone()),
         }
-        parts
-    };
-    let ((old_in, old_ex), (new_in, new_ex)) = (split(old), split(new));
-    let mut out = Vec::new();
-    for glob in &new_in {
-        let line = format!("added `{glob}`");
-        if !old_in.contains(glob) && !out.contains(&line) {
+    }
+    parts
+}
+
+/// Строки `what `glob`` для шаблонов из `from`, которых нет в `other`; без повторов, в порядке
+/// `from`.
+fn missing_from(from: &[String], other: &[String], what: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for glob in from.iter().filter(|glob| !other.contains(glob)) {
+        let line = format!("{what} `{glob}`");
+        if !out.contains(&line) {
             out.push(line);
         }
     }
-    for glob in &old_ex {
-        if !new_ex.contains(glob) {
-            out.push(format!("removed the exclusion `{glob}`"));
-        }
-    }
     out
+}
+
+/// Как область `new` относится к области `old`; сужение называет снятые включающие шаблоны и
+/// добавленные исключения.
+pub(crate) fn scope_change(old: &[String], new: &[String]) -> ScopeChange {
+    let ((old_in, old_ex), (new_in, new_ex)) = (split(old), split(new));
+    let mut narrowing = missing_from(&old_in, &new_in, "removed");
+    narrowing.extend(missing_from(&new_ex, &old_ex, "added the exclusion"));
+    if narrowing.is_empty() {
+        return ScopeChange::NotNarrower;
+    }
+    let mut widening = missing_from(&new_in, &old_in, "added");
+    widening.extend(missing_from(&old_ex, &new_ex, "removed the exclusion"));
+    if widening.is_empty() {
+        return ScopeChange::Narrower(narrowing);
+    }
+    narrowing.extend(widening);
+    ScopeChange::Incomparable(narrowing)
 }
