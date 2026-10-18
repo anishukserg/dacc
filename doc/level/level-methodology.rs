@@ -4,5 +4,5 @@ use dacc_work::Level;
 
 dacc_work::level!("level-methodology",
     subsystem: taxon!(Subsystem, Methodology),
-    level: Level::L2,
+    level: Level::L4,
 );

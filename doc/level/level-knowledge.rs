@@ -4,5 +4,5 @@ use dacc_work::Level;
 
 dacc_work::level!("level-knowledge",
     subsystem: taxon!(Subsystem, Knowledge),
-    level: Level::L1,
+    level: Level::L4,
 );
