@@ -152,10 +152,16 @@ pub fn emit_derived(decisions: &[ScannedSlug], specs: &[ScannedSlug]) -> String 
     if !series_seen.is_empty() {
         out.push_str("    /// Whether every next number follows the previous one.\n");
         out.push_str("    const fn contiguous(numbers: &[u16]) -> bool {\n");
-        out.push_str("        let mut i = 1;\n        while i < numbers.len() {\n");
-        out.push_str(
-            "            if numbers[i - 1] + 1 != numbers[i] {\n                return false;\n            }\n            i += 1;\n        }\n        true\n    }\n\n",
-        );
+        // Без индексации и арифметики: код попадает в крейт потребителя, который
+        // может запрещать `clippy::indexing_slicing` и `arithmetic_side_effects`.
+        out.push_str("        let mut rest = numbers;\n");
+        out.push_str("        while let [first, tail @ ..] = rest {\n");
+        out.push_str("            if let [second, ..] = tail {\n");
+        out.push_str("                match first.checked_add(1) {\n");
+        out.push_str("                    Some(next) if next == *second => {}\n");
+        out.push_str("                    _ => return false,\n");
+        out.push_str("                }\n            }\n");
+        out.push_str("            rest = tail;\n        }\n        true\n    }\n\n");
         out.push_str(
             "    // Contiguity is evaluated by the compiler: a gap or a duplicate among\n",
         );
