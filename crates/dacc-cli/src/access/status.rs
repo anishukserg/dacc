@@ -212,6 +212,26 @@ fn in_flight(context: &Context) -> Result<(Vec<Item>, Option<String>), Refusal> 
     Ok((items, land))
 }
 
+/// Пояснение к разделу правил: «ok» только без нарушений; иначе число нарушений
+/// и мест, где они найдены (члены с нарушениями и рабочее пространство).
+fn rules_note(violations: usize, broken: usize, workspace: bool, checked: usize) -> String {
+    if violations == 0 {
+        return format!("ok ({checked} members checked)");
+    }
+    let noun = if violations == 1 {
+        "violation"
+    } else {
+        "violations"
+    };
+    let members = if broken == 1 { "member" } else { "members" };
+    let place = match (broken, workspace) {
+        (0, _) => "the workspace".to_owned(),
+        (_, false) => format!("{broken} {members}"),
+        (_, true) => format!("{broken} {members} and the workspace"),
+    };
+    format!("{violations} {noun} in {place} ({checked} members checked)")
+}
+
 /// Нарушения правил по членам — вердикт калитки.
 fn rules(context: &Context) -> Rules {
     let mut out = Rules {
@@ -233,13 +253,9 @@ fn rules(context: &Context) -> Rules {
         Ok(Some(judgement)) => {
             out.checked = true;
             out.members = judgement.members.len();
-            out.note = format!("ok ({} members checked)", judgement.members.len());
             // Члены, затем рабочее пространство: правило с пустой областью принадлежит ему.
-            for (member, lines) in judgement
-                .listing()
-                .iter()
-                .filter(|(_, lines)| !lines.is_empty())
-            {
+            let listing = judgement.listing();
+            for (member, lines) in listing.iter().filter(|(_, lines)| !lines.is_empty()) {
                 out.violations += lines.len();
                 let count = lines.len();
                 let noun = if count == 1 {
@@ -266,6 +282,14 @@ fn rules(context: &Context) -> Rules {
                 );
                 out.items.push(Item { text, json });
             }
+            // Рабочее пространство идёт в перечне после членов и членом не считается.
+            let broken = judgement
+                .members
+                .iter()
+                .filter(|(_, lines)| !lines.is_empty())
+                .count();
+            let workspace = listing.len() > judgement.members.len();
+            out.note = rules_note(out.violations, broken, workspace, out.members);
         }
     }
     out
@@ -340,6 +364,11 @@ fn text_section(out: &mut String, title: &str, empty: &str, items: &[Item], show
         return;
     }
     out.push_str(&format!("{title}:\n"));
+    text_items(out, items, shown);
+}
+
+/// Показанные элементы раздела и строка «and N more» об усечённых.
+fn text_items(out: &mut String, items: &[Item], shown: usize) {
     for entry in &items[..shown] {
         out.push_str(&entry.text);
     }
@@ -437,7 +466,13 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     text_section(&mut out, "in flight", "none", &flight, shown[0]);
     text_section(&mut out, "review snapshots", "none", &reviews, shown[1]);
     text_section(&mut out, "stale", "none", &stale.items, shown[2]);
-    text_section(&mut out, "rules", &rules.note, &rules.items, shown[3]);
+    if rules.violations > 0 {
+        // Заголовок несёт итог, чтобы ответ не молчал о нарушениях при усечённом списке.
+        out.push_str(&format!("rules: {}\n", rules.note));
+        text_items(&mut out, &rules.items, shown[3]);
+    } else {
+        text_section(&mut out, "rules", &rules.note, &rules.items, shown[3]);
+    }
     text_section(&mut out, "intakes", "none", &intakes, shown[4]);
     text_section(&mut out, "slices ready to close", "none", &slices, shown[5]);
     if let Some(line) = debt_line {
