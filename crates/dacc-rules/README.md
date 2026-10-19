@@ -57,7 +57,7 @@ never disagree.
 - **`production_lines`** — an own lexer: strings, raw strings, characters and nested
   comments are skipped correctly, and items under `#[cfg(test)]` are not counted.
 - **`parse_rules` / `parse_allow`** — the `dacc.rules` and `dacc.allow` projections.
-- **`check_crate` / `check_member`** — walks the directory of the crate root file (`src/`, or the crate directory itself for a root like `lib.rs`) and the crate's `tests/`, applies the rules, and
+- **`check_crate` / `check_member`** — walks the directory of the crate root file (`src/`, or the crate directory itself for a root like `lib.rs`) and the other cargo targets of the crate (its `tests/`, `benches/` and `examples/` directories and the file `build.rs`, at the default paths), applies the rules, and
   compares every violation with the allow list by a strict two-way ratchet. `check_member`
   knows the package name of the crate, so it judges the rules limited to `members`;
   `check_crate` does not, and refuses such a rule instead of guessing.

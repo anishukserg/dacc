@@ -135,3 +135,38 @@ fn known_debt_allows_exactly_n_occurrences() {
     assert!(expected[0].contains("at lines 2, 3 — fix the violation or record known debt"));
     let _ = fs::remove_dir_all(&root);
 }
+
+/// Атака (работа w-walk-all-targets): запрещённое имя лежит только в `benches/` и `examples/`
+/// члена. Раньше макрос обходил `src/` и `tests/`, и сборка проходила; теперь она падает с
+/// вердиктом `dacc-rules` дословно. Контроль: правило с областью `src/**` целей не выбирает.
+#[test]
+fn a_forbidden_token_in_benches_or_examples_fails_the_build() {
+    let root = fixture_root("forbidden-targets");
+    write_workspace(&root, LIB);
+    write_bad(&root, "pub const OK: u32 = 1;\n");
+    for dir in ["benches", "examples"] {
+        let dir = root.join("member").join(dir);
+        fs::create_dir_all(&dir).expect("каталог цели создан");
+        fs::write(dir.join("zz.rs"), "pub fn facade_v1() {}\n").expect("цель записана");
+    }
+    let wide = format!(
+        "{HEADER}r-no-facade\tforbidden-pattern\tpattern=facade_v1,scope=**,production_only=true\n"
+    );
+    write_rules(&root, &wide);
+    let output = cargo_check(&root);
+    let expected = assert_refused_with_verdict(&root, &wide, &output);
+    assert_eq!(
+        expected,
+        [
+            "benches/zz.rs: r-no-facade: pattern `facade_v1` forbidden at line 1 — fix the violation or record known debt",
+            "examples/zz.rs: r-no-facade: pattern `facade_v1` forbidden at line 1 — fix the violation or record known debt",
+        ]
+    );
+
+    let narrow = format!(
+        "{HEADER}r-no-facade\tforbidden-pattern\tpattern=facade_v1,scope=src/**,production_only=true\n"
+    );
+    write_rules(&root, &narrow);
+    assert_builds_quietly(&cargo_check(&root));
+    let _ = fs::remove_dir_all(&root);
+}

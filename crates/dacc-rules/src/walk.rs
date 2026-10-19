@@ -1,10 +1,22 @@
 //! Обход крейта: какие файлы `.rs` видит проверка (§5).
+//!
+//! Видны каталог корневого файла и остальные цели cargo крейта: `tests/`, `benches/`, `examples/`
+//! и файл `build.rs` (работа w-walk-all-targets). Цель, которую обход не видит, не судит ни одна
+//! мера, и запрещённое в ней проходит. Пути целей, которые Cargo.toml переопределяет (`path = ...`
+//! у `[[bench]]`, `build = "..."`), обход не разыскивает: он идёт по раскладке по умолчанию.
 
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-/// Пути `.rs` под каталогом корневого файла и под `tests/` от каталога крейта, отсортированные.
+/// Каталоги целей cargo от каталога крейта, которые обходятся вдобавок к каталогу корня.
+const TARGET_DIRS: [&str; 3] = ["tests", "benches", "examples"];
+
+/// Сценарий сборки в каталоге крейта: файл, а не каталог.
+const BUILD_SCRIPT: &str = "build.rs";
+
+/// Пути `.rs` под каталогом корневого файла, под `tests/`, `benches/` и `examples/` и файл
+/// `build.rs` от каталога крейта, отсортированные.
 pub(crate) fn walk_crate(
     crate_dir: &Path,
     root_file: &Path,
@@ -29,8 +41,8 @@ pub(crate) fn walk_crate(
         ));
         return out;
     };
-    // Корень в каталоге крейта (`lib.rs`): обход охватывает и `tests/`. Иначе `tests/` крейта
-    // добавляется, если он ещё не внутри обхода.
+    // Корень в каталоге крейта (`lib.rs`): обход охватывает весь крейт, и цели уже внутри. Иначе
+    // каждая цель добавляется, если она ещё не внутри обхода; повтор снимает `dedup` ниже.
     walk(
         &crate_dir.join(root_dir),
         &root_rel,
@@ -39,13 +51,40 @@ pub(crate) fn walk_crate(
         &mut out,
         errors,
     );
-    let inside = root_rel.is_empty() || root_rel == "tests" || root_rel.starts_with("tests/");
-    if !inside {
-        walk(&crate_dir.join("tests"), "tests", true, 0, &mut out, errors);
+    for target in TARGET_DIRS {
+        let inside = root_rel.is_empty()
+            || root_rel == target
+            || root_rel
+                .strip_prefix(target)
+                .is_some_and(|rest| rest.starts_with('/'));
+        if !inside {
+            walk(&crate_dir.join(target), target, true, 0, &mut out, errors);
+        }
+    }
+    if !root_rel.is_empty() {
+        build_script(crate_dir, &mut out, errors);
     }
     out.sort();
     out.dedup();
     out
+}
+
+/// `build.rs` в каталоге крейта — цель, если это файл (в том числе символьная ссылка на файл).
+/// Нет такого имени — цели нет; ссылка, которую не прочесть, — ошибка, как и в каталогах.
+fn build_script(crate_dir: &Path, out: &mut Vec<String>, errors: &mut Vec<String>) {
+    let path = crate_dir.join(BUILD_SCRIPT);
+    if fs::symlink_metadata(&path).is_err_and(|e| e.kind() == ErrorKind::NotFound) {
+        return;
+    }
+    match fs::metadata(&path) {
+        Ok(meta) if meta.is_file() => out.push(BUILD_SCRIPT.to_owned()),
+        // Каталог с этим именем сценарием сборки не бывает.
+        Ok(_) => {}
+        Err(e) => errors.push(format!(
+            "{BUILD_SCRIPT}: check: cannot read metadata ({:?}) — fix the link or permissions",
+            e.kind()
+        )),
+    }
 }
 
 /// В пути есть `..` или корень: он вышел бы из каталога крейта.

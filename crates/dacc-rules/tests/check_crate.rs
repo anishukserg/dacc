@@ -417,13 +417,15 @@ fn a_root_below_src_walks_that_directory_and_the_crate_tests() {
         .file("src/bin/big.rs", &lines(15))
         .file("tests/big.rs", &lines(21))
         .file("build.rs", &lines(15));
-    // Корень `src/bin/x.rs` сужает обход до `src/bin`; `tests/` крейта остаётся.
+    // Корень `src/bin/x.rs` сужает обход до `src/bin`; `tests/` и `build.rs` крейта остаются
+    // (работа w-walk-all-targets: `build.rs` — цель крейта, и раньше его не видело ни одно правило).
     let narrow = check_root(&f, "src/bin/x.rs", &size_rule(), &[]);
-    assert_eq!(narrow.files, 2);
-    assert!(narrow.errors.iter().all(|e| !e.starts_with("build.rs")));
-    // Обычный корень `src/lib.rs`: `build.rs` вне обхода, как и раньше.
+    assert_eq!(narrow.files, 3);
+    assert!(narrow.errors.iter().any(|e| e.starts_with("build.rs")));
+    // Обычный корень `src/lib.rs`: `src/` целиком, `tests/` и `build.rs`.
     let usual = check_root(&f, "src/lib.rs", &size_rule(), &[]);
-    assert_eq!(usual.files, 3);
+    assert_eq!(usual.files, 4);
+    assert!(usual.errors.iter().any(|e| e.starts_with("build.rs")));
 }
 
 #[test]

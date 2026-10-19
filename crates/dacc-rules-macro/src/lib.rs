@@ -13,8 +13,16 @@
 //! cargo gives the compiler (`CARGO_PKG_NAME`); a rule limited to `members`
 //! applies only to the crates it names. The directory of the file with the
 //! call is the one walked: `src/` for `src/lib.rs`, the whole crate directory
-//! for a root such as `lib.rs` (`dacc-doc`); the crate's `tests/` is always
-//! included. The call is therefore valid only in a file directly in the crate
+//! for a root such as `lib.rs` (`dacc-doc`). The other cargo targets of the
+//! crate are always included: its `tests/`, `benches/` and `examples/`
+//! directories and the file `build.rs`, at the default paths below the crate
+//! directory (a path that `Cargo.toml` overrides is not followed). They count
+//! as production files: only `tests/`, `tests.rs` and `*_tests.rs` are test
+//! paths by default, and a rule that wants `benches/**` judged as tests says
+//! so in its `tests` field. Those targets are not compiled with the library,
+//! so rustc does not track them: editing only a file there does not rerun the
+//! check, and the gate, which walks the same files, is the judge that catches
+//! it. The call is therefore valid only in a file directly in the crate
 //! directory or in its `src/`. The text is the verdict of
 //! `dacc-rules` verbatim, so the build and the gate say the same thing.
 //!

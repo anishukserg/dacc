@@ -10,7 +10,7 @@ dacc::check_crate!();
 
 - **One verdict code.** The macro runs `dacc-rules` on the crate directory with the
   workspace `dacc.rules` and the crate's `dacc.allow` over the directory of the file with the
-  call (`src/`, or the crate directory for a root like `lib.rs`) and the crate's `tests/`; every line of the verdict becomes a
+  call (`src/`, or the crate directory for a root like `lib.rs`) and the crate's `tests/`, `benches/`, `examples/` and `build.rs`; every line of the verdict becomes a
   `compile_error!`, word for word as the gate prints it.
 - **Knows its member.** The crate name is the package name cargo gives the compiler
   (`CARGO_PKG_NAME`), so a rule limited to `members` applies only in the crates it names; without the
