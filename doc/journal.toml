@@ -4956,3 +4956,8 @@ commit = "self"
 tree = "1bc209c3c2d34f807d189891fbe92b3406f397f3"
 red_before = "gate_walk_targets::the_gate_names_a_forbidden_pattern_in_benches_examples_and_the_build_script"
 executor = "a-claude-sonnet"
+[[events]]
+event = "started"
+work = "w-cfg-test-stmt"
+at = "2026-10-25T15:32:38Z"
+executor = "a-claude-opus"
