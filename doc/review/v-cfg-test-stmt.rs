@@ -4,11 +4,11 @@ use dacc_knowledge::{CommitSha, Finding, FindingState, Reviewed, Reviewer};
 dacc_knowledge::review!("v-cfg-test-stmt",
     title: NonEmptyStr::new("Ревью границы #[cfg(test)] на выражении-операторе"),
     angle: NonEmptyStr::new(
-        "Держит ли scan_unit границу тестового элемента на всех формах оператора, может ли эвристика знаков-продолжений съесть производственный код, чем оправдан каждый знак набора, один ли потребитель меняется у макроса и у калитки, и красны ли новые тесты на родителе по сути дефекта. Второй проход — по дельте edf1e86..db6e59a: закрыла ли стража на втором `.` range-дыру, сохранился ли постфикс, не появились ли новые перерезы и точно ли названа граница пустого `;`. Третий проход — по дельте db6e59a..fc48c27: замена комментария в scan_unit дословно по предписанию, сверка текста комментария с поведением is_test на воспроизведении `fn f() { #[cfg(test)] if t() { } ; prod(); }`."
+        "Держит ли scan_unit границу тестового элемента на всех формах оператора, может ли эвристика знаков-продолжений съесть производственный код, чем оправдан каждый знак набора, один ли потребитель меняется у макроса и у калитки, и красны ли новые тесты на родителе по сути дефекта. Второй проход — по дельте edf1e86..db6e59a: закрыла ли стража на втором `.` range-дыру, сохранился ли постфикс, не появились ли новые перерезы и точно ли названа граница пустого `;`. Третий проход — по дельте db6e59a..fc48c27: замена комментария в scan_unit дословно по предписанию, сверка текста комментария с поведением is_test на воспроизведении `fn f() { #[cfg(test)] if t() { } ; prod(); }`. Четвёртый проход — перебазирование: контентные коммиты w-cfg-test-stmt сняты с master для приземления работы одним коммитом по ритуалу, записи журнала, реестра и ревью воспроизведены (страховочная ветка backup/pre-rebase-20261028); дельта fc48c27..52b3d24c — три файла гранта a-qwen и воспроизведённая запись ревью прохода-3; scan.rs и scan_tests.rs байт-идентичны fc48c27."
     ),
     work: crate::work::w_cfg_test_stmt,
     reviewer: Reviewer::Profile(crate::admission::a_claude_sonnet),
-    reviewed: Reviewed::Commit(CommitSha::new("fc48c2793b0bdb880527d63644a3bac147c01824")),
+    reviewed: Reviewed::Commit(CommitSha::new("52b3d24c777ae3793f24cc2e3a53539c5cfd5aec")),
     findings: &[
         Finding {
             text: NonEmptyStr::new(
@@ -88,6 +88,14 @@ dacc_knowledge::review!("v-cfg-test-stmt",
             ),
             state: FindingState::Resolved {
                 note: NonEmptyStr::new("Комментарий заменён в коммите 245539b по предписанию дословно: scan.rs:422–427 содержит «Теряется одна строка и помечается сам токен `;`; других токенов у пустого оператора нет, поэтому production_only задет только для шаблона, совпадающего с самой `;`». Сверка живая: временный зонд в scan_tests.rs вызвал parse_file на воспроизведении `fn f() { #[cfg(test)] if t() { } ; prod(); }`, нашёл первую `;` и следующий за ней `prod`, проверил is_test — `;` true, `prod` false. Тест прошёл; зонд убран, дерево чистое. Комментарий совпадает с поведением кода."),
+            },
+        },
+        Finding {
+            text: NonEmptyStr::new(
+                "Дельта fc48c27..52b3d24c содержит четыре файла: три записи гранта a-qwen (admission!, slice!, work!) и воспроизведённую запись ревью прохода-3 (v-cfg-test-stmt.rs обновлён в рамках воспроизведения истории при ребейзе). Форма макросов корректна; права a-qwen: authorship и landing, loosen=false, irreversible=false; WorkOrigin::Toil с BlastRadius::Local; коммит 1a9c470 несёт трейлер Dacc-Loosen с обоснованием; вступление в силу — приземлением держателя права loosen."
+            ),
+            state: FindingState::Resolved {
+                note: NonEmptyStr::new("git diff --stat fc48c27..52b3d24c: четыре файла — doc/admission/a-qwen.rs (+15), doc/review/v-cfg-test-stmt.rs (+6/-4 из воспроизведённого коммита прохода-3), doc/slice/s-agent-executor.rs (+11), doc/work/w-qwen-admission.rs (+14). git diff fc48c27..52b3d24c -- crates/dacc-rules/src/scan.rs crates/dacc-rules/src/scan_tests.rs: пусто, байт-идентичность подтверждена. Три файла гранта прочитаны из снимка 52b3d24c: admission!(\"a-qwen\") — Identity::Agent { name: \"Qwen\", model: \"z-ai/glm-5.3\" }, Rights { authorship: true, landing: true, irreversible: false, loosen: false }; slice!(\"s-agent-executor\") — max_radius: BlastRadius::Local, thrust: t_agent_channel; work!(\"w-qwen-admission\") — origin: WorkOrigin::Toil с обоснованием по решению 61, radius: BlastRadius::Local. Коммит 1a9c470: трейлер Dacc-Loosen присутствует — «выдача права приземления новому профилю исполнителя a-qwen — расширение допуска по решению 61»."),
             },
         },
     ],
