@@ -264,6 +264,17 @@ pub(crate) const COMMANDS: &[Command] = &[
     ),
     outcome_of(
         command(
+            "rules",
+            "[--format json]",
+            false,
+            Cost::Registry,
+            "judge the shape rules of every workspace member as the gate step rules does, without building: the full list of violations by member, exit 1 with a code on any violation or on a stale snapshot or projection; graph measures are judged when the registry compiles, not here",
+            access::run_rules,
+        ),
+        &[],
+    ),
+    outcome_of(
+        command(
             "hook",
             "pre-commit | commit-msg <message> | pre-push <remote> <url>",
             false,

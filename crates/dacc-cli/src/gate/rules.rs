@@ -9,8 +9,18 @@
 //! записей `rule` — у шага нет предмета, он называется невыполненным. Записи
 //! без проекции — отказ. Нет снимка рабочего пространства — членов не назвать:
 //! шаг тоже невыполненный, и вывод говорит об этом. Нечитаемый вход — отказ.
+//!
+//! Судейство вынесено из шага в функции, которые зовёт и `cargo dacc rules`
+//! (работа w-rules-command): [`ruling`] — сам суд (ёмкость долга, проекция,
+//! снимок, маркер пакета, вердикт по членам), [`judge_tree`] — он же после
+//! проверки свежести снимка и проекций, как идут шаги `workspace`, `rules projections` и
+//! `rules` калитки. Текст и код
+//! отказа при нарушениях строит [`Judgement::refusal`], один на оба входа:
+//! шаг калитки и команда не расходятся.
 
 use super::call_scan::calls_check_crate;
+use super::debt_capacity::within_capacity;
+use super::freshness::{projections_fresh, workspace_fresh};
 use super::{fail, Fail, Gate};
 use crate::code;
 use crate::config::Config;
@@ -56,55 +66,15 @@ impl Gate {
     #[dacc_derive::doc_anchor(id = "baseline-ratchet")]
     #[dacc_derive::governed_by("adr-2026-060")]
     pub(super) fn rules(&mut self) -> Result<(), Fail> {
-        self.debt_capacity()?;
-        let rules_path = self.tree.join(RULES_FILE);
-        let records = self.tree.join(&self.config.doc).join("rule");
-        if !rules_path.is_file() {
-            // Записи правил — файлы `.rs` каталога, а не сам каталог: пустой
-            // каталог правил не объявляет.
-            let declared = std::fs::read_dir(&records).is_ok_and(|entries| {
-                entries
-                    .flatten()
-                    .any(|entry| entry.path().extension().is_some_and(|ext| ext == "rs"))
-            });
-            if declared {
-                return Err(fail(format!(
-                    "rules: {RULES_FILE} is missing — run cargo dacc emit rules"
-                )));
+        let judgement = match ruling(&self.tree, &self.config)? {
+            Ruling::NotRun(line) => {
+                println!("{line}");
+                self.skipped.push("rules");
+                return Ok(());
             }
-            println!("rules: no {RULES_FILE} and no rule records in the tree — step not run");
-            self.skipped.push("rules");
-            return Ok(());
-        }
-        let snapshot = crate::workspace::path(&self.tree, &self.config);
-        if !snapshot.is_file() {
-            println!("rules: no workspace snapshot in the tree — members unknown, step not run");
-            self.skipped.push("rules");
-            return Ok(());
-        }
-        let rules = read(&rules_path)?
-            .ok_or_else(|| fail(format!("rules: {RULES_FILE} is not readable")))?;
-        let rules = dacc_rules::parse_rules(&rules)
-            .map_err(|error| fail(format!("rules: {RULES_FILE}: {error}")))?;
-        let members = members(&read(&snapshot)?.unwrap_or_default())?;
-        let entries = components(&self.tree, &self.config)?;
-        if let Some(marker) = packaged_marker(&self.tree, &members) {
-            return Err(Fail {
-                step: format!(
-                    "rules: {marker} is in the source tree — it marks a packaged crate and switches check_crate!() off"
-                ),
-                refusal: code::PACKAGED_MARKER_IN_TREE,
-                exit_code: 1,
-            });
-        }
-
-        let judgement = judge(&self.tree, &rules, &members, &entries)?;
-        let mut errors = Vec::new();
-        for (name, lines) in judgement.listing() {
-            errors.extend(lines.into_iter().map(|line| format!("{name}: {line}")));
-        }
-        errors.sort();
-        errors.dedup();
+            Ruling::Judged(judgement) => judgement,
+        };
+        let errors = judgement.errors();
         if errors.is_empty() {
             self.passed += 1;
             return Ok(());
@@ -112,28 +82,74 @@ impl Gate {
         for error in &errors {
             println!("  {error}");
         }
-        // Правило без единого сканируемого файла ничего не проверяет: пустая проверка не бывает
-        // зелёной, и отказ несёт собственный код даже рядом с другими нарушениями.
-        Err(match judgement.empty.as_slice() {
-            [] => fail(format!(
-                "rules: {} violations in the tree — see the list above",
-                errors.len()
-            )),
-            [only] if errors.len() == 1 => Fail {
-                step: only.reason(),
-                refusal: code::RULE_SCOPE_EMPTY,
-                exit_code: 1,
-            },
-            _ => Fail {
-                step: format!(
-                    "rules: {} violations in the tree, among them a rule scope that matches no file — see the list above",
-                    errors.len()
-                ),
-                refusal: code::RULE_SCOPE_EMPTY,
-                exit_code: 1,
-            },
-        })
+        Err(judgement.refusal())
     }
+}
+
+/// Что судейство правил сказало о дереве.
+pub(crate) enum Ruling {
+    /// У шага нет предмета: строка называет, чего в дереве нет.
+    NotRun(String),
+    /// Вердикт по членам и рабочему пространству; нарушений в нём может не быть.
+    Judged(Judgement),
+}
+
+/// Судейство правил дерева — тело шага калитки `rules`: ёмкость долга, проекция `dacc.rules`,
+/// снимок рабочего пространства, маркер пакета в члене и вердикт `dacc-rules` по каждому члену.
+/// Не собирает дерево и не печатает.
+pub(crate) fn ruling(tree: &Path, config: &Config) -> Result<Ruling, Fail> {
+    within_capacity(tree, config)?;
+    let rules_path = tree.join(RULES_FILE);
+    let records = tree.join(&config.doc).join("rule");
+    if !rules_path.is_file() {
+        // Записи правил — файлы `.rs` каталога, а не сам каталог: пустой
+        // каталог правил не объявляет.
+        let declared = std::fs::read_dir(&records).is_ok_and(|entries| {
+            entries
+                .flatten()
+                .any(|entry| entry.path().extension().is_some_and(|ext| ext == "rs"))
+        });
+        if declared {
+            return Err(fail(format!(
+                "rules: {RULES_FILE} is missing — run cargo dacc emit rules"
+            )));
+        }
+        return Ok(Ruling::NotRun(format!(
+            "rules: no {RULES_FILE} and no rule records in the tree — step not run"
+        )));
+    }
+    let snapshot = crate::workspace::path(tree, config);
+    if !snapshot.is_file() {
+        return Ok(Ruling::NotRun(
+            "rules: no workspace snapshot in the tree — members unknown, step not run".to_owned(),
+        ));
+    }
+    let rules =
+        read(&rules_path)?.ok_or_else(|| fail(format!("rules: {RULES_FILE} is not readable")))?;
+    let rules = dacc_rules::parse_rules(&rules)
+        .map_err(|error| fail(format!("rules: {RULES_FILE}: {error}")))?;
+    let members = members(&read(&snapshot)?.unwrap_or_default())?;
+    let entries = components(tree, config)?;
+    if let Some(marker) = packaged_marker(tree, &members) {
+        return Err(Fail {
+            step: format!(
+                "rules: {marker} is in the source tree — it marks a packaged crate and switches check_crate!() off"
+            ),
+            refusal: code::PACKAGED_MARKER_IN_TREE,
+            exit_code: 1,
+        });
+    }
+    Ok(Ruling::Judged(judge(tree, &rules, &members, &entries)?))
+}
+
+/// Шаги калитки `workspace`, `rules projections` и `rules` подряд, как они идут в калитке:
+/// свежесть снимка рабочего пространства, свежесть проекций и судейство. Устаревший снимок или проекция — отказ тем же
+/// кодом и текстом, что у калитки: по устаревшему членов и правил не судят. Шаг без предмета не
+/// останавливает следующие, как в калитке. Вход `cargo dacc rules`.
+pub(crate) fn judge_tree(tree: &Path, config: &Config) -> Result<Ruling, Fail> {
+    workspace_fresh(tree, config)?;
+    projections_fresh(tree, config)?;
+    ruling(tree, config)
 }
 
 /// Первый маркер пакета в каталоге члена: `Cargo.toml.orig` выключает
@@ -213,6 +229,8 @@ pub(crate) struct Judgement {
     pub(crate) members: Vec<MemberLines>,
     /// Правила с пустой областью.
     empty: Vec<EmptyScope>,
+    /// Сколько правил проекции — с мерой графа: их здесь не судят, судит скан реестра при сборке.
+    pub(crate) graph: usize,
 }
 
 /// Имя в перечне для нарушений, которые принадлежат не члену, а рабочему пространству.
@@ -227,6 +245,42 @@ impl Judgement {
             out.push((WORKSPACE.to_owned(), lines));
         }
         out
+    }
+
+    /// Все нарушения одним перечнем `<член>: <строка>`: отсортированы, без повторов. Его печатает
+    /// шаг калитки, а число строк — число нарушений в тексте отказа.
+    pub(crate) fn errors(&self) -> Vec<String> {
+        let mut errors = Vec::new();
+        for (name, lines) in self.listing() {
+            errors.extend(lines.into_iter().map(|line| format!("{name}: {line}")));
+        }
+        errors.sort();
+        errors.dedup();
+        errors
+    }
+
+    /// Отказ при нарушениях: калитка и `cargo dacc rules` строят его здесь. Правило без единого
+    /// сканируемого файла ничего не проверяет: пустая проверка не бывает зелёной, и отказ несёт
+    /// собственный код даже рядом с другими нарушениями.
+    pub(crate) fn refusal(&self) -> Fail {
+        let count = self.errors().len();
+        match self.empty.as_slice() {
+            [] => fail(format!(
+                "rules: {count} violations in the tree — see the list above"
+            )),
+            [only] if count == 1 => Fail {
+                step: only.reason(),
+                refusal: code::RULE_SCOPE_EMPTY,
+                exit_code: 1,
+            },
+            _ => Fail {
+                step: format!(
+                    "rules: {count} violations in the tree, among them a rule scope that matches no file — see the list above"
+                ),
+                refusal: code::RULE_SCOPE_EMPTY,
+                exit_code: 1,
+            },
+        }
     }
 }
 
@@ -261,6 +315,7 @@ fn judge(
     Ok(Judgement {
         members: out,
         empty: empty_scopes(rules, &scanned),
+        graph: rules.iter().filter(|rule| rule.measure.is_graph()).count(),
     })
 }
 

@@ -21,6 +21,7 @@ mod map;
 mod place;
 mod registry;
 mod report;
+mod rules;
 mod status;
 mod summary;
 
@@ -91,6 +92,13 @@ pub fn run_state(args: &[OsString]) -> u8 {
 /// команда. Потолок 2 КБ, усечение явное (ADR-2026-064).
 pub fn run_status(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), status::run(args))
+}
+
+/// `cargo dacc rules [--format json]` — правила о форме дерева всех членов, как шаг калитки
+/// `rules`, без сборки: полный перечень нарушений и отказ с кодом выхода (работа
+/// w-rules-command). Вердикт — `RULES OK` либо `RULES REFUSED`.
+pub fn run_rules(args: &[OsString]) -> u8 {
+    finish_json(peek_format(args), rules::run(args))
 }
 
 /// `cargo dacc board [--format json]` — что в работе прямо сейчас.

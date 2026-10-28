@@ -931,6 +931,57 @@ around the block is yours.
   dacc_scan::rules::ScannedRule { .. }, and call dacc_rules::Rule::loosened_by
   (measure, members, scope and tests together) where the reach or the test paths
   matter
+- `a new command, cargo dacc rules [--format json], judges the shape rules of
+  every workspace member for a CI, without the nineteen steps of the gate (fmt,
+  clippy, the tests of the product) and without a build: it runs the same
+  functions as the gate steps workspace, rules projections and rules, so the two
+  do not diverge (gate::rules::judge_tree; the gate step rules is now a thin
+  wrapper around gate::rules::ruling, and the stale-snapshot and
+  stale-projection checks are shared functions of gate::freshness), and it
+  refuses with the same codes and the same reason text as the gate:
+  workspace-stale and workspace-not-read (the snapshot is stale or cargo
+  metadata fails), rules-stale (a projection is stale or missing),
+  debt-over-capacity, packaged-marker-in-tree, rule-scope-empty (a rule whose
+  scope and members match no file in any member) and step-failed with the reason
+  "rules: N violations in the tree — see the list above" for violations; a stale
+  projection is a refusal, never "clean"; the list of violations is complete and
+  grouped by member (the violations of the workspace as a whole, such as an
+  empty rule scope, under the name workspace), with no "and N more" cut that
+  cargo dacc status makes; the last line is the verdict, RULES OK (N members
+  checked), RULES OK (not run) when the tree has neither dacc.rules nor rule
+  records (the step is named not run, as in the gate), or RULES REFUSED:
+  <reason> [<code>] preceded by a fix: line when there is a fix; the exit code
+  is 0 when the rules hold, 1 for a refusal and 2 for a bad usage or a tool
+  whose version differs from the one the tree pins (tool-version-drift, as in
+  the gate); with --format json the last line is a dacc-outcome whose data.rules
+  is a dacc-rules object with the keys schema, ok, checked, skipped,
+  members_checked, violations, members (per member: member, violations and all
+  lines), graph_rules and note; the graph measures (BannedEdges, LintsInherited,
+  Acyclic, BuildScripts) are judged when the registry compiles, not by this
+  command and not by the gate step rules, which skips them as well: the output
+  carries a note line saying so and graph_rules counts the rules of that kind,
+  so that a CI does not take the graph for checked; the command is read-only
+  (cost class registry), and its line in help --format json has the answer
+  outcome; AGENTS.md gains a line naming the command`: nothing to change in a
+  project that does not use the command; a CI that wants the rules without the
+  whole gate calls cargo dacc rules and reads the exit code (0 holds, 1 refused,
+  2 usage or version drift) instead of a script around cargo dacc status
+  --format json, which cuts the list of violations after two lines per member
+  ("and N more") and exits with 0 by design, because status only informs; the
+  script is deleted, nothing replaces its parsing: the text of the command is
+  the full list, and with --format json the same list is in
+  data.rules.members[].lines of the last line; a script that wants the number
+  reads data.rules.violations, one that wants the reason of a refusal reads code
+  and reason of the outcome; the command runs no compile, so the rules of the
+  graph measures stay with the build of the registry crate (cargo build, the
+  gate step tests): a CI that must also hold the graph rules keeps a build of
+  the registry in its pipeline, and the key graph_rules of the answer tells
+  whether the projection declares any; the projections and the workspace
+  snapshot must be fresh (cargo dacc emit workspace, cargo dacc emit rules), as
+  in the gate, and the command says so with the same codes when they are not;
+  AGENTS.md is stale until cargo dacc emit all writes the new line (cargo dacc
+  commit and work done regenerate it themselves, and until then the gate step
+  directives and cargo dacc status name the file as stale with that fix)
 - `doc/workspace.tsv names the kind of every dependency: the deps= field lists
   the dependencies on members of the same workspace as <name>:<kind>, kind is
   normal, build or dev (for example deps=dacc-core:normal,dacc-journal:dev); a

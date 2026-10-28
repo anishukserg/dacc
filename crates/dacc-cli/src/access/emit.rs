@@ -151,6 +151,11 @@ pub(crate) fn directives(config: &crate::config::Config) -> String {
          \x20 fix — the Defect or Divergence origin — or an irreversible change lands\n\
          \x20 only with `--red-before <test>`; `--mutation-proof <check>` and\n\
          \x20 `--anti-vacuum <subject>` state the other anti-vacuous proofs.\n\
+         - `cargo dacc rules [--format json]` judges the shape rules of every\n\
+         \x20 member as the gate step does, without a build or any other step: the\n\
+         \x20 full list of violations by member, exit 1 with a code on any violation\n\
+         \x20 or a stale projection. Graph measures are judged when the registry\n\
+         \x20 compiles, not by this command.\n\
          - A review reads a pinned tree, not a dangling commit: `cargo dacc review\n\
          \x20 snapshot <w-slug>` commits the working tree on top of HEAD without\n\
          \x20 touching the index and holds it under `refs/dacc/reviewed/<w-slug>`;\n\

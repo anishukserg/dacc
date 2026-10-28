@@ -7,7 +7,7 @@
 //! реестра — тот же вход, из которого `emit rules` порождает `dacc.allow`.
 //! Калитка и `cargo dacc status` зовут её же, поэтому их числа не расходятся.
 
-use super::{fail, Fail, Gate};
+use super::{fail, Fail};
 use crate::code;
 use crate::config::Config;
 use std::path::Path;
@@ -51,22 +51,20 @@ pub(crate) fn status(tree: &Path, config: &Config) -> (Option<String>, String) {
     }
 }
 
-impl Gate {
-    /// Долг в пределах ёмкости; ключа нет — шаг ничего не судит.
-    pub(super) fn debt_capacity(&self) -> Result<(), Fail> {
-        let Some(capacity) = self.config.debt_capacity else {
-            return Ok(());
-        };
-        let known = known_debt(&self.tree, &self.config)
-            .map_err(|problem| fail(format!("rules: {problem}")))?;
-        match excess(known, capacity) {
-            None => Ok(()),
-            Some(step) => Err(Fail {
-                step,
-                refusal: code::DEBT_OVER_CAPACITY,
-                exit_code: 1,
-            }),
-        }
+/// Долг в пределах ёмкости; ключа нет — проверка ничего не судит. Шаг калитки `rules` и
+/// `cargo dacc rules` зовут её одинаково.
+pub(super) fn within_capacity(tree: &Path, config: &Config) -> Result<(), Fail> {
+    let Some(capacity) = config.debt_capacity else {
+        return Ok(());
+    };
+    let known = known_debt(tree, config).map_err(|problem| fail(format!("rules: {problem}")))?;
+    match excess(known, capacity) {
+        None => Ok(()),
+        Some(step) => Err(Fail {
+            step,
+            refusal: code::DEBT_OVER_CAPACITY,
+            exit_code: 1,
+        }),
     }
 }
 

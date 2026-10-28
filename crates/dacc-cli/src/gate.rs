@@ -55,7 +55,8 @@
 //!    дерева, проекции `dacc.rules` и `dacc.allow` — с `emit rules`; нет файла — не выполнен;
 //! 6. правила о форме дерева (решение 60): члены снимка проходят `dacc-rules`
 //!    безусловно, а в корне не освобождённого члена стоит вызов `check_crate!(`.
-//!    Нет `dacc.rules` или снимка — шаг называется невыполненным;
+//!    Нет `dacc.rules` или снимка — шаг называется невыполненным. Шаги 5 и 6 те же
+//!    функции, что зовёт `cargo dacc rules` без остальных шагов (w-rules-command);
 //! 7. заметки об обновлении: размеченные блоки Upgrade notes в `CHANGELOG.md`
 //!    совпадают с порождением `emit changelog` из записей `upgrade!`
 //!    (w-upgrade-notes-generated). Выпуск записей без блока и негодные метки —
@@ -145,7 +146,7 @@ mod verdict;
 use self::args::Args;
 use self::runner::{run_logged, show_failure};
 use self::tree::{relative, walk};
-use self::verdict::{fail, start_fail, Fail};
+use self::verdict::{fail, start_fail};
 use crate::code;
 use crate::config::Config;
 use crate::format::{self, Format};
@@ -158,6 +159,7 @@ pub(crate) use self::export_lock::ExportLock;
 pub(crate) use self::runner::tree_command;
 pub use self::runner::{cargo_command, installed, read_lossy};
 pub use self::tree::read_external_names;
+pub(crate) use self::verdict::Fail;
 pub use self::verdict::Verdict;
 
 /// Число шагов полной калитки — длина таблицы предметов (решение 28, 59).

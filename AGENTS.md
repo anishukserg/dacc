@@ -43,6 +43,11 @@ this file is fresh. Do not edit it by hand — the generator is the source.
   fix — the Defect or Divergence origin — or an irreversible change lands
   only with `--red-before <test>`; `--mutation-proof <check>` and
   `--anti-vacuum <subject>` state the other anti-vacuous proofs.
+- `cargo dacc rules [--format json]` judges the shape rules of every
+  member as the gate step does, without a build or any other step: the
+  full list of violations by member, exit 1 with a code on any violation
+  or a stale projection. Graph measures are judged when the registry
+  compiles, not by this command.
 - A review reads a pinned tree, not a dangling commit: `cargo dacc review
   snapshot <w-slug>` commits the working tree on top of HEAD without
   touching the index and holds it under `refs/dacc/reviewed/<w-slug>`;

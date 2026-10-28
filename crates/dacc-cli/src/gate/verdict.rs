@@ -3,11 +3,12 @@
 use crate::code::{self, Code};
 use crate::format;
 
-/// Отказ калитки: шаг, стабильный код причины и код возврата.
-pub(super) struct Fail {
-    pub(super) step: String,
-    pub(super) refusal: Code,
-    pub(super) exit_code: u8,
+/// Отказ калитки: шаг, стабильный код причины и код возврата. Шаги о правилах зовёт ещё
+/// `cargo dacc rules`, поэтому тип виден всему крейту.
+pub(crate) struct Fail {
+    pub(crate) step: String,
+    pub(crate) refusal: Code,
+    pub(crate) exit_code: u8,
 }
 
 impl Fail {
