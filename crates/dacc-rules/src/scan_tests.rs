@@ -145,3 +145,181 @@ fn pub_mods_are_counted_at_top_level_only() {
                 #[cfg(test)]\npub mod f;\n";
     assert_eq!(analyze(text).unwrap().pub_mods, 2);
 }
+
+// --- cfg(test) на выражении-операторе ---
+
+#[test]
+fn cfg_test_on_if_statement_covers_only_the_if() {
+    // Минимальное воспроизведение пилота: `if` без `;`.
+    let text = "fn f() {\n    #[cfg(test)]\n    if a { t(); }\n    p();\n}\n";
+    assert_eq!(production_lines(text), Ok(3));
+}
+
+#[test]
+fn cfg_test_on_if_else_covers_branches_and_not_the_next_statement() {
+    let text = "fn f() {\n    #[cfg(test)]\n    if a { t(); } else { u(); }\n    p();\n}\n";
+    assert_eq!(production_lines(text), Ok(3));
+}
+
+#[test]
+fn cfg_test_on_match_statement_covers_only_the_match() {
+    let text = "fn f() {\n    #[cfg(test)]\n    match a { _ => t() }\n    p();\n}\n";
+    assert_eq!(production_lines(text), Ok(3));
+}
+
+#[test]
+fn cfg_test_on_unsafe_block_statement_covers_only_the_block() {
+    let text = "fn f() {\n    #[cfg(test)]\n    unsafe { t(); }\n    p();\n}\n";
+    assert_eq!(production_lines(text), Ok(3));
+}
+
+#[test]
+fn cfg_test_on_bare_block_statement_covers_only_the_block() {
+    let text = "fn f() {\n    #[cfg(test)]\n    { t(); }\n    p();\n}\n";
+    assert_eq!(production_lines(text), Ok(3));
+}
+
+#[test]
+fn adversarial_review_cases() {
+    // 1. else-if цепочка
+    let else_if = "fn f() {\n    #[cfg(test)]\n    if a {\n        t();\n    } else if b {\n        u();\n    } else {\n        v();\n    }\n    p();\n}\n";
+    assert_eq!(production_lines(else_if), Ok(3), "else-if chain");
+
+    // 2. enum-варианты V { x: u8 } с запятой и без (последний перед })
+    let enum_comma =
+        "enum E {\n    A,\n    #[cfg(test)]\n    V {\n        x: u8,\n    },\n    B,\n}\n";
+    assert_eq!(
+        production_lines(enum_comma),
+        Ok(4),
+        "enum struct variant with comma"
+    );
+
+    let enum_last = "enum E {\n    A,\n    #[cfg(test)]\n    V {\n        x: u8,\n    }\n}\n";
+    assert_eq!(
+        production_lines(enum_last),
+        Ok(3),
+        "enum struct variant last without comma"
+    );
+
+    // 3. while / for / loop как операторы
+    for kw in ["while a", "for x in a", "loop"] {
+        let text = format!(
+            "fn f() {{\n    #[cfg(test)]\n    {kw} {{\n        t();\n    }}\n    p();\n}}\n"
+        );
+        assert_eq!(production_lines(&text), Ok(3), "loop stmt: {kw}");
+    }
+
+    // 4. серия атрибутов
+    let stacked = "fn f() {\n    #[cfg(test)]\n    #[allow(unused)]\n    if a {\n        t();\n    }\n    p();\n}\n";
+    assert_eq!(production_lines(stacked), Ok(3), "stacked attrs on if");
+
+    // 5. let x = Foo { .. }; и let x = if .. { } else { };
+    let let_struct =
+        "fn f() {\n    #[cfg(test)]\n    let x = Foo {\n        a: 1,\n    };\n    p();\n}\n";
+    assert_eq!(production_lines(let_struct), Ok(3), "let x = Foo {{ .. }};");
+
+    let let_if = "fn f() {\n    #[cfg(test)]\n    let x = if a {\n        1\n    } else {\n        2\n    };\n    p();\n}\n";
+    assert_eq!(production_lines(let_if), Ok(3), "let x = if .. else ..;");
+
+    // 6. match-arms с блоковыми и выраженческими телами
+    let match_arms = "fn f(x: u8) -> u8 {\n    match x {\n        #[cfg(test)]\n        1 => {\n            t()\n        }\n        #[cfg(test)]\n        2 => u(),\n        _ => 0,\n    }\n}\n";
+    assert_eq!(
+        production_lines(match_arms),
+        Ok(5),
+        "match arms block and expr"
+    );
+
+    // 7. вложенные блоки и вложенный cfg(test)
+    let nested = "fn f() {\n    #[cfg(test)]\n    if a {\n        if b {\n            t();\n        }\n    }\n    p();\n}\n";
+    assert_eq!(production_lines(nested), Ok(3), "nested blocks");
+
+    // 8. макро-операторы m!{..} и m!(..); и путевой a::m!{..}
+    let macros = "fn f() {\n    #[cfg(test)]\n    m! {\n        t();\n    }\n    #[cfg(test)]\n    m!(\n        t()\n    );\n    #[cfg(test)]\n    a::m! {\n        t();\n    }\n    p();\n}\n";
+    assert_eq!(production_lines(macros), Ok(3), "macro statements");
+
+    // 9. формы на верхнем уровне файла (depth 0)
+    let top = "#[cfg(test)]\nif a {\n    t();\n}\nfn p() {}\n";
+    assert_eq!(
+        production_lines(top),
+        Ok(4),
+        "top-level unknown form cuts only attr"
+    );
+
+    // 10. проверка is_test (production_only) для следующего оператора после if/match/block
+    let parsed =
+        crate::scan::parse_file("fn f() {\n    #[cfg(test)]\n    if a { t(); }\n    p();\n}\n")
+            .unwrap();
+    let p_idx = parsed
+        .toks
+        .iter()
+        .position(|t| matches!(t.tok, crate::lexer::Tok::Ident("p")))
+        .unwrap();
+    let t_idx = parsed
+        .toks
+        .iter()
+        .position(|t| matches!(t.tok, crate::lexer::Tok::Ident("t")))
+        .unwrap();
+    assert!(
+        parsed.is_test(t_idx),
+        "t() inside #[cfg(test)] if must be test"
+    );
+    assert!(
+        !parsed.is_test(p_idx),
+        "p() after #[cfg(test)] if must be production"
+    );
+}
+
+#[test]
+fn cfg_test_unit_continues_through_pattern_and_literal_blocks() {
+    // if let с структурным паттерном: блок паттерна не кончает единицу.
+    let if_let_struct =
+        "fn f() {\n    #[cfg(test)]\n    if let S { a } = x {\n        t();\n    }\n    p();\n}\n";
+    assert_eq!(
+        production_lines(if_let_struct),
+        Ok(3),
+        "if let S {{ a }} = x {{ … }}"
+    );
+    // Ветка match со структурным паттерном: тело ветки вырезается.
+    let arm_struct = "fn f(x: S) {\n    match x {\n        #[cfg(test)]\n        S { a } => {\n            t();\n        }\n        _ => {}\n    }\n}\n";
+    assert_eq!(
+        production_lines(arm_struct),
+        Ok(5),
+        "arm S {{ a }} => {{ … }}"
+    );
+    // let с деструктуризацией: хвост `= t();` вырезается.
+    let let_destruct = "fn f() {\n    #[cfg(test)]\n    let S { a } =\n        t();\n    p();\n}\n";
+    assert_eq!(production_lines(let_destruct), Ok(3), "let S {{ a }} = …;");
+    // Структурный литерал с постфиксом: `.bar();` вырезается.
+    let let_method = "fn f() {\n    #[cfg(test)]\n    let x = S {\n        a: 1,\n    }\n    .bar();\n    p();\n}\n";
+    assert_eq!(production_lines(let_method), Ok(3), "S {{ … }}.bar();");
+    // Постфикс `?` после блока: `?;` вырезается.
+    let postfix = "fn f() {\n    #[cfg(test)]\n    unsafe { f() }?;\n    p();\n}\n";
+    assert_eq!(production_lines(postfix), Ok(3), "unsafe {{ … }}?;");
+}
+
+#[test]
+fn a_range_statement_after_a_test_block_stays_production() {
+    for op in ["..x;", "..=x;", "..;"] {
+        let text =
+            format!("fn f() {{\n    #[cfg(test)]\n    if a {{ t(); }}\n    {op}\n    p();\n}}\n");
+        assert_eq!(production_lines(&text), Ok(4), "range-оператор {op}");
+    }
+}
+
+#[test]
+fn a_postfix_after_a_test_block_still_belongs_to_it() {
+    let method = "fn f() {\n    #[cfg(test)]\n    match a { _ => t() }.to_string();\n    p();\n}\n";
+    assert_eq!(production_lines(method), Ok(3), ".метод на блоке");
+    let field = "fn f() {\n    #[cfg(test)]\n    let x = S { a: t() }.b;\n    p();\n}\n";
+    assert_eq!(production_lines(field), Ok(3), ".поле на блоке");
+    let question = "fn f() {\n    #[cfg(test)]\n    unsafe { t() }?;\n    p();\n}\n";
+    assert_eq!(production_lines(question), Ok(3), "? на блоке");
+}
+
+#[test]
+fn a_block_range_operand_is_an_accepted_undercut() {
+    // Граница: в `{ … }..{ … }` единица кончается на первом блоке, хвост диапазона
+    // остаётся производственным. Недорез допустим принципом модуля.
+    let text = "fn f() {\n    #[cfg(test)]\n    let r = { t(); 1 }..{ 5 };\n    p();\n}\n";
+    assert_eq!(production_lines(text), Ok(4));
+}
