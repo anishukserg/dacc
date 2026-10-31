@@ -1,0 +1,266 @@
+//! `cargo dacc digest <file|directory> [--format json]` — ридер журналов
+//! диагностики (решение 71, работа w-digest-reader): читает уже существующие
+//! журналы — сохранённый вывод cargo с `--message-format=json`, лог шага
+//! калитки, CI-лог, — ничего не запускает и ничего не пишет. Работает в любом
+//! cargo-дереве, до внедрения реестра: ни git, ни реестр не нужны.
+//!
+//! Аргумент — файл либо каталог: каталог читается рекурсивно, все обычные
+//! файлы по порядку имени, журналы сворачиваются в один digest (режим
+//! reports-каталога прогона). Различные сообщения ошибки — по одному с кодом,
+//! главным спаном и заголовком; повторы и производные — счётчиком;
+//! предупреждения — кодами со счётчиками; упавшие тесты — именами с местом и
+//! сутью паники, прошедшие — счётчиком. Digest всегда называет точное число
+//! свёрнутых строк и источник — путь журнала (ограничение решения 71: digest
+//! без них — отказ формы, а не молчание).
+//!
+//! Вывод: человеку — перечень, строка `source:` и вердикт последней строкой
+//! (`DIGEST OK` либо `DIGEST FAILED: <сводка>`); с `--format json` последняя
+//! строка — `dacc-outcome`, данные лежат в его `data.digest` объектом
+//! `dacc-digest`. Коды выхода: 0 — журнал без ошибок и упавших, 1 — ошибки
+//! или упавшие есть, 2 — дурное использование или нечитаемый путь.
+
+use super::digest_parse::{self, Digest};
+use super::scan_args;
+use crate::format::Format;
+use crate::work::{usage, Refusal};
+use crate::{code, outcome};
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const FORM: &str = "digest <file|directory> [--format json]";
+
+pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
+    let scan = scan_args(args, FORM)?;
+    if scan.status.is_some() || scan.file.is_some() || scan.check {
+        return Err(usage(code::USAGE, FORM));
+    }
+    if scan.format == Format::Xml {
+        return Err(usage(
+            code::FORMAT_CHOICE,
+            "xml is supported by map and where",
+        ));
+    }
+    let Some(source) = scan.position else {
+        return Err(usage(code::USAGE, FORM));
+    };
+    let json = scan.format == Format::Json;
+    let path = PathBuf::from(&source);
+    if !path.exists() {
+        return Err(usage(
+            code::FILE_NOT_READ,
+            format!("digest: {source} not found"),
+        ));
+    }
+    let mut files = Vec::new();
+    collect(&path, &mut files)?;
+    if files.is_empty() {
+        return Err(usage(
+            code::FILE_NOT_READ,
+            format!("digest: {source} holds no regular files"),
+        ));
+    }
+    let mut digest = Digest::default();
+    for file in &files {
+        let text = fs::read(file).map_err(|error| {
+            usage(
+                code::FILE_NOT_READ,
+                format!("digest: {} not read: {error}", file.display()),
+            )
+        })?;
+        digest.absorb(digest_parse::parse(&String::from_utf8_lossy(&text)));
+    }
+    // Охрана «не понял ничего»: непустой журнал без единой распознанной
+    // структуры — отказ, а не молчаливая чистота.
+    if !digest.understood && digest.suppressed > 0 {
+        let reason = format!(
+            "digest: {source} holds no recognized structure (not a cargo log, a gate log, a libtest run or a CI log)"
+        );
+        outcome::refused(code::DIGEST_NOT_UNDERSTOOD, &reason);
+        if !json {
+            println!("DIGEST NOT UNDERSTOOD: {source} holds no recognized structure");
+        }
+        return Ok(2);
+    }
+    let data = Data {
+        files: files.len(),
+        source: &source,
+        digest: &digest,
+    };
+    outcome::data("digest", data.json());
+    let failures = digest.errors.iter().map(|msg| msg.count).sum::<usize>();
+    let failed_tests = digest.failed.len();
+    if !json {
+        print(&digest, &files, &source);
+    }
+    if failures == 0 && failed_tests == 0 {
+        if !json {
+            println!("DIGEST OK (no errors; {} passed)", digest.passed);
+        }
+        return Ok(0);
+    }
+    let noun = |n: usize, one: &str, many: &str| {
+        if n == 1 {
+            format!("{n} {one}")
+        } else {
+            format!("{n} {many}")
+        }
+    };
+    let mut summary = Vec::new();
+    if failures > 0 {
+        summary.push(noun(failures, "error", "errors"));
+    }
+    if failed_tests > 0 {
+        summary.push(noun(failed_tests, "failed test", "failed tests"));
+    }
+    outcome::refused(
+        code::DIGEST_FAILED,
+        &format!("the log names {}", summary.join(" and ")),
+    );
+    if !json {
+        println!("DIGEST FAILED: {}", summary.join(", "));
+    }
+    Ok(1)
+}
+
+/// Перечень для человека: различное — по строке, счётчики — итогом.
+fn print(digest: &Digest, files: &[PathBuf], source: &str) {
+    for msg in &digest.errors {
+        print_msg("error", msg);
+    }
+    for msg in &digest.warnings {
+        print_msg("warning", msg);
+    }
+    for fail in &digest.failed {
+        let place = if fail.place.is_empty() {
+            String::new()
+        } else {
+            format!(" at {}", fail.place)
+        };
+        let detail = if fail.detail.is_empty() {
+            String::new()
+        } else {
+            format!(" — {}", fail.detail)
+        };
+        println!("failed {}{place}{detail}", fail.name);
+    }
+    println!(
+        "passed {}, ignored {}, suppressed {} of {} lines in {} file{}",
+        digest.passed,
+        digest.ignored,
+        digest.suppressed,
+        digest.lines,
+        files.len(),
+        if files.len() == 1 { "" } else { "s" }
+    );
+    println!("source: {source}");
+}
+
+fn print_msg(kind: &str, msg: &digest_parse::Msg) {
+    let code = msg.code.as_deref().unwrap_or("-");
+    let place = if msg.file.is_empty() {
+        String::new()
+    } else {
+        format!(" {}:{}", msg.file, msg.line)
+    };
+    let count = if msg.count == 1 {
+        String::new()
+    } else {
+        format!(" ×{}", msg.count)
+    };
+    println!("{kind}[{code}]{place} {}{count}", msg.head);
+}
+
+/// Файл — сам собой; каталог — обычные файлы под ним, по порядку пути.
+fn collect(path: &Path, files: &mut Vec<PathBuf>) -> Result<(), Refusal> {
+    if path.is_file() {
+        files.push(path.to_owned());
+        return Ok(());
+    }
+    let mut entries: Vec<PathBuf> = fs::read_dir(path)
+        .map_err(|error| {
+            usage(
+                code::FILE_NOT_READ,
+                format!("digest: {} not read: {error}", path.display()),
+            )
+        })?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .collect();
+    entries.sort();
+    for entry in entries {
+        if entry.is_dir() {
+            collect(&entry, files)?;
+        } else if entry.is_file() {
+            files.push(entry);
+        }
+    }
+    Ok(())
+}
+
+/// Поля объекта `dacc-digest`, значения `data.digest` исхода.
+struct Data<'a> {
+    files: usize,
+    source: &'a str,
+    digest: &'a Digest,
+}
+
+impl Data<'_> {
+    fn json(&self) -> String {
+        let string = crate::format::string;
+        let msgs = |list: &[digest_parse::Msg]| {
+            list.iter()
+                .map(|msg| {
+                    format!(
+                        "{{\"code\":{},\"file\":{},\"line\":{},\"column\":{},\"head\":{},\"count\":{}}}",
+                        optional_code(msg.code.as_deref()),
+                        string(&msg.file),
+                        msg.line,
+                        msg.column,
+                        string(&msg.head),
+                        msg.count
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let failed = self
+            .digest
+            .failed
+            .iter()
+            .map(|fail| {
+                format!(
+                    "{{\"name\":{},\"place\":{},\"detail\":{}}}",
+                    string(&fail.name),
+                    string(&fail.place),
+                    string(&fail.detail)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        let errors: usize = self.digest.errors.iter().map(|msg| msg.count).sum();
+        format!(
+            "{{\"schema\":\"dacc-digest\",\"ok\":{},\"files\":{},\"source\":{},\"lines\":{},\"errors\":{},\"warnings\":{},\"messages\":{{\"errors\":[{}],\"warnings\":[{}]}},\"failed_tests\":{},\"failed\":[{}],\"passed\":{},\"ignored\":{},\"suppressed\":{}}}",
+            errors == 0 && self.digest.failed.is_empty(),
+            self.files,
+            string(self.source),
+            self.digest.lines,
+            errors,
+            self.digest.warnings.iter().map(|msg| msg.count).sum::<usize>(),
+            msgs(&self.digest.errors),
+            msgs(&self.digest.warnings),
+            self.digest.failed.len(),
+            failed,
+            self.digest.passed,
+            self.digest.ignored,
+            self.digest.suppressed
+        )
+    }
+}
+
+/// Код сообщения: `null` без кода, строка — с кодом.
+fn optional_code(code: Option<&str>) -> String {
+    match code {
+        Some(code) => crate::format::string(code),
+        None => "null".to_owned(),
+    }
+}

@@ -10,6 +10,10 @@
 pub(crate) mod admission;
 pub(crate) mod bootstrap;
 mod conformance;
+mod digest;
+mod digest_json;
+mod digest_parse;
+mod digest_text;
 mod emit;
 mod facts;
 mod form;
@@ -99,6 +103,14 @@ pub fn run_status(args: &[OsString]) -> u8 {
 /// w-rules-command). Вердикт — `RULES OK` либо `RULES REFUSED`.
 pub fn run_rules(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), rules::run(args))
+}
+
+/// `cargo dacc digest <file|directory> [--format json]` — ридер журналов
+/// диагностики (решение 71): читает существующие журналы, ничего не запускает;
+/// различное — по строке, повторы — счётчиком. Вердикт — `DIGEST OK` либо
+/// `DIGEST FAILED`.
+pub fn run_digest(args: &[OsString]) -> u8 {
+    finish_json(peek_format(args), digest::run(args))
 }
 
 /// `cargo dacc board [--format json]` — что в работе прямо сейчас.

@@ -48,6 +48,13 @@ this file is fresh. Do not edit it by hand — the generator is the source.
   full list of violations by member, exit 1 with a code on any violation
   or a stale projection. Graph measures are judged when the registry
   compiles, not by this command.
+- `cargo dacc digest <file|directory> [--format json]` reads an existing
+  cargo log — a saved --message-format=json run, a gate step log, a CI
+  log — and runs nothing: each distinct error once with its code, primary
+  span and head, repeats by count, failed tests by name with the panic
+  place, passed by count; the source line and the suppressed count are
+  always named; exit 1 when the log names errors or failed tests, exit 2
+  when a non-empty log holds no recognized structure.
 - A review reads a pinned tree, not a dangling commit: `cargo dacc review
   snapshot <w-slug>` commits the working tree on top of HEAD without
   touching the index and holds it under `refs/dacc/reviewed/<w-slug>`;

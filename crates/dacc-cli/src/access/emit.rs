@@ -156,6 +156,13 @@ pub(crate) fn directives(config: &crate::config::Config) -> String {
          \x20 full list of violations by member, exit 1 with a code on any violation\n\
          \x20 or a stale projection. Graph measures are judged when the registry\n\
          \x20 compiles, not by this command.\n\
+         - `cargo dacc digest <file|directory> [--format json]` reads an existing\n\
+         \x20 cargo log — a saved --message-format=json run, a gate step log, a CI\n\
+         \x20 log — and runs nothing: each distinct error once with its code, primary\n\
+         \x20 span and head, repeats by count, failed tests by name with the panic\n\
+         \x20 place, passed by count; the source line and the suppressed count are\n\
+         \x20 always named; exit 1 when the log names errors or failed tests, exit 2\n\
+         \x20 when a non-empty log holds no recognized structure.\n\
          - A review reads a pinned tree, not a dangling commit: `cargo dacc review\n\
          \x20 snapshot <w-slug>` commits the working tree on top of HEAD without\n\
          \x20 touching the index and holds it under `refs/dacc/reviewed/<w-slug>`;\n\

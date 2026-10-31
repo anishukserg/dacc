@@ -1,0 +1,240 @@
+//! Минимальный разбор JSON для строки-сообщения cargo (решение 71): без
+//! внешних зависимостей (решения 13 и 14), в духе `json.rs` слоя доступа —
+//! объекты, массивы, строки с основными экранированиями, числа и литералы.
+//! Хвост после значения или разрыв посреди строки — не ошибка разбора, а
+//! «не сообщение cargo»: ридер судит строку, а не падает.
+
+/// Значение JSON: ровно столько, сколько нужно сообщению cargo.
+#[derive(Debug)]
+pub(super) enum Value {
+    Str(String),
+    Num(String),
+    Bool(bool),
+    Null,
+    Arr(Vec<Value>),
+    Obj(Vec<(String, Value)>),
+}
+
+impl Value {
+    /// Разбор строки-объекта cargo; хвост или разрыв — не сообщение cargo.
+    pub(super) fn parse(line: &str) -> Option<Value> {
+        let mut reader = Reader {
+            bytes: line.as_bytes(),
+            at: 0,
+        };
+        let value = reader.value()?;
+        reader.skip_space();
+        (reader.at == reader.bytes.len()).then_some(value)
+    }
+
+    pub(super) fn get(&self, key: &str) -> Option<&Value> {
+        match self {
+            Value::Obj(fields) => fields
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value),
+            _ => None,
+        }
+    }
+
+    pub(super) fn text(&self) -> Option<&str> {
+        match self {
+            Value::Str(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    pub(super) fn number(&self) -> Option<usize> {
+        match self {
+            Value::Num(text) => text.parse().ok(),
+            _ => None,
+        }
+    }
+
+    pub(super) fn list(&self) -> Option<&[Value]> {
+        match self {
+            Value::Arr(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_text(&self) -> bool {
+        matches!(self, Value::Str(_))
+    }
+
+    pub(super) fn is_true(&self) -> bool {
+        matches!(self, Value::Bool(true))
+    }
+}
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl Reader<'_> {
+    fn skip_space(&mut self) {
+        while matches!(self.bytes.get(self.at), Some(b' ' | b'\t' | b'\r' | b'\n')) {
+            self.at += 1;
+        }
+    }
+
+    fn value(&mut self) -> Option<Value> {
+        self.skip_space();
+        match *self.bytes.get(self.at)? {
+            b'{' => self.object(),
+            b'[' => self.array(),
+            b'"' => self.string().map(Value::Str),
+            b't' => self.literal("true").map(|()| Value::Bool(true)),
+            b'f' => self.literal("false").map(|()| Value::Bool(false)),
+            b'n' => self.literal("null").map(|()| Value::Null),
+            first if first == b'-' || first.is_ascii_digit() => self.number(),
+            _ => None,
+        }
+    }
+
+    fn literal(&mut self, word: &str) -> Option<()> {
+        let end = self.at + word.len();
+        if !self.bytes.get(self.at..end)?.eq(word.as_bytes()) {
+            return None;
+        }
+        self.at = end;
+        Some(())
+    }
+
+    fn number(&mut self) -> Option<Value> {
+        let start = self.at;
+        while self.bytes.get(self.at).is_some_and(|byte| {
+            byte.is_ascii_digit() || matches!(byte, b'-' | b'+' | b'.' | b'e' | b'E')
+        }) {
+            self.at += 1;
+        }
+        (self.at > start)
+            .then(|| Value::Num(String::from_utf8_lossy(&self.bytes[start..self.at]).into_owned()))
+    }
+
+    fn array(&mut self) -> Option<Value> {
+        self.at += 1;
+        let mut items = Vec::new();
+        loop {
+            self.skip_space();
+            if self.bytes.get(self.at) == Some(&b']') {
+                self.at += 1;
+                return Some(Value::Arr(items));
+            }
+            items.push(self.value()?);
+            self.skip_space();
+            match self.bytes.get(self.at) {
+                Some(&b',') => self.at += 1,
+                Some(&b']') => {}
+                _ => return None,
+            }
+        }
+    }
+
+    fn object(&mut self) -> Option<Value> {
+        self.at += 1;
+        let mut fields = Vec::new();
+        loop {
+            self.skip_space();
+            if self.bytes.get(self.at) == Some(&b'}') {
+                self.at += 1;
+                return Some(Value::Obj(fields));
+            }
+            let name = self.string()?;
+            self.skip_space();
+            if self.bytes.get(self.at) != Some(&b':') {
+                return None;
+            }
+            self.at += 1;
+            fields.push((name, self.value()?));
+            self.skip_space();
+            match self.bytes.get(self.at) {
+                Some(&b',') => self.at += 1,
+                Some(&b'}') => {}
+                _ => return None,
+            }
+        }
+    }
+
+    /// Строка с основными экранированиями; `\uXXXX` ужимается в «?».
+    fn string(&mut self) -> Option<String> {
+        if self.bytes.get(self.at) != Some(&b'"') {
+            return None;
+        }
+        self.at += 1;
+        let mut out = String::new();
+        loop {
+            match *self.bytes.get(self.at)? {
+                b'"' => {
+                    self.at += 1;
+                    return Some(out);
+                }
+                b'\\' => {
+                    self.at += 1;
+                    match *self.bytes.get(self.at)? {
+                        b'n' => out.push('\n'),
+                        b't' => out.push('\t'),
+                        b'r' => out.push('\r'),
+                        b'"' | b'\\' | b'/' => out.push(self.bytes[self.at] as char),
+                        b'u' => {
+                            self.at += 4;
+                            out.push('?');
+                        }
+                        _ => return None,
+                    }
+                    self.at += 1;
+                }
+                _ => {
+                    let start = self.at;
+                    while !matches!(self.bytes.get(self.at), None | Some(b'"' | b'\\')) {
+                        self.at += 1;
+                    }
+                    out.push_str(&String::from_utf8_lossy(&self.bytes[start..self.at]));
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cargo_line_parses_and_tails_do_not() {
+        let line = r#"{"reason":"compiler-message","message":{"level":"error"}}"#;
+        assert!(Value::parse(line).is_some());
+        assert!(Value::parse(&format!("{line} trailing")).is_none());
+        assert!(Value::parse("{broken").is_none());
+        assert!(Value::parse("not json").is_none());
+    }
+
+    #[test]
+    fn fields_of_every_kind_are_read() {
+        let value =
+            Value::parse(r#"{"s":"текст","n":18,"t":true,"f":false,"z":null,"a":[{"i":1}]}"#)
+                .unwrap();
+        assert_eq!(value.get("s").and_then(Value::text), Some("текст"));
+        assert_eq!(value.get("n").and_then(Value::number), Some(18));
+        assert!(value.get("t").is_some_and(Value::is_true));
+        assert!(!value.get("f").is_some_and(Value::is_true));
+        assert!(value.get("z").is_some());
+        assert_eq!(
+            value.get("a").and_then(Value::list).map(<[Value]>::len),
+            Some(1)
+        );
+        assert!(value.get("missing").is_none());
+    }
+
+    #[test]
+    fn escapes_are_unwrapped_and_unicode_folds() {
+        let value = Value::parse(r#"{"r":"a\nb\tc\"d\\e"}"#).unwrap();
+        assert_eq!(value.get("r").and_then(Value::text), Some("a\nb\tc\"d\\e"));
+        // Сырые UTF-8 байты проходят как есть; эскейп \uXXXX ужимается в «?».
+        let raw = Value::parse("{\"u\":\"é\"}").unwrap();
+        assert_eq!(raw.get("u").and_then(Value::text), Some("é"));
+        let folded = Value::parse(r#"{"u":"\u00e9"}"#).unwrap();
+        assert_eq!(folded.get("u").and_then(Value::text), Some("?"));
+    }
+}

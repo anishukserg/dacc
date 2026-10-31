@@ -406,10 +406,10 @@ fn access_refusals_gain_fix_and_next() {
 
 /// Команды, которые разбирает `main`: справка обязана назвать каждую.
 #[rustfmt::skip]
-const DISPATCHED: [&str; 27] = [
+const DISPATCHED: [&str; 28] = [
     "commit", "map", "where", "emit", "ls", "show", "refs", "find", "brief", "state", "status",
     "board", "drift", "conformance", "survey", "msg-check", "gate", "hook", "hooks", "work",
-    "slice", "review", "journal", "metrics", "upgrade", "rules", "help",
+    "slice", "review", "journal", "metrics", "upgrade", "rules", "digest", "help",
 ];
 
 fn listed_by_help(run: &Run) -> Vec<(String, Json)> {

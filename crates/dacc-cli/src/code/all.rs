@@ -88,6 +88,14 @@ pub const ALL: &[(&str, &str)] = &[
         "emit: a known debt path lies in no workspace member",
     ),
     (
+        DIGEST_FAILED,
+        "digest: the read log names errors or failed tests",
+    ),
+    (
+        DIGEST_NOT_UNDERSTOOD,
+        "digest: the read log holds no recognized structure",
+    ),
+    (
         CHANGELOG_STALE,
         "emit: an upgrade-notes block of CHANGELOG.md differs from the upgrade! records",
     ),

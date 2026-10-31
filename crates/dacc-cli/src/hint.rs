@@ -61,6 +61,14 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::REASON_REQUIRED, Fix("pass --reason \"<why>\"")),
     (code::PROOF_RED_BEFORE, Derive(red_before)),
     (code::FILE_NOT_READ, Fix("pass the path of an existing readable file")),
+    (
+        code::DIGEST_FAILED,
+        No("the digest reports the log it read; fix the named errors or failed tests, then read the log again"),
+    ),
+    (
+        code::DIGEST_NOT_UNDERSTOOD,
+        No("the reader found no recognized structure — not a cargo log, a gate log, a libtest run or a CI log; pass a log in one of those forms"),
+    ),
     (code::DIRECTIVES_STALE, Fix("cargo dacc emit all")),
     (code::WORKSPACE_STALE, Fix("cargo dacc emit workspace")),
     (code::WORKSPACE_NOT_READ, No("cargo metadata failed; the reason carries its message")),

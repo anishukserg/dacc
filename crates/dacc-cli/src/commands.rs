@@ -275,6 +275,17 @@ pub(crate) const COMMANDS: &[Command] = &[
     ),
     outcome_of(
         command(
+            "digest",
+            "<file|directory> [--format json]",
+            false,
+            Cost::Instant,
+            "read an existing cargo log — a saved --message-format=json run, a gate step log, a CI log — and answer with the structural digest: each distinct error once with its code, primary span and head, repeats and derivatives by count, failed tests by name with the panic place, passed by count; nothing is run; the source line and the suppressed count are always named; exit 1 when the log names errors or failed tests, exit 2 when a non-empty log holds no recognized structure (digest-not-understood)",
+            access::run_digest,
+        ),
+        &[],
+    ),
+    outcome_of(
+        command(
             "hook",
             "pre-commit | commit-msg <message> | pre-push <remote> <url>",
             false,
