@@ -13,6 +13,7 @@ mod conformance;
 mod digest;
 mod digest_json;
 mod digest_parse;
+mod digest_run;
 mod digest_text;
 mod emit;
 mod facts;

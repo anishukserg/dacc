@@ -35,13 +35,27 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   nothing. It answers with the structural digest: each distinct error once with its
   code, primary span and head, repeats and derivatives by count, warnings by code,
   failed tests by name with the panic place and the first lines of the message,
-  passed tests by count. The `source:` line and the exact suppressed count are always
-  named; a digest without them would be silent truncation. The verdict line is
+  passed tests by count. A derivative (`could not compile`, `test failed, to rerun`)
+  folds into the count only while the log names a root cause; with none — a trimmed
+  log, a test binary killed by a signal — it is itself reported as the error. A libtest
+  run that ends without its `test result:` summary is an error of its own, a summary that
+  counts `N failed` names the failure even when the log shows no `FAILED` line (`--nocapture`),
+  and `build-finished` with `success:false` is a failed build. The
+  `source:` line and the exact suppressed count are always named; a digest without
+  them would be silent truncation. The verdict line is
   `DIGEST OK` or `DIGEST FAILED: <summary>`, the exit code is 0 or 1, and with
   `--format json` the last line is a `dacc-outcome` whose `data.digest` carries the
   same data as a `dacc-digest` object. A non-empty log with no recognized structure
   is refused with `DIGEST NOT UNDERSTOOD` (exit 2, code `digest-not-understood`),
-  never read as clean. Works in any cargo tree, with no registry.
+  never read as clean; the guard judges every file of a directory, not their sum, and
+  when a failure is already named the unread files are listed (`not understood:`, and
+  `unread` in the JSON). A log with no non-blank line is empty and reads as clean — a
+  successful `cargo build -q` prints nothing. The reader is line-based and names its
+  limits: a test that prints JSON or `error[…]` lines into an ordinary log looks like the
+  compiler; inside a libtest run every diagnostic is test output, and so is whatever the
+  test started with inherited stdio (a child cargo and its own run), which means a
+  foreign process writing into the same log during a run is not judged. ANSI colours, progress-bar
+  repaints and CI time prefixes are stripped before parsing. Works in any cargo tree, with no registry.
 - **The work log**: the `work` and `slice` commands record events and commit them. A
   commit that only changes the log reuses the gate result for the same tree.
 - **No external dependencies**: the git hook builds the tool, and the build does not

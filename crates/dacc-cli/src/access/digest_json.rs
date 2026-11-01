@@ -4,6 +4,9 @@
 //! Хвост после значения или разрыв посреди строки — не ошибка разбора, а
 //! «не сообщение cargo»: ридер судит строку, а не падает.
 
+use super::digest_parse::Digest;
+use super::digest_text::{strip_ansi, strip_head};
+
 /// Значение JSON: ровно столько, сколько нужно сообщению cargo.
 #[derive(Debug)]
 pub(super) enum Value {
@@ -64,6 +67,10 @@ impl Value {
 
     pub(super) fn is_true(&self) -> bool {
         matches!(self, Value::Bool(true))
+    }
+
+    pub(super) fn is_false(&self) -> bool {
+        matches!(self, Value::Bool(false))
     }
 }
 
@@ -178,8 +185,13 @@ impl Reader<'_> {
                         b'r' => out.push('\r'),
                         b'"' | b'\\' | b'/' => out.push(self.bytes[self.at] as char),
                         b'u' => {
+                            // \uXXXX: четыре шестнадцатеричные цифры; одиночная
+                            // половина суррогатной пары — U+FFFD.
+                            let digits = self.bytes.get(self.at + 1..self.at + 5)?;
+                            let code =
+                                u32::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()?;
+                            out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
                             self.at += 4;
-                            out.push('?');
                         }
                         _ => return None,
                     }
@@ -193,6 +205,85 @@ impl Reader<'_> {
                     out.push_str(&String::from_utf8_lossy(&self.bytes[start..self.at]));
                 }
             }
+        }
+    }
+}
+
+/// Разбор строки-объекта cargo в digest: сообщение компилятора, `build-finished`
+/// либо свёрнутый артефакт.
+impl Digest {
+    /// Строка-объект cargo: сообщение компилятора либо свёрнутый артефакт.
+    pub(super) fn cargo_line(&mut self, value: &Value) {
+        // Строка-объект cargo с полем reason — распознанная структура, даже
+        // артефакт или build-finished: журнал понят, ошибок просто нет.
+        self.understood = true;
+        let reason = value
+            .get("reason")
+            .and_then(Value::text)
+            .unwrap_or_default();
+        let Some(message) = (reason == "compiler-message")
+            .then(|| value.get("message"))
+            .flatten()
+        else {
+            // «build-finished» с success:false — сборка упала, даже если её
+            // ошибка ушла в stderr (build.rs, линковка): производная, как и
+            // итог cargo, — сворачивается при корне, без него сама провал.
+            if reason == "build-finished" && value.get("success").is_some_and(Value::is_false) {
+                let head = "the build failed (build-finished success:false)";
+                self.fold(true, None, String::new(), 0, 0, head);
+                return;
+            }
+            self.suppressed += 1;
+            return;
+        };
+        let level = message
+            .get("level")
+            .and_then(Value::text)
+            .unwrap_or_default();
+        let code = message
+            .get("code")
+            .and_then(|code| code.get("code"))
+            .and_then(Value::text)
+            .filter(|code| !code.is_empty())
+            .map(str::to_owned);
+        let (file, line, column) = message
+            .get("spans")
+            .and_then(Value::list)
+            .and_then(|spans| {
+                spans
+                    .iter()
+                    .find(|span| span.get("is_primary").is_some_and(Value::is_true))
+                    .or_else(|| spans.first())
+            })
+            .map(|span| {
+                (
+                    span.get("file_name")
+                        .and_then(Value::text)
+                        .unwrap_or_default()
+                        .to_owned(),
+                    span.get("line_start")
+                        .and_then(Value::number)
+                        .unwrap_or_default(),
+                    span.get("column_start")
+                        .and_then(Value::number)
+                        .unwrap_or_default(),
+                )
+            })
+            .unwrap_or_default();
+        // rendered — заголовок целиком; когда его нет или он пуст, суть берёт
+        // поле message (запас в одну строку).
+        let head = message
+            .get("rendered")
+            .and_then(Value::text)
+            .and_then(|rendered| rendered.lines().next())
+            .filter(|line| !line.trim().is_empty())
+            .or_else(|| message.get("message").and_then(Value::text))
+            .map(|head| strip_head(&strip_ansi(head)))
+            .unwrap_or_default();
+        match level {
+            "error" => self.fold(true, code, file, line, column, &head),
+            "warning" => self.fold(false, code, file, line, column, &head),
+            _ => self.suppressed += 1,
         }
     }
 }
@@ -228,13 +319,18 @@ mod tests {
     }
 
     #[test]
-    fn escapes_are_unwrapped_and_unicode_folds() {
+    fn escapes_are_unwrapped_and_unicode_is_decoded() {
         let value = Value::parse(r#"{"r":"a\nb\tc\"d\\e"}"#).unwrap();
         assert_eq!(value.get("r").and_then(Value::text), Some("a\nb\tc\"d\\e"));
-        // Сырые UTF-8 байты проходят как есть; эскейп \uXXXX ужимается в «?».
+        // Сырые UTF-8 байты проходят как есть; \uXXXX разбирается в символ.
         let raw = Value::parse("{\"u\":\"é\"}").unwrap();
         assert_eq!(raw.get("u").and_then(Value::text), Some("é"));
-        let folded = Value::parse(r#"{"u":"\u00e9"}"#).unwrap();
-        assert_eq!(folded.get("u").and_then(Value::text), Some("?"));
+        let decoded = Value::parse(r#"{"u":"\u00e9 \u001b"}"#).unwrap();
+        assert_eq!(decoded.get("u").and_then(Value::text), Some("é \u{1b}"));
+        // Одиночная половина суррогатной пары — U+FFFD; обрыв посреди \u — не
+        // сообщение, а не паника.
+        let lone = Value::parse(r#"{"u":"\ud83d"}"#).unwrap();
+        assert_eq!(lone.get("u").and_then(Value::text), Some("\u{fffd}"));
+        assert!(Value::parse(r#"{"u":"\u00"}"#).is_none());
     }
 }

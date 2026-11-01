@@ -14,10 +14,16 @@
 //! без них — отказ формы, а не молчание).
 //!
 //! Вывод: человеку — перечень, строка `source:` и вердикт последней строкой
-//! (`DIGEST OK` либо `DIGEST FAILED: <сводка>`); с `--format json` последняя
-//! строка — `dacc-outcome`, данные лежат в его `data.digest` объектом
-//! `dacc-digest`. Коды выхода: 0 — журнал без ошибок и упавших, 1 — ошибки
-//! или упавшие есть, 2 — дурное использование или нечитаемый путь.
+//! (`DIGEST OK`, `DIGEST FAILED: <сводка>` либо `DIGEST NOT UNDERSTOOD`); с
+//! `--format json` последняя строка — `dacc-outcome`, данные лежат в его
+//! `data.digest` объектом `dacc-digest`. Коды выхода: 0 — журнал без ошибок и
+//! упавших, 1 — ошибки или упавшие есть, 2 — дурное использование, нечитаемый
+//! путь или нечитанный файл при отсутствии названного провала (охрана «не
+//! понял ничего»: нераспознанное не читается как чистое). Охрана судит каждый
+//! файл, а не их сумму; при названном провале нечитанные файлы называются
+//! строками `not understood:` и ключом `unread` объекта `dacc-digest`. Журнал
+//! без непустых строк пуст и читается как чистый: успешный `cargo build -q`
+//! не печатает ничего.
 
 use super::digest_parse::{self, Digest};
 use super::scan_args;
@@ -61,6 +67,10 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         ));
     }
     let mut digest = Digest::default();
+    // Нечитанные файлы: непустые, без единой распознанной структуры. Охрана
+    // судит каждый файл, а не их сумму: соседний понятый файл не покрывает
+    // непонятый.
+    let mut unread: Vec<String> = Vec::new();
     for file in &files {
         let text = fs::read(file).map_err(|error| {
             usage(
@@ -68,17 +78,30 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
                 format!("digest: {} not read: {error}", file.display()),
             )
         })?;
-        digest.absorb(digest_parse::parse(&String::from_utf8_lossy(&text)));
+        let one = digest_parse::parse(&String::from_utf8_lossy(&text));
+        if !one.understood && one.suppressed > 0 {
+            unread.push(file.display().to_string());
+        }
+        digest.absorb(one);
     }
-    // Охрана «не понял ничего»: непустой журнал без единой распознанной
-    // структуры — отказ, а не молчаливая чистота.
-    if !digest.understood && digest.suppressed > 0 {
+    // Судьба производных (каскад, итог cargo) решается один раз на весь digest.
+    digest.settle();
+    let failures = digest.errors.iter().map(|msg| msg.count).sum::<usize>();
+    let failed_tests = digest.failed.len();
+    // Охрана «не понял ничего»: нечитанное при отсутствии названного провала —
+    // отказ, а не молчаливая чистота. Названный провал остаётся вердиктом
+    // FAILED, нечитанные файлы при этом называются.
+    if failures == 0 && failed_tests == 0 && !unread.is_empty() {
+        let (names, verb) = (
+            unread.join(", "),
+            if unread.len() == 1 { "holds" } else { "hold" },
+        );
         let reason = format!(
-            "digest: {source} holds no recognized structure (not a cargo log, a gate log, a libtest run or a CI log)"
+            "digest: {names} {verb} no recognized structure (not a cargo log, a gate log, a libtest run or a CI log)"
         );
         outcome::refused(code::DIGEST_NOT_UNDERSTOOD, &reason);
         if !json {
-            println!("DIGEST NOT UNDERSTOOD: {source} holds no recognized structure");
+            println!("DIGEST NOT UNDERSTOOD: {names} {verb} no recognized structure");
         }
         return Ok(2);
     }
@@ -86,12 +109,11 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         files: files.len(),
         source: &source,
         digest: &digest,
+        unread: &unread,
     };
     outcome::data("digest", data.json());
-    let failures = digest.errors.iter().map(|msg| msg.count).sum::<usize>();
-    let failed_tests = digest.failed.len();
     if !json {
-        print(&digest, &files, &source);
+        print(&digest, &files, &source, &unread);
     }
     if failures == 0 && failed_tests == 0 {
         if !json {
@@ -124,7 +146,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
 }
 
 /// Перечень для человека: различное — по строке, счётчики — итогом.
-fn print(digest: &Digest, files: &[PathBuf], source: &str) {
+fn print(digest: &Digest, files: &[PathBuf], source: &str, unread: &[String]) {
     for msg in &digest.errors {
         print_msg("error", msg);
     }
@@ -153,6 +175,9 @@ fn print(digest: &Digest, files: &[PathBuf], source: &str) {
         files.len(),
         if files.len() == 1 { "" } else { "s" }
     );
+    for file in unread {
+        println!("not understood: {file}");
+    }
     println!("source: {source}");
 }
 
@@ -202,6 +227,7 @@ struct Data<'a> {
     files: usize,
     source: &'a str,
     digest: &'a Digest,
+    unread: &'a [String],
 }
 
 impl Data<'_> {
@@ -239,7 +265,7 @@ impl Data<'_> {
             .join(",");
         let errors: usize = self.digest.errors.iter().map(|msg| msg.count).sum();
         format!(
-            "{{\"schema\":\"dacc-digest\",\"ok\":{},\"files\":{},\"source\":{},\"lines\":{},\"errors\":{},\"warnings\":{},\"messages\":{{\"errors\":[{}],\"warnings\":[{}]}},\"failed_tests\":{},\"failed\":[{}],\"passed\":{},\"ignored\":{},\"suppressed\":{}}}",
+            "{{\"schema\":\"dacc-digest\",\"ok\":{},\"files\":{},\"source\":{},\"lines\":{},\"errors\":{},\"warnings\":{},\"messages\":{{\"errors\":[{}],\"warnings\":[{}]}},\"failed_tests\":{},\"failed\":[{}],\"passed\":{},\"ignored\":{},\"suppressed\":{},\"unread\":[{}]}}",
             errors == 0 && self.digest.failed.is_empty(),
             self.files,
             string(self.source),
@@ -252,7 +278,12 @@ impl Data<'_> {
             failed,
             self.digest.passed,
             self.digest.ignored,
-            self.digest.suppressed
+            self.digest.suppressed,
+            self.unread
+                .iter()
+                .map(|file| string(file))
+                .collect::<Vec<_>>()
+                .join(",")
         )
     }
 }

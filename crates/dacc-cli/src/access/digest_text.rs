@@ -37,9 +37,78 @@ pub(super) fn strip_time(line: &str) -> &str {
         if at(end, b'Z') || at(end, b'z') {
             end += 1;
         }
-        return line[end..].trim_start();
+        // Ровно один пробел-разделитель: отступ строки за ним — часть строки
+        // (список `failures:` libtest узнаётся по отступу).
+        return line[end..].strip_prefix(' ').unwrap_or(&line[end..]);
     }
     line
+}
+
+/// Срезает escape-последовательности ANSI (`CARGO_TERM_COLOR=always`, стоит в
+/// стартовом workflow Rust на GitHub): цвет cargo — те же слова в обёртке
+/// `ESC[…m`, и без среза заголовок `error[E0308]` в журнале не опознаётся.
+/// Гиперссылки `ESC]8;;…` терминала срезаются так же.
+pub(super) fn strip_ansi(line: &str) -> std::borrow::Cow<'_, str> {
+    if !line.contains('\u{1b}') {
+        return std::borrow::Cow::Borrowed(line);
+    }
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            // CSI: параметры, затем один итоговый байт 0x40–0x7E.
+            Some('[') => {
+                for n in chars.by_ref() {
+                    if ('\u{40}'..='\u{7e}').contains(&n) {
+                        break;
+                    }
+                }
+            }
+            // OSC: до BEL либо до ESC `\`.
+            Some(']') => {
+                while let Some(n) = chars.next() {
+                    if n == '\u{7}' || (n == '\u{1b}' && chars.next().is_some()) {
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// Строка журнала, очищенная до разбора: перерисовка полосы прогресса
+/// (`CARGO_TERM_PROGRESS_WHEN=always`) склеивает кадры через `\r` в одну
+/// физическую строку — настоящее содержимое идёт за последним `\r`; затем
+/// срезаются escape-последовательности ANSI.
+pub(super) fn clean_line(raw: &str) -> std::borrow::Cow<'_, str> {
+    let last = raw.rsplit('\r').find(|part| !part.is_empty()).unwrap_or("");
+    strip_ansi(last)
+}
+
+/// За словом cargo «test failed, to rerun» идёт «Caused by: process didn't exit
+/// successfully»: бинарник не вышел как libtest (сигнал, `exit(1)`, таймаут).
+/// Обычный провал тестов («exit status: 101») этого хвоста не имеет, как и вывод
+/// дочернего cargo, чей тест просто упал. Возвращает строку о коде выхода.
+pub(super) fn crash_detail(rest: &[&str]) -> Option<String> {
+    let mut next = rest
+        .iter()
+        .map(|line| strip_time(&clean_line(line)).trim().to_owned())
+        .filter(|line| !line.is_empty());
+    (next.next().as_deref() == Some("Caused by:"))
+        .then(|| next.next())
+        .flatten()
+        .filter(|line| line.contains("process didn't exit successfully"))
+}
+
+/// Есть ли за словом cargo хвост «Caused by: process didn't exit successfully».
+pub(super) fn crash_follows(rest: &[&str]) -> bool {
+    crash_detail(rest).is_some()
 }
 
 /// Заголовок `error[…]`/`error:`/`warning:` — род, код и текст заголовка.
@@ -95,6 +164,13 @@ pub(super) fn test_line(trimmed: &str) -> Option<(String, &'_ str)> {
     if name.is_empty() || !matches!(state, "ok" | "FAILED" | "ignored") {
         return None;
     }
+    // Режим теста печатается суффиксом (`#[should_panic]`, doctest
+    // `compile_fail` и `no_run`), заголовок блока и список `failures:` его не
+    // несут: имя берётся без суффикса, иначе один тест считался бы дважды.
+    let name = [" - should panic", " - compile fail", " - compile"]
+        .iter()
+        .find_map(|suffix| name.strip_suffix(suffix))
+        .unwrap_or(name);
     Some((name.to_owned(), state))
 }
 
@@ -116,23 +192,95 @@ pub(super) fn squeeze(text: &str) -> String {
     }
 }
 
+/// Строка статуса cargo: «Compiling имя vX», «Finished … target(s) in …»,
+/// «Running unittests …», «Doc-tests имя». Чистая сборка не несёт ни ошибок,
+/// ни тестов — без этих форм журнал успешного `cargo build` читался бы как
+/// нераспознанный.
+pub(super) fn cargo_status(trimmed: &str) -> bool {
+    let Some((verb, rest)) = trimmed.split_once(' ') else {
+        return false;
+    };
+    let rest = rest.trim_start();
+    match verb {
+        "Compiling" | "Checking" | "Documenting" | "Fresh" | "Dirty" => {
+            // «имя vX.Y.Z (путь)»: версия — «v», число, точка, число.
+            rest.split_whitespace().nth(1).is_some_and(|version| {
+                version.strip_prefix('v').is_some_and(|number| {
+                    number.split_once('.').is_some_and(|(major, minor)| {
+                        !major.is_empty()
+                            && major.bytes().all(|b| b.is_ascii_digit())
+                            && minor.starts_with(|c: char| c.is_ascii_digit())
+                    })
+                })
+            })
+        }
+        "Finished" => rest.contains("target(s) in"),
+        // «Running unittests src/lib.rs (target/…)», «Running tests/x.rs (…)»,
+        // «Running `target/debug/x`»: путь к собранному бинарнику обязателен,
+        // иначе «Running `./deploy.sh`» из любого скрипта сходил бы за cargo.
+        "Running" => {
+            let binary = ["unittests ", "tests/", "benches/", "examples/"]
+                .iter()
+                .any(|start| rest.starts_with(start))
+                && rest.ends_with(')');
+            let direct = rest.starts_with('`')
+                && rest.ends_with('`')
+                && ["target/", "/debug/", "/release/"]
+                    .iter()
+                    .any(|part| rest.contains(part));
+            binary || direct
+        }
+        // Имя крейта — одно слово.
+        "Doc-tests" => rest.split_whitespace().count() == 1,
+        _ => false,
+    }
+}
+
+/// Заголовок прогона libtest: `running N test(s)`.
+pub(super) fn run_header(trimmed: &str) -> bool {
+    trimmed
+        .strip_prefix("running ")
+        .and_then(|rest| rest.split_once(' '))
+        .is_some_and(|(count, noun)| {
+            count.parse::<usize>().is_ok() && matches!(noun, "test" | "tests")
+        })
+}
+
+/// Итог самого cargo, а не rustc или теста: на нём оборвано или проиграно целое
+/// действие. Тест эти фразы в свой вывод не печатает.
+pub(super) fn cargo_summary(head: &str) -> bool {
+    let head = head.trim();
+    [
+        "could not compile",
+        "test failed, to rerun",
+        "doctest failed",
+        "could not document",
+        "the build failed",
+    ]
+    .iter()
+    .any(|prefix| head.starts_with(prefix))
+        // «2 targets failed:» — перечень целей, чей провал уже назван выше.
+        || head.ends_with(" targets failed:")
+}
+
+/// Итог cargo, которым родитель сообщает, что бинарник вышел с ошибкой:
+/// после него вывод принадлежит уже не прогону, а тому, что идёт дальше.
+pub(super) fn run_closer(head: &str) -> bool {
+    let head = head.trim();
+    head.starts_with("test failed, to rerun") || head.starts_with("doctest failed")
+}
+
 /// Производный заголовок без кода и спана: каскад компилятора и итоги cargo.
-/// Решение 71: производные сворачиваются счётчиком, счёт ошибок — корневые
-/// причины; заголовок с кодом или спаном всегда корневой.
+/// Решение 71: производные не множат корневые причины — при корне в журнале
+/// сворачиваются счётчиком, без корня сами служат свидетельством провала;
+/// заголовок с кодом или спаном всегда корневой.
 pub(super) fn derivative(is_error: bool, code: &Option<String>, file: &str, head: &str) -> bool {
     if code.is_some() || !file.is_empty() {
         return false;
     }
     let head = head.trim();
     if is_error {
-        [
-            "could not compile",
-            "aborting due to",
-            "test failed, to rerun",
-            "doctest failed",
-        ]
-        .iter()
-        .any(|prefix| head.starts_with(prefix))
+        cargo_summary(head) || head.starts_with("aborting due to")
     } else {
         head.starts_with('`') && head.contains("generated")
     }
@@ -174,6 +322,39 @@ mod tests {
             panic_place("thread 'tests::a' (115) panicked at src/lib.rs:10:9:"),
             Some("src/lib.rs:10:9".to_owned())
         );
+    }
+
+    #[test]
+    fn ansi_sequences_are_stripped() {
+        assert_eq!(
+            strip_ansi(
+                "\u{1b}[1m\u{1b}[91merror[E0308]\u{1b}[0m\u{1b}[1m: mismatched types\u{1b}[0m"
+            ),
+            "error[E0308]: mismatched types"
+        );
+        // Гиперссылка терминала: ссылка срезается, подпись остаётся.
+        assert_eq!(
+            strip_ansi("\u{1b}]8;;https://x.y\u{1b}\\link\u{1b}]8;;\u{1b}\\"),
+            "link"
+        );
+        // Без escape строка не копируется.
+        assert!(matches!(
+            strip_ansi("plain"),
+            std::borrow::Cow::Borrowed("plain")
+        ));
+    }
+
+    #[test]
+    fn a_crash_tail_needs_caused_by_and_the_exit_line() {
+        let crash = [
+            "",
+            "Caused by:",
+            "  process didn't exit successfully: `x` (signal: 6)",
+        ];
+        assert!(crash_follows(&crash));
+        assert!(!crash_follows(&["", "error[E0308]: mismatched types"]));
+        assert!(!crash_follows(&["Caused by:", "  something else"]));
+        assert!(!crash_follows(&[]));
     }
 
     #[test]
@@ -232,5 +413,26 @@ mod tests {
         ));
         assert!(!derivative(true, &none, "src/lib.rs", "could not compile"));
         assert!(!derivative(true, &none, "", "mismatched types"));
+        assert!(derivative(true, &none, "", "2 targets failed:"));
+    }
+
+    #[test]
+    fn cargo_status_and_run_headers_are_recognized() {
+        assert!(cargo_status("Compiling probe v0.1.0 (/tmp/probe)"));
+        assert!(cargo_status("Checking probe v0.1.0"));
+        assert!(cargo_status(
+            "Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.44s"
+        ));
+        assert!(cargo_status(
+            "Running unittests src/lib.rs (target/debug/deps/probe-1af)"
+        ));
+        assert!(cargo_status("Doc-tests probe"));
+        // Обычная речь с теми же словами — не статус cargo.
+        assert!(!cargo_status("Running out of memory"));
+        assert!(!cargo_status("Compiling the report"));
+        assert!(!cargo_status("Finished"));
+        assert!(run_header("running 2 tests"));
+        assert!(run_header("running 1 test"));
+        assert!(!run_header("running late"));
     }
 }
