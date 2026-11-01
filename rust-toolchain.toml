@@ -3,6 +3,6 @@
 # под RUSTC_BOOTSTRAP=1 в шаге калитки. Потребителям крейтов достаточно
 # rust-version из Cargo.toml.
 [toolchain]
-channel = "1.99.0"
+channel = "1.99.1"
 components = ["rustfmt", "clippy"]
 profile = "minimal"

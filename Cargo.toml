@@ -5,7 +5,7 @@ members = ["crates/*", "doc", "examples/demo-doc", "examples/demo-product"]
 [workspace.package]
 version = "1.0.0"
 edition = "2021"
-rust-version = "1.99"
+rust-version = "1.99.1"
 # Лицензия и публичный адрес — решение 17.
 license = "Apache-2.0"
 repository = "https://github.com/anishukserg/dacc"

@@ -570,6 +570,21 @@ around the block is yours.
   bad --since is refused with the code since-invalid and a fix line, --since
   without a value with flag-needs-value; without --since the numbers are those
   of before
+- `the minimum supported Rust version is 1.99.1`: build with Rust 1.99.1 or
+  newer: rust-version of the DACC crates is raised from 1.99 to the patch
+  release 1.99.1 as a project decision, the code itself uses nothing that 1.99.1
+  added; cargo refuses to build a crate whose rust-version is above the active
+  rustc, so a consumer on 1.99.0 installs 1.99.1 (rustup toolchain install
+  1.99.1) or builds at their own risk with --ignore-rust-version; inside the
+  DACC repository rust-toolchain.toml pins the same 1.99.1 (with the rustfmt and
+  clippy components), and because the gate's minimum-version tier reads
+  rust-version, one toolchain now serves development, the minimum tier and the
+  probe project of the full-gate tests, so running the suite needs no older
+  toolchain than the one the project pins; a project that uses DACC sets
+  rust-version = "1.99.1" in its workspace Cargo.toml, because the gate's
+  minimum-version tier checks the project on its own rust-version and refuses it
+  on 1.99.0 once a DACC crate requires 1.99.1, and sets channel = "1.99.1" in
+  its rust-toolchain.toml and in the toolchain of its CI job
 - `a rule! record can forbid numbered part files: dacc_rules::Measure has a new
   variant NoNumberedParts with no parameters (the measure in dacc.rules is
   no-numbered-parts, with an empty parameter field), judged by check_crate!()
