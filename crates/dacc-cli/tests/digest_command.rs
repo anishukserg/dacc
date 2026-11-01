@@ -348,6 +348,59 @@ fn a_message_without_rendered_reads_its_message_field() {
     );
 }
 
+/// Инвариант RFC-0004 «digest всегда называет путь к полному журналу и точное
+/// число подавленных сообщений» исполняется (работа w-digest-invariant): формы
+/// журналов с заранее построенными числами — чистый, с ошибкой, текстовый с
+/// каскадом, каталог, JSON. Новая ветка вердикта, которая напечатала бы digest
+/// без строки `source:` или с округлённым числом, краснит этот тест.
+#[dacc_derive::doc_anchor(id = "digest-source-and-suppressed-enforced")]
+#[test]
+fn every_digest_names_its_source_and_the_exact_suppressed_count() {
+    let repo = TempRepo::new("digest-invariant");
+    // Три строки-артефакта: все свёрнуты.
+    let artifacts = format!("{ARTIFACT_LINE}\n{ARTIFACT_LINE}\n{ARTIFACT_LINE}\n");
+    // Ошибка (не свёрнута) и две строки-артефакта: свёрнуты две из трёх.
+    let one_error = format!("{ERROR_LINE}\n{ARTIFACT_LINE}\n{ARTIFACT_LINE}\n");
+    // Текстовый журнал: заголовок со спаном — одна ошибка; итог cargo — её
+    // производная, строка «For more information…» не распознана: свёрнуты две
+    // из четырёх.
+    let text = "error[E0308]: mismatched types\n --> src/lib.rs:5:18\n\
+                error: aborting due to 1 previous error\n\
+                For more information about this error, try `rustc --explain E0308`.\n";
+    repo.write("clean.log", &artifacts);
+    repo.write("error.log", &one_error);
+    repo.write("text.log", text);
+    repo.write("reports/01.log", &artifacts);
+    repo.write("reports/02.log", &one_error);
+    let cases = [
+        ("clean.log", 0, "suppressed 3 of 3 lines in 1 file"),
+        ("error.log", 1, "suppressed 2 of 3 lines in 1 file"),
+        ("text.log", 1, "suppressed 2 of 4 lines in 1 file"),
+        ("reports", 1, "suppressed 5 of 6 lines in 2 files"),
+    ];
+    for (path, code, summary) in cases {
+        let run = repo.tool(&["digest", path]);
+        assert_eq!(run.code, code, "{path}: {}", run.output());
+        assert!(
+            run.stdout.contains(summary),
+            "{path}: нет «{summary}»\n{}",
+            run.output()
+        );
+        assert!(
+            run.stdout.contains(&format!("source: {path}")),
+            "{path}: нет строки source:\n{}",
+            run.output()
+        );
+    }
+    // Машинная форма несёт те же поля: источник, число строк и подавленное.
+    let run = repo.tool(&["digest", "error.log", "--format", "json"]);
+    let digest = parse(run.stdout.lines().last().unwrap_or_default());
+    let digest = digest.get("data").get("digest");
+    assert_eq!(digest.get("source").text(), "error.log");
+    assert_eq!(digest.get("lines").number(), Some(3));
+    assert_eq!(digest.get("suppressed").number(), Some(2));
+}
+
 /// Json-помощник: флаг и число.
 impl Json {
     fn flag(&self) -> bool {

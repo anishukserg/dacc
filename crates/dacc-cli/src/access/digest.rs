@@ -211,6 +211,7 @@ fn context_lines(text: &str) -> Vec<&str> {
 }
 
 /// Перечень для человека: различное — по строке, счётчики — итогом.
+#[dacc_derive::doc_anchor(id = "digest-names-source-and-suppressed")]
 fn print(digest: &Digest, files: &[PathBuf], source: &str, unread: &[String]) {
     for msg in &digest.errors {
         print_msg("error", msg);
@@ -296,6 +297,7 @@ struct Data<'a> {
 }
 
 impl Data<'_> {
+    #[dacc_derive::doc_anchor(id = "digest-json-names-source-and-suppressed")]
     fn json(&self) -> String {
         let string = crate::format::string;
         let msgs = |list: &[digest_parse::Msg]| {
