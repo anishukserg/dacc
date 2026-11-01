@@ -174,6 +174,7 @@ mod inventory;
 mod inventory_tests;
 mod judge;
 mod lexer;
+mod live;
 mod loosen;
 #[cfg(test)]
 mod loosen_tests;

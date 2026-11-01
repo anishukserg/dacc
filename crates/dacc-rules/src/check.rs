@@ -1,6 +1,7 @@
 //! Проверка крейта и строгий двусторонний храповик (§5).
 
 use crate::judge::Judge;
+use crate::live;
 use crate::measure::{MeasureBuf, MeasureOf};
 use crate::project::{AllowEntry, Rule};
 use crate::reach::Reach;
@@ -11,8 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-/// Вердикт проверки крейта.
+/// Вердикт проверки крейта. Поля прибавляются (`scope_files`, `pattern_files`), поэтому вердикт
+/// собирает только `check_crate` и `check_member`, а читают его по полям.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Verdict {
     /// Ошибки `<путь от крейта>: <правило>: <что> — <действие>`, отсортированные, без повторов.
     pub errors: Vec<String>,
@@ -25,6 +28,13 @@ pub struct Verdict {
     /// видит один крейт и этого не знает, калитка суммирует по членам и отказывает. Правила без
     /// области и членов и негодные в счёт не входят.
     pub scope_files: BTreeMap<String, usize>,
+    /// Для каждого правила с областью или тестовыми путями — сколько файлов крейта выбирает каждый
+    /// элемент: ключ `scope:<шаблон>` (включающий — среди сканируемых файлов), `scope:!<шаблон>`
+    /// (исключение — среди файлов крейта, которые выбирают включающие шаблоны области и которые оно
+    /// убирает) или `tests:<шаблон>`.
+    /// Ноль у члена, в котором правило не действует. Шаблон с нулём во всех членах — мёртвый:
+    /// калитка суммирует по членам и отказывает, называя его (работа w-scope-glob-empty).
+    pub pattern_files: BTreeMap<String, BTreeMap<String, usize>>,
 }
 
 impl Verdict {
@@ -152,6 +162,7 @@ pub fn check_member(
     }
     let scanned: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
     let mut scope_files = BTreeMap::new();
+    let mut pattern_files = BTreeMap::new();
     for (index, rule) in rules.iter().enumerate() {
         // Граф рабочего пространства судит скан реестра по снимку, а не крейт, который видит
         // только себя; записи долга такого правила называют манифесты членов, а не файлы крейта.
@@ -174,6 +185,20 @@ pub fn check_member(
                     rule.id
                 ));
             }
+        }
+        // Живость каждого шаблона области и тестового пути правила (w-scope-glob-empty).
+        if rule.scope_globs().is_some() || !rule.tests.is_empty() {
+            let all: Vec<&str> = paths.iter().map(String::as_str).collect();
+            let seen: Vec<&str> = sources
+                .iter()
+                .filter(|s| s.hits[index].is_some())
+                .map(|s| s.rel.as_str())
+                .collect();
+            let globs = rule.scope_globs().unwrap_or_default();
+            pattern_files.insert(
+                rule.id.clone(),
+                live::pattern_files(&globs, &rule.tests, &all, &seen, reach.applies()),
+            );
         }
         let found = violations(index, rule, judge, &sources);
         let entries: Vec<&AllowEntry> = allow.iter().filter(|e| e.rule == rule.id).collect();
@@ -219,6 +244,7 @@ pub fn check_member(
         errors,
         files: paths.len(),
         scope_files,
+        pattern_files,
     }
 }
 

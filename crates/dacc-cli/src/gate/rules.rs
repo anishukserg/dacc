@@ -32,7 +32,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 mod scope;
-use scope::{empty_scopes, EmptyScope};
+use scope::{empty_patterns, empty_scopes, EmptyScope};
 
 /// Файл проекции правил в корне дерева.
 const RULES_FILE: &str = "dacc.rules";
@@ -275,7 +275,7 @@ impl Judgement {
             },
             _ => Fail {
                 step: format!(
-                    "rules: {count} violations in the tree, among them a rule scope that matches no file — see the list above"
+                    "rules: {count} violations in the tree, among them a rule scope, pattern or test path that matches no file — see the list above"
                 ),
                 refusal: code::RULE_SCOPE_EMPTY,
                 exit_code: 1,
@@ -296,12 +296,19 @@ fn judge(
 ) -> Result<Judgement, Fail> {
     let mut out = Vec::new();
     let mut scanned: BTreeMap<String, usize> = BTreeMap::new();
+    let mut patterns: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
     for member in members {
         let dir = tree.join(&member.dir);
         let allow = allow(&dir, &member.name)?;
         let verdict = check(member, &dir, rules, &allow);
         for (rule, files) in verdict.scope_files {
             *scanned.entry(rule).or_default() += files;
+        }
+        for (rule, counts) in verdict.pattern_files {
+            let sum = patterns.entry(rule).or_default();
+            for (pattern, files) in counts {
+                *sum.entry(pattern).or_default() += files;
+            }
         }
         let mut lines = verdict.errors;
         let ident = member.name.replace('-', "_");
@@ -314,7 +321,11 @@ fn judge(
     }
     Ok(Judgement {
         members: out,
-        empty: empty_scopes(rules, &scanned),
+        empty: [
+            empty_scopes(rules, &scanned),
+            empty_patterns(rules, &scanned, &patterns),
+        ]
+        .concat(),
         graph: rules.iter().filter(|rule| rule.measure.is_graph()).count(),
     })
 }

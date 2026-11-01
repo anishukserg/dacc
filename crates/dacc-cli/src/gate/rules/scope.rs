@@ -11,7 +11,7 @@
 //! есть только у `alpha`, не выбирает ничего.
 
 use dacc_rules::Rule;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Правило, чьи члены и область ничего не выбирают во всём рабочем пространстве.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,19 +22,26 @@ pub(super) struct EmptyScope {
     what: String,
     /// Правило называет члены: исправление называет и их.
     members: bool,
+    /// Что шаблон выбирает, когда мёртв: «the rule scans» (включающий шаблон области), «the scope
+    /// selects» (исключение) или «the crate has» (тестовый путь).
+    target: &'static str,
+    /// Исправление, когда мёртв один шаблон, а не вся область.
+    pattern: bool,
 }
 
 impl EmptyScope {
     /// Строка перечня нарушений: правило, охват и действие.
     pub(super) fn line(&self) -> String {
-        let action = if self.members {
+        let action = if self.pattern {
+            "correct the pattern or remove it"
+        } else if self.members {
             "correct the members or the scope, or remove the rule"
         } else {
             "correct the scope or remove the rule"
         };
         format!(
-            "{}: {} matches no file the rule scans in any member — {action}",
-            self.rule, self.what
+            "{}: {} matches no file {} in any member — {action}",
+            self.rule, self.what, self.target
         )
     }
 
@@ -42,8 +49,8 @@ impl EmptyScope {
     /// охват (`hint::rule_scope_empty`).
     pub(super) fn reason(&self) -> String {
         format!(
-            "rules: {} of the rule {} matches no file the rule scans in any member",
-            self.what, self.rule
+            "rules: {} of the rule {} matches no file {} in any member",
+            self.what, self.rule, self.target
         )
     }
 }
@@ -82,9 +89,63 @@ pub(super) fn empty_scopes(rules: &[Rule], scanned: &BTreeMap<String, usize>) ->
                 rule: rule.id.clone(),
                 what,
                 members: members.is_some(),
+                target: "the rule scans",
+                pattern: false,
             })
         })
         .collect()
+}
+
+/// Шаблоны области и тестовые пути правил, которые не выбирают ни одного файла ни в одном члене,
+/// хотя правило в целом что-то сканирует (работа w-scope-glob-empty): мёртвый шаблон рядом с
+/// живыми молча сужает проверку — опечатка, переименованный каталог, пропавший закреплённый файл.
+/// Исключение, которое ничего не исключает, — тот же отказ. `patterns` — счёт каждого шаблона по
+/// членам, сложенный по членам. Правило, пустое целиком, называет `empty_scopes`, и повторять его
+/// по шаблонам незачем. Порядок — порядок правил, внутри правила область, затем тестовые пути.
+pub(super) fn empty_patterns(
+    rules: &[Rule],
+    scanned: &BTreeMap<String, usize>,
+    patterns: &BTreeMap<String, BTreeMap<String, usize>>,
+) -> Vec<EmptyScope> {
+    let mut out = Vec::new();
+    for rule in rules {
+        let globs = rule.scope_globs();
+        let whole_empty = scanned.get(&rule.id).copied().unwrap_or(0) == 0
+            && (globs.is_some() || !rule.members.is_empty());
+        if whole_empty {
+            continue;
+        }
+        let counts = patterns.get(&rule.id);
+        // Шаблон, записанный в правиле дважды, мёртв один раз: строка перечня и счёт нарушений
+        // называют его единожды.
+        let mut named: BTreeSet<String> = BTreeSet::new();
+        let mut dead = |key: String| {
+            counts.and_then(|c| c.get(&key)).copied().unwrap_or(0) == 0 && named.insert(key)
+        };
+        let mut push = |what: String, target: &'static str| {
+            out.push(EmptyScope {
+                rule: rule.id.clone(),
+                what,
+                members: false,
+                target,
+                pattern: true,
+            });
+        };
+        for text in globs.unwrap_or_default() {
+            if dead(format!("scope:{text}")) {
+                match text.strip_prefix('!') {
+                    Some(_) => push(format!("the exclusion `{text}`"), "the scope selects"),
+                    None => push(format!("the scope pattern `{text}`"), "the rule scans"),
+                }
+            }
+        }
+        for text in &rule.tests {
+            if dead(format!("tests:{text}")) {
+                push(format!("the test path `{text}`"), "the crate has");
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -237,5 +298,108 @@ mod tests {
             empty[1].reason(),
             "rules: the members `beta` and the scope `src/query/**` of the rule r-both matches no file the rule scans in any member"
         );
+    }
+
+    fn counts(rule: &str, items: &[(&str, usize)]) -> BTreeMap<String, BTreeMap<String, usize>> {
+        BTreeMap::from([(
+            rule.to_owned(),
+            items.iter().map(|(k, n)| ((*k).to_owned(), *n)).collect(),
+        )])
+    }
+
+    #[test]
+    fn a_dead_pattern_of_a_live_rule_is_named_by_kind() {
+        let rules = [pattern_rule(
+            "r-env",
+            &["src/**", "src/ghost/**", "!src/gen/**"],
+        )];
+        let scanned = BTreeMap::from([("r-env".to_owned(), 3)]);
+        let patterns = counts(
+            "r-env",
+            &[
+                ("scope:src/**", 3),
+                ("scope:src/ghost/**", 0),
+                ("scope:!src/gen/**", 0),
+            ],
+        );
+        let dead = empty_patterns(&rules, &scanned, &patterns);
+        let lines: Vec<String> = dead.iter().map(EmptyScope::line).collect();
+        assert_eq!(
+            lines,
+            [
+                "r-env: the scope pattern `src/ghost/**` matches no file the rule scans in any member — correct the pattern or remove it",
+                "r-env: the exclusion `!src/gen/**` matches no file the scope selects in any member — correct the pattern or remove it",
+            ]
+        );
+        assert_eq!(
+            dead[0].reason(),
+            "rules: the scope pattern `src/ghost/**` of the rule r-env matches no file the rule scans in any member"
+        );
+    }
+
+    #[test]
+    fn a_rule_dead_as_a_whole_is_left_to_the_scope_check() {
+        let rules = [pattern_rule("r-env", &["src/a/**", "src/b/**"])];
+        let scanned = BTreeMap::from([("r-env".to_owned(), 0)]);
+        let patterns = counts("r-env", &[("scope:src/a/**", 0), ("scope:src/b/**", 0)]);
+        assert!(empty_patterns(&rules, &scanned, &patterns).is_empty());
+        assert_eq!(empty_scopes(&rules, &scanned).len(), 1);
+    }
+
+    #[test]
+    fn a_live_scope_and_a_dead_test_path_are_told_apart() {
+        let mut rule = pattern_rule("r-env", &["src/**"]);
+        rule.tests = vec!["tests_*.rs".to_owned(), "tests/**".to_owned()];
+        let scanned = BTreeMap::from([("r-env".to_owned(), 2)]);
+        let patterns = counts(
+            "r-env",
+            &[
+                ("scope:src/**", 2),
+                ("tests:tests_*.rs", 0),
+                ("tests:tests/**", 1),
+            ],
+        );
+        let dead = empty_patterns(&[rule], &scanned, &patterns);
+        let lines: Vec<String> = dead.iter().map(EmptyScope::line).collect();
+        assert_eq!(
+            lines,
+            ["r-env: the test path `tests_*.rs` matches no file the crate has in any member — correct the pattern or remove it"]
+        );
+    }
+
+    /// Шаблон, записанный дважды, мёртв один раз; живой дважды записанный не мёртв.
+    #[test]
+    fn a_pattern_written_twice_is_dead_once() {
+        let mut rule = pattern_rule(
+            "r-env",
+            &["src/**", "src/ghost/**", "src/ghost/**", "src/**"],
+        );
+        rule.tests = vec!["tests_*.rs".to_owned(), "tests_*.rs".to_owned()];
+        let scanned = BTreeMap::from([("r-env".to_owned(), 2)]);
+        let patterns = counts(
+            "r-env",
+            &[
+                ("scope:src/**", 2),
+                ("scope:src/ghost/**", 0),
+                ("tests:tests_*.rs", 0),
+            ],
+        );
+        let dead = empty_patterns(&[rule], &scanned, &patterns);
+        let lines: Vec<String> = dead.iter().map(EmptyScope::line).collect();
+        assert_eq!(
+            lines,
+            [
+                "r-env: the scope pattern `src/ghost/**` matches no file the rule scans in any member — correct the pattern or remove it",
+                "r-env: the test path `tests_*.rs` matches no file the crate has in any member — correct the pattern or remove it",
+            ]
+        );
+    }
+
+    #[test]
+    fn all_live_patterns_give_nothing() {
+        let rules = [pattern_rule("r-env", &["src/**", "!src/gen/**"])];
+        let scanned = BTreeMap::from([("r-env".to_owned(), 5)]);
+        let patterns = counts("r-env", &[("scope:src/**", 5), ("scope:!src/gen/**", 1)]);
+        assert!(empty_patterns(&rules, &scanned, &patterns).is_empty());
     }
 }

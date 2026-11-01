@@ -281,12 +281,17 @@ fn packaged_marker(reason: &str) -> Option<String> {
 
 /// Исправление отказа о пустом охвате: правило и охват берутся из текста «rules: the scope <шаблоны>
 /// of the rule <правило> matches no file …» (у правила с членами — «the members <имена> and the scope
-/// <шаблоны>»); когда нарушений несколько, текст их не называет, и исправление отсылает к перечню
-/// выше.
+/// <шаблоны>»). Мёртвый шаблон («the scope pattern», «the exclusion», «the test path») правило не
+/// снимает: исправление повторяет, что именно он не выбирает («the rule scans», «the scope selects»,
+/// «the crate has»), и советует поправить или убрать шаблон. Когда нарушений несколько, текст их не
+/// называет, и исправление отсылает к перечню выше.
 fn rule_scope_empty(reason: &str) -> Option<String> {
     const PREFIX: &str = "rules: the ";
     const RULE: &str = " of the rule ";
-    const GENERAL: &str = "correct the scope of each rule the list above names, or remove the rule";
+    const NO_FILE: &str = " matches no file ";
+    const PATTERNS: [&str; 3] = ["the scope pattern ", "the exclusion ", "the test path "];
+    const GENERAL: &str =
+        "correct each scope, pattern or test path the list above names, or remove it";
     let Some(start) = reason.find(PREFIX) else {
         return Some(GENERAL.to_owned());
     };
@@ -295,6 +300,13 @@ fn rule_scope_empty(reason: &str) -> Option<String> {
         return Some(GENERAL.to_owned());
     };
     let rule = word_after(after, RULE)?;
+    if PATTERNS.iter().any(|kind| reach.starts_with(kind)) {
+        let (_, tail) = after.split_once(NO_FILE)?;
+        let target = tail.split(" in any member").next()?;
+        return Some(format!(
+            "{reach} of {rule} matches no file {target}: correct the pattern or remove it"
+        ));
+    }
     Some(format!(
         "{reach} of {rule} matches no file: correct it or remove the rule"
     ))
@@ -460,7 +472,34 @@ mod tests {
                 "rules: 3 violations in the tree, among them a rule scope that matches no file — see the list above"
             )
             .as_deref(),
-            Some("correct the scope of each rule the list above names, or remove the rule")
+            Some("correct each scope, pattern or test path the list above names, or remove it")
         );
+    }
+
+    /// Мёртвый шаблон называет, что он не выбирает, и не советует снять правило: исключение не
+    /// «не выбирает файл», а ничего не исключает, тестовый путь не называет файла крейта.
+    #[test]
+    fn a_dead_pattern_fix_names_what_it_selects_and_keeps_the_rule() {
+        for (reach, target, expected) in [
+            (
+                "the scope pattern `src/ghost/**`",
+                "the rule scans",
+                "the scope pattern `src/ghost/**` of r-env matches no file the rule scans: correct the pattern or remove it",
+            ),
+            (
+                "the exclusion `!benches/**`",
+                "the scope selects",
+                "the exclusion `!benches/**` of r-env matches no file the scope selects: correct the pattern or remove it",
+            ),
+            (
+                "the test path `tests_*.rs`",
+                "the crate has",
+                "the test path `tests_*.rs` of r-env matches no file the crate has: correct the pattern or remove it",
+            ),
+        ] {
+            let reason =
+                format!("rules: {reach} of the rule r-env matches no file {target} in any member");
+            assert_eq!(fix(code::RULE_SCOPE_EMPTY, &reason).as_deref(), Some(expected));
+        }
     }
 }

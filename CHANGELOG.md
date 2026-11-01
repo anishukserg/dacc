@@ -1079,6 +1079,32 @@ around the block is yours.
   AGENTS.md is stale until cargo dacc emit all writes the new line (cargo dacc
   commit and work done regenerate it themselves, and until then the gate step
   directives and cargo dacc status name the file as stale with that fix)
+- `the gate refuses a rule whose scope pattern, exclusion or test path selects
+  no file in any member, and names the pattern`: a rule with several scope
+  patterns used to pass while one of them selected nothing, as long as another
+  selected something, so a renamed directory or a vanished pinned file silently
+  narrowed the check; now each include pattern of the scope (the scope of the
+  measure or of the rule), each exclusion (!pattern) and each test path (tests)
+  must select at least one file, summed over the members, or the step rules
+  refuses with rule-scope-empty and names the pattern and the rule: an include
+  pattern counts the files the rule really scans (production_only drops test
+  files, an exclusion removes files), an exclusion counts the files the include
+  patterns of the scope select and it removes (other exclusions do not count, so
+  an exclusion nested in a wider one stays live), a test path counts the files
+  it names, whether or not the scope reaches them; a pattern written twice is
+  named once; correct the pattern or remove it, and note the price: removing a
+  dead exclusion or a dead test path makes the rule stricter and costs nothing,
+  but removing or rewriting a dead include pattern narrows or changes the scope
+  although no scanned file changes, so that commit needs a Dacc-Loosen trailer
+  (scope narrowed, scope changed); a scope that is dead as a whole is still one
+  line, not one line per pattern; a project whose rules carry a dead pattern
+  fails the gate after this upgrade, run cargo dacc rules to see them all;
+  dacc_rules::Verdict, the result of check_crate and check_member, gains the
+  field pattern_files (rule, then pattern as scope:<glob>, scope:!<glob> or
+  tests:<glob>, then files) and becomes #[non_exhaustive], as Rule did in this
+  release: only the two functions build a Verdict, and code outside the crate
+  reads its fields, so a struct literal or a pattern without .. no longer
+  compiles, and the next field will not break anyone again
 - `doc/workspace.tsv names the kind of every dependency: the deps= field lists
   the dependencies on members of the same workspace as <name>:<kind>, kind is
   normal, build or dev (for example deps=dacc-core:normal,dacc-journal:dev); a

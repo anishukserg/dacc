@@ -252,7 +252,7 @@ fn another_violation_does_not_hide_an_empty_scope() {
     );
     assert!(
         run.stdout.contains(
-            "fix: correct the scope of each rule the list above names, or remove the rule\n"
+            "fix: correct each scope, pattern or test path the list above names, or remove it\n"
         ),
         "{}",
         run.output()
