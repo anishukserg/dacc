@@ -144,7 +144,7 @@ mod tree;
 mod verdict;
 
 use self::args::Args;
-use self::runner::{run_logged, show_failure};
+use self::runner::show_failure;
 use self::tree::{relative, walk};
 use self::verdict::{fail, start_fail};
 use crate::code;
@@ -156,8 +156,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(crate) use self::export_lock::ExportLock;
-pub(crate) use self::runner::tree_command;
 pub use self::runner::{cargo_command, installed, read_lossy};
+pub(crate) use self::runner::{run_logged, tree_command};
 pub use self::tree::read_external_names;
 pub(crate) use self::verdict::Fail;
 pub use self::verdict::Verdict;

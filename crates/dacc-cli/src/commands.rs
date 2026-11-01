@@ -286,6 +286,17 @@ pub(crate) const COMMANDS: &[Command] = &[
     ),
     outcome_of(
         command(
+            "run",
+            "<test|clippy|check|build|doc> [cargo args] [--format json]",
+            false,
+            Cost::Gate,
+            "run cargo once, without a shell, with --message-format=json right after the verb: the full output goes to a log in the build directory (dacc-run/, twenty kept) whose path is printed first (on stderr with --format json), the answer is the digest of the gate's failure display and the log path, and a test run that ran no test says so (no test ran); the verdict RUN OK or RUN FAILED follows cargo's own exit code (0, 1 on failure or a signal), exit 2 refuses a verb outside the closed list and the arguments --config, -Z, --message-format, --fix and --open before the first --; arguments after -- reach the test binary as they are; works in any cargo tree, writes nothing to the registry or the journal, and is no proof for a landing",
+            access::run_run,
+        ),
+        &[],
+    ),
+    outcome_of(
+        command(
             "hook",
             "pre-commit | commit-msg <message> | pre-push <remote> <url>",
             false,

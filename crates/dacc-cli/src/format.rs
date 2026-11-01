@@ -31,12 +31,17 @@ pub fn parse(value: &str) -> Result<Format, String> {
     }
 }
 
-/// Формат из аргументов: `--format json|text` в любом месте. Для негодного
-/// значения или отсутствия — `Text`: ошибку самого флага печатает разборщик
-/// аргументов команды, а она обязана остаться человекочитаемой.
+/// Формат из аргументов: `--format json|text` в любом месте до первого `--`.
+/// Всё после `--` — не флаги команды: пути `commit` и аргументы тестового бинаря
+/// `run`, у которого свой `--format`. Для негодного значения или отсутствия —
+/// `Text`: ошибку самого флага печатает разборщик аргументов команды, а она
+/// обязана остаться человекочитаемой.
 pub fn scan(args: &[OsString]) -> Format {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
+        if arg.to_str() == Some("--") {
+            break;
+        }
         if arg.to_str() == Some("--format") {
             if let Some(format) = iter
                 .next()
@@ -93,6 +98,23 @@ mod tests {
         // Негодное значение флага — Text: ошибку печатает разборщик команды.
         assert_eq!(scan(&args(&["--format", "yaml"])), Format::Text);
         assert_eq!(scan(&args(&["--format", "xml"])), Format::Xml);
+    }
+
+    /// После `--` флаги — не команды: `--format json` там принадлежит тестовому
+    /// бинарю или пути.
+    #[test]
+    fn scan_stops_at_the_double_dash() {
+        let args = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
+        assert_eq!(
+            scan(&args(&["test", "--", "--format", "json"])),
+            Format::Text
+        );
+        assert_eq!(
+            scan(&args(&[
+                "test", "--format", "json", "--", "--format", "text"
+            ])),
+            Format::Json
+        );
     }
 
     #[test]

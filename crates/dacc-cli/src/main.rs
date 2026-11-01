@@ -130,7 +130,12 @@ fn unknown_command(name: &str, rest: &[OsString]) -> u8 {
 /// режиме остаётся стандартный вывод паники.
 fn install_failure_report() {
     let args: Vec<OsString> = std::env::args_os().collect();
-    let json = args
+    // Флаги команды кончаются на первом `--`: дальше пути и аргументы cargo.
+    let head = args
+        .iter()
+        .position(|arg| arg == "--")
+        .unwrap_or(args.len());
+    let json = args[..head]
         .windows(2)
         .any(|pair| pair[0] == "--format" && pair[1] == "json");
     if !json {

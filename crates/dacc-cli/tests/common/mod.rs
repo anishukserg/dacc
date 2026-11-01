@@ -14,6 +14,7 @@
 // Каждый файл сценариев пользуется своей частью помощников.
 #![allow(dead_code)]
 
+pub mod fake_cargo;
 pub mod json;
 pub mod records;
 
@@ -228,6 +229,22 @@ impl Drop for TempRepo {
             let _ = fs::remove_dir_all(&self.case);
         }
     }
+}
+
+/// Инструмент в каталоге `dir` с явным окружением: `env` добавляет переменные
+/// ребёнку, а CARGO_TARGET_DIR родителя снят — каталог сборки пробы выбирает
+/// проект, а не среда, в которой идёт сам прогон тестов (мутации гоняются с
+/// заданным CARGO_TARGET_DIR). Каталог не обязан быть репозиторием.
+pub fn tool_at(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Run {
+    let output = clean(BIN)
+        .env_remove("CARGO_TARGET_DIR")
+        .envs(env.iter().copied())
+        .current_dir(dir)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .expect("инструмент не запустился");
+    Run::from(output)
 }
 
 /// Версия Rust проекта-пробы: её минимальная версия и закреплённый тулчейн.

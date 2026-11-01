@@ -96,7 +96,7 @@ impl Gate {
 }
 
 /// Запускает команду с выводом в журнал `log`.
-pub(super) fn run_logged(command: &mut Command, log: &Path) -> Result<ExitStatus, Fail> {
+pub(crate) fn run_logged(command: &mut Command, log: &Path) -> Result<ExitStatus, Fail> {
     let not_opened =
         |error: std::io::Error| start_fail(format!("log {} not opened: {error}", log.display()));
     let out = File::create(log).map_err(not_opened)?;

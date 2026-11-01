@@ -27,6 +27,10 @@ mod place;
 mod registry;
 mod report;
 mod rules;
+mod run;
+mod run_args;
+mod run_log;
+mod run_report;
 mod status;
 mod summary;
 
@@ -115,6 +119,26 @@ pub fn run_digest(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), digest::run(args))
 }
 
+/// `cargo dacc run <test|clippy|check|build|doc> [аргументы cargo] [--format json]`
+/// — запуск cargo одним вызовом (решение 73): полный журнал в каталоге сборки,
+/// digest тем же кодом, что у отказа калитки, и путь к журналу. Код выхода
+/// решает cargo; вердикт — `RUN OK`, `RUN FAILED` либо `RUN REFUSED`.
+pub fn run_run(args: &[OsString]) -> u8 {
+    let format = peek_format(args);
+    match run::run(args) {
+        // Отказ запуска в тексте тоже кончается строкой `RUN …`, а не `WORK …`.
+        Err(refusal) if format != Format::Json => {
+            crate::outcome::refused(refusal.code(), refusal.reason());
+            print!(
+                "{}",
+                crate::render::Report::new("RUN REFUSED", refusal.code(), refusal.reason()).text()
+            );
+            refusal.exit_code()
+        }
+        outcome => finish_json(format, outcome),
+    }
+}
+
 /// `cargo dacc board [--format json]` — что в работе прямо сейчас.
 pub fn run_board(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), report::board(args))
@@ -146,6 +170,9 @@ fn peek_format(args: &[OsString]) -> Format {
     let mut format = Format::Text;
     let mut words = args.iter();
     while let Some(flag) = words.next() {
+        if flag.to_string_lossy() == "--" {
+            break;
+        }
         if flag.to_string_lossy() == "--format" {
             if let Some(value) = words.next() {
                 if let Ok(parsed) = format::parse(&value.to_string_lossy()) {

@@ -55,6 +55,11 @@ this file is fresh. Do not edit it by hand — the generator is the source.
   place, passed by count; the source line and the suppressed count are
   always named; exit 1 when the log names errors or failed tests, exit 2
   when a non-empty log holds no recognized structure.
+- `cargo dacc run <test|clippy|check|build|doc> [cargo args] [--format json]`
+  — cargo in one call: the first line names the log, the full log is kept
+  in the build directory, and the answer is the digest and the log path;
+  do not run cargo through tail and grep. Cargo decides the exit code: 0
+  on success, 1 on failure, 2 on refusal.
 - A review reads a pinned tree, not a dangling commit: `cargo dacc review
   snapshot <w-slug>` commits the working tree on top of HEAD without
   touching the index and holds it under `refs/dacc/reviewed/<w-slug>`;

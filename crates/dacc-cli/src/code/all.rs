@@ -351,6 +351,23 @@ pub const ALL: &[(&str, &str)] = &[
         LOOSENING_UNSTATED,
         "message: the commit loosens the ratchet without a Dacc-Loosen reason",
     ),
+    (
+        RUN_VERB_REFUSED,
+        "run: the verb is not in the closed list of cargo verbs the runner starts",
+    ),
+    (
+        RUN_ARG_REFUSED,
+        "run: an argument changes what cargo executes, rewrites the tree or how its output reads (--config, -Z, --message-format, --fix, --open)",
+    ),
+    (
+        RUN_NO_CARGO_TREE,
+        "run: cargo metadata names no target directory, so no log can be kept",
+    ),
+    (
+        RUN_NOT_STARTED,
+        "run: the log cannot be opened or cargo cannot be started",
+    ),
+    (RUN_FAILED, "run: cargo ended with a failure"),
     (STEP_FAILED, "gate: a step failed"),
     (
         JOURNAL_EXECUTOR,

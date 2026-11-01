@@ -9,6 +9,7 @@ cargo dacc msg-check [--form-only] <message> | --range <range>
 cargo dacc gate [--repo <directory>] [--journal-only] [<tree>]
 cargo dacc rules [--format json]
 cargo dacc digest <file|directory> [--format json]
+cargo dacc run <test|clippy|check|build|doc> [cargo args] [--format json]
 cargo dacc hook pre-commit | commit-msg <message> | pre-push <remote> <url>
 cargo dacc hooks install [--force]
 cargo dacc work start | land | drop | state …
@@ -59,6 +60,34 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   test started with inherited stdio (a child cargo and its own run), which means a
   foreign process writing into the same log during a run is not judged. ANSI colours, progress-bar
   repaints and CI time prefixes are stripped before parsing. Works in any cargo tree, with no registry.
+- **The runner**: `cargo dacc run <test|clippy|check|build|doc> [cargo args]` starts
+  cargo in one call, without a shell, with `--message-format=json` right after the verb,
+  so `cargo dacc run clippy --all-targets -- -D warnings` reaches clippy as written.
+  The full output (stdout and stderr) goes to `<target directory>/dacc-run/<verb>-<ms>-<pid>.log`
+  — the target directory is named by `cargo metadata`, so a project's `build.target-dir`
+  and the `CARGO_TARGET_DIR` of the environment are honoured — and the directory keeps the
+  twenty newest logs of that name form. The first line is `log: <path>`, printed before cargo
+  starts, so a run killed by a client timeout or sent to the background still has a named
+  log (with `--format json` that line goes to stderr and the last line of stdout stays the
+  outcome). The answer is the digest of a failed gate step, the `source:` line with the log
+  path, the passed and ignored counts for `test` only, and the verdict `RUN OK <verb>` or
+  `RUN FAILED <verb> (cargo code N)`. A test run in which no test ran (`--no-run`, a filter
+  that matches nothing, `-- --list`) prints `no test ran` instead of the counts, and
+  `data.tests_ran` of the JSON says the same; the exit code stays cargo's. When cargo failed
+  and the digest names nothing (a manifest error, an argument cargo does not know) the
+  last lines of the log are shown. Cargo decides the exit code: 0 on success, 1 on a failure
+  or a death by a signal, 2 on a refusal. A verb outside the list, and the arguments
+  `--config`, `-Z`, `--message-format`, `--fix` (it rewrites the sources of the tree) and
+  `--open` (it starts a browser) before the first `--`, are refused with a code; what follows
+  `--` reaches the test binary or clippy as written. With `--format json` the last line
+  is a `dacc-outcome` whose `data` holds `verb`, `cargo_code`, `log`, `tests_ran` (the `test`
+  verb only) and the same `dacc-digest` object. It works in any cargo tree with no registry
+  and no git, writes nothing to the registry or the journal, and is no proof for a landing:
+  the gate stays the gate. The boundaries are named: permission for the `cargo dacc run`
+  prefix is no stronger than permission for `cargo test` — a run executes the code of the
+  tree; and inside the DACC tree itself the alias builds the tool first, so a compile error
+  in `dacc-cli` or its dependencies is answered by that build — raw rustc output, code 101,
+  no log and no digest. A project that has the tool installed does not have this boundary.
 - **The work log**: the `work` and `slice` commands record events and commit them. A
   commit that only changes the log reuses the gate result for the same tree.
 - **No external dependencies**: the git hook builds the tool, and the build does not

@@ -24,6 +24,10 @@
 //! строками `not understood:` и ключом `unread` объекта `dacc-digest`. Журнал
 //! без непустых строк пуст и читается как чистый: успешный `cargo build -q`
 //! не печатает ничего.
+//!
+//! Тот же разбор и ту же печать берёт раннер `cargo dacc run` (решение 73):
+//! `read`, `print_log` и `Data` — общие, а раннер лишь решает, говорить ли
+//! о тестах, и берёт код выхода у cargo, а не у digest.
 
 use super::digest_json;
 use super::digest_parse::{self, Digest};
@@ -115,7 +119,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     };
     outcome::data("digest", data.json());
     if !json {
-        print(&digest, &files, &source, &unread);
+        print(&digest, &files, &source, &unread, Counts::Always);
     }
     if failures == 0 && failed_tests == 0 {
         if !json {
@@ -171,10 +175,56 @@ pub(crate) fn show_log(log: &Path) -> bool {
     let Some(digest) = failure_digest(&text) else {
         return false;
     };
+    print_log(&digest, &text, log, Counts::Always);
+    true
+}
+
+/// Digest журнала, если ему есть что сказать об отказе: журнал cargo с ошибкой
+/// или упавшим тестом.
+fn failure_digest(text: &str) -> Option<Digest> {
+    let digest = read(text);
+    names_failure(&digest).then_some(digest)
+}
+
+/// Разбор одного журнала в готовый digest: производные уже свёрнуты. Один
+/// разбор кормит и текст, и машинную форму раннера (решение 73).
+pub(super) fn read(text: &str) -> Digest {
+    let mut digest = digest_parse::parse(text);
+    digest.settle();
+    digest
+}
+
+/// Называет ли digest провал: ошибку или упавший тест. Без распознанной
+/// структуры не бывает ни того, ни другого: одной проверки пустоты хватает.
+pub(super) fn names_failure(digest: &Digest) -> bool {
+    !digest.errors.is_empty() || !digest.failed.is_empty()
+}
+
+/// Что итоговая строка digest говорит о тестах.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Counts {
+    /// Счёт прошедших и пропущенных всегда: команда digest и отказ шага калитки.
+    Always,
+    /// Счёт, а при нуле прошедших, пропущенных и упавших — «no test ran»: пустая
+    /// проверка не бывает зелёной (прогон тестов раннером, решение 73).
+    Checked,
+    /// Ни слова о тестах: журнал глагола без тестов не утверждает «passed 0».
+    Silent,
+}
+
+/// Шёл ли хоть один тест: прошедший, пропущенный или упавший.
+pub(super) fn tests_ran(digest: &Digest) -> bool {
+    digest.passed + digest.ignored + digest.failed.len() > 0
+}
+
+/// Digest одного журнала для человека: перечень, затем для ошибок без спана их
+/// причина — `rendered` и хвост журнала вне структурных сообщений. `counts` —
+/// что перечень говорит о тестах.
+pub(super) fn print_log(digest: &Digest, text: &str, log: &Path, counts: Counts) {
     let source = log.display().to_string();
-    print(&digest, &[log.to_owned()], &source, &[]);
+    print(digest, &[log.to_owned()], &source, &[], counts);
     if digest.errors.iter().any(|msg| msg.file.is_empty()) {
-        let rendered = digest_json::spanless_rendered(&text);
+        let rendered = digest_json::spanless_rendered(text);
         if !rendered.is_empty() {
             println!("errors without a span, as the compiler rendered them:");
             for body in rendered.iter().take(RENDERED_MESSAGES) {
@@ -184,21 +234,19 @@ pub(crate) fn show_log(log: &Path) -> bool {
             }
         }
         println!("log tail outside the structured messages:");
-        for line in context_lines(&text) {
+        for line in context_lines(text) {
             println!("{line}");
         }
     }
-    true
 }
 
-/// Digest журнала, если ему есть что сказать об отказе: журнал cargo с ошибкой
-/// или упавшим тестом.
-fn failure_digest(text: &str) -> Option<Digest> {
-    let mut digest = digest_parse::parse(text);
-    digest.settle();
-    // Без распознанной структуры не бывает ни ошибок, ни упавших тестов: одной
-    // проверки пустоты хватает.
-    (!digest.errors.is_empty() || !digest.failed.is_empty()).then_some(digest)
+/// Последние строки журнала, ужатые до поля digest: причина провала, о котором
+/// digest сказать нечего.
+pub(super) fn tail(text: &str) -> Vec<String> {
+    context_lines(text)
+        .into_iter()
+        .map(digest_text::squeeze)
+        .collect()
 }
 
 /// Последние непустые строки журнала, кроме строк-объектов JSON cargo.
@@ -210,9 +258,10 @@ fn context_lines(text: &str) -> Vec<&str> {
     lines[lines.len().saturating_sub(CONTEXT_LINES)..].to_vec()
 }
 
-/// Перечень для человека: различное — по строке, счётчики — итогом.
+/// Перечень для человека: различное — по строке, счётчики — итогом. `counts` —
+/// что итог говорит о тестах.
 #[dacc_derive::doc_anchor(id = "digest-names-source-and-suppressed")]
-fn print(digest: &Digest, files: &[PathBuf], source: &str, unread: &[String]) {
+fn print(digest: &Digest, files: &[PathBuf], source: &str, unread: &[String], counts: Counts) {
     for msg in &digest.errors {
         print_msg("error", msg);
     }
@@ -232,10 +281,15 @@ fn print(digest: &Digest, files: &[PathBuf], source: &str, unread: &[String]) {
         };
         println!("failed {}{place}{detail}", fail.name);
     }
+    let counts = match counts {
+        Counts::Checked if !tests_ran(digest) => "no test ran, ".to_owned(),
+        Counts::Always | Counts::Checked => {
+            format!("passed {}, ignored {}, ", digest.passed, digest.ignored)
+        }
+        Counts::Silent => String::new(),
+    };
     println!(
-        "passed {}, ignored {}, suppressed {} of {} lines in {} file{}",
-        digest.passed,
-        digest.ignored,
+        "{counts}suppressed {} of {} lines in {} file{}",
         digest.suppressed,
         digest.lines,
         files.len(),
@@ -289,16 +343,16 @@ fn collect(path: &Path, files: &mut Vec<PathBuf>) -> Result<(), Refusal> {
 }
 
 /// Поля объекта `dacc-digest`, значения `data.digest` исхода.
-struct Data<'a> {
-    files: usize,
-    source: &'a str,
-    digest: &'a Digest,
-    unread: &'a [String],
+pub(super) struct Data<'a> {
+    pub(super) files: usize,
+    pub(super) source: &'a str,
+    pub(super) digest: &'a Digest,
+    pub(super) unread: &'a [String],
 }
 
 impl Data<'_> {
     #[dacc_derive::doc_anchor(id = "digest-json-names-source-and-suppressed")]
-    fn json(&self) -> String {
+    pub(super) fn json(&self) -> String {
         let string = crate::format::string;
         let msgs = |list: &[digest_parse::Msg]| {
             list.iter()

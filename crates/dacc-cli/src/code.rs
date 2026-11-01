@@ -121,6 +121,13 @@ pub const COMMAND_FAILED: Code = "command-failed";
 pub const HOOK_FOREIGN: Code = "hook-not-ours";
 pub const HOOK_NOT_WRITTEN: Code = "hook-not-written";
 
+// Команда run.
+pub const RUN_VERB_REFUSED: Code = "run-verb-refused";
+pub const RUN_ARG_REFUSED: Code = "run-arg-refused";
+pub const RUN_NO_CARGO_TREE: Code = "run-no-cargo-tree";
+pub const RUN_NOT_STARTED: Code = "run-not-started";
+pub const RUN_FAILED: Code = "run-failed";
+
 // Проверка сообщения.
 pub const SUBJECT_FORM: Code = "subject-form-invalid";
 pub const TYPE_NOT_IN_SET: Code = "type-not-in-set";
