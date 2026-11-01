@@ -5214,3 +5214,8 @@ executor = "a-claude-sonnet"
 event = "closed"
 slice = "s-pilot-angarabase"
 at = "2026-11-01T13:12:53Z"
+[[events]]
+event = "abandoned"
+work = "w-mcp-server"
+at = "2026-11-01T14:27:10Z"
+reason = "Отложено решением 73: канал навигации по MCP не закрывает цель трения и скорости; условие возврата названо в решении, при возврате транспорт и работы выбираются заново"
