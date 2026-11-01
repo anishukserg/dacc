@@ -4,11 +4,11 @@ use dacc_knowledge::{CommitSha, Finding, FindingState, Reviewed, Reviewer};
 dacc_knowledge::review!("v-access-budgets",
     title: NonEmptyStr::new("Независимое ревью потолка ответов читающих команд и свёртки digest"),
     angle: NonEmptyStr::new(
-        "Два круга: снимок 1c1c1cc (две находки) и снимок 50d61c8 (обе закрыты). Чтение form.rs и digest_view.rs; собственный скрипт по всем 200 журналам AngaraBase; враждебные журналы; show, refs, find, brief и where на дереве DACC в тексте, JSON и XML; настоящая ошибка rustc и настоящий nextest через раннер на копии дерева AngaraBase. Порчи автора и полный прогон workspace ревьюер не повторял."
+        "Два круга: снимок 1c1c1cc (две находки) и снимок 50d61c8 (обе закрыты). Снимок daed05e отличается от 50d61c8 одной строкой документации: ссылка в registry_view.rs, которую нашёл шаг cargo doc при приземлении; сверено git diff, автор прогнал cargo dacc gate --full. Чтение form.rs и digest_view.rs; собственный скрипт по всем 200 журналам AngaraBase; враждебные журналы; show, refs, find, brief и where на дереве DACC в тексте, JSON и XML; настоящая ошибка rustc и настоящий nextest через раннер на копии дерева AngaraBase. Порчи автора и полный прогон workspace ревьюер не повторял."
     ),
     work: crate::work::w_access_budgets,
     reviewer: Reviewer::Profile(crate::admission::a_claude_opus),
-    reviewed: Reviewed::Commit(CommitSha::new("50d61c8e7033e63b80de6e2d425cf53dd5bf5c28")),
+    reviewed: Reviewed::Commit(CommitSha::new("daed05e94ffc8e3da3cd328021a52e07322b1940")),
     findings: &[
         Finding {
             text: NonEmptyStr::new(
