@@ -134,9 +134,9 @@ fn clippy_gets_the_flags_after_the_double_dash_and_the_json_before_them() {
     let warned = invoke(&repo, &["run", "clippy", "--all-targets"]);
     assert_eq!(warned.code, 0, "{}", warned.output());
     assert!(
-        warned
-            .stdout
-            .contains("warning[clippy::needless_return] src/lib.rs:2"),
+        warned.stdout.contains(
+            "warning[clippy::needless_return] unneeded `return` statement (×2, at src/lib.rs:2:5)"
+        ),
         "{}",
         warned.output()
     );
@@ -148,9 +148,9 @@ fn clippy_gets_the_flags_after_the_double_dash_and_the_json_before_them() {
     );
     assert_eq!(denied.code, 1, "{}", denied.output());
     assert!(
-        denied
-            .stdout
-            .contains("error[clippy::needless_return] src/lib.rs:2"),
+        denied.stdout.contains(
+            "error[clippy::needless_return] unneeded `return` statement (×2, at src/lib.rs:2:5)"
+        ),
         "{}",
         denied.output()
     );

@@ -66,7 +66,7 @@ error: test run failed
         "failed b tests::four at b/src/lib.rs:2:2 — second run\n",
     );
     assert!(
-        run.stdout.contains("passed 3, ignored 4, suppressed "),
+        run.stdout.contains("passed 3, skipped 4, suppressed "),
         "{}",
         run.output()
     );
@@ -105,7 +105,7 @@ fn a_second_run_id_before_a_summary_closes_the_cut_run_as_an_error() {
     );
     // Прошедшие первого прогона — по строкам, второго — по его Summary.
     assert!(
-        run.stdout.contains("passed 2, ignored 0, suppressed "),
+        run.stdout.contains("passed 2, skipped 0, suppressed "),
         "{}",
         run.output()
     );
@@ -168,7 +168,7 @@ error: test run failed
     // блоки, SKIP) и повтор упавшего с итогом nextest.
     assert!(
         run.stdout
-            .contains("passed 2, ignored 2, suppressed 18 of 37 lines in 1 file"),
+            .contains("passed 2, skipped 2, suppressed 18 of 37 lines in 1 file"),
         "{}",
         run.output()
     );
@@ -260,7 +260,7 @@ error: test run failed
     assert_eq!(run.code, 1, "{}", run.output());
     assert!(
         run.stdout
-            .contains("passed 1, ignored 0, suppressed 8 of 20 lines in 1 file"),
+            .contains("passed 1, skipped 0, suppressed 8 of 20 lines in 1 file"),
         "{}",
         run.output()
     );

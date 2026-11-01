@@ -38,6 +38,7 @@ impl Kind {
 }
 
 /// Отказ с исправлением из таблицы подсказок.
+#[derive(Clone)]
 struct Denial {
     kind: Kind,
     code: String,
@@ -46,7 +47,7 @@ struct Denial {
 }
 
 /// Что команда сообщила о себе по ходу работы.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Sink {
     denial: Option<Denial>,
     next: Option<String>,
@@ -123,10 +124,26 @@ pub(crate) fn optional(value: Option<&str>) -> String {
     value.map_or_else(|| "null".to_owned(), string)
 }
 
+/// Сколько байт остаётся под значение ключа `key` данных, чтобы весь исход
+/// команды `command` с кодом `exit` вместе с переводом строки, который печатает
+/// `main`, уложился в `limit`: размер исхода без этого значения, но со всем, что
+/// вокруг него, — отказом, прочими данными, именем ключа и разделителем. Читает
+/// приёмник, не опустошая его: отказ и прочие данные должны быть записаны
+/// раньше, значение — позже (потолок ответа, работа w-access-budgets).
+pub(crate) fn headroom(command: &str, exit: u8, key: &str, limit: usize) -> usize {
+    let mut probe = with(|sink| sink.clone());
+    probe.data.retain(|(known, _)| known != key);
+    probe.data.push((key.to_owned(), String::new()));
+    limit.saturating_sub(render_sink(probe, command, exit).len() + 1)
+}
+
 /// Объект исхода: приёмник читается и опустошается. `exit` — код возврата
 /// команды: ненулевой код без записанного отказа — сбой без названной причины.
 pub(crate) fn render(command: &str, exit: u8) -> String {
-    let sink = with(std::mem::take);
+    render_sink(with(std::mem::take), command, exit)
+}
+
+fn render_sink(sink: Sink, command: &str, exit: u8) -> String {
     let denial = match (sink.denial, exit) {
         (Some(denial), 1..) => Some(denial),
         (None, 1..) => Some(Denial {
@@ -194,6 +211,25 @@ mod tests {
             render("commit", 0),
             "{\"schema\":\"dacc-outcome\",\"command\":\"commit\",\"ok\":true,\"verdict\":\"OK\",\"code\":null,\"reason\":null,\"fix\":null,\"next\":null,\"changed\":[],\"data\":{}}"
         );
+    }
+
+    /// Места под значение ключа ровно столько, сколько остаётся от потолка за
+    /// вычетом исхода без этого значения и перевода строки: объект, собранный из
+    /// такого значения, укладывается в потолок до последнего байта.
+    #[test]
+    fn headroom_is_the_limit_minus_the_rest_of_the_outcome() {
+        data("verb", string("check"));
+        refused(code::DIRECTIVES_STALE, "AGENTS.md is stale");
+        let room = headroom("run", 1, "digest", 1000);
+        let value = "x".repeat(room);
+        data("digest", format!("\"{}\"", &value[2..]));
+        // Кавычки и два символа ушли в значение: итог ровно потолок без перевода строки.
+        let line = render("run", 1);
+        assert_eq!(line.len() + 1, 1000, "{line}");
+        // Пробу не опустошает: приёмник читается и после неё.
+        data("verb", string("check"));
+        let _ = headroom("run", 0, "digest", 1000);
+        assert!(render("run", 0).contains("\"verb\":\"check\""));
     }
 
     /// Отказ берёт исправление из таблицы подсказок и не несёт следующего шага.

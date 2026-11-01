@@ -12,10 +12,12 @@ pub(crate) mod bootstrap;
 mod conformance;
 mod digest;
 mod digest_json;
+mod digest_msg;
 mod digest_nextest;
 mod digest_parse;
 mod digest_run;
 mod digest_text;
+mod digest_view;
 mod emit;
 mod facts;
 mod form;
@@ -25,7 +27,9 @@ mod level_report;
 mod locate;
 mod map;
 mod place;
+mod place_view;
 mod registry;
+mod registry_view;
 mod report;
 mod rules;
 mod run;
@@ -217,11 +221,16 @@ pub(super) struct Scan {
     pub(super) status: Option<String>,
     pub(super) file: Option<String>,
     pub(super) check: bool,
+    /// `--full`: потолок ответа снят. Флаг есть только у команд, чья форма его
+    /// называет (`[--full]` в строке использования): у остальных он — неизвестный
+    /// аргумент, а не молчаливо пропущенное слово, и агент не решит, что снял
+    /// потолок там, где его нет.
+    pub(super) full: bool,
 }
 
 /// Разбор аргументов команды слоя доступа: позиционный аргумент, `--format`,
-/// `--status`, `--file` и `--check`. Неизвестный флаг и флаг без значения —
-/// отказ с именем флага.
+/// `--status`, `--file`, `--check` и `--full` (его принимает форма, которая его
+/// называет). Неизвестный флаг и флаг без значения — отказ с именем флага.
 pub(super) fn scan_args(args: &[OsString], accepted: &str) -> Result<Scan, Refusal> {
     let mut scan = Scan {
         position: None,
@@ -229,12 +238,14 @@ pub(super) fn scan_args(args: &[OsString], accepted: &str) -> Result<Scan, Refus
         status: None,
         file: None,
         check: false,
+        full: false,
     };
     let mut words = args.iter();
     while let Some(flag) = words.next() {
         let flag = flag.to_string_lossy().into_owned();
         match flag.as_str() {
             "--check" => scan.check = true,
+            "--full" if accepted.contains("--full") => scan.full = true,
             "--format" | "--status" | "--file" => {
                 let value = words
                     .next()

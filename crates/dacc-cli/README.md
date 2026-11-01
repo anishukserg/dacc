@@ -8,8 +8,13 @@ cargo dacc commit -F <message> [--log <file>] [--timeout <seconds>] -- <paths…
 cargo dacc msg-check [--form-only] <message> | --range <range>
 cargo dacc gate [--repo <directory>] [--journal-only] [<tree>]
 cargo dacc rules [--format json]
-cargo dacc digest <file|directory> [--format json]
-cargo dacc run <test|clippy|check|build|doc> [cargo args] [--format json]
+cargo dacc show <id> [--full] [--format json]
+cargo dacc refs <id> [--full] [--format json]
+cargo dacc find <text> [--full] [--format json]
+cargo dacc brief [--full] [--format json]
+cargo dacc where --file <path> [--full] [--format json|xml]
+cargo dacc digest <file|directory> [--full] [--format json]
+cargo dacc run <test|clippy|check|build|doc|nextest> [cargo args] [--format json]
 cargo dacc hook pre-commit | commit-msg <message> | pre-push <remote> <url>
 cargo dacc hooks install [--force]
 cargo dacc work start | land | drop | state …
@@ -31,14 +36,41 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `BuildScripts`) are judged when the registry compiles, not by this command, and the
   output says so. With `--format json` the last line is a `dacc-outcome` whose
   `data.rules` carries the list.
+- **The ceiling of an answer**: `show`, `refs`, `find`, `brief`, `where`, `digest` and
+  `run` answer with at most 8192 bytes (bytes, not characters: Cyrillic costs two), in text
+  and in JSON — for `digest` and `run` the whole outcome, the `log:` line and the verdict
+  included. The result of a tool lives in the context of an agent for hundreds of turns, so
+  the ceiling matters, not the average. A cut answer says so. In text the last line before
+  the verdict (or the last line) is `shown X of Y …` with the way to the rest: `show` cuts a
+  long record at a line and names the dropped lines (`cargo dacc show <id> --full`), `find`
+  asks for a narrower query, `digest` and `run` name the log (`cargo dacc digest <log>
+  --full`); in JSON the fields `shown`, `total` and `truncated` stand where `ls` has them
+  (the `dacc-digest` object gains exactly these three and no other field; `where --format
+  xml` gains `<truncated shown="" total=""/>`). The JSON is always well-formed and
+  `shown` plus what was dropped is `total`: the cut goes between items, never inside a
+  line or a multibyte character. `--full` lifts the ceiling of `show`, `refs`, `find`,
+  `brief`, `where` and `digest`; it is for an explicit request, not a habit, and the
+  commands with a ceiling of their own (`map`, `ls`, `state`) refuse it as an unknown
+  argument. `run` has no `--full`: it refuses the flag before the first `--` with `run-arg-refused`
+  (exit 2) and names `cargo dacc digest <log> --full`, which reads the log it kept whole.
 - **The digest reader**: `cargo dacc digest <file|directory>` reads an existing cargo
   log — a saved `--message-format=json` or `--message-format=short` run, the output of
   `cargo test` or `cargo nextest run`, a gate step log, a CI log — and runs
   nothing. It answers with the structural digest: each distinct error once with its
-  code, primary span and head, repeats and derivatives by count, warnings by code,
+  code and head, repeats and derivatives by count, warnings by code,
   failed tests by name with the panic place and the first lines of the message,
   passed tests by count — and no word about tests when the log names none (a build
-  log never says `passed 0`). A derivative (`could not compile`, `test failed, to rerun`)
+  log never says `passed 0`). Messages with the same code and text are one entry whatever their place: a count and the
+  first three different places on one line, `error[E0425] … (×6, at a.rs:142:40,
+  a.rs:143:40, a.rs:144:40, +3 more)` (with two or three places all are named; a single
+  message keeps its line `error[E0308] src/lib.rs:5 mismatched types`); on a log of 583
+  errors that is 79 lines, not 583. An answer that names fewer places than a message
+  repeats says so on the line before the verdict even when nothing is cut (`places: … every
+  place: cargo dacc digest <log> --full`), and `--full` names every place in the text and
+  gives one record per place in the JSON (the same six fields, `count` is the repeats at
+  that place); without it the JSON record is folded, with the first place and `count`. When the answer is cut, errors stay before
+  failed tests and failed tests before warnings, the earliest (the root cause) first, and
+  the cut line names the exact number of errors and failed tests of the whole log. A derivative (`could not compile`, `test failed, to rerun`)
   folds into the count only while the log names a root cause; with none — a trimmed
   log, a test binary killed by a signal — it is itself reported as the error. A libtest
   run that ends without its `test result:` summary is an error of its own, a summary that
@@ -63,8 +95,9 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   is named by its cause, and a failure that the `Summary` line counts but the log does
   not name stays as `(not named in the log)`. Passed and skipped tests come from the
   `Summary` line, so the quiet profile (no `PASS` lines) reads like the default one;
-  skipped tests land in `ignored` (nextest does not tell ignored from filtered out)
-  and are not tests that ran. The output of the tests inside a nextest run is not
+  skipped tests are `skipped` in the text (`passed 0, skipped 740`; libtest keeps `ignored`,
+  and a log with both prints both) and land in the JSON field `ignored` (nextest does
+  not tell ignored from filtered out); they are not tests that ran. The output of the tests inside a nextest run is not
   judged, and a nextest run without its `Summary` line is an error. The boundaries
   are named: with `--no-capture` a panic is printed before the status line, so the
   test is named without a place; with `--no-output-indent` an `error: …` line of a
@@ -90,8 +123,9 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   twenty newest logs of that name form. The first line is `log: <path>`, printed before cargo
   starts, so a run killed by a client timeout or sent to the background still has a named
   log (with `--format json` that line goes to stderr and the last line of stdout stays the
-  outcome). The answer is the digest of a failed gate step, the `source:` line with the log
-  path, the passed and ignored counts for `test` and `nextest` only, and the verdict `RUN OK <verb>` or
+  outcome). The answer is the digest of a failed gate step, capped as the digest command is (the
+  `log:` line and the verdict count against the ceiling), the `source:` line with the log
+  path, the passed and ignored or skipped counts for `test` and `nextest` only, and the verdict `RUN OK <verb>` or
   `RUN FAILED <verb> (cargo code N)`. A test run in which no test ran (`--no-run`, a filter
   that matches nothing, `-- --list`, nextest with everything skipped) prints `no test ran`
   instead of the counts, and `data.tests_ran` of the JSON says the same; the exit code

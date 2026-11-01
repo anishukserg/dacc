@@ -4,6 +4,7 @@
 use super::facts::{self, Edge, Reading};
 use super::form::{cap_text, json_string, MAP_LIMIT};
 use super::governed;
+use super::registry_view::{Found, Refs, Show};
 use super::{all_records, record_not_found, records, scan_args};
 use crate::format::Format;
 use crate::work::{refused, stage_text, usage, Context, Refusal};
@@ -116,10 +117,14 @@ fn ls_text(kind_name: &str, records: &[(String, String, String)]) -> String {
 }
 
 pub(super) fn show(args: &[OsString]) -> Result<u8, Refusal> {
-    let scan = scan_args(args, "show <id> [--format json]")?;
-    let id = scan
-        .position
-        .ok_or_else(|| usage(code::USAGE, "show <id> [--format json] is required"))?;
+    const FORM: &str = "show <id> [--full] [--format json]";
+    let scan = scan_args(args, FORM)?;
+    let id = scan.position.ok_or_else(|| {
+        usage(
+            code::USAGE,
+            "show <id> [--full] [--format json] is required",
+        )
+    })?;
     let context = Context::open()?;
     for (kind_name, dir) in super::KINDS {
         for (record_id, text) in records(
@@ -136,6 +141,15 @@ pub(super) fn show(args: &[OsString]) -> Result<u8, Refusal> {
                 title,
                 fields,
             } = reading(&context, kind_name, &id, &text);
+            // Поля — добавка видов с полями; у остальных форма прежняя.
+            let record = Show {
+                kind: kind_name,
+                id: &id,
+                status: &status,
+                title: &title,
+                fields: fields.as_deref(),
+                text: &text,
+            };
             match scan.format {
                 Format::Xml => {
                     return Err(usage(
@@ -143,27 +157,8 @@ pub(super) fn show(args: &[OsString]) -> Result<u8, Refusal> {
                         "xml is supported by map and where",
                     ))
                 }
-                Format::Json => {
-                    // Поля — добавка видов с полями; у остальных форма прежняя.
-                    let fields = fields.as_deref().map_or_else(String::new, |fields| {
-                        format!(", \"fields\": {}", facts::pairs_json(fields))
-                    });
-                    println!(
-                        "{{\"schema\": \"dacc-show\", \"kind\": {}, \"id\": {}, \"status\": {}, \"title\": {}, \"text\": {}{fields}}}",
-                        json_string(kind_name),
-                        json_string(&id),
-                        json_string(&status),
-                        json_string(&title),
-                        json_string(&text)
-                    );
-                }
-                Format::Text => {
-                    println!("{kind_name} {id} [{status}] {title}");
-                    if let Some(fields) = &fields {
-                        println!("{}", facts::lines(fields));
-                    }
-                    print!("{text}");
-                }
+                Format::Json => println!("{}", record.json(scan.full)),
+                Format::Text => print!("{}", record.text(scan.full)),
             }
             return Ok(0);
         }
@@ -172,10 +167,13 @@ pub(super) fn show(args: &[OsString]) -> Result<u8, Refusal> {
 }
 
 pub(super) fn refs(args: &[OsString]) -> Result<u8, Refusal> {
-    let scan = scan_args(args, "refs <id> [--format json]")?;
-    let id = scan
-        .position
-        .ok_or_else(|| usage(code::USAGE, "refs <id> [--format json] is required"))?;
+    let scan = scan_args(args, "refs <id> [--full] [--format json]")?;
+    let id = scan.position.ok_or_else(|| {
+        usage(
+            code::USAGE,
+            "refs <id> [--full] [--format json] is required",
+        )
+    })?;
     let context = Context::open()?;
     let entries = all_records(&context);
     let Some((kind, _, text)) = entries.iter().find(|(_, record_id, _)| *record_id == id) else {
@@ -214,6 +212,12 @@ pub(super) fn refs(args: &[OsString]) -> Result<u8, Refusal> {
 
     let places = governed::places(&context, &id)?;
 
+    let links = Refs {
+        id: &id,
+        outgoing: &outgoing,
+        incoming: &incoming,
+        places: &places,
+    };
     match scan.format {
         Format::Xml => {
             return Err(usage(
@@ -221,41 +225,8 @@ pub(super) fn refs(args: &[OsString]) -> Result<u8, Refusal> {
                 "xml is supported by map and where",
             ))
         }
-        Format::Json => {
-            let mut out = String::from("{\"schema\": \"dacc-refs\", \"id\": ");
-            out.push_str(&json_string(&id));
-            out.push_str(", \"outgoing\": [");
-            out.push_str(&facts::edges_json(&outgoing));
-            out.push_str("], \"incoming\": [");
-            out.push_str(&facts::edges_json(&incoming));
-            out.push_str("], \"code\": [");
-            for (i, (file, line)) in places.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                out.push_str(&format!(
-                    "{{\"file\": {}, \"line\": {line}}}",
-                    json_string(file)
-                ));
-            }
-            out.push_str("]}\n");
-            println!("{out}");
-        }
-        Format::Text => {
-            println!("record {id}");
-            if outgoing.is_empty() && incoming.is_empty() && places.is_empty() {
-                println!("no references");
-            }
-            for edge in &outgoing {
-                println!("  -> {edge}");
-            }
-            for edge in &incoming {
-                println!("  <- {edge}");
-            }
-            for (file, line) in &places {
-                println!("  <- code {file}:{line}");
-            }
-        }
+        Format::Json => println!("{}", links.json(scan.full)),
+        Format::Text => print!("{}", links.text(scan.full)),
     }
     Ok(0)
 }
@@ -267,10 +238,15 @@ fn mentions(text: &str, needle: &str) -> bool {
 }
 
 pub(super) fn find(args: &[OsString]) -> Result<u8, Refusal> {
-    let scan = scan_args(args, "find <text> [--format json]")?;
+    let scan = scan_args(args, "find <text> [--full] [--format json]")?;
     let query = scan
         .position
-        .ok_or_else(|| usage(code::USAGE, "find <text> [--format json] is required"))?
+        .ok_or_else(|| {
+            usage(
+                code::USAGE,
+                "find <text> [--full] [--format json] is required",
+            )
+        })?
         .to_lowercase();
     let context = Context::open()?;
     let mut matches: Vec<(String, String, String)> = Vec::new();
@@ -286,6 +262,10 @@ pub(super) fn find(args: &[OsString]) -> Result<u8, Refusal> {
             matches.push((kind, id, title));
         }
     }
+    let found = Found {
+        query: &query,
+        matches: &matches,
+    };
     match scan.format {
         Format::Xml => {
             return Err(usage(
@@ -293,31 +273,8 @@ pub(super) fn find(args: &[OsString]) -> Result<u8, Refusal> {
                 "xml is supported by map and where",
             ))
         }
-        Format::Json => {
-            let mut out = String::from("{\"schema\": \"dacc-find\", \"matches\": [");
-            for (i, (kind, id, title)) in matches.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                out.push_str(&format!(
-                    "{{\"kind\": {}, \"id\": {}, \"title\": {}}}",
-                    json_string(kind),
-                    json_string(id),
-                    json_string(title)
-                ));
-            }
-            out.push_str("]}\n");
-            println!("{out}");
-        }
-        Format::Text => {
-            if matches.is_empty() {
-                println!("no matches for {query:?}");
-            } else {
-                for (kind, id, title) in &matches {
-                    println!("{kind} {id} — {title}");
-                }
-            }
-        }
+        Format::Json => println!("{}", found.json(scan.full)),
+        Format::Text => print!("{}", found.text(scan.full)),
     }
     Ok(0)
 }

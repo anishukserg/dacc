@@ -2,8 +2,9 @@
 //! в коде: его разметка `#[doc_anchor]`, документы, ссылающиеся на неё, и
 //! связанные работы.
 
-use super::form::{json_string, quoted_strings, subsystems_in, xml_string};
-use super::locate::{locate, Locus};
+use super::form::{quoted_strings, subsystems_in};
+use super::locate::locate;
+use super::place_view::{Document, Invariant, Place};
 use super::{records, scan_args, Work};
 use crate::format::Format;
 use crate::work::{stage_text, usage, Context, Record, Refusal};
@@ -12,9 +13,10 @@ use std::ffi::OsString;
 use std::fs;
 
 pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
-    let scan = scan_args(args, "where --file <path> [--format json]")?;
+    const FORM: &str = "where --file <path> [--full] [--format json]";
+    let scan = scan_args(args, FORM)?;
     if scan.position.is_some() || scan.status.is_some() || scan.check {
-        return Err(usage(code::USAGE, "where --file <path> [--format json]"));
+        return Err(usage(code::USAGE, FORM));
     }
     let file = scan
         .file
@@ -130,70 +132,27 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         Err(refusal) => super::admission::denied(refusal.reason()),
     };
 
+    let place = Place {
+        file: &file,
+        locus: &locus,
+        anchors: &anchors,
+        subsystems: &subsystems,
+        owners: &owners,
+        documents: &documents,
+        invariants: &invariants,
+        works: &works,
+        admission: &admission,
+    };
     match scan.format {
-        Format::Json => println!(
-            "{}",
-            where_json(
-                &file,
-                &locus,
-                &anchors,
-                &subsystems,
-                &owners,
-                &documents,
-                &invariants,
-                &works,
-                &admission
-            )
-        ),
-        Format::Text => print!(
-            "{}",
-            where_text(
-                &file,
-                &locus,
-                &anchors,
-                &subsystems,
-                &owners,
-                &documents,
-                &invariants,
-                &works,
-                &admission
-            )
-        ),
-        Format::Xml => println!(
-            "{}",
-            where_xml(
-                &file,
-                &locus,
-                &anchors,
-                &subsystems,
-                &owners,
-                &documents,
-                &invariants,
-                &works,
-                &admission
-            )
-        ),
+        Format::Json => println!("{}", place.json(scan.full)),
+        Format::Text => print!("{}", place.text(scan.full)),
+        Format::Xml => println!("{}", place.xml(scan.full)),
     }
     Ok(0)
 }
 
 fn refused_file(file: &str) -> Refusal {
     crate::work::refused(code::FILE_NOT_READ, format!("file {file} cannot be read"))
-}
-
-/// Документ, ссылающийся на якорь места.
-struct Document {
-    id: String,
-    kind: String,
-    title: String,
-    /// Запреты решения (`constraints`), если документ — решение.
-    constraints: Vec<String>,
-}
-
-/// Инвариант, который держится в этом месте (`enforced_by`).
-struct Invariant {
-    id: String,
-    statement: String,
 }
 
 /// Идентификаторы `doc_anchor(id = "…")` файла. Комментарий разметки не
@@ -236,242 +195,6 @@ fn references(text: &str, documents: &[Document], anchors: &[String]) -> bool {
         || anchors
             .iter()
             .any(|anchor| clean.contains(&anchor_ident(anchor)))
-}
-
-const GATES: &[&str] = &["fmt", "clippy", "test", "doc", "msrv", "deny", "attacks"];
-
-/// Ответ where собирается из восьми частей одной структуры ответа: дробить
-/// снимок места ради линта числа аргументов — хуже читаемости (как
-/// `export_graph` в dacc-access).
-#[allow(clippy::too_many_arguments)]
-fn where_text(
-    file: &str,
-    locus: &Locus,
-    anchors: &[String],
-    subsystems: &[String],
-    owners: &[String],
-    documents: &[Document],
-    invariants: &[Invariant],
-    works: &[Work],
-    admission: &super::admission::Admission,
-) -> String {
-    let mut out = format!(
-        "file {file}\nmember: {}\ncomponent: {}\n",
-        locus.member, locus.component
-    );
-    if !subsystems.is_empty() {
-        out.push_str(&format!("subsystems: {}\n", subsystems.join(", ")));
-    }
-    out.push_str(&format!("owner: {}\nrules: {}\n", locus.owner, locus.rules));
-    if anchors.is_empty() {
-        out.push_str(&format!("no doc_anchor markup in {file}\n"));
-        return out;
-    }
-    out.push_str(&format!("anchors: {}\n", anchors.join(", ")));
-    if !owners.is_empty() {
-        out.push_str(&format!("owners: {}\n", owners.join(", ")));
-    }
-    out.push_str(&format!("gates: {}\n", GATES.join(", ")));
-    if !documents.is_empty() {
-        out.push_str("documents:\n");
-        for document in documents {
-            out.push_str(&format!(
-                "  {} {} — {}\n",
-                document.kind, document.id, document.title
-            ));
-            for constraint in &document.constraints {
-                out.push_str(&format!("    - {constraint}\n"));
-            }
-        }
-    }
-    if !invariants.is_empty() {
-        out.push_str("invariants:\n");
-        for invariant in invariants {
-            out.push_str(&format!("  {} — {}\n", invariant.id, invariant.statement));
-        }
-    }
-    if !works.is_empty() {
-        out.push_str("works:\n");
-        for work in works {
-            out.push_str(&format!(
-                "  {} [{}] — {}\n",
-                work.id, work.state, work.title
-            ));
-        }
-    }
-    out.push_str(&super::admission::text_line(admission));
-    out
-}
-
-#[allow(clippy::too_many_arguments)]
-fn where_json(
-    file: &str,
-    locus: &Locus,
-    anchors: &[String],
-    subsystems: &[String],
-    owners: &[String],
-    documents: &[Document],
-    invariants: &[Invariant],
-    works: &[Work],
-    admission: &super::admission::Admission,
-) -> String {
-    let mut out = format!(
-        "{{\"schema\": \"dacc-where\", \"file\": {}, \"member\": {}, \"component\": {}, \"owner\": {}, \"rules\": {}, \"anchors\": [",
-        json_string(file),
-        json_string(&locus.member),
-        json_string(&locus.component),
-        json_string(&locus.owner),
-        json_string(&locus.rules)
-    );
-    for (i, anchor) in anchors.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
-        }
-        out.push_str(&json_string(anchor));
-    }
-    out.push_str("], \"subsystems\": [");
-    for (i, sub) in subsystems.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
-        }
-        out.push_str(&json_string(sub));
-    }
-    out.push_str("], \"owners\": [");
-    for (i, owner) in owners.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
-        }
-        out.push_str(&json_string(owner));
-    }
-    out.push_str("], \"gates\": [");
-    for (i, gate) in GATES.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
-        }
-        out.push_str(&json_string(gate));
-    }
-    out.push_str("], \"documents\": [");
-    for (i, document) in documents.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
-        }
-        out.push_str(&format!(
-            "{{\"kind\": {}, \"id\": {}, \"title\": {}, \"constraints\": [",
-            json_string(&document.kind),
-            json_string(&document.id),
-            json_string(&document.title)
-        ));
-        for (j, constraint) in document.constraints.iter().enumerate() {
-            if j > 0 {
-                out.push_str(", ");
-            }
-            out.push_str(&json_string(constraint));
-        }
-        out.push_str("]}");
-    }
-    out.push_str("], \"invariants\": [");
-    for (i, invariant) in invariants.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
-        }
-        out.push_str(&format!(
-            "{{\"id\": {}, \"statement\": {}}}",
-            json_string(&invariant.id),
-            json_string(&invariant.statement)
-        ));
-    }
-    out.push_str("], \"works\": [");
-    for (i, work) in works.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
-        }
-        out.push_str(&format!(
-            "{{\"id\": {}, \"state\": {}, \"title\": {}}}",
-            json_string(&work.id),
-            json_string(&work.state),
-            json_string(&work.title)
-        ));
-    }
-    out.push(']');
-    out.push_str(&super::admission::json_fragment(admission));
-    out.push('}');
-    out.push('\n');
-    out
-}
-
-/// Ответ where версионированным контрактом XML.
-#[allow(clippy::too_many_arguments)]
-fn where_xml(
-    file: &str,
-    locus: &Locus,
-    anchors: &[String],
-    subsystems: &[String],
-    owners: &[String],
-    documents: &[Document],
-    invariants: &[Invariant],
-    works: &[Work],
-    admission: &super::admission::Admission,
-) -> String {
-    let mut out = format!(
-        "<where schema=\"dacc-where\" version=\"1\" file=\"{}\">\n",
-        xml_string(file)
-    );
-    out.push_str(&format!(
-        "  <member name=\"{}\"/>\n  <component id=\"{}\" owner=\"{}\" rules=\"{}\"/>\n",
-        xml_string(&locus.member),
-        xml_string(&locus.component),
-        xml_string(&locus.owner),
-        xml_string(&locus.rules)
-    ));
-    for sub in subsystems {
-        out.push_str(&format!("  <subsystem name=\"{}\"/>\n", xml_string(sub)));
-    }
-    if anchors.is_empty() {
-        out.push_str("  <no_markup/>\n</where>\n");
-        return out;
-    }
-    for anchor in anchors {
-        out.push_str(&format!("  <anchor id=\"{}\"/>\n", xml_string(anchor)));
-    }
-    for owner in owners {
-        out.push_str(&format!("  <owner name=\"{}\"/>\n", xml_string(owner)));
-    }
-    for gate in GATES {
-        out.push_str(&format!("  <gate name=\"{}\"/>\n", xml_string(gate)));
-    }
-    for document in documents {
-        out.push_str(&format!(
-            "  <document kind=\"{}\" id=\"{}\" title=\"{}\">\n",
-            xml_string(&document.kind),
-            xml_string(&document.id),
-            xml_string(&document.title)
-        ));
-        for constraint in &document.constraints {
-            out.push_str(&format!(
-                "    <constraint text=\"{}\"/>\n",
-                xml_string(constraint)
-            ));
-        }
-        out.push_str("  </document>\n");
-    }
-    for invariant in invariants {
-        out.push_str(&format!(
-            "  <invariant id=\"{}\" statement=\"{}\"/>\n",
-            xml_string(&invariant.id),
-            xml_string(&invariant.statement)
-        ));
-    }
-    for work in works {
-        out.push_str(&format!(
-            "  <work id=\"{}\" state=\"{}\" title=\"{}\"/>\n",
-            xml_string(&work.id),
-            xml_string(&work.state),
-            xml_string(&work.title)
-        ));
-    }
-    out.push_str(&super::admission::xml_fragment(admission));
-    out.push_str("</where>\n");
-    out
 }
 
 #[cfg(test)]

@@ -27,22 +27,30 @@
 //! без непустых строк пуст и читается как чистый: успешный `cargo build -q`
 //! не печатает ничего.
 //!
+//! Ответ не больше [`ACCESS_LIMIT`] байт и в тексте, и в JSON (RFC-0004,
+//! решение 73, работа w-access-budgets): сообщения с одинаковыми кодом и текстом
+//! свёрнуты в одно — со счётчиком и первым местом, — а что не влезло, назвала
+//! строка `shown X of Y` с путём к журналу и флагом `--full`, который снимает
+//! потолок. Порядок записей и состав ответа — в [`super::digest_view`].
+//!
 //! Тот же разбор и ту же печать берёт раннер `cargo dacc run` (решение 73):
 //! `read`, `print_log` и `Data` — общие, а раннер лишь решает, говорить ли
 //! о тестах, и берёт код выхода у cargo, а не у digest.
 
 use super::digest_json;
 use super::digest_parse::{self, Digest};
-use super::digest_text;
+use super::digest_text::squeeze;
+use super::digest_view::Data;
+use super::form::{clip, ACCESS_LIMIT};
 use super::scan_args;
-use crate::format::Format;
+use crate::format::{string, Format};
 use crate::work::{usage, Refusal};
 use crate::{code, outcome};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const FORM: &str = "digest <file|directory> [--format json]";
+const FORM: &str = "digest <file|directory> [--full] [--format json]";
 
 pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     let scan = scan_args(args, FORM)?;
@@ -101,7 +109,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     // FAILED, нечитанные файлы при этом называются.
     if failures == 0 && failed_tests == 0 && !unread.is_empty() {
         let (names, verb) = (
-            unread.join(", "),
+            named_files(&unread),
             if unread.len() == 1 { "holds" } else { "hold" },
         );
         let reason = format!(
@@ -119,44 +127,61 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         digest: &digest,
         unread: &unread,
     };
-    outcome::data("digest", data.json());
-    if !json {
-        print(&digest, &files, &source, &unread, Counts::Named);
-    }
-    if failures == 0 && failed_tests == 0 {
-        if !json {
-            // Журнал без тестов (сборка, check) о прошедших молчит: «0 passed»
-            // было бы утверждением, которого журнал не делал.
-            if tests_ran(&digest) {
-                println!("DIGEST OK (no errors; {} passed)", digest.passed);
-            } else {
-                println!("DIGEST OK (no errors)");
-            }
-        }
-        return Ok(0);
-    }
-    let noun = |n: usize, one: &str, many: &str| {
-        if n == 1 {
-            format!("{n} {one}")
+    let (verdict, exit) = if failures == 0 && failed_tests == 0 {
+        // Журнал без тестов (сборка, check) о прошедших молчит: «0 passed»
+        // было бы утверждением, которого журнал не делал.
+        let tests = if tests_ran(&digest) {
+            format!("; {} passed", digest.passed)
         } else {
-            format!("{n} {many}")
+            String::new()
+        };
+        (format!("DIGEST OK (no errors{tests})"), 0)
+    } else {
+        let noun = |n: usize, one: &str, many: &str| {
+            if n == 1 {
+                format!("{n} {one}")
+            } else {
+                format!("{n} {many}")
+            }
+        };
+        let mut summary = Vec::new();
+        if failures > 0 {
+            summary.push(noun(failures, "error", "errors"));
         }
+        if failed_tests > 0 {
+            summary.push(noun(failed_tests, "failed test", "failed tests"));
+        }
+        outcome::refused(
+            code::DIGEST_FAILED,
+            &format!("the log names {}", summary.join(" and ")),
+        );
+        (format!("DIGEST FAILED: {}", summary.join(", ")), 1)
     };
-    let mut summary = Vec::new();
-    if failures > 0 {
-        summary.push(noun(failures, "error", "errors"));
+    if json {
+        // Потолок судит весь исход: объект digest занимает то, что осталось от
+        // конверта вокруг него.
+        let room = (!scan.full).then(|| outcome::headroom("digest", exit, "digest", ACCESS_LIMIT));
+        outcome::data("digest", data.json(room));
+    } else {
+        let room = (!scan.full).then(|| ACCESS_LIMIT.saturating_sub(verdict.len() + 1));
+        print!("{}", data.text(Counts::Named, "", room));
+        println!("{verdict}");
     }
-    if failed_tests > 0 {
-        summary.push(noun(failed_tests, "failed test", "failed tests"));
+    Ok(exit)
+}
+
+/// Имена нечитанных файлов в причине отказа: первые три, остальные числом.
+fn named_files(unread: &[String]) -> String {
+    const NAMED: usize = 3;
+    let mut names: Vec<String> = unread
+        .iter()
+        .take(NAMED)
+        .map(|file| clip(file, 300))
+        .collect();
+    if unread.len() > NAMED {
+        names.push(format!("and {} more", unread.len() - NAMED));
     }
-    outcome::refused(
-        code::DIGEST_FAILED,
-        &format!("the log names {}", summary.join(" and ")),
-    );
-    if !json {
-        println!("DIGEST FAILED: {}", summary.join(", "));
-    }
-    Ok(1)
+    names.join(", ")
 }
 
 /// Сколько последних строк журнала вне структурных сообщений показывать после
@@ -183,7 +208,7 @@ pub(crate) fn show_log(log: &Path) -> bool {
     let Some(digest) = failure_digest(&text) else {
         return false;
     };
-    print_log(&digest, &text, log, Counts::Named);
+    print_log(&digest, &text, log, Counts::Named, 0);
     true
 }
 
@@ -229,34 +254,98 @@ pub(super) fn tests_ran(digest: &Digest) -> bool {
 
 /// Digest одного журнала для человека: перечень, затем для ошибок без спана их
 /// причина — `rendered` и хвост журнала вне структурных сообщений. `counts` —
-/// что перечень говорит о тестах.
-pub(super) fn print_log(digest: &Digest, text: &str, log: &Path, counts: Counts) {
+/// что перечень говорит о тестах; `reserve` — сколько байт ответа занято до и
+/// после перечня (строка `log:` раннера, вердикт): потолок судит весь ответ.
+pub(super) fn print_log(digest: &Digest, text: &str, log: &Path, counts: Counts, reserve: usize) {
     let source = log.display().to_string();
-    print(digest, &[log.to_owned()], &source, &[], counts);
-    if digest.errors.iter().any(|msg| msg.file.is_empty()) {
-        let rendered = digest_json::spanless_rendered(text);
-        if !rendered.is_empty() {
-            println!("errors without a span, as the compiler rendered them:");
-            for body in rendered.iter().take(RENDERED_MESSAGES) {
-                for line in body.lines().take(RENDERED_LINES) {
-                    println!("{}", digest_text::squeeze(line));
-                }
-            }
+    let data = Data {
+        files: 1,
+        source: &source,
+        digest,
+        unread: &[],
+    };
+    let room = Some(ACCESS_LIMIT.saturating_sub(reserve));
+    print!("{}", data.text(counts, &extras(digest, text), room));
+}
+
+/// Сколько байт ответа отдано разделам после `source:` у ошибок без спана:
+/// причине, как её напечатал компилятор, и хвосту журнала. Вне границы остаётся
+/// строка о числе пропущенных строк.
+const RENDERED_ROOM: usize = 1536;
+const TAIL_ROOM: usize = 1024;
+
+/// Разделы после `source:` для ошибок без спана: причина, как её напечатал
+/// компилятор, и хвост журнала вне структурных сообщений. Пусто, когда у всех
+/// ошибок есть спан.
+fn extras(digest: &Digest, text: &str) -> String {
+    let mut out = String::new();
+    if !digest.errors.iter().any(|msg| msg.file.is_empty()) {
+        return out;
+    }
+    let rendered = digest_json::spanless_rendered(text);
+    if !rendered.is_empty() {
+        let lines: Vec<String> = rendered
+            .iter()
+            .take(RENDERED_MESSAGES)
+            .flat_map(|body| body.lines().take(RENDERED_LINES).map(squeeze))
+            .collect();
+        out.push_str("errors without a span, as the compiler rendered them:\n");
+        let shown = fitting(&lines, RENDERED_ROOM, false, false).len();
+        for line in &lines[..shown] {
+            out.push_str(&format!("{line}\n"));
         }
-        println!("log tail outside the structured messages:");
-        for line in context_lines(text) {
-            println!("{line}");
+        if shown < lines.len() {
+            out.push_str(&format!("… {} more lines\n", lines.len() - shown));
         }
+    }
+    out.push_str("log tail outside the structured messages:\n");
+    let (dropped, lines) = tail_within(text, TAIL_ROOM, false);
+    if dropped > 0 {
+        out.push_str(&format!("… {dropped} earlier lines\n"));
+    }
+    for line in lines {
+        out.push_str(&format!("{line}\n"));
+    }
+    out
+}
+
+/// Начало списка строк, которое вместе с переводом строки (в JSON — с кавычками
+/// и запятой) укладывается в `room` байт; при `from_end` — конец списка.
+fn fitting(lines: &[String], room: usize, json: bool, from_end: bool) -> &[String] {
+    let size = |line: &String| {
+        if json {
+            string(line).len() + 1
+        } else {
+            line.len() + 1
+        }
+    };
+    let ordered: Box<dyn Iterator<Item = &String>> = if from_end {
+        Box::new(lines.iter().rev())
+    } else {
+        Box::new(lines.iter())
+    };
+    let (mut used, mut kept) = (0, 0);
+    for line in ordered {
+        used += size(line);
+        if used > room {
+            break;
+        }
+        kept += 1;
+    }
+    if from_end {
+        &lines[lines.len() - kept..]
+    } else {
+        &lines[..kept]
     }
 }
 
-/// Последние строки журнала, ужатые до поля digest: причина провала, о котором
-/// digest сказать нечего.
-pub(super) fn tail(text: &str) -> Vec<String> {
-    context_lines(text)
-        .into_iter()
-        .map(digest_text::squeeze)
-        .collect()
+/// Последние строки журнала, ужатые до поля digest, в пределах `room` байт ответа
+/// (в JSON — с кавычками): причина провала, о котором digest сказать нечего.
+/// Возвращает число отброшенных ранних строк и оставшиеся.
+pub(super) fn tail_within(text: &str, room: usize, json: bool) -> (usize, Vec<String>) {
+    let all: Vec<String> = context_lines(text).into_iter().map(squeeze).collect();
+    let kept = fitting(&all, room, json, true).to_vec();
+    (all.len() - kept.len(), kept)
 }
 
 /// Последние непустые строки журнала, кроме строк-объектов JSON cargo.
@@ -266,62 +355,6 @@ fn context_lines(text: &str) -> Vec<&str> {
         .filter(|line| !line.trim().is_empty() && !line.starts_with("{\"reason\":"))
         .collect();
     lines[lines.len().saturating_sub(CONTEXT_LINES)..].to_vec()
-}
-
-/// Перечень для человека: различное — по строке, счётчики — итогом. `counts` —
-/// что итог говорит о тестах.
-#[dacc_derive::doc_anchor(id = "digest-names-source-and-suppressed")]
-fn print(digest: &Digest, files: &[PathBuf], source: &str, unread: &[String], counts: Counts) {
-    for msg in &digest.errors {
-        print_msg("error", msg);
-    }
-    for msg in &digest.warnings {
-        print_msg("warning", msg);
-    }
-    for fail in &digest.failed {
-        let place = if fail.place.is_empty() {
-            String::new()
-        } else {
-            format!(" at {}", fail.place)
-        };
-        let detail = if fail.detail.is_empty() {
-            String::new()
-        } else {
-            format!(" — {}", fail.detail)
-        };
-        println!("failed {}{place}{detail}", fail.name);
-    }
-    let counts = match (counts, tests_ran(digest)) {
-        (Counts::Checked, false) => "no test ran, ".to_owned(),
-        (_, true) => format!("passed {}, ignored {}, ", digest.passed, digest.ignored),
-        (Counts::Named, false) => String::new(),
-    };
-    println!(
-        "{counts}suppressed {} of {} lines in {} file{}",
-        digest.suppressed,
-        digest.lines,
-        files.len(),
-        if files.len() == 1 { "" } else { "s" }
-    );
-    for file in unread {
-        println!("not understood: {file}");
-    }
-    println!("source: {source}");
-}
-
-fn print_msg(kind: &str, msg: &digest_parse::Msg) {
-    let code = msg.code.as_deref().unwrap_or("-");
-    let place = if msg.file.is_empty() {
-        String::new()
-    } else {
-        format!(" {}:{}", msg.file, msg.line)
-    };
-    let count = if msg.count == 1 {
-        String::new()
-    } else {
-        format!(" ×{}", msg.count)
-    };
-    println!("{kind}[{code}]{place} {}{count}", msg.head);
 }
 
 /// Файл — сам собой; каталог — обычные файлы под ним, по порядку пути.
@@ -348,81 +381,6 @@ fn collect(path: &Path, files: &mut Vec<PathBuf>) -> Result<(), Refusal> {
         }
     }
     Ok(())
-}
-
-/// Поля объекта `dacc-digest`, значения `data.digest` исхода.
-pub(super) struct Data<'a> {
-    pub(super) files: usize,
-    pub(super) source: &'a str,
-    pub(super) digest: &'a Digest,
-    pub(super) unread: &'a [String],
-}
-
-impl Data<'_> {
-    #[dacc_derive::doc_anchor(id = "digest-json-names-source-and-suppressed")]
-    pub(super) fn json(&self) -> String {
-        let string = crate::format::string;
-        let msgs = |list: &[digest_parse::Msg]| {
-            list.iter()
-                .map(|msg| {
-                    format!(
-                        "{{\"code\":{},\"file\":{},\"line\":{},\"column\":{},\"head\":{},\"count\":{}}}",
-                        optional_code(msg.code.as_deref()),
-                        string(&msg.file),
-                        msg.line,
-                        msg.column,
-                        string(&msg.head),
-                        msg.count
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(",")
-        };
-        let failed = self
-            .digest
-            .failed
-            .iter()
-            .map(|fail| {
-                format!(
-                    "{{\"name\":{},\"place\":{},\"detail\":{}}}",
-                    string(&fail.name),
-                    string(&fail.place),
-                    string(&fail.detail)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(",");
-        let errors: usize = self.digest.errors.iter().map(|msg| msg.count).sum();
-        format!(
-            "{{\"schema\":\"dacc-digest\",\"ok\":{},\"files\":{},\"source\":{},\"lines\":{},\"errors\":{},\"warnings\":{},\"messages\":{{\"errors\":[{}],\"warnings\":[{}]}},\"failed_tests\":{},\"failed\":[{}],\"passed\":{},\"ignored\":{},\"suppressed\":{},\"unread\":[{}]}}",
-            errors == 0 && self.digest.failed.is_empty(),
-            self.files,
-            string(self.source),
-            self.digest.lines,
-            errors,
-            self.digest.warnings.iter().map(|msg| msg.count).sum::<usize>(),
-            msgs(&self.digest.errors),
-            msgs(&self.digest.warnings),
-            self.digest.failed.len(),
-            failed,
-            self.digest.passed,
-            self.digest.ignored,
-            self.digest.suppressed,
-            self.unread
-                .iter()
-                .map(|file| string(file))
-                .collect::<Vec<_>>()
-                .join(",")
-        )
-    }
-}
-
-/// Код сообщения: `null` без кода, строка — с кодом.
-fn optional_code(code: Option<&str>) -> String {
-    match code {
-        Some(code) => crate::format::string(code),
-        None => "null".to_owned(),
-    }
 }
 
 #[cfg(test)]

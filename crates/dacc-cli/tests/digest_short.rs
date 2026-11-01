@@ -80,7 +80,7 @@ fn a_repeated_short_error_folds_into_a_count_and_a_codeless_one_is_named() {
     assert_eq!(run.code, 1, "{}", run.output());
     assert!(
         run.stdout
-            .contains("error[E0425] src/a.rs:10 cannot find value `x` in this scope ×2"),
+            .contains("error[E0425] cannot find value `x` in this scope (×2, at src/a.rs:10:5)"),
         "{}",
         run.output()
     );

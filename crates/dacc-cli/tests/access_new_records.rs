@@ -239,14 +239,27 @@ fn show_prints_the_fields_of_a_rule() {
     assert_eq!(fields.get("known"), &Json::List(Vec::new()));
 }
 
-/// Виды, что были, отвечают прежней формой: поля `fields` у них нет.
+/// Виды, что были, отвечают прежней формой: поля `fields` у них нет; к ней
+/// добавлены лишь поля усечения `shown`, `total` и `truncated` (работа
+/// w-access-budgets).
 #[test]
 fn show_of_an_older_kind_keeps_its_shape() {
     let repo = registry("access-new-show-old");
     let shown = json(&repo, &["show", "adr-2026-001"]);
     assert_eq!(
         shown.keys(),
-        ["schema", "kind", "id", "status", "title", "text"]
+        [
+            "schema",
+            "kind",
+            "id",
+            "status",
+            "title",
+            "text",
+            "shown",
+            "total",
+            "truncated"
+        ]
     );
+    assert!(!shown.get("truncated").flag());
     assert_eq!(shown.get("status").text(), "Active");
 }

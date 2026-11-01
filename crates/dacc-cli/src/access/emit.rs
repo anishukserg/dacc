@@ -131,7 +131,11 @@ pub(crate) fn directives(config: &crate::config::Config) -> String {
         "- `cargo dacc work state [<w-slug>]` and `cargo dacc metrics` — work states\n\
          \x20 and counters from the journal fold.\n\
          - Do not navigate the registry with find, grep or ls; ripgrep is allowed\n\
-         \x20 for sources only.\n\n\
+         \x20 for sources only.\n\
+         - `show`, `refs`, `find`, `brief`, `where`, `digest` and `run` answer in at\n\
+         \x20 most 8 KB; a cut answer ends with `shown X of Y` and names how to get\n\
+         \x20 the rest. Narrow the query before reaching for `--full`; `run` has\n\
+         \x20 none: read its log with `cargo dacc digest <log> --full`.\n\n\
          ## Rituals\n\n\
          - Every change has a basis in the plan: a work item with an origin.\n\
          - `cargo dacc work next [--format json]` admits the next task under the\n\
@@ -159,13 +163,13 @@ pub(crate) fn directives(config: &crate::config::Config) -> String {
          - `cargo dacc digest <file|directory> [--format json]` reads an existing\n\
          \x20 cargo log — a saved --message-format=json or --message-format=short\n\
          \x20 run, the output of cargo test or cargo nextest run, a gate step log, a\n\
-         \x20 CI log — and runs nothing: each distinct error once with its code,\n\
-         \x20 primary span and head, repeats by count, failed tests by name with the\n\
-         \x20 panic place (a nextest outcome without a panic, such as TIMEOUT or\n\
-         \x20 SIGKILL, by its cause), passed by count, and no word about tests when\n\
-         \x20 the log names none; the source line and the suppressed count are always\n\
-         \x20 named; exit 1 when the log names errors or failed tests, exit 2 when a\n\
-         \x20 non-empty log holds no recognized structure.\n\
+         \x20 CI log — and runs nothing: each distinct code and text once with the\n\
+         \x20 places and a count (×N, at three places, +K more), failed tests\n\
+         \x20 by name with the panic place (a nextest outcome without a panic, such\n\
+         \x20 as TIMEOUT or SIGKILL, by its cause), passed by count, and no word\n\
+         \x20 about tests when the log names none; the source line and the suppressed\n\
+         \x20 count are always named; exit 1 when the log names errors or failed\n\
+         \x20 tests, exit 2 when a non-empty log holds no recognized structure.\n\
          - `cargo dacc run <test|clippy|check|build|doc|nextest> [cargo args]\n\
          \x20 [--format json]` — cargo in one call: the first line names the log, the\n\
          \x20 full log is kept in the build directory, and the answer is the digest and\n\

@@ -52,6 +52,8 @@
 //! служат свидетельством провала и идут в ошибки.
 
 use super::digest_json::Value;
+pub(crate) use super::digest_msg::Msg;
+use super::digest_msg::Spot;
 use super::digest_nextest::Nextest;
 use super::digest_run::{Block, Tests};
 use super::digest_text::{
@@ -62,7 +64,7 @@ use super::digest_text::{
 /// Итог разбора журналов: различное — по одному, повторы — счётчиком.
 #[derive(Default, Debug)]
 pub(crate) struct Digest {
-    /// Различные сообщения ошибки: код, главный спан, заголовок, повторы.
+    /// Различные сообщения ошибки: код, заголовок, первый спан, повторы.
     pub(crate) errors: Vec<Msg>,
     /// Предупреждения тем же строем.
     pub(crate) warnings: Vec<Msg>,
@@ -75,6 +77,8 @@ pub(crate) struct Digest {
     pub(crate) ignored: usize,
     /// Часть `ignored`, которую назвал nextest: пропущенные — не шедшие тесты.
     pub(crate) skipped: usize,
+    /// Итог nextest виден: пропущенные в тексте называются `skipped`, а не `ignored`.
+    pub(crate) nextest: bool,
     /// Строки, свёрнутые прочей: заметки, артефакты, хвосты блоков, имена.
     pub(crate) suppressed: usize,
     /// Всего строк журнала.
@@ -82,6 +86,8 @@ pub(crate) struct Digest {
     /// Хоть одна структура распознана: без неё непустой журнал — отказ, а не
     /// чистота (охрана «не понял ничего»).
     pub(crate) understood: bool,
+    /// Имена файлов мест, общие у повторов: место сообщения не копит строку.
+    names: std::collections::HashMap<String, std::rc::Rc<str>>,
     /// Производные ошибки (итог cargo, каскад) до решения, есть ли корень:
     /// [`Digest::settle`] сворачивает их при корне и поднимает в ошибки без него.
     cascade: Vec<Msg>,
@@ -96,21 +102,6 @@ pub(crate) struct Digest {
     /// один мёртвый бинарник, чьи stdout и stderr сохранены раздельно, не
     /// считался дважды.
     crashes: Vec<Msg>,
-}
-
-/// Различное сообщение компилятора; повторы того же сообщения дают `count`.
-#[derive(Debug)]
-pub(crate) struct Msg {
-    /// Код диагностики (`E0308`); у части сообщений кода нет.
-    pub(crate) code: Option<String>,
-    /// Главный спан: файл; пусто, когда журнал спана не назвал.
-    pub(crate) file: String,
-    pub(crate) line: usize,
-    pub(crate) column: usize,
-    /// Заголовок сообщения без префикса «error[…]»/«warning:».
-    pub(crate) head: String,
-    /// Сколько раз сообщение повторилось.
-    pub(crate) count: usize,
 }
 
 /// Упавший тест: имя, место паники и первые строки её сообщения.
@@ -236,14 +227,7 @@ pub(crate) fn parse(text: &str) -> Digest {
             // (код 101) такого хвоста не имеет.
             if code.is_none() && run_closer(&head) {
                 if let Some(exit) = crash_detail(&lines[at..]) {
-                    let msg = Msg {
-                        code: None,
-                        file: String::new(),
-                        line: 0,
-                        column: 0,
-                        head: squeeze(&exit),
-                        count: 1,
-                    };
+                    let msg = Msg::bare(None, squeeze(&exit), 1);
                     Digest::merge(&mut digest.crashes, msg);
                     digest.suppressed += 1;
                     continue;
@@ -394,12 +378,13 @@ impl Digest {
         self.passed += other.passed;
         self.ignored += other.ignored;
         self.skipped += other.skipped;
+        self.nextest |= other.nextest;
         self.suppressed += other.suppressed;
         self.lines += other.lines;
         self.understood |= other.understood;
     }
 
-    /// Свёртка повтора: то же сообщение (код, спан, заголовок) — счётчиком.
+    /// Свёртка повтора: то же сообщение (код, заголовок) — счётчиком.
     pub(super) fn fold(
         &mut self,
         is_error: bool,
@@ -409,14 +394,16 @@ impl Digest {
         column: usize,
         head: &str,
     ) {
-        let msg = Msg {
-            code,
-            file,
+        let spot = (!file.is_empty()).then(|| Spot {
+            file: self
+                .names
+                .entry(file)
+                .or_insert_with_key(|f| f.as_str().into())
+                .clone(),
             line,
             column,
-            head: head.to_owned(),
-            count: 1,
-        };
+        });
+        let msg = Msg::at(code, spot, head.to_owned());
         // Производный заголовок (каскад компилятора, итог cargo) не множит
         // корневые причины (решение 71); ошибка-производная ждёт `settle`,
         // предупреждение-производная сразу сворачивается.
@@ -457,14 +444,7 @@ impl Digest {
         self.cut = 0;
         if unexplained > 0 {
             let head = "a libtest run ended without a `test result:` summary (the test binary died, was killed or the log is cut)";
-            let msg = Msg {
-                code: None,
-                file: String::new(),
-                line: 0,
-                column: 0,
-                head: head.to_owned(),
-                count: unexplained,
-            };
+            let msg = Msg::bare(None, head.to_owned(), unexplained);
             Self::merge(&mut self.errors, msg);
         }
         let cascade = std::mem::take(&mut self.cascade);
@@ -475,19 +455,9 @@ impl Digest {
         }
     }
 
-    /// Складывает сообщение в список: то же (код, спан, заголовок) — счётчиком.
+    /// Складывает сообщение в список (см. [`Msg::merge_into`]).
     pub(super) fn merge(sink: &mut Vec<Msg>, msg: Msg) {
-        if let Some(known) = sink.iter_mut().find(|known| {
-            known.code == msg.code
-                && known.file == msg.file
-                && known.line == msg.line
-                && known.column == msg.column
-                && known.head == msg.head
-        }) {
-            known.count += msg.count;
-        } else {
-            sink.push(msg);
-        }
+        Msg::merge_into(sink, msg);
     }
 }
 
@@ -511,6 +481,42 @@ mod tests {
         assert_eq!(digest.failed[0].place, "src/lib.rs:9:5");
         assert_eq!(digest.failed[0].detail, "assertion failed");
         assert!(digest.suppressed >= 2, "{:?}", digest.suppressed);
+    }
+
+    #[test]
+    fn a_repeat_folds_whatever_its_place_and_keeps_the_first_named_place() {
+        let at = |file: &str, line: usize| {
+            let spans = if file.is_empty() {
+                String::from("[]")
+            } else {
+                format!(
+                    r#"[{{"file_name":"{file}","line_start":{line},"column_start":3,"is_primary":true}}]"#
+                )
+            };
+            format!(
+                r#"{{"reason":"compiler-message","message":{{"level":"error","code":{{"code":"E0425"}},"rendered":"error[E0425]: cannot find value `x`\n","spans":{spans}}}}}"#
+            )
+        };
+        // Тот же код и текст в трёх местах — одно сообщение; безымянное первым
+        // место не называет, и первым названным становится следующее.
+        let digest = parse(&format!(
+            "{}\n{}\n{}\n",
+            at("", 0),
+            at("src/a.rs", 7),
+            at("src/b.rs", 9)
+        ));
+        assert_eq!(digest.errors.len(), 1);
+        let error = &digest.errors[0];
+        assert_eq!(error.count, 3);
+        assert_eq!(
+            (error.file.as_str(), error.line, error.column),
+            ("src/a.rs", 7, 3)
+        );
+        // Другой текст или другой код — другое сообщение.
+        let other = format!("{}\n{}\n", at("src/a.rs", 1), at("src/a.rs", 1))
+            .replace("`x`", "`y`")
+            .replacen("`y`", "`x`", 1);
+        assert_eq!(parse(&other).errors.len(), 2);
     }
 
     #[test]

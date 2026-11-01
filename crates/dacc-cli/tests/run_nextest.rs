@@ -326,7 +326,7 @@ fn a_nextest_run_counts_its_tests_and_an_empty_one_says_no_test_ran() {
     let ran = emit(&repo, &fake, GREEN, "0", &[]);
     assert_eq!(ran.code, 0, "{}", ran.output());
     assert!(
-        ran.stdout.contains("passed 3, ignored 1, suppressed "),
+        ran.stdout.contains("passed 3, skipped 1, suppressed "),
         "{}",
         ran.output()
     );
@@ -394,7 +394,7 @@ fn a_failed_nextest_run_names_the_test_and_follows_the_exit_code_of_cargo() {
         run.output()
     );
     assert!(
-        run.stdout.contains("passed 1, ignored 0, suppressed "),
+        run.stdout.contains("passed 1, skipped 0, suppressed "),
         "{}",
         run.output()
     );

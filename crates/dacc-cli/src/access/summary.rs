@@ -1,16 +1,109 @@
 //! Сводки слоя доступа: `brief` — постоянное, `state` — изменяющееся за день.
 
-use super::form::{json_string, STATE_LIMIT};
+use super::form::{fit, json_string, limit, STATE_LIMIT};
 use super::{records, scan_args};
 use crate::format::Format;
 use crate::work::{stage_text, usage, Context, Refusal};
 use crate::{code, record};
 use std::ffi::OsString;
 
+/// Постоянная сводка: направления, открытые срезы и открытые работы.
+struct Brief {
+    thrusts: Vec<(String, String)>,
+    open_slices: Vec<(String, String)>,
+    open_works: Vec<(String, String, String)>,
+}
+
+impl Brief {
+    /// Сколько записей в сводке: единица усечения (`shown` и `total`).
+    fn total(&self) -> usize {
+        self.thrusts.len() + self.open_slices.len() + self.open_works.len()
+    }
+
+    /// Сколько записей каждого раздела вошло в первые `shown` записей сводки:
+    /// направления, затем срезы, затем работы — как в ответе.
+    fn split(&self, shown: usize) -> (usize, usize, usize) {
+        let thrusts = shown.min(self.thrusts.len());
+        let slices = (shown - thrusts).min(self.open_slices.len());
+        (thrusts, slices, shown - thrusts - slices)
+    }
+
+    /// Текст: разделы по порядку, пустой раздел молчит, а работы без записей
+    /// названы прямо. Усечённая сводка называет, как получить остальное.
+    fn text(&self, full: bool) -> String {
+        fit(self.total(), limit(full), |cut| {
+            let (thrusts, slices, works) = self.split(cut.shown);
+            let mut out = String::new();
+            if thrusts > 0 {
+                out.push_str("thrusts:\n");
+                for (id, title) in &self.thrusts[..thrusts] {
+                    out.push_str(&format!("  {id} — {title}\n"));
+                }
+            }
+            if slices > 0 {
+                out.push_str("open slices:\n");
+                for (id, title) in &self.open_slices[..slices] {
+                    out.push_str(&format!("  {id} — {title}\n"));
+                }
+            }
+            if self.open_works.is_empty() {
+                out.push_str("no open works\n");
+            } else if works > 0 {
+                out.push_str("open works:\n");
+                for (id, state, title) in &self.open_works[..works] {
+                    out.push_str(&format!("  {id} [{state}] — {title}\n"));
+                }
+            }
+            if cut.truncated() {
+                out.push_str(&format!(
+                    "shown {} of {} entries; the rest: cargo dacc brief --full\n",
+                    cut.shown, cut.total
+                ));
+            }
+            out
+        })
+    }
+
+    /// Машинный ответ; последний байт — перевод строки, как у прежнего.
+    fn json(&self, full: bool) -> String {
+        fit(self.total(), limit(full).saturating_sub(1), |cut| {
+            let (thrusts, slices, works) = self.split(cut.shown);
+            let pair = |(id, title): &(String, String)| {
+                format!(
+                    "{{\"id\": {}, \"title\": {}}}",
+                    json_string(id),
+                    json_string(title)
+                )
+            };
+            let thrusts: Vec<String> = self.thrusts[..thrusts].iter().map(pair).collect();
+            let slices: Vec<String> = self.open_slices[..slices].iter().map(pair).collect();
+            let works: Vec<String> = self.open_works[..works]
+                .iter()
+                .map(|(id, state, title)| {
+                    format!(
+                        "{{\"id\": {}, \"state\": {}, \"title\": {}}}",
+                        json_string(id),
+                        json_string(state),
+                        json_string(title)
+                    )
+                })
+                .collect();
+            format!(
+                "{{\"schema\": \"dacc-brief\", \"thrusts\": [{}], \"open_slices\": [{}], \"open_works\": [{}], {}}}\n",
+                thrusts.join(", "),
+                slices.join(", "),
+                works.join(", "),
+                cut.json()
+            )
+        })
+    }
+}
+
 pub(super) fn brief(args: &[OsString]) -> Result<u8, Refusal> {
-    let scan = scan_args(args, "brief [--format json]")?;
+    const FORM: &str = "brief [--full] [--format json]";
+    let scan = scan_args(args, FORM)?;
     if scan.position.is_some() || scan.status.is_some() || scan.file.is_some() || scan.check {
-        return Err(usage(code::USAGE, "brief [--format json]"));
+        return Err(usage(code::USAGE, FORM));
     }
     let context = Context::open()?;
     let root = &context.repo.root;
@@ -34,6 +127,11 @@ pub(super) fn brief(args: &[OsString]) -> Result<u8, Refusal> {
             (id, state, entry.title)
         })
         .collect();
+    let brief = Brief {
+        thrusts,
+        open_slices,
+        open_works,
+    };
 
     match scan.format {
         Format::Xml => {
@@ -42,68 +140,8 @@ pub(super) fn brief(args: &[OsString]) -> Result<u8, Refusal> {
                 "xml is supported by map and where",
             ))
         }
-        Format::Json => {
-            let mut out = String::from("{\"schema\": \"dacc-brief\", \"thrusts\": [");
-            for (i, (id, title)) in thrusts.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                out.push_str(&format!(
-                    "{{\"id\": {}, \"title\": {}}}",
-                    json_string(id),
-                    json_string(title)
-                ));
-            }
-            out.push_str("], \"open_slices\": [");
-            for (i, (id, title)) in open_slices.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                out.push_str(&format!(
-                    "{{\"id\": {}, \"title\": {}}}",
-                    json_string(id),
-                    json_string(title)
-                ));
-            }
-            out.push_str("], \"open_works\": [");
-            for (i, (id, state, title)) in open_works.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                out.push_str(&format!(
-                    "{{\"id\": {}, \"state\": {}, \"title\": {}}}",
-                    json_string(id),
-                    json_string(state),
-                    json_string(title)
-                ));
-            }
-            out.push_str("]}\n");
-            println!("{out}");
-        }
-        Format::Text => {
-            let mut out = String::new();
-            if !thrusts.is_empty() {
-                out.push_str("thrusts:\n");
-                for (id, title) in &thrusts {
-                    out.push_str(&format!("  {id} — {title}\n"));
-                }
-            }
-            if !open_slices.is_empty() {
-                out.push_str("open slices:\n");
-                for (id, title) in &open_slices {
-                    out.push_str(&format!("  {id} — {title}\n"));
-                }
-            }
-            if open_works.is_empty() {
-                out.push_str("no open works\n");
-            } else {
-                out.push_str("open works:\n");
-                for (id, state, title) in &open_works {
-                    out.push_str(&format!("  {id} [{state}] — {title}\n"));
-                }
-            }
-            print!("{out}");
-        }
+        Format::Json => println!("{}", brief.json(scan.full)),
+        Format::Text => print!("{}", brief.text(scan.full)),
     }
     Ok(0)
 }
@@ -203,4 +241,28 @@ pub(super) fn state(args: &[OsString]) -> Result<u8, Refusal> {
         }
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::access::form::ACCESS_LIMIT;
+
+    /// Машинный ответ brief печатается с лишним переводом строки: он укладывается
+    /// в потолок вместе с ним при любом остатке длины первой записи по модулю
+    /// размера работы.
+    #[test]
+    fn the_printed_answer_is_within_the_ceiling_at_every_residue() {
+        for pad in 1..120 {
+            let brief = Brief {
+                thrusts: vec![("t-1".to_owned(), "т".repeat(pad))],
+                open_slices: Vec::new(),
+                open_works: (0..3000)
+                    .map(|i| (format!("w-{i:05}"), "planned".to_owned(), "t".to_owned()))
+                    .collect(),
+            };
+            assert!(brief.json(false).len() < ACCESS_LIMIT, "json {pad}");
+            assert!(brief.text(false).len() <= ACCESS_LIMIT, "text {pad}");
+        }
+    }
 }

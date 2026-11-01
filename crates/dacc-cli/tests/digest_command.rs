@@ -73,7 +73,7 @@ fn an_error_log_names_the_error_once_with_its_span() {
     assert_eq!(run.code, 1, "{}", run.output());
     assert!(
         run.stdout
-            .contains("error[E0308] src/lib.rs:5 mismatched types ×2"),
+            .contains("error[E0308] mismatched types (×2, at src/lib.rs:5:18)"),
         "{}",
         run.output()
     );

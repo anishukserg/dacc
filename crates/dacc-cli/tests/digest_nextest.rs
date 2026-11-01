@@ -154,7 +154,7 @@ fn a_failed_default_run_names_each_failed_test_once_with_its_cause() {
     );
     // Прошедшие и пропущенные — из Summary; «passed 0» не печатается зря.
     assert!(
-        run.stdout.contains("passed 3, ignored 1, suppressed "),
+        run.stdout.contains("passed 3, skipped 1, suppressed "),
         "{}",
         run.output()
     );
@@ -252,7 +252,7 @@ fn a_quiet_run_without_pass_lines_still_counts_and_names() {
         run.output()
     );
     assert!(
-        run.stdout.contains("passed 0, ignored 708, suppressed "),
+        run.stdout.contains("passed 0, skipped 708, suppressed "),
         "{}",
         run.output()
     );
@@ -268,7 +268,7 @@ fn a_quiet_run_without_pass_lines_still_counts_and_names() {
     assert!(
         green
             .stdout
-            .contains("passed 5003, ignored 94, suppressed "),
+            .contains("passed 5003, skipped 94, suppressed "),
         "{}",
         green.output()
     );
@@ -357,7 +357,7 @@ fn a_retried_test_is_named_once_by_its_last_attempt_and_a_flaky_one_not_at_all()
     assert!(!run.stdout.contains("leaky"), "{}", run.output());
     assert!(!run.stdout.contains("first attempt"), "{}", run.output());
     assert!(
-        run.stdout.contains("passed 3, ignored 1, suppressed "),
+        run.stdout.contains("passed 3, skipped 1, suppressed "),
         "{}",
         run.output()
     );
@@ -411,7 +411,7 @@ fn failure_output_that_comes_only_after_the_summary_still_gives_the_cause() {
         "failed probe tests::abrt — test aborted with signal 6: SIGABRT\n",
     );
     assert!(
-        run.stdout.contains("passed 1, ignored 1, suppressed "),
+        run.stdout.contains("passed 1, skipped 1, suppressed "),
         "{}",
         run.output()
     );

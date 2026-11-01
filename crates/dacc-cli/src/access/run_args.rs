@@ -149,6 +149,11 @@ fn refuse_argument(verb: &str, word: &str) -> Result<(), Refusal> {
         "rewrites the sources of the tree, which may include the registry crate"
     } else if word == "--open" {
         "starts a program (a browser) outside the run"
+    } else if word == "--full" {
+        return Err(usage(
+            code::RUN_ARG_REFUSED,
+            "run: --full is not a flag of the runner, which keeps the whole log: the answer is capped at 8 KB and names the log on its first line, and cargo dacc digest <log> --full reads that log without the cap; a flag for the test binary goes after --",
+        ));
     } else {
         return Ok(());
     };

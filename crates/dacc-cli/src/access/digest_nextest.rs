@@ -76,6 +76,8 @@ struct Total {
     skipped: usize,
     failed: Vec<Fail>,
     unfinished: usize,
+    /// Хоть один прогон виден, закрыт он Summary или оборван: журнал nextest.
+    seen: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -262,6 +264,7 @@ impl Nextest {
             return;
         }
         self.close(digest);
+        self.total.seen = true;
         let run = std::mem::take(&mut self.run);
         let counted = match run.summary {
             Some(summary) => {
@@ -302,7 +305,9 @@ impl Nextest {
             skipped,
             failed,
             unfinished,
+            seen,
         } = self.total;
+        digest.nextest |= seen;
         digest.passed += passed;
         digest.ignored += skipped;
         digest.skipped += skipped;

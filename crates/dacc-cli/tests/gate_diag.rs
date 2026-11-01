@@ -39,13 +39,17 @@ fn a_failing_clippy_step_shows_each_distinct_error_once_without_the_cascade() {
     );
     let run = repo.tool(&["gate"]);
     assert_eq!(run.code, 1, "{}", run.output());
-    // Обе различные ошибки названы кодом и спаном: корень не вытеснен.
-    for line in [
-        "error[E0308] src/lib.rs:2 mismatched types",
-        "error[E0308] src/lib.rs:6 mismatched types",
-    ] {
-        assert!(run.stdout.contains(line), "{line}\n{}", run.output());
-    }
+    // Две ошибки с одним кодом и текстом в разных местах — одна строка с числом
+    // и первым местом (работа w-access-budgets); прежде каждое место шло своей
+    // строкой, и ответ был равен журналу.
+    let folded = "error[E0308] mismatched types (×4, at src/lib.rs:2:5, src/lib.rs:6:5)";
+    assert!(run.stdout.contains(folded), "{folded}\n{}", run.output());
+    assert_eq!(
+        run.stdout.matches("error[E0308]").count(),
+        1,
+        "{}",
+        run.output()
+    );
     // Итог cargo и «build failed, waiting…» — производные: окно показало бы
     // их хвостом, digest сворачивает в число подавленного.
     for cascade in [

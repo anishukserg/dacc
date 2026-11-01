@@ -90,7 +90,7 @@ fn the_output_of_tests_is_not_judged_and_does_not_change_the_count() {
     assert!(!run.stdout.contains("warning["), "{}", run.output());
     assert!(!run.stdout.contains("inner::a"), "{}", run.output());
     assert!(
-        run.stdout.contains("passed 2, ignored 14, suppressed "),
+        run.stdout.contains("passed 2, skipped 14, suppressed "),
         "{}",
         run.output()
     );
@@ -147,7 +147,7 @@ error: test run failed
     once(&run, "failed probe tests::boom_two\n");
     assert!(!run.stdout.contains("E0425"), "{}", run.output());
     assert!(
-        run.stdout.contains("passed 1, ignored 14, suppressed "),
+        run.stdout.contains("passed 1, skipped 14, suppressed "),
         "{}",
         run.output()
     );
@@ -332,7 +332,7 @@ fn a_run_cut_before_its_summary_is_an_error_and_not_a_clean_log() {
     );
     // Без Summary прошедшие считаются по строкам.
     assert!(
-        run.stdout.contains("passed 1, ignored 0, suppressed "),
+        run.stdout.contains("passed 1, skipped 0, suppressed "),
         "{}",
         run.output()
     );
@@ -376,7 +376,7 @@ error: test run failed
     once(&run, "failed a tests::same at a/src/lib.rs:1:1 — in a\n");
     once(&run, "failed b tests::same at b/src/lib.rs:2:2 — in b\n");
     assert!(
-        run.stdout.contains("passed 3, ignored 3, suppressed "),
+        run.stdout.contains("passed 3, skipped 3, suppressed "),
         "{}",
         run.output()
     );
@@ -410,7 +410,7 @@ fn colour_and_a_ci_time_prefix_do_not_hide_the_structure() {
         "failed probe tests::boom_two at src/lib.rs:12:29 — second panic\n",
     );
     assert!(
-        run.stdout.contains("passed 1, ignored 14, suppressed "),
+        run.stdout.contains("passed 1, skipped 14, suppressed "),
         "{}",
         run.output()
     );

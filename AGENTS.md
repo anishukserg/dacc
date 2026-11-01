@@ -22,6 +22,10 @@ this file is fresh. Do not edit it by hand — the generator is the source.
   and counters from the journal fold.
 - Do not navigate the registry with find, grep or ls; ripgrep is allowed
   for sources only.
+- `show`, `refs`, `find`, `brief`, `where`, `digest` and `run` answer in at
+  most 8 KB; a cut answer ends with `shown X of Y` and names how to get
+  the rest. Narrow the query before reaching for `--full`; `run` has
+  none: read its log with `cargo dacc digest <log> --full`.
 
 ## Rituals
 
@@ -51,13 +55,13 @@ this file is fresh. Do not edit it by hand — the generator is the source.
 - `cargo dacc digest <file|directory> [--format json]` reads an existing
   cargo log — a saved --message-format=json or --message-format=short
   run, the output of cargo test or cargo nextest run, a gate step log, a
-  CI log — and runs nothing: each distinct error once with its code,
-  primary span and head, repeats by count, failed tests by name with the
-  panic place (a nextest outcome without a panic, such as TIMEOUT or
-  SIGKILL, by its cause), passed by count, and no word about tests when
-  the log names none; the source line and the suppressed count are always
-  named; exit 1 when the log names errors or failed tests, exit 2 when a
-  non-empty log holds no recognized structure.
+  CI log — and runs nothing: each distinct code and text once with the
+  places and a count (×N, at three places, +K more), failed tests
+  by name with the panic place (a nextest outcome without a panic, such
+  as TIMEOUT or SIGKILL, by its cause), passed by count, and no word
+  about tests when the log names none; the source line and the suppressed
+  count are always named; exit 1 when the log names errors or failed
+  tests, exit 2 when a non-empty log holds no recognized structure.
 - `cargo dacc run <test|clippy|check|build|doc|nextest> [cargo args]
   [--format json]` — cargo in one call: the first line names the log, the
   full log is kept in the build directory, and the answer is the digest and
