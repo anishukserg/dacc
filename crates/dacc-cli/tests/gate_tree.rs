@@ -103,7 +103,7 @@ fn the_commit_tree_gate_fails_a_broken_test_after_a_green_working_tree_run() {
         commit.output()
     );
     assert!(
-        commit.verdict().contains("cargo test"),
+        commit.verdict().contains("cargo nextest run"),
         "{}",
         commit.output()
     );
@@ -131,7 +131,11 @@ fn the_commit_tree_gate_passes_after_a_red_working_tree_run() {
 
     let work = repo.tool(&["gate"]);
     assert_eq!(work.code, 1, "{}", work.output());
-    assert!(work.verdict().contains("cargo test"), "{}", work.output());
+    assert!(
+        work.verdict().contains("cargo nextest run"),
+        "{}",
+        work.output()
+    );
 
     let commit = repo.tool(&["gate", &tree]);
     assert_eq!(

@@ -76,6 +76,8 @@ struct Total {
     skipped: usize,
     failed: Vec<Fail>,
     unfinished: usize,
+    /// Прогоны, закрытые строкой Summary.
+    summarized: usize,
     /// Хоть один прогон виден, закрыт он Summary или оборван: журнал nextest.
     seen: bool,
 }
@@ -268,6 +270,7 @@ impl Nextest {
         let run = std::mem::take(&mut self.run);
         let counted = match run.summary {
             Some(summary) => {
+                self.total.summarized += 1;
                 self.total.passed += summary.passed;
                 self.total.skipped += summary.skipped;
                 summary.failed
@@ -305,9 +308,11 @@ impl Nextest {
             skipped,
             failed,
             unfinished,
+            summarized,
             seen,
         } = self.total;
         digest.nextest |= seen;
+        digest.summaries += summarized;
         digest.passed += passed;
         digest.ignored += skipped;
         digest.skipped += skipped;
@@ -648,6 +653,29 @@ mod tests {
         assert_eq!(note_of("(test timed out)"), Some("test timed out"));
         assert_eq!(note_of("(a note)"), None);
         assert_eq!(note_of("(test timed out"), None);
+    }
+
+    /// Свидетельство прогона для калитки (w-gate-nextest): число прогонов,
+    /// закрытых строкой Summary. Пустой прогон — свидетельство, оборванный и
+    /// чужой вывод (справка cargo вместо nextest) — нет.
+    #[test]
+    fn only_a_run_closed_by_its_summary_is_evidence_that_the_tests_ran() {
+        let summaries = |log: &str| super::super::digest_parse::parse(log).summaries;
+        let empty = "    Starting 0 tests across 1 binary\n     Summary [   0.000s] 0 tests run: 0 passed, 0 skipped\n";
+        assert_eq!(summaries(empty), 1);
+        assert_eq!(summaries(&format!("{empty}{empty}")), 2);
+        // Прогон открыт, итога нет: убит или журнал обрезан.
+        assert_eq!(summaries("    Starting 3 tests across 1 binary\n"), 0);
+        // Справка cargo, как её печатает подмена `nextest = [\"version\", \"--help\"]`.
+        assert_eq!(
+            summaries("Show version information\n\nUsage: cargo version [OPTIONS]\n"),
+            0
+        );
+        // Строка итога вне прогона nextest (до заголовка) не считается.
+        assert_eq!(
+            summaries("     Summary [   0.000s] 0 tests run: 0 passed, 0 skipped\n"),
+            0
+        );
     }
 
     #[test]

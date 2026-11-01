@@ -43,8 +43,11 @@ force-push and direct writes.
 
 Development uses the toolchain from [rust-toolchain.toml](rust-toolchain.toml). The
 gate also needs the minimum-version toolchain from `rust-version` in
-[Cargo.toml](Cargo.toml) and [cargo-deny](https://github.com/EmbarkStudios/cargo-deny)
-with the vulnerability database downloaded.
+[Cargo.toml](Cargo.toml), [cargo-nextest](https://nexte.st) (the gate runs the tests
+with `cargo nextest run`; without it the gate refuses, it does not fall back to
+`cargo test`: `cargo install --locked cargo-nextest`) and
+[cargo-deny](https://github.com/EmbarkStudios/cargo-deny) with the vulnerability
+database downloaded.
 
 ```bash
 cargo test --workspace

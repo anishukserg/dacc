@@ -52,6 +52,7 @@
 //! служат свидетельством провала и идут в ошибки.
 
 use super::digest_json::Value;
+use super::digest_list;
 pub(crate) use super::digest_msg::Msg;
 use super::digest_msg::Spot;
 use super::digest_nextest::Nextest;
@@ -79,6 +80,10 @@ pub(crate) struct Digest {
     pub(crate) skipped: usize,
     /// Итог nextest виден: пропущенные в тексте называются `skipped`, а не `ignored`.
     pub(crate) nextest: bool,
+    /// Сколько прогонов nextest закрыто строкой `Summary [ … ] N tests run`:
+    /// свидетельство, что прогон был, даже пустой (`0 tests run`). Подмена
+    /// подкоманды псевдонимом печатает совсем другое и итога не даёт.
+    pub(crate) summaries: usize,
     /// Строки, свёрнутые прочей: заметки, артефакты, хвосты блоков, имена.
     pub(crate) suppressed: usize,
     /// Всего строк журнала.
@@ -233,6 +238,9 @@ pub(crate) fn parse(text: &str) -> Digest {
                     continue;
                 }
             }
+            // Отказ nextest составить список тестов: бинарь называет строка под
+            // заголовком, и без неё заголовок один на все бинарники.
+            let head = digest_list::with_cause(&head, &lines[at..]).unwrap_or(head);
             if let Some((file, line_at, column)) = inline {
                 digest.fold(is_error, code, file, line_at, column, &head);
             } else {
@@ -379,6 +387,7 @@ impl Digest {
         self.ignored += other.ignored;
         self.skipped += other.skipped;
         self.nextest |= other.nextest;
+        self.summaries += other.summaries;
         self.suppressed += other.suppressed;
         self.lines += other.lines;
         self.understood |= other.understood;

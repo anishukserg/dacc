@@ -23,6 +23,10 @@ env:
   # Смена версии cargo-deny меняет обе строки одним коммитом (решение 18).
   CARGO_DENY_VERSION: "0.20.2"
   CARGO_DENY_SHA256: "9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f"
+  # Смена версии cargo-nextest меняет обе строки одним коммитом (решение 18).
+  # Сумма — архива musl, она же в файле .sha256 релиза и в дайджесте GitHub.
+  CARGO_NEXTEST_VERSION: "0.9.137"
+  CARGO_NEXTEST_SHA256: "d5a7d2e76a19b65006939e296eb19d776f820cfaa19514c01cf70a5185a885b8"
 
 jobs:
   gate:
@@ -44,6 +48,21 @@ jobs:
           rustup toolchain install "$channel" --profile minimal --component rustfmt,clippy
           rustup toolchain install "$msrv" --profile minimal
           rustup toolchain list
+
+      # Шаг тестов калитки идёт через cargo nextest (решение 74): без него
+      # калитка отказывает, отката на cargo test нет. Устанавливается до всех
+      # шагов с тестами: пробные проекты тестов крейта гоняют вложенную калитку.
+      # Архив содержит один файл, cargo-nextest.
+      - name: cargo-nextest
+        run: |
+          archive="cargo-nextest-$CARGO_NEXTEST_VERSION-x86_64-unknown-linux-musl.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$CARGO_NEXTEST_VERSION/$archive"
+          echo "$CARGO_NEXTEST_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/cargo-nextest"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/cargo-nextest"
+          install -m 0755 "$RUNNER_TEMP/cargo-nextest/cargo-nextest" "$HOME/.cargo/bin/cargo-nextest"
+          cargo nextest --version
 
       # Калитка собирается из проверяемого дерева: pull request, ослабивший
       # crates/dacc-cli/src/gate.rs, одобрил бы сам себя. Три шага ниже

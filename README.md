@@ -24,7 +24,7 @@ constant, and a dangling reference does not compile.
 
 ```bash
 cargo test --workspace              # tests and doctests
-cargo run -p dacc-cli -- gate       # the commit gate
+cargo run -p dacc-cli -- gate       # the commit gate; needs cargo-nextest installed
 ```
 
 For details on building, the gate and commits — [CONTRIBUTING.md](CONTRIBUTING.md).

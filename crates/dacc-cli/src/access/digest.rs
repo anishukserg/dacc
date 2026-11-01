@@ -212,6 +212,18 @@ pub(crate) fn show_log(log: &Path) -> bool {
     true
 }
 
+/// Есть ли в журнале шага итог прогона nextest — строка `Summary [ … ] N tests
+/// run: …` (решение 74, w-gate-nextest). Нулевой итог (`0 tests run`) тоже
+/// свидетельство: дерево без тестов проходит. Код выхода команды шага о прогоне
+/// ничего не говорит: псевдоним `nextest` в `.cargo/config.toml` дерева заменяет
+/// внешнюю подкоманду другой командой, и та выходит с нулём, не запустив ни
+/// одного теста. Число берётся из журнала, как у `count_attacks`; тот же разбор,
+/// что у digest, а не второй поиск строки.
+pub(crate) fn nextest_summary_seen(log: &Path) -> bool {
+    fs::read(log)
+        .is_ok_and(|bytes| digest_parse::parse(&String::from_utf8_lossy(&bytes)).summaries > 0)
+}
+
 /// Digest журнала, если ему есть что сказать об отказе: журнал cargo с ошибкой
 /// или упавшим тестом.
 fn failure_digest(text: &str) -> Option<Digest> {

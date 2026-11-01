@@ -24,9 +24,15 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
 
 - **The gate** checks the committed tree, not your working copy: formatting, clippy,
   tests, adversarial doctests that verify expected compiler errors, documentation, a
-  build on the minimum supported Rust version, and the dependency policy. If your
-  project declared its own command, it runs as a separate step and its result counts
-  toward the gate's pass/fail.
+  build on the minimum supported Rust version, and the dependency policy. The tests
+  run with `cargo nextest run`, so `cargo-nextest` must be installed
+  (`cargo install --locked cargo-nextest`): without it the gate refuses before its
+  first cargo step and does not fall back to `cargo test`. The `.config/nextest.toml`
+  of the tree applies (test groups, time limits) but cannot change the verdict: the
+  gate pins retries, the default filter, an empty test set and the output levels,
+  and clears the nextest environment. The dependency policy needs `cargo-deny`. If
+  your project declared its own command (`gate_command`), it replaces the cargo
+  steps, needs neither tool, and its result counts toward the gate's pass/fail.
 - **The rules entry for CI**: `cargo dacc rules` judges the shape rules of every
   workspace member by the same code as the gate step `rules`, without a build and
   without the other steps. It prints the full list of violations by member, ends with

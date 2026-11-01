@@ -1,7 +1,7 @@
 //! Последовательность шагов калитки: порядок шагов, итоговое число и
 //! вердикт.
 
-use super::runner::{installed, tree_command};
+use super::runner::{installed, show_failure, tree_command, without_nextest_env};
 use super::{
     attacks, fail, start_fail, Fail, Gate, Verdict, DACC_TOTAL, DELEGATED_STEPS, FULL_TIER_STEPS,
     JOURNAL_ONLY_TOTAL,
@@ -14,6 +14,35 @@ use std::fs;
 /// w-gate-diag): отказ шага показывает digest ридера, а не окно строк. Шаги
 /// атак и пробы кодов остаются текстовыми — их журналы считает калитка.
 const JSON: &str = "--message-format=json";
+
+/// Программа, без которой шаг тестов не запускается (решение 74): отказ без
+/// отката на `cargo test`, чтобы одно дерево давало один вердикт.
+const NEXTEST: &str = "cargo-nextest";
+
+/// Аргументы `cargo nextest run` после манифеста (решение 74, w-gate-nextest).
+/// Каждый закрепляет вердикт против настройки дерева (`.config/nextest.toml`
+/// принадлежит проекту, и её сроки и группы действуют, а вердикт не меняется):
+/// `--no-fail-fast` — прогон не останавливается на первом провале, как и у
+/// `cargo test --no-fail-fast`; `--retries 0` — повтор превратил бы падающий тест
+/// в FLAKY и проход; `--ignore-default-filter` — `default-filter` профиля молча
+/// выкинул бы тесты; `--no-tests=pass` — дерево без тестов проходит, как у
+/// `cargo test`; `--status-level fail` и `--failure-output immediate` — журнал
+/// остаётся договором с digest: при `status-level = "none"` или `failure-output =
+/// "never"` упавший тест назван без места паники. Профиль закреплён не флагом, а
+/// очисткой окружения (`without_nextest_env`). `--cargo-message-format=json` —
+/// у nextest `--message-format` значит формат результатов тестов.
+const NEXTEST_ARGS: [&str; 10] = [
+    "--workspace",
+    "--all-targets",
+    "--no-fail-fast",
+    "--locked",
+    "--cargo-message-format=json",
+    "--no-tests=pass",
+    "--retries=0",
+    "--ignore-default-filter",
+    "--status-level=fail",
+    "--failure-output=immediate",
+];
 
 /// Общее число шагов калитки: команда проекта заменяет шесть стандартных шагов
 /// cargo и добавляет себя. Число в вердикте обязано быть правдой. Ярус коммита
@@ -65,6 +94,15 @@ impl Gate {
         }
         let target = self.target.clone();
 
+        // Инструмент шага тестов проверяется до долгих шагов: отказ не должен
+        // ждать clippy. Образец — cargo-deny (решение 13): отказ запуска, без
+        // отката на cargo test (решение 74).
+        if !delegated && !installed(NEXTEST) {
+            return Err(start_fail(
+                "cargo-nextest is not installed — cargo install --locked cargo-nextest",
+            ));
+        }
+
         if !delegated {
             let mut fmt = self.cargo(&target);
             fmt.args(["fmt", "--manifest-path"])
@@ -90,17 +128,31 @@ impl Gate {
             self.cargo_step("cargo clippy -D warnings", "clippy", &mut clippy)?;
         }
 
-        // Doctest-атаки выполняются отдельным шагом под RUSTC_BOOTSTRAP.
+        // Тесты идут через cargo nextest (решение 74): те же цели всех членов, без
+        // остановки на первом провале, с закреплённым Cargo.lock. Доктест-атаки
+        // выполняются отдельным шагом под RUSTC_BOOTSTRAP: nextest доктестов не
+        // запускает. Окружение очищено от переменных nextest: вложенный прогон
+        // (калитка в тесте под nextest) унаследовал бы чужой профиль.
         if !delegated {
             let mut test = self.cargo(&target);
-            test.args(["test", "--manifest-path"]).arg(&manifest).args([
-                "--workspace",
-                "--all-targets",
-                "--no-fail-fast",
-                "--locked",
-                JSON,
-            ]);
-            self.cargo_step("cargo test --all-targets", "test", &mut test)?;
+            without_nextest_env(&mut test);
+            test.args(["nextest", "run", "--manifest-path"])
+                .arg(&manifest)
+                .args(NEXTEST_ARGS);
+            let log = self.cargo_step("cargo nextest run --all-targets", "test", &mut test)?;
+            // Код выхода шага о прогоне ничего не говорит: псевдоним `nextest` в
+            // `.cargo/config.toml` дерева заменяет внешнюю подкоманду другой
+            // командой, и та выходит с нулём, не запустив ни одного теста.
+            // Свидетельство прогона — строка итога nextest в журнале шага, число
+            // из журнала, как у атак; `0 tests run` свидетельство: дерево без
+            // тестов проходит. Дерево, что печатает итог своей программой, этим
+            // не ловится (l-cargo-config-substitutes).
+            if !crate::access::nextest_summary_seen(&log) {
+                show_failure("test", &log);
+                return Err(fail(
+                    "cargo nextest run --all-targets (the log has no nextest summary, so the tests did not run; an alias nextest in .cargo/config.toml of the tree can replace the subcommand)",
+                ));
+            }
         }
 
         // rustdoc сверяет коды compile_fail только в nightly-режиме; на stable его

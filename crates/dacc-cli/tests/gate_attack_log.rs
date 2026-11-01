@@ -56,6 +56,11 @@ if [ -n "$FAKE_ORDER_LOG" ]; then
     echo "$GATE_ID end" >> "$FAKE_ORDER_LOG"
 fi
 case "$*" in
+nextest\ *)
+    # Прогон без тестов, как его печатает nextest: калитка требует итог.
+    echo '    Starting 0 tests across 1 binary'
+    echo '     Summary [   0.000s] 0 tests run: 0 passed, 0 skipped'
+    ;;
 *probe/Cargo.toml*)
     echo 'Some expected error codes were not found: ["E0080"]'
     echo 'test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out'

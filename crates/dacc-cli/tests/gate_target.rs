@@ -120,7 +120,11 @@ fn the_gate_verdict_comes_from_the_tree_being_checked() {
         "the new tree expects 3 but passed — the old binary was reused: {}",
         gate.output()
     );
-    assert!(gate.verdict().contains("cargo test"), "{}", gate.output());
+    assert!(
+        gate.verdict().contains("cargo nextest run"),
+        "{}",
+        gate.output()
+    );
 
     // Структурное свойство: у приземления и у калитки дерева разные каталоги.
     assert!(repo.path("target/gate-land").is_dir());

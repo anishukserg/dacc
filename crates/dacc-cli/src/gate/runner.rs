@@ -42,6 +42,22 @@ pub(crate) fn tree_command(program: &str, dir: &Path) -> Command {
     command
 }
 
+/// Снимает с команды все переменные nextest: `NEXTEST*` и `__NEXTEST*`. Окружение
+/// выбирает профиль (`NEXTEST_PROFILE`), повторы, уровни вывода и формат
+/// сообщений, а `cargo nextest run` выставляет их и процессам тестов, поэтому
+/// вложенный прогон — калитка внутри теста под nextest — унаследовал бы профиль и
+/// настройки чужого прогона. Один механизм вместо флага на каждую переменную
+/// (решение 74): вердикт дерева задают флаги шага и настройка самого дерева.
+pub(crate) fn without_nextest_env(command: &mut Command) -> &mut Command {
+    for (key, _) in std::env::vars_os() {
+        let name = key.to_string_lossy();
+        if name.starts_with("NEXTEST") || name.starts_with("__NEXTEST") {
+            command.env_remove(key);
+        }
+    }
+    command
+}
+
 /// Установлена ли программа: она запускается и отвечает на `--version`.
 pub fn installed(program: &str) -> bool {
     Command::new(program)

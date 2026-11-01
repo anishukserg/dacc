@@ -85,13 +85,14 @@ fn a_failing_test_step_names_the_test_and_its_panic_place() {
     let run = repo.tool(&["gate"]);
     assert_eq!(run.code, 1, "{}", run.output());
     assert!(
-        run.stdout.contains("failed tests::boom at src/lib.rs:9:9"),
+        run.stdout
+            .contains("failed probe tests::boom at src/lib.rs:9:9"),
         "{}",
         run.output()
     );
     assert!(
         run.verdict()
-            .starts_with("GATE FAIL: cargo test --all-targets"),
+            .starts_with("GATE FAIL: cargo nextest run --all-targets"),
         "{}",
         run.output()
     );
@@ -214,7 +215,7 @@ fn a_test_binary_that_overflows_its_stack_keeps_its_cause() {
     );
     assert!(
         run.verdict()
-            .starts_with("GATE FAIL: cargo test --all-targets"),
+            .starts_with("GATE FAIL: cargo nextest run --all-targets"),
         "{}",
         run.output()
     );

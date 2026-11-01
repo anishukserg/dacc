@@ -4,7 +4,7 @@
 **Russian name:** «Стапель» (slipway)
 **Methodology version:** 1.5 (the normative text is moving into the registry; the markdown specification is removed; the methodology runs its own work by its own rules)
 **Status:** a draft working standard; product-independent core
-**Requirements:** Rust ≥ 1.99.1 for crate consumers (decision 58: the rule macro for product crates needs `proc_macro::Span::local_file`; the gate builds all targets and runs the attacks on 1.99.1); development is on stable with the exact version from `rust-toolchain.toml`, and the gate checks the error codes of the adversarial doctests under `RUSTC_BOOTSTRAP=1` (decision 12); git is required from L2, where the journal appears
+**Requirements:** Rust ≥ 1.99.1 for crate consumers (decision 58: the rule macro for product crates needs `proc_macro::Span::local_file`; the gate builds all targets and runs the attacks on 1.99.1); development is on stable with the exact version from `rust-toolchain.toml`, and the gate checks the error codes of the adversarial doctests under `RUSTC_BOOTSTRAP=1` (decision 12); git is required from L2, where the journal appears; the gate also needs `cargo-nextest` for its test step (decision 74) and `cargo-deny` for the dependency policy of its full tier (decision 13)
 
 ---
 

@@ -36,6 +36,11 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 /// Чужая выгрузка поверх дерева обрывает ожидание сразу.
 const FAKE_CARGO: &str = r#"#!/bin/sh
 case "$*" in
+nextest\ *)
+    # Прогон без тестов, как его печатает nextest: калитка требует итог.
+    echo '    Starting 0 tests across 1 binary'
+    echo '     Summary [   0.000s] 0 tests run: 0 passed, 0 skipped'
+    ;;
 *probe/Cargo.toml*)
     echo 'Some expected error codes were not found: ["E0080"]'
     echo 'test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out'

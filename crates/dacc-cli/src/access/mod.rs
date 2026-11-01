@@ -12,6 +12,7 @@ pub(crate) mod bootstrap;
 mod conformance;
 mod digest;
 mod digest_json;
+mod digest_list;
 mod digest_msg;
 mod digest_nextest;
 mod digest_parse;
@@ -45,7 +46,7 @@ use crate::work::{refused, usage, Context, Refusal};
 use std::ffi::OsString;
 use std::fs;
 
-pub(crate) use digest::show_log;
+pub(crate) use digest::{nextest_summary_seen, show_log};
 pub(crate) use emit::directives;
 pub(crate) use form::error_json;
 pub(crate) use report::orphaned_anchors;
