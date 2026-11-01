@@ -57,6 +57,50 @@ this one return byte-identical JSON on the same archived directories.
 coarse on purpose: the goal is the shape of the distribution, not exact
 bookkeeping.
 
+## Turn measures
+
+`turn_measures.py` is a second script beside the analyzer. `analyze.py` sums the
+bytes of tool results by category per project; `turn_measures.py` counts what the
+*next model request* pays: the cache read of a turn is attributed to the tools of
+the step before it (split evenly among them), because that request carries their
+results. One assistant message is one turn however many records it spans, and
+`api-request-blob` records are skipped. It reads Claude Code transcripts only, and
+its categories are finer (search by the kind of pattern, for one) and are not
+`analyze.py`'s, so the two outputs are not compared number by number.
+
+```sh
+python3 tools/agent-usage/turn_measures.py SECTION --project DIR --since DATE \
+    [--until DATE] [--allow settings.json]... [--hint NAME=REGEX]...
+```
+
+`DIR` holds the session `*.jsonl` files (`~/.claude/projects/<project>`, subagents
+included); `--since` is inclusive and `--until` exclusive, so a re-run on growing
+logs can be pinned to one cut. No path, project or command text is built in or
+printed: the output is numbers and classes.
+
+| section | what it counts |
+|---|---|
+| `turns` | cache read by the kind of the previous step; the share of turns that follow navigation only and their share of the read; navigation chains; search result sizes; re-read lines of `.rs`; by agent bucket (main, short and long subagent); calls per navigation turn |
+| `targets` | the same attribution for reads and searches, by what they point at: project code, docs, logs and saved output, third-party code |
+| `weeks` | by ISO week: for long subagents the navigation share of turns, calls and operations per navigation turn, KB per navigation turn; for all Bash calls the covered and uncovered chains and the heredoc, `$( )` and loop forms; the risky forms by class with the median wait for a result |
+| `expiry` | cache rewrites after a pause (a turn that writes over `--rewrite-min` tokens and more than it reads) by what the step before did, with the tool wait against `--ttl`; subagent writes priced as 5-minute against 1-hour entries |
+| `cargo` | cargo runs: verbs, filtered by a pipe, chained, redirected to a file, in the background; the cache read after them; their coverage by the rules |
+| `batch` | consecutive navigation turns of long subagents whose next call names nothing from the previous step, so could have gone in the same message |
+
+`--allow` is a settings file with `permissions.allow` (repeat it for project,
+local and user files). `weeks` and `cargo` judge coverage by it as a prefix
+estimate of the permission matcher; without it they say so and print the rest.
+Prices (`--price-write-5m`, `--price-write-1h`, `--price-read`, dollars per Mtok)
+and the lifetime `--ttl` are parameters with defaults; the output names the sums
+as API-price equivalents, not spend. `--hint NAME=REGEX` adds a project's own
+names (`ritual`, `git-read`, `build`, `script`, `docs`, `logs`) to the built-in
+patterns: a project's read-only git wrapper counts as navigation only with
+`--hint 'git-read=<wrapper regex>'`, otherwise it is a script and the navigation
+share is lower. Commands are split by a quote-aware scanner: an operator, `<<` or
+`$(` inside quotes does not count, and only the first command of a pipeline is
+classified. A limit: `sed -i` is counted as a read, like the other forms of `sed`;
+on AngaraBase that is 0.9% of the Bash calls since 2026-10-18.
+
 ## Tests
 
 ```sh
@@ -65,5 +109,6 @@ python3 -m unittest discover tools/agent-usage
 
 The tests run the script on small synthetic transcripts in both formats and check
 the categories, the token arithmetic, the duplicate-record rule and the argument
-handling. They are not part of the cargo gate, so the repository does not need
-Python to be built or checked.
+handling; `test_turn_measures.py` does the same for `turn_measures.py`. They are
+not part of the cargo gate, so the repository does not need Python to be built or
+checked.
