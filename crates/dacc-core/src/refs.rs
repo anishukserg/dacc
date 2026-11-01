@@ -223,8 +223,8 @@ impl AnchorId {
         self.0
     }
 
-    /// Та же разметка? Сравнение в `const`: `==` на ссылках не `const fn`
-    /// на MSRV 1.83, поэтому идентификаторы сверяются по байтам.
+    /// Та же разметка? Сравнение в `const`: `==` на ссылках не `const fn` (на
+    /// 1.83 и до сих пор), поэтому идентификаторы сверяются по байтам.
     pub const fn same_as(self, other: AnchorId) -> bool {
         let (a, b) = (self.0.as_bytes(), other.0.as_bytes());
         if a.len() != b.len() {

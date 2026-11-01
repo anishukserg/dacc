@@ -65,7 +65,8 @@ pub struct NonEmptyStr(&'static str);
 /// содержание. `&str` всегда корректный UTF-8, поэтому совпадение с префиксом
 /// последовательности однозначно. Список — `White_Space` из PropList.txt:
 /// U+0009–000D, 0020, 0085, 00A0, 1680, 2000–200A, 2028, 2029, 202F, 205F, 3000.
-/// Разбор по байтам, а не `char::is_whitespace`: тот не `const` на MSRV 1.83.
+/// Разбор по байтам, а не `char::is_whitespace`: тот не был `const` на прежней
+/// MSRV 1.83.
 const fn white_space_len(b: &[u8], i: usize) -> usize {
     let rest = b.len() - i;
     match b[i] {

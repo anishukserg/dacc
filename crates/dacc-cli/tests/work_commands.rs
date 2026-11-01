@@ -49,7 +49,8 @@ fn start_land_drop_and_close_write_events_and_commit_them() {
     assert!(state_of(&repo, "w-001").contains("landed"));
     // Вердикт gate в одной записи несёт msrv полного яруса.
     let journal = repo.git(&["show", "HEAD:doc/journal.toml"]);
-    assert!(journal.contains("msrv = \"1.83.0\""), "{journal}");
+    let msrv = format!("msrv = \"{}\"", common::PROBE_RUST);
+    assert!(journal.contains(&msrv), "{journal}");
 
     // Срез не закрывается, пока в нём есть незавершённая работа.
     let run = repo.tool(&["slice", "close", "s-001"]);

@@ -230,15 +230,38 @@ impl Drop for TempRepo {
     }
 }
 
+/// Версия Rust проекта-пробы: её минимальная версия и закреплённый тулчейн.
+/// Ярус msrv калитки запускает `cargo +<версия>`, поэтому версия должна быть
+/// установлена — это тулчейн самого проекта (`rust-toolchain.toml`), ровно он
+/// есть у каждого, кто гоняет эти тесты. Менять вместе с пином проекта.
+macro_rules! probe_rust {
+    () => {
+        "1.99.1"
+    };
+}
+
+pub const PROBE_RUST: &str = probe_rust!();
+
 /// Файлы минимального крейта, на котором полный ярус калитки проходит:
-/// объявленные лицензия и минимальная версия, пустая библиотека, пол doctest 0
-/// и политика зависимостей без зависимостей. Пустой `[workspace]` изолирует
-/// крейт от рабочего пространства репозитория тестов.
-pub fn minimal_crate_files() -> [(&'static str, &'static str); 5] {
+/// объявленные лицензия и минимальная версия, закреплённый тулчейн, пустая
+/// библиотека, пол doctest 0 и политика зависимостей без зависимостей. Пустой
+/// `[workspace]` изолирует крейт от рабочего пространства репозитория тестов.
+/// Тулчейн закреплён файлом, как у настоящего проекта: без него каталог
+/// сборки вне дерева репозитория отдал бы пробу тулчейну по умолчанию, а тот
+/// может быть старше её минимальной версии.
+pub fn minimal_crate_files() -> [(&'static str, &'static str); 6] {
     [
         (
             "Cargo.toml",
-            "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\nrust-version = \"1.83\"\nlicense = \"MIT\"\n\n[lib]\npath = \"src/lib.rs\"\n\n[workspace]\n",
+            concat!(
+                "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\nrust-version = \"",
+                probe_rust!(),
+                "\"\nlicense = \"MIT\"\n\n[lib]\npath = \"src/lib.rs\"\n\n[workspace]\n"
+            ),
+        ),
+        (
+            "rust-toolchain.toml",
+            concat!("[toolchain]\nchannel = \"", probe_rust!(), "\"\n"),
         ),
         ("src/lib.rs", "//! Probe crate for the full gate.\n"),
         (
