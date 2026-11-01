@@ -112,7 +112,7 @@ mod tests {
         for foreign in [
             "notes.log",
             "test-1-2.log.bak",
-            "nextest-5-5.log",
+            "bench-5-5.log",
             "test-abc-1.log",
             "test-5.log",
             "check-5-5-5.log",

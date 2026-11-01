@@ -32,11 +32,13 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   output says so. With `--format json` the last line is a `dacc-outcome` whose
   `data.rules` carries the list.
 - **The digest reader**: `cargo dacc digest <file|directory>` reads an existing cargo
-  log — a saved `--message-format=json` run, a gate step log, a CI log — and runs
+  log — a saved `--message-format=json` or `--message-format=short` run, the output of
+  `cargo test` or `cargo nextest run`, a gate step log, a CI log — and runs
   nothing. It answers with the structural digest: each distinct error once with its
   code, primary span and head, repeats and derivatives by count, warnings by code,
   failed tests by name with the panic place and the first lines of the message,
-  passed tests by count. A derivative (`could not compile`, `test failed, to rerun`)
+  passed tests by count — and no word about tests when the log names none (a build
+  log never says `passed 0`). A derivative (`could not compile`, `test failed, to rerun`)
   folds into the count only while the log names a root cause; with none — a trimmed
   log, a test binary killed by a signal — it is itself reported as the error. A libtest
   run that ends without its `test result:` summary is an error of its own, a summary that
@@ -51,7 +53,22 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   never read as clean; the guard judges every file of a directory, not their sum, and
   when a failure is already named the unread files are listed (`not understood:`, and
   `unread` in the JSON). A log with no non-blank line is empty and reads as clean — a
-  successful `cargo build -q` prints nothing. When a gate step that runs rustc fails,
+  successful `cargo build -q` prints nothing. The short format puts the head and the
+  span on one line (`src/a.rs:10:5: error[E0425]: …`), and the digest names the same
+  code, file, line and text; the line counts only outside the output of a test, like
+  every other diagnostic head. In the output of `cargo nextest run` each failed test is
+  named once (nextest repeats it in the final summary and in every retry) by
+  `binary test`, with the first panic place and message of its last attempt; an
+  outcome without a panic — `TIMEOUT`, `SIGKILL`, `SIGSEGV`, `SIGABRT`, an exit code —
+  is named by its cause, and a failure that the `Summary` line counts but the log does
+  not name stays as `(not named in the log)`. Passed and skipped tests come from the
+  `Summary` line, so the quiet profile (no `PASS` lines) reads like the default one;
+  skipped tests land in `ignored` (nextest does not tell ignored from filtered out)
+  and are not tests that ran. The output of the tests inside a nextest run is not
+  judged, and a nextest run without its `Summary` line is an error. The boundaries
+  are named: with `--no-capture` a panic is printed before the status line, so the
+  test is named without a place; with `--no-output-indent` an `error: …` line of a
+  test inside the final summary looks like nextest's own. When a gate step that runs rustc fails,
   the gate shows the same digest (those steps write `--message-format=json` logs); a log
   without cargo structure, such as `cargo fmt --check`, keeps the window of error lines
   and the tail. The reader is line-based and names its
@@ -60,9 +77,13 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   test started with inherited stdio (a child cargo and its own run), which means a
   foreign process writing into the same log during a run is not judged. ANSI colours, progress-bar
   repaints and CI time prefixes are stripped before parsing. Works in any cargo tree, with no registry.
-- **The runner**: `cargo dacc run <test|clippy|check|build|doc> [cargo args]` starts
+- **The runner**: `cargo dacc run <test|clippy|check|build|doc|nextest> [cargo args]` starts
   cargo in one call, without a shell, with `--message-format=json` right after the verb,
   so `cargo dacc run clippy --all-targets -- -D warnings` reaches clippy as written.
+  The verb `nextest` is `cargo nextest run --cargo-message-format=json` and nothing else:
+  a word after it is a test-name filter, never another nextest subcommand, and without
+  `cargo-nextest` installed it is refused with `run-nextest-missing` (exit 2, the fix
+  line names `cargo install --locked cargo-nextest`).
   The full output (stdout and stderr) goes to `<target directory>/dacc-run/<verb>-<ms>-<pid>.log`
   — the target directory is named by `cargo metadata`, so a project's `build.target-dir`
   and the `CARGO_TARGET_DIR` of the environment are honoured — and the directory keeps the
@@ -70,18 +91,23 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   starts, so a run killed by a client timeout or sent to the background still has a named
   log (with `--format json` that line goes to stderr and the last line of stdout stays the
   outcome). The answer is the digest of a failed gate step, the `source:` line with the log
-  path, the passed and ignored counts for `test` only, and the verdict `RUN OK <verb>` or
+  path, the passed and ignored counts for `test` and `nextest` only, and the verdict `RUN OK <verb>` or
   `RUN FAILED <verb> (cargo code N)`. A test run in which no test ran (`--no-run`, a filter
-  that matches nothing, `-- --list`) prints `no test ran` instead of the counts, and
-  `data.tests_ran` of the JSON says the same; the exit code stays cargo's. When cargo failed
+  that matches nothing, `-- --list`, nextest with everything skipped) prints `no test ran`
+  instead of the counts, and `data.tests_ran` of the JSON says the same; the exit code
+  stays cargo's. When cargo failed
   and the digest names nothing (a manifest error, an argument cargo does not know) the
   last lines of the log are shown. Cargo decides the exit code: 0 on success, 1 on a failure
   or a death by a signal, 2 on a refusal. A verb outside the list, and the arguments
   `--config`, `-Z`, `--message-format`, `--fix` (it rewrites the sources of the tree) and
-  `--open` (it starts a browser) before the first `--`, are refused with a code; what follows
-  `--` reaches the test binary or clippy as written. With `--format json` the last line
+  `--open` (it starts a browser) before the first `--`, are refused with a code; for
+  `nextest` also `--cargo-message-format` (the runner fixes it), `--config-file` and
+  `--tool-config-file` (nextest configuration from outside the tree, whose scripts start
+  programs), `--archive-file`, `--binaries-metadata` and `--cargo-metadata` (test binaries
+  not built from the tree by this run), `--debugger` and `--tracer` (a program of the caller
+  around the test); what follows `--` reaches the test binary, clippy or nextest as written. With `--format json` the last line
   is a `dacc-outcome` whose `data` holds `verb`, `cargo_code`, `log`, `tests_ran` (the `test`
-  verb only) and the same `dacc-digest` object. It works in any cargo tree with no registry
+  and `nextest` verbs only) and the same `dacc-digest` object. It works in any cargo tree with no registry
   and no git, writes nothing to the registry or the journal, and is no proof for a landing:
   the gate stays the gate. The boundaries are named: permission for the `cargo dacc run`
   prefix is no stronger than permission for `cargo test` — a run executes the code of the

@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::json::{parse, Json};
+use common::json::parse;
 use common::TempRepo;
 
 /// Строка-сообщение cargo с ошибкой: код, спан, rendered — как живой вывод.
@@ -399,18 +399,4 @@ fn every_digest_names_its_source_and_the_exact_suppressed_count() {
     assert_eq!(digest.get("source").text(), "error.log");
     assert_eq!(digest.get("lines").number(), Some(3));
     assert_eq!(digest.get("suppressed").number(), Some(2));
-}
-
-/// Json-помощник: флаг и число.
-impl Json {
-    fn flag(&self) -> bool {
-        matches!(self, Json::Bool(true))
-    }
-
-    fn number(&self) -> Option<usize> {
-        match self {
-            Json::Number(text) => text.parse().ok(),
-            _ => None,
-        }
-    }
 }

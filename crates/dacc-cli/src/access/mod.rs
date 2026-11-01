@@ -12,6 +12,7 @@ pub(crate) mod bootstrap;
 mod conformance;
 mod digest;
 mod digest_json;
+mod digest_nextest;
 mod digest_parse;
 mod digest_run;
 mod digest_text;
@@ -119,7 +120,7 @@ pub fn run_digest(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), digest::run(args))
 }
 
-/// `cargo dacc run <test|clippy|check|build|doc> [аргументы cargo] [--format json]`
+/// `cargo dacc run <test|clippy|check|build|doc|nextest> [аргументы cargo] [--format json]`
 /// — запуск cargo одним вызовом (решение 73): полный журнал в каталоге сборки,
 /// digest тем же кодом, что у отказа калитки, и путь к журналу. Код выхода
 /// решает cargo; вердикт — `RUN OK`, `RUN FAILED` либо `RUN REFUSED`.

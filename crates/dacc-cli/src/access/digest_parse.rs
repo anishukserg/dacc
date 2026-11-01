@@ -7,6 +7,11 @@
 //! заголовки error[/warning: и блоки libtest строками. Оба режима дают один
 //! [`Digest`] одним проходом.
 //!
+//! Короткая форма `--message-format=short` (заголовок и спан в одной строке) и
+//! вывод `cargo nextest run` читаются тем же проходом: первая — как заголовок со
+//! спаном (`digest_text::short_head`), второй — `digest_nextest`, куда уходят
+//! все строки прогона от его заголовка до итога.
+//!
 //! Границы названы, а не скрыты: строка, начинающаяся с «{», считается
 //! сообщением cargo, только если разбирается как объект JSON с полем
 //! `reason` — тест, печатающий JSON в свой stdout, от сообщения cargo
@@ -47,10 +52,11 @@
 //! служат свидетельством провала и идут в ошибки.
 
 use super::digest_json::Value;
+use super::digest_nextest::Nextest;
 use super::digest_run::{Block, Tests};
 use super::digest_text::{
     cargo_status, clean_line, crash_detail, crash_follows, derivative, head_of, run_closer,
-    run_header, span_of, squeeze, strip_time, test_line,
+    run_header, short_head, span_of, squeeze, strip_time, test_line,
 };
 
 /// Итог разбора журналов: различное — по одному, повторы — счётчиком.
@@ -64,8 +70,11 @@ pub(crate) struct Digest {
     pub(crate) failed: Vec<Fail>,
     /// Прошедшие тесты — счётчиком.
     pub(crate) passed: usize,
-    /// Игнорированные тесты — счётчиком.
+    /// Игнорированные тесты — счётчиком; у nextest это пропущенные: игнорированные
+    /// и отфильтрованные он не различает.
     pub(crate) ignored: usize,
+    /// Часть `ignored`, которую назвал nextest: пропущенные — не шедшие тесты.
+    pub(crate) skipped: usize,
     /// Строки, свёрнутые прочей: заметки, артефакты, хвосты блоков, имена.
     pub(crate) suppressed: usize,
     /// Всего строк журнала.
@@ -121,6 +130,8 @@ pub(crate) fn parse(text: &str) -> Digest {
     // Заголовок ошибки/предупреждения без спана: спан идёт следующей строкой.
     let mut pending: Option<(bool, Option<String>, String)> = None;
     let mut block: Option<Block> = None;
+    // Вывод `cargo nextest run`: его строки и вывод тестов в них читает он сам.
+    let mut nextest = Nextest::default();
     // Хоть один блок stdout упавшего уже закрыт: только после блоков второе
     // «failures:» открывает сводный список имён, который избыточен — блоки
     // уже назвали каждого — и сворачивается. Флаг живёт в пределах одного
@@ -166,6 +177,10 @@ pub(crate) fn parse(text: &str) -> Digest {
             }
             continue;
         }
+        // Прогон nextest не внутри прогона libtest: от своего заголовка до итога.
+        if depth == 0 && nextest.take(line, &mut digest) {
+            continue;
+        }
         // Вложенный прогон: всё, кроме его заголовка и сводки, — чужой вывод.
         if depth > 1 && !run_header(line.trim()) && !line.trim().starts_with("test result:") {
             // Вложенный прогон умер по сигналу: сводки он не напечатает, и
@@ -189,8 +204,12 @@ pub(crate) fn parse(text: &str) -> Digest {
         }
         let trimmed = line.trim();
         // Заголовок ошибки или предупреждения; прежний заголовок без спана
-        // сворачивается прежде, чем новый займёт его место.
-        if let Some((is_error, code, head)) = head_of(trimmed) {
+        // сворачивается прежде, чем новый займёт его место. Короткая форма
+        // (`--message-format=short`) несёт спан в той же строке.
+        let found = head_of(trimmed)
+            .map(|(is_error, code, head)| (is_error, code, head, None))
+            .or_else(|| short_head(trimmed).map(|(e, c, h, span)| (e, c, h, Some(span))));
+        if let Some((is_error, code, head, inline)) = found {
             digest.understood = true;
             // Внутри прогона заголовок — вывод теста: `--nocapture`, `compile_fail`
             // doctest печатают ожидаемые «error[…]». «test failed, to rerun» с
@@ -230,7 +249,11 @@ pub(crate) fn parse(text: &str) -> Digest {
                     continue;
                 }
             }
-            pending = Some((is_error, code, head));
+            if let Some((file, line_at, column)) = inline {
+                digest.fold(is_error, code, file, line_at, column, &head);
+            } else {
+                pending = Some((is_error, code, head));
+            }
             continue;
         }
         if let Some((is_error, code, head)) = pending.take() {
@@ -340,6 +363,7 @@ pub(crate) fn parse(text: &str) -> Digest {
         digest.fold(is_error, code, String::new(), 0, 0, &head);
     }
     tests.into_digest(&mut digest);
+    nextest.into_digest(&mut digest);
     digest.unfinished = depth;
     digest.cut = cut;
     digest
@@ -369,6 +393,7 @@ impl Digest {
         self.failed.extend(other.failed);
         self.passed += other.passed;
         self.ignored += other.ignored;
+        self.skipped += other.skipped;
         self.suppressed += other.suppressed;
         self.lines += other.lines;
         self.understood |= other.understood;

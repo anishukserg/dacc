@@ -220,6 +220,69 @@ around the block is yours.
   member dacc-doc, which has none); a build-scripts rule is one list, write one
   record per project; Rust API: add a BuildScripts arm (or a wildcard) to every
   exhaustive match on dacc_rules::MeasureOf
+- `cargo dacc digest reads the two forms in which the main consumer project
+  writes its logs, and cargo dacc run gets a verb for the second one (decisions
+  71 and 73, work w-digest-nextest). First, the short message format: a log made
+  with --message-format=short has one line per diagnostic, src/a.rs:10:5:
+  error[E0425]: text, and the digest now names the code, file, line, column and
+  text of every distinct error and warning of such a log (before, it named only
+  error: could not compile); the line is a diagnostic only outside the output of
+  a running test, as the heads of the ordinary form are, and only when it has
+  the form file:line:column: with a path (a time stamp, words before the path or
+  a quotation in the middle of a line are not one); error: could not compile
+  stays a derivative that folds into the count while a root is named. Second,
+  cargo nextest run: a failed test is named once, as binary test (nextest
+  repeats it in the final summary and in every retry; the last attempt gives the
+  panic place and message), an outcome with no panic — TIMEOUT, SIGKILL,
+  SIGSEGV, SIGABRT, an exit code — is named by its cause instead of being lost,
+  a failure that the Summary line counts and the log does not name stays as (not
+  named in the log), the passed and the skipped tests come from the Summary line
+  (so the quiet profile without PASS lines reads as the default one; skipped
+  fills ignored, because nextest does not tell ignored from filtered out, and is
+  not a test that ran), everything the tests print between the header and the
+  Summary line is not judged, a run without its Summary line is an error, and
+  error: test run failed and error: command … exited with code N are derivatives
+  like error: could not compile; error: no tests to run is a root. Third, a log
+  that names no test no longer says passed 0: the digest command and the failure
+  display of a gate step print the counts only when the log names a test, and
+  the verdict of a clean log is DIGEST OK (no errors) instead of DIGEST OK (no
+  errors; 0 passed); the JSON fields of the digest are unchanged. Fourth, cargo
+  dacc run <test|clippy|check|build|doc|nextest>: the closed list grows by one
+  word; nextest starts cargo nextest run --cargo-message-format=json [args]
+  right after run, never another nextest subcommand (a word after the verb is a
+  test-name filter); without cargo-nextest answering --version the run is
+  refused with the new code run-nextest-missing, exit 2, before cargo metadata
+  and before a log is made, and the fix line says cargo install --locked
+  cargo-nextest; before the first -- the arguments --cargo-message-format (the
+  runner fixes it), --config-file and --tool-config-file (nextest configuration
+  from outside the tree, whose setup and wrapper scripts start programs),
+  --archive-file, --binaries-metadata and --cargo-metadata (test binaries not
+  built from the tree by this run), --debugger and --tracer (a program of the
+  caller around the test) are refused with run-arg-refused for this verb,
+  besides the ones refused for every verb; the counts of tests, no test ran and
+  data.tests_ran work for nextest as for test, where a run with everything
+  skipped is a run in which no test ran; the invariant i-run-closed-verbs and
+  its test hold the sixth word and the second command word run; the directives
+  of agents (AGENTS.md) name the new verb and forms`: nothing to change in a
+  project that does not use the digest or the runner; run cargo dacc emit all to
+  refresh AGENTS.md; a project that tests with nextest calls cargo dacc run
+  nextest [args] (install it first: cargo install --locked cargo-nextest) and
+  reads the digest instead of filtering the output, and cargo dacc digest <log>
+  now reads a log of cargo nextest run, the quiet profile included; a program
+  that read passed 0, ignored 0 from the digest of a log without tests, or
+  DIGEST OK (no errors; 0 passed) from a clean build log, finds no such text now
+  — the counts line appears only when the log names a test, and
+  data.digest.passed and data.digest.ignored keep their places with 0; the
+  boundaries are named, not hidden: with --no-capture nextest prints a panic
+  before the status line of the test, so the test is named without a place; with
+  --no-output-indent the output of a test in the final summary has no indent,
+  and an error: or warning: line inside it looks like a line of nextest; the
+  environment variable NEXTEST_MESSAGE_FORMAT is not cleared by the runner; and
+  a log of a human-format cargo build that stops in the middle of compiling,
+  with neither Finished nor an error, still reads as a log with no error — only
+  the exit code of the runner tells that apart; the answer for a log of
+  thousands of distinct errors is as long as the list of them, the cap of the
+  answer is a separate work
 - `a new command, cargo dacc digest <file|directory> [--format json], reads an
   existing cargo log — a saved --message-format=json run, a gate step log, a CI
   log — and runs nothing (decision 71, the reader half; the gate integration is
@@ -1141,10 +1204,9 @@ around the block is yours.
   for cargo test — a run executes the code of the tree, which the agent may be
   editing, and the closed list of verbs and the refused arguments do not change
   that; a custom command table of the project is a separate decision, because it
-  widens rights; the runner knows no nextest and no short format — they are the
-  next work; inside the DACC tree itself the cargo alias builds the tool before
-  it runs, so a compile error in dacc-cli or its dependencies is answered by
-  that build — raw rustc output, code 101, no log and no digest — while a
+  widens rights; inside the DACC tree itself the cargo alias builds the tool
+  before it runs, so a compile error in dacc-cli or its dependencies is answered
+  by that build — raw rustc output, code 101, no log and no digest — while a
   project with the tool installed has no such boundary; a program that passed
   --format json after -- to a test binary through the first -- and relied on the
   tool printing an outcome no longer gets it, since the flags of a command end

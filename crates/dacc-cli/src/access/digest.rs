@@ -1,7 +1,8 @@
 //! `cargo dacc digest <file|directory> [--format json]` — ридер журналов
-//! диагностики (решение 71, работа w-digest-reader): читает уже существующие
-//! журналы — сохранённый вывод cargo с `--message-format=json`, лог шага
-//! калитки, CI-лог, — ничего не запускает и ничего не пишет. Работает в любом
+//! диагностики (решение 71, работы w-digest-reader, w-digest-nextest): читает
+//! уже существующие журналы — сохранённый вывод cargo с `--message-format=json`
+//! либо `short`, вывод `cargo test` и `cargo nextest run`, лог шага калитки,
+//! CI-лог, — ничего не запускает и ничего не пишет. Работает в любом
 //! cargo-дереве, до внедрения реестра: ни git, ни реестр не нужны.
 //!
 //! Аргумент — файл либо каталог: каталог читается рекурсивно, все обычные
@@ -14,7 +15,8 @@
 //! без них — отказ формы, а не молчание).
 //!
 //! Вывод: человеку — перечень, строка `source:` и вердикт последней строкой
-//! (`DIGEST OK`, `DIGEST FAILED: <сводка>` либо `DIGEST NOT UNDERSTOOD`); с
+//! (`DIGEST OK`, `DIGEST FAILED: <сводка>` либо `DIGEST NOT UNDERSTOOD`; о
+//! тестах журнал, который их не называет, молчит — ни «passed 0», ни «0 passed»); с
 //! `--format json` последняя строка — `dacc-outcome`, данные лежат в его
 //! `data.digest` объектом `dacc-digest`. Коды выхода: 0 — журнал без ошибок и
 //! упавших, 1 — ошибки или упавшие есть, 2 — дурное использование, нечитаемый
@@ -119,11 +121,17 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     };
     outcome::data("digest", data.json());
     if !json {
-        print(&digest, &files, &source, &unread, Counts::Always);
+        print(&digest, &files, &source, &unread, Counts::Named);
     }
     if failures == 0 && failed_tests == 0 {
         if !json {
-            println!("DIGEST OK (no errors; {} passed)", digest.passed);
+            // Журнал без тестов (сборка, check) о прошедших молчит: «0 passed»
+            // было бы утверждением, которого журнал не делал.
+            if tests_ran(&digest) {
+                println!("DIGEST OK (no errors; {} passed)", digest.passed);
+            } else {
+                println!("DIGEST OK (no errors)");
+            }
         }
         return Ok(0);
     }
@@ -175,7 +183,7 @@ pub(crate) fn show_log(log: &Path) -> bool {
     let Some(digest) = failure_digest(&text) else {
         return false;
     };
-    print_log(&digest, &text, log, Counts::Always);
+    print_log(&digest, &text, log, Counts::Named);
     true
 }
 
@@ -203,18 +211,20 @@ pub(super) fn names_failure(digest: &Digest) -> bool {
 /// Что итоговая строка digest говорит о тестах.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Counts {
-    /// Счёт прошедших и пропущенных всегда: команда digest и отказ шага калитки.
-    Always,
-    /// Счёт, а при нуле прошедших, пропущенных и упавших — «no test ran»: пустая
-    /// проверка не бывает зелёной (прогон тестов раннером, решение 73).
+    /// Счёт, пока журнал называет тесты; иначе ни слова: журнал сборки о тестах
+    /// молчит, и «passed 0» было бы утверждением, которого журнал не делал
+    /// (команда digest, отказ шага калитки, глаголы раннера без тестов).
+    Named,
+    /// Счёт, а когда ни один тест не шёл — «no test ran»: пустая проверка не
+    /// бывает зелёной (прогон тестов раннером, решение 73).
     Checked,
-    /// Ни слова о тестах: журнал глагола без тестов не утверждает «passed 0».
-    Silent,
 }
 
-/// Шёл ли хоть один тест: прошедший, пропущенный или упавший.
+/// Шёл ли хоть один тест: прошедший, упавший либо игнорированный. Пропущенные
+/// nextest (`skipped` — игнорированные и отфильтрованные вместе) в `ignored`
+/// считаются, но шедшими не считаются: «0 tests run, 16 skipped» — пустой прогон.
 pub(super) fn tests_ran(digest: &Digest) -> bool {
-    digest.passed + digest.ignored + digest.failed.len() > 0
+    digest.passed + digest.ignored.saturating_sub(digest.skipped) + digest.failed.len() > 0
 }
 
 /// Digest одного журнала для человека: перечень, затем для ошибок без спана их
@@ -281,12 +291,10 @@ fn print(digest: &Digest, files: &[PathBuf], source: &str, unread: &[String], co
         };
         println!("failed {}{place}{detail}", fail.name);
     }
-    let counts = match counts {
-        Counts::Checked if !tests_ran(digest) => "no test ran, ".to_owned(),
-        Counts::Always | Counts::Checked => {
-            format!("passed {}, ignored {}, ", digest.passed, digest.ignored)
-        }
-        Counts::Silent => String::new(),
+    let counts = match (counts, tests_ran(digest)) {
+        (Counts::Checked, false) => "no test ran, ".to_owned(),
+        (_, true) => format!("passed {}, ignored {}, ", digest.passed, digest.ignored),
+        (Counts::Named, false) => String::new(),
     };
     println!(
         "{counts}suppressed {} of {} lines in {} file{}",
@@ -430,6 +438,27 @@ mod tests {
         let killed = "{\"reason\":\"compiler-artifact\",\"package_id\":\"p\"}\n";
         assert!(failure_digest(killed).is_none());
         assert!(failure_digest("").is_none());
+    }
+
+    #[test]
+    fn skipped_tests_of_nextest_are_counted_but_are_not_tests_that_ran() {
+        let skipped = "Nextest run ID x with nextest profile: default\n\
+                       Starting 0 tests across 2 binaries (16 tests skipped)\n\
+                       \x20    Summary [   0.000s] 0 tests run: 0 passed, 16 skipped\n";
+        // «0 tests run: 0 passed, 16 skipped»: пропущенные посчитаны, ничего не шло.
+        let digest = digest_parse::parse(skipped);
+        assert_eq!((digest.passed, digest.ignored, digest.skipped), (0, 16, 16));
+        assert!(!tests_ran(&digest));
+        // Игнорированный тест libtest в том же журнале — тест, который назван.
+        assert!(tests_ran(&digest_parse::parse(&format!(
+            "{skipped}test a ... ignored\n"
+        ))));
+        assert!(tests_ran(&digest_parse::parse("test a ... ignored\n")));
+        assert!(tests_ran(&digest_parse::parse("test a ... ok\n")));
+        assert!(tests_ran(&digest_parse::parse("test a ... FAILED\n")));
+        assert!(!tests_ran(&digest_parse::parse(
+            "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.4s\n"
+        )));
     }
 
     #[test]

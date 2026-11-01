@@ -122,7 +122,7 @@ fn the_directory_keeps_twenty_run_logs_and_leaves_foreign_files_alone() {
     let foreign = [
         "notes.log",
         "test-1-2.log.bak",
-        "nextest-5-5.log",
+        "bench-5-5.log",
         "test-abc-1.log",
         "test-5.log",
         "check-5-5-5.log",

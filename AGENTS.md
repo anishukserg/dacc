@@ -49,17 +49,21 @@ this file is fresh. Do not edit it by hand — the generator is the source.
   or a stale projection. Graph measures are judged when the registry
   compiles, not by this command.
 - `cargo dacc digest <file|directory> [--format json]` reads an existing
-  cargo log — a saved --message-format=json run, a gate step log, a CI
-  log — and runs nothing: each distinct error once with its code, primary
-  span and head, repeats by count, failed tests by name with the panic
-  place, passed by count; the source line and the suppressed count are
-  always named; exit 1 when the log names errors or failed tests, exit 2
-  when a non-empty log holds no recognized structure.
-- `cargo dacc run <test|clippy|check|build|doc> [cargo args] [--format json]`
-  — cargo in one call: the first line names the log, the full log is kept
-  in the build directory, and the answer is the digest and the log path;
-  do not run cargo through tail and grep. Cargo decides the exit code: 0
-  on success, 1 on failure, 2 on refusal.
+  cargo log — a saved --message-format=json or --message-format=short
+  run, the output of cargo test or cargo nextest run, a gate step log, a
+  CI log — and runs nothing: each distinct error once with its code,
+  primary span and head, repeats by count, failed tests by name with the
+  panic place (a nextest outcome without a panic, such as TIMEOUT or
+  SIGKILL, by its cause), passed by count, and no word about tests when
+  the log names none; the source line and the suppressed count are always
+  named; exit 1 when the log names errors or failed tests, exit 2 when a
+  non-empty log holds no recognized structure.
+- `cargo dacc run <test|clippy|check|build|doc|nextest> [cargo args]
+  [--format json]` — cargo in one call: the first line names the log, the
+  full log is kept in the build directory, and the answer is the digest and
+  the log path; do not run cargo through tail and grep, and run tests
+  through `nextest` where the project uses it. Cargo decides the exit
+  code: 0 on success, 1 on failure, 2 on refusal.
 - A review reads a pinned tree, not a dangling commit: `cargo dacc review
   snapshot <w-slug>` commits the working tree on top of HEAD without
   touching the index and holds it under `refs/dacc/reviewed/<w-slug>`;

@@ -47,6 +47,19 @@ impl Json {
         }
     }
 
+    /// Булев флаг: `true` только у `Bool(true)`.
+    pub fn flag(&self) -> bool {
+        matches!(self, Json::Bool(true))
+    }
+
+    /// Неотрицательное целое поля-числа.
+    pub fn number(&self) -> Option<usize> {
+        match self {
+            Json::Number(text) => text.parse().ok(),
+            _ => None,
+        }
+    }
+
     /// Строки массива объектов по ключу.
     pub fn column(&self, key: &str) -> Vec<&str> {
         self.list()

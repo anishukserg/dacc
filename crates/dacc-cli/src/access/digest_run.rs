@@ -7,7 +7,7 @@ use super::digest_text::{count_after, panic_place, squeeze};
 
 /// Имя упавшего теста, которого журнал не назвал: сводка насчитала провал, а
 /// ни строка «test … FAILED», ни блок stdout его не показали (`--nocapture`).
-const UNNAMED: &str = "(not named in the log)";
+pub(super) const UNNAMED: &str = "(not named in the log)";
 
 /// Сводный счёт тестов: строки libtest, упавшие и их блоки.
 #[derive(Default)]

@@ -53,9 +53,18 @@ case "$FAKE_MODE" in
   hang)
     sleep 30
     ;;
+  emit)
+    # Готовый вывод из файла: строка за строкой встроенными командами оболочки,
+    # чтобы сценарий с PATH из одного подставного каталога тоже работал.
+    while IFS= read -r line; do printf '%s\n' "$line"; done < "$FAKE_OUTPUT"
+    exit "${FAKE_EXIT:-0}"
+    ;;
 esac
 exit 0
 "#;
+
+/// Подставной `cargo-nextest`: отвечает на `--version`, как установленный.
+const NEXTEST_STUB: &str = "#!/bin/sh\necho 'cargo-nextest 0.0.0'\n";
 
 /// Подставной cargo одного сценария.
 pub struct FakeCargo {
@@ -78,6 +87,19 @@ impl FakeCargo {
             target: repo.beside("fake-target"),
             record: repo.beside("fake-record"),
         }
+    }
+
+    /// Ставит подставной `cargo-nextest` рядом с подставным cargo.
+    pub fn install_nextest(&self) {
+        let stub = self.bin.join("cargo-nextest");
+        fs::write(&stub, NEXTEST_STUB).expect("скрипт подставного cargo-nextest");
+        fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).expect("права скрипта");
+    }
+
+    /// PATH из одного подставного каталога: чужой `cargo-nextest` хозяина
+    /// машины не виден, установлен ли nextest, решает `install_nextest`.
+    pub fn only_path(&self) -> String {
+        self.bin.display().to_string()
     }
 
     /// Окружение подставного cargo: PATH с ним впереди и пути сценария.

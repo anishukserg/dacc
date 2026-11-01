@@ -157,17 +157,21 @@ pub(crate) fn directives(config: &crate::config::Config) -> String {
          \x20 or a stale projection. Graph measures are judged when the registry\n\
          \x20 compiles, not by this command.\n\
          - `cargo dacc digest <file|directory> [--format json]` reads an existing\n\
-         \x20 cargo log — a saved --message-format=json run, a gate step log, a CI\n\
-         \x20 log — and runs nothing: each distinct error once with its code, primary\n\
-         \x20 span and head, repeats by count, failed tests by name with the panic\n\
-         \x20 place, passed by count; the source line and the suppressed count are\n\
-         \x20 always named; exit 1 when the log names errors or failed tests, exit 2\n\
-         \x20 when a non-empty log holds no recognized structure.\n\
-         - `cargo dacc run <test|clippy|check|build|doc> [cargo args] [--format json]`\n\
-         \x20 — cargo in one call: the first line names the log, the full log is kept\n\
-         \x20 in the build directory, and the answer is the digest and the log path;\n\
-         \x20 do not run cargo through tail and grep. Cargo decides the exit code: 0\n\
-         \x20 on success, 1 on failure, 2 on refusal.\n\
+         \x20 cargo log — a saved --message-format=json or --message-format=short\n\
+         \x20 run, the output of cargo test or cargo nextest run, a gate step log, a\n\
+         \x20 CI log — and runs nothing: each distinct error once with its code,\n\
+         \x20 primary span and head, repeats by count, failed tests by name with the\n\
+         \x20 panic place (a nextest outcome without a panic, such as TIMEOUT or\n\
+         \x20 SIGKILL, by its cause), passed by count, and no word about tests when\n\
+         \x20 the log names none; the source line and the suppressed count are always\n\
+         \x20 named; exit 1 when the log names errors or failed tests, exit 2 when a\n\
+         \x20 non-empty log holds no recognized structure.\n\
+         - `cargo dacc run <test|clippy|check|build|doc|nextest> [cargo args]\n\
+         \x20 [--format json]` — cargo in one call: the first line names the log, the\n\
+         \x20 full log is kept in the build directory, and the answer is the digest and\n\
+         \x20 the log path; do not run cargo through tail and grep, and run tests\n\
+         \x20 through `nextest` where the project uses it. Cargo decides the exit\n\
+         \x20 code: 0 on success, 1 on failure, 2 on refusal.\n\
          - A review reads a pinned tree, not a dangling commit: `cargo dacc review\n\
          \x20 snapshot <w-slug>` commits the working tree on top of HEAD without\n\
          \x20 touching the index and holds it under `refs/dacc/reviewed/<w-slug>`;\n\

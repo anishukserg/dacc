@@ -65,6 +65,8 @@ fn a_failing_clippy_step_shows_each_distinct_error_once_without_the_cascade() {
         "{}",
         run.output()
     );
+    // Шаг clippy о тестах молчит: «passed 0, ignored 0» было бы ложным словом.
+    assert!(!run.stdout.contains("passed 0"), "{}", run.output());
     // Журнал шага — структурный: ридер читает именно его.
     let log = fs::read_to_string(source_of(&run)).expect("журнал шага");
     assert!(log.contains("\"reason\":\"compiler-message\""), "{log}");

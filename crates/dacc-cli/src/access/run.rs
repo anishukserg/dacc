@@ -1,12 +1,16 @@
-//! `cargo dacc run <test|clippy|check|build|doc> [аргументы cargo] [--format json]`
-//! (решение 73, работа w-dacc-run, RFC-0004): запускает cargo одним вызовом —
-//! без оболочки, отдельными словами, с `--message-format=json` сразу после
-//! глагола, — пишет полный вывод в журнал каталога сборки и печатает digest тем
-//! же кодом, что и отказ шага калитки, и путь к журналу.
+//! `cargo dacc run <test|clippy|check|build|doc|nextest> [аргументы cargo]
+//! [--format json]` (решение 73, работа w-dacc-run, w-digest-nextest, RFC-0004):
+//! запускает cargo одним вызовом — без оболочки, отдельными словами, с
+//! `--message-format=json` сразу после глагола, — пишет полный вывод в журнал
+//! каталога сборки и печатает digest тем же кодом, что и отказ шага калитки, и
+//! путь к журналу. Глагол `nextest` — это `cargo nextest run
+//! --cargo-message-format=json`, и только он: другие подкоманды nextest
+//! раннер не запускает; без установленного `cargo-nextest` — отказ.
 //!
 //! Код выхода решает cargo, а не digest: успех cargo — 0, провал или смерть по
 //! сигналу — 1, отказ запуска (глагол вне списка, `--config`, `-Z`, свой
-//! `--message-format`, каталог сборки назвать нечем, журнал не открыт) — 2.
+//! `--message-format`, нет `cargo-nextest`, каталог сборки назвать нечем, журнал
+//! не открыт) — 2.
 //! Вердикт — последняя строка: `RUN OK <глагол>`, `RUN FAILED <глагол> (cargo
 //! code N)` либо `(signal)`, `RUN REFUSED: …`. Каталог сборки называет `cargo
 //! metadata --no-deps`: у проекта бывает `build.target-dir`, а CARGO_TARGET_DIR
@@ -28,7 +32,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const FORM: &str = "run <test|clippy|check|build|doc> [cargo args] [--format json]";
+const FORM: &str = "run <test|clippy|check|build|doc|nextest> [cargo args] [--format json]";
+
+/// Программа, без которой глагол `nextest` не запускается.
+const NEXTEST_PROGRAM: &str = "cargo-nextest";
 
 /// Сколько первых строк stderr `cargo metadata` попадает в причину отказа.
 const METADATA_LINES: usize = 5;
@@ -36,6 +43,15 @@ const METADATA_LINES: usize = 5;
 #[dacc_derive::doc_anchor(id = "run-keeps-the-full-log")]
 pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     let plan = run_args::parse(args, FORM)?;
+    // Отказ до `cargo metadata` и до журнала: без инструмента нечего запускать.
+    if plan.verb == run_args::NEXTEST && !gate::installed(NEXTEST_PROGRAM) {
+        return Err(usage(
+            code::RUN_NEXTEST_MISSING,
+            format!(
+                "run: the nextest verb needs {NEXTEST_PROGRAM}, which does not answer --version"
+            ),
+        ));
+    }
     let dir = std::env::current_dir().map_err(|error| {
         usage(
             code::RUN_NOT_STARTED,
@@ -47,8 +63,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     announce(&log, plan.format == Format::Json);
     let mut command = cargo(&dir);
     command
-        .arg(plan.verb)
-        .arg("--message-format=json")
+        .args(run_args::leading(plan.verb))
         .args(&plan.cargo_args);
     let status = gate::run_logged(&mut command, &log)
         .map_err(|fail| usage(code::RUN_NOT_STARTED, format!("run: {}", fail.step)))?;

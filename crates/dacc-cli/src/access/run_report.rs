@@ -4,6 +4,7 @@
 //! путь журнала и объект `dacc-digest`, а текст молчит.
 
 use super::digest::{self, Counts, Data};
+use super::run_args;
 use crate::format::string;
 use crate::{code, outcome};
 use std::fs;
@@ -16,13 +17,13 @@ pub(super) fn report(verb: &str, status: ExitStatus, log: &Path, json: bool) -> 
     let text = String::from_utf8_lossy(&bytes);
     let digest = digest::read(&text);
     let source = log.display().to_string();
-    // Тесты утверждает только прогон тестов: у остальных глаголов нет счёта.
-    // Прогон, где ни один тест не шёл, об этом так и говорит.
-    let tests = verb == "test";
+    // Прогон тестов (cargo test, nextest), где ни один тест не шёл, об этом так
+    // и говорит; у остальных глаголов нет счёта, и журнал без тестов о них молчит.
+    let tests = run_args::runs_tests(verb);
     let counts = if tests {
         Counts::Checked
     } else {
-        Counts::Silent
+        Counts::Named
     };
     let cargo_code = status.code();
     outcome::data("verb", string(verb));

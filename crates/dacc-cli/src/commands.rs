@@ -279,7 +279,7 @@ pub(crate) const COMMANDS: &[Command] = &[
             "<file|directory> [--format json]",
             false,
             Cost::Instant,
-            "read an existing cargo log — a saved --message-format=json run, a gate step log, a CI log — and answer with the structural digest: each distinct error once with its code, primary span and head, repeats and derivatives by count, failed tests by name with the panic place, passed by count; nothing is run; the source line and the suppressed count are always named; exit 1 when the log names errors or failed tests, exit 2 when a non-empty log holds no recognized structure (digest-not-understood)",
+            "read an existing cargo log — a saved --message-format=json or --message-format=short run, the output of cargo test or cargo nextest run, a gate step log, a CI log — and answer with the structural digest: each distinct error once with its code, primary span and head, repeats and derivatives by count, failed tests by name with the panic place (a nextest outcome without a panic, such as TIMEOUT or SIGKILL, by its cause), passed by count, and no word about tests when the log names none; nothing is run; the source line and the suppressed count are always named; exit 1 when the log names errors or failed tests, exit 2 when a non-empty log holds no recognized structure (digest-not-understood)",
             access::run_digest,
         ),
         &[],
@@ -287,10 +287,10 @@ pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
         command(
             "run",
-            "<test|clippy|check|build|doc> [cargo args] [--format json]",
+            "<test|clippy|check|build|doc|nextest> [cargo args] [--format json]",
             false,
             Cost::Gate,
-            "run cargo once, without a shell, with --message-format=json right after the verb: the full output goes to a log in the build directory (dacc-run/, twenty kept) whose path is printed first (on stderr with --format json), the answer is the digest of the gate's failure display and the log path, and a test run that ran no test says so (no test ran); the verdict RUN OK or RUN FAILED follows cargo's own exit code (0, 1 on failure or a signal), exit 2 refuses a verb outside the closed list and the arguments --config, -Z, --message-format, --fix and --open before the first --; arguments after -- reach the test binary as they are; works in any cargo tree, writes nothing to the registry or the journal, and is no proof for a landing",
+            "run cargo once, without a shell, with --message-format=json right after the verb (the verb nextest is cargo nextest run --cargo-message-format=json, and only run; without cargo-nextest installed it is refused with run-nextest-missing, exit 2): the full output goes to a log in the build directory (dacc-run/, twenty kept) whose path is printed first (on stderr with --format json), the answer is the digest of the gate's failure display and the log path, and a test run (test or nextest) that ran no test says so (no test ran); the verdict RUN OK or RUN FAILED follows cargo's own exit code (0, 1 on failure or a signal), exit 2 refuses a verb outside the closed list and the arguments --config, -Z, --message-format, --fix and --open before the first -- (for nextest also --cargo-message-format, --config-file, --tool-config-file, --archive-file, --binaries-metadata, --cargo-metadata, --debugger and --tracer); arguments after -- reach the test binary as they are; works in any cargo tree, writes nothing to the registry or the journal, and is no proof for a landing",
             access::run_run,
         ),
         &[],

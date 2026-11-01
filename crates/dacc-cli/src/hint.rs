@@ -155,8 +155,9 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::INQUIRY_LANDS_CODE, Fix("split the commit: put code changes under a work basis, keep inquiry commits to the registry and Markdown")),
     (code::LOOSENING_UNSTATED, Fix("add the trailer \"Dacc-Loosen: <reason>\" to the message")),
     // Команда run.
-    (code::RUN_VERB_REFUSED, Fix("cargo dacc run <test|clippy|check|build|doc> [cargo args]")),
-    (code::RUN_ARG_REFUSED, Fix("drop the argument: the runner fixes the message format and takes no --config, -Z, --fix or --open; arguments for the test binary go after --")),
+    (code::RUN_VERB_REFUSED, Fix("cargo dacc run <test|clippy|check|build|doc|nextest> [cargo args]")),
+    (code::RUN_ARG_REFUSED, Fix("drop the argument: the runner fixes the message format and takes no --config, -Z, --fix or --open (nextest also no --cargo-message-format, --config-file, --tool-config-file, --archive-file, --binaries-metadata, --cargo-metadata, --debugger or --tracer); arguments for the test binary go after --")),
+    (code::RUN_NEXTEST_MISSING, Fix("cargo install --locked cargo-nextest")),
     (code::RUN_NO_CARGO_TREE, No("cargo metadata failed in the current directory; the reason carries its message — run inside a cargo tree or pass --manifest-path")),
     (code::RUN_NOT_STARTED, No("the log directory or file cannot be created, or cargo is not on PATH; the reason names which")),
     (code::RUN_FAILED, No("the digest above names the errors or failed tests; the log at source: holds the full output")),

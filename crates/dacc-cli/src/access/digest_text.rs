@@ -1,6 +1,7 @@
 //! Строковые формы журналов диагностики (решение 71): срез префикса времени
-//! CI, заголовки error[…]/warning:, спаны, места паники, строки libtest и
-//! производные заголовки каскада. Один экземпляр на все формы — текстовый
+//! CI, заголовки error[…]/warning: (в том числе короткая форма
+//! `--message-format=short`, где заголовок и спан — одна строка), спаны, места
+//! паники, строки libtest и производные заголовки каскада. Один экземпляр на все формы — текстовый
 //! журнал калитки, CI-лог и строки внутри блоков упавших тестов.
 
 /// Префикс времени CI — форма GitHub Actions `2026-10-31T12:34:56.1234567Z` —
@@ -131,16 +132,41 @@ pub(super) fn head_of(trimmed: &str) -> Option<(bool, Option<String>, String)> {
     Some((is_error, code, head))
 }
 
+/// Короткая форма `--message-format=short`: `файл:строка:столбец: error[E0425]:
+/// текст` — заголовок и главный спан в одной строке. Файл не содержит «: » и
+/// похож на путь (точка, косая черта либо `<`), строка и столбец — числа: слова
+/// перед номерами («assertion failed: src/a.rs:10:5: error: …»), время журнала
+/// («12:30:45: error: …») и цитата в середине строки короткой формой не
+/// считаются. Тот же вывод внутри прогона libtest или блока упавшего теста —
+/// вывод теста, как и заголовок обычной формы: судит его вызывающий.
+pub(super) fn short_head(trimmed: &str) -> Option<(bool, Option<String>, String, Span)> {
+    trimmed.match_indices(": ").find_map(|(at, _)| {
+        let (is_error, code, head) = head_of(&trimmed[at + 2..])?;
+        let mut parts = trimmed[..at].rsplitn(3, ':');
+        let column = parts.next()?.parse().ok()?;
+        let line = parts.next()?.parse().ok()?;
+        let file = parts
+            .next()
+            .filter(|file| !file.contains(": ") && file.contains(['.', '/', '\\', '<']))?;
+        Some((is_error, code, head, (file.to_owned(), line, column)))
+    })
+}
+
+/// Главный спан: файл, строка, столбец.
+pub(super) type Span = (String, usize, usize);
+
 /// Заголовок rendered без префикса «error[…]»/«warning:»: он свёрнут в поля.
+/// Короткий rendered (`json-diagnostic-short`) несёт ещё и спан перед заголовком.
 pub(super) fn strip_head(head: &str) -> String {
-    match head_of(head.trim()) {
+    let head = head.trim();
+    match head_of(head).or_else(|| short_head(head).map(|(e, c, h, _)| (e, c, h))) {
         Some((_, _, head)) => head,
-        None => head.trim().to_owned(),
+        None => head.to_owned(),
     }
 }
 
 /// ` --> файл:строка:столбец` — спан заголовка перед ним.
-pub(super) fn span_of(trimmed: &str) -> Option<(String, usize, usize)> {
+pub(super) fn span_of(trimmed: &str) -> Option<Span> {
     let rest = trimmed.strip_prefix("--> ")?.trim();
     let mut parts = rest.rsplitn(3, ':');
     let column = parts.next()?.parse().ok()?;
@@ -256,6 +282,8 @@ pub(super) fn cargo_summary(head: &str) -> bool {
         "doctest failed",
         "could not document",
         "the build failed",
+        // nextest: итог прогона и команда сборки, на которой он споткнулся.
+        "test run failed",
     ]
     .iter()
     .any(|prefix| head.starts_with(prefix))
@@ -263,6 +291,7 @@ pub(super) fn cargo_summary(head: &str) -> bool {
         // уже назван выше.
         || head.ends_with(" targets failed:")
         || head.ends_with(" target failed:")
+        || (head.starts_with("command `") && head.contains("` exited with code"))
 }
 
 /// Итог cargo, которым родитель сообщает, что бинарник вышел с ошибкой:
@@ -314,6 +343,71 @@ mod tests {
             Some((true, None, "could not compile `dacc`".to_owned()))
         );
         assert_eq!(head_of("errors are bad"), None);
+    }
+
+    fn short(line: &str) -> Option<(bool, Option<String>, String, Span)> {
+        short_head(line)
+    }
+
+    #[test]
+    fn a_short_line_gives_kind_code_text_and_the_span() {
+        assert_eq!(
+            short("src/a.rs:10:5: error[E0425]: cannot find value `x` in this scope"),
+            Some((
+                true,
+                Some("E0425".to_owned()),
+                "cannot find value `x` in this scope".to_owned(),
+                ("src/a.rs".to_owned(), 10, 5)
+            ))
+        );
+        assert_eq!(
+            short("src/a.rs:3:9: warning: unused variable: `x`: help: prefix it"),
+            Some((
+                false,
+                None,
+                "unused variable: `x`: help: prefix it".to_owned(),
+                ("src/a.rs".to_owned(), 3, 9)
+            ))
+        );
+        // Путь Windows несёт двоеточие и пробел, но не «: ».
+        assert_eq!(
+            short("C:\\Program Files\\p\\a.rs:1:2: error: boom").map(|found| found.3),
+            Some(("C:\\Program Files\\p\\a.rs".to_owned(), 1, 2))
+        );
+    }
+
+    #[test]
+    fn text_that_is_not_a_short_line_gives_nothing() {
+        for line in [
+            "error[E0425]: cannot find value `x`",
+            ":1:2: error: no file",
+            "a.rs:x:2: error: no line",
+            "a.rs:1:y: error: no column",
+            "a.rs:1: error: no column at all",
+            "a.rs:1:2: errors are bad",
+            "a.rs:1:2: info: not a diagnostic",
+            // Слова перед путём, время журнала, цитата.
+            "assertion failed: src/a.rs:10:5: error: boom",
+            "note: see src/a.rs:10:5: error[E0425]: quoted",
+            "12:30:45: error: failed to connect",
+            "thread 'main' panicked at src/a.rs:10:5:",
+            "",
+        ] {
+            assert_eq!(short(line), None, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn a_short_rendered_head_loses_its_span_prefix() {
+        assert_eq!(
+            strip_head("src/a.rs:10:5: error[E0425]: cannot find value `x`"),
+            "cannot find value `x`"
+        );
+        assert_eq!(
+            strip_head("error[E0425]: cannot find value `x`"),
+            "cannot find value `x`"
+        );
+        assert_eq!(strip_head("  plain words  "), "plain words");
     }
 
     #[test]
@@ -426,6 +520,17 @@ mod tests {
         assert!(!derivative(true, &none, "", "mismatched types"));
         assert!(derivative(true, &none, "", "2 targets failed:"));
         assert!(derivative(true, &none, "", "1 target failed:"));
+        // nextest: итог прогона и команда сборки, на которой он споткнулся.
+        assert!(derivative(true, &none, "", "test run failed"));
+        assert!(derivative(
+            true,
+            &none,
+            "",
+            "command `/t/bin/cargo test --no-run --message-format json` exited with code 101"
+        ));
+        // «no tests to run» — корень: nextest отказал пустому прогону.
+        assert!(!derivative(true, &none, "", "no tests to run"));
+        assert!(!derivative(true, &none, "", "command `x` printed text"));
     }
 
     #[test]

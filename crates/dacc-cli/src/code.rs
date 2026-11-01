@@ -126,6 +126,7 @@ pub const RUN_VERB_REFUSED: Code = "run-verb-refused";
 pub const RUN_ARG_REFUSED: Code = "run-arg-refused";
 pub const RUN_NO_CARGO_TREE: Code = "run-no-cargo-tree";
 pub const RUN_NOT_STARTED: Code = "run-not-started";
+pub const RUN_NEXTEST_MISSING: Code = "run-nextest-missing";
 pub const RUN_FAILED: Code = "run-failed";
 
 // Проверка сообщения.

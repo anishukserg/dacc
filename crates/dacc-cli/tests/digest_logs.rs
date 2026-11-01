@@ -72,8 +72,11 @@ fn a_clean_cargo_log_is_understood_not_refused() {
     );
     let run = repo.tool(&["digest", "build.log"]);
     assert_eq!(run.code, 0, "{}", run.output());
+    // Журнал сборки о тестах молчит: ни «passed 0», ни «0 passed» не говорится.
+    assert_eq!(run.verdict(), "DIGEST OK (no errors)", "{}", run.output());
+    assert!(!run.stdout.contains("passed 0"), "{}", run.output());
     assert!(
-        run.verdict().starts_with("DIGEST OK (no errors; 0 passed)"),
+        run.stdout.contains("suppressed 2 of 2 lines in 1 file"),
         "{}",
         run.output()
     );

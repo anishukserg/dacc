@@ -36,13 +36,13 @@ fn assert_refused(repo: &TempRepo, args: &[&str], code: &str, named: &str) {
 fn a_verb_outside_the_closed_list_is_refused_naming_the_allowed_ones() {
     let repo = probe("run-verb-refused");
     for verb in [
-        "run", "nextest", "publish", "tree", "fmt", "install", "+nightly",
+        "run", "bench", "publish", "tree", "fmt", "install", "+nightly",
     ] {
         assert_refused(
             &repo,
             &["run", verb],
             "run-verb-refused",
-            "allowed: test, clippy, check, build, doc",
+            "allowed: test, clippy, check, build, doc, nextest",
         );
     }
     // Флаг на месте глагола — не глагол; цепочка и оболочка не разбираются.
@@ -62,13 +62,13 @@ fn a_missing_verb_is_a_usage_refusal() {
         &repo,
         &["run"],
         "usage",
-        "run <test|clippy|check|build|doc>",
+        "run <test|clippy|check|build|doc|nextest>",
     );
     assert_refused(
         &repo,
         &["run", "--", "test"],
         "usage",
-        "run <test|clippy|check|build|doc>",
+        "run <test|clippy|check|build|doc|nextest>",
     );
 }
 
@@ -153,8 +153,8 @@ fn arguments_after_the_double_dash_are_not_checked() {
 fn a_refusal_in_json_is_an_error_object_and_an_outcome() {
     let repo = probe("run-refusal-json");
     for (args, code) in [
-        (["run", "nextest", "--format", "json"], "run-verb-refused"),
-        (["run", "--format", "json", "nextest"], "run-verb-refused"),
+        (["run", "bench", "--format", "json"], "run-verb-refused"),
+        (["run", "--format", "json", "bench"], "run-verb-refused"),
     ] {
         let run = tool_at(&repo.root, &args, &[]);
         assert_eq!(run.code, 2, "{}", run.output());
@@ -231,7 +231,7 @@ fn help_lists_the_command_as_a_gate_class_reader_of_the_tree() {
         command
             .get("usage")
             .text()
-            .starts_with("run <test|clippy|check|build|doc> [cargo args]"),
+            .starts_with("run <test|clippy|check|build|doc|nextest> [cargo args]"),
         "{}",
         command.get("usage").text()
     );
@@ -249,7 +249,7 @@ fn help_lists_the_command_as_a_gate_class_reader_of_the_tree() {
     let line = text
         .stdout
         .lines()
-        .find(|line| line.starts_with("run <test|clippy|check|build|doc>"))
+        .find(|line| line.starts_with("run <test|clippy|check|build|doc|nextest>"))
         .unwrap_or_else(|| panic!("run в справке:\n{}", text.stdout));
     assert!(!line.contains("[mutates]"), "{line}");
 }

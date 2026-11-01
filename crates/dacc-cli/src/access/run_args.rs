@@ -1,10 +1,16 @@
 //! Разбор аргументов `cargo dacc run <глагол> [аргументы cargo] [--format json]`
-//! (решение 73, работа w-dacc-run). Глагол — из закрытого списка; до первого
-//! `--` отказывают аргументы, меняющие, что исполняется или как читается вывод;
-//! после `--` аргументы идут тестовому бинарю или clippy как есть и не
-//! проверяются. `--format` до первого `--` — флаг самой команды и в cargo не
-//! идёт: у cargo test, clippy, check, build и doc такого флага нет, а `--format`
-//! тестового бинаря (`-- --format terse`) стоит после `--` и принадлежит ему.
+//! (решение 73, работа w-dacc-run, w-digest-nextest). Глагол — из закрытого
+//! списка; до первого `--` отказывают аргументы, меняющие, что исполняется или
+//! как читается вывод; после `--` аргументы идут тестовому бинарю или clippy как
+//! есть и не проверяются. `--format` до первого `--` — флаг самой команды и в
+//! cargo не идёт: у cargo test, clippy, check, build, doc и nextest такого флага
+//! нет, а `--format` тестового бинаря (`-- --format terse`) стоит после `--` и
+//! принадлежит ему.
+//!
+//! Глагол `nextest` — это всегда `cargo nextest run`: других подкоманд nextest
+//! раннер не знает, слово после глагола — фильтр имён тестов. Список отказов
+//! для него шире: nextest берёт конфигурацию, собранные бинари и оболочку теста
+//! из своих аргументов, а не только из cargo.
 
 use crate::code;
 use crate::format::{self, Format};
@@ -14,7 +20,26 @@ use std::ffi::OsString;
 /// Закрытый список глаголов cargo, которые раннер запускает. Произвольная
 /// команда — отказ: таблица команд проекта расширяла бы права, а агент может её
 /// править (решение 73).
-pub(super) const VERBS: [&str; 5] = ["test", "clippy", "check", "build", "doc"];
+pub(super) const VERBS: [&str; 6] = ["test", "clippy", "check", "build", "doc", "nextest"];
+
+/// Глагол без слов cargo: nextest запускает `cargo nextest run`.
+pub(super) const NEXTEST: &str = "nextest";
+
+/// Запускает ли глагол тесты: только по ним раннер говорит «no test ran».
+pub(super) fn runs_tests(verb: &str) -> bool {
+    matches!(verb, "test" | NEXTEST)
+}
+
+/// Слова cargo до аргументов пользователя: глагол и формат сообщений, который
+/// раннер задаёт сам, чтобы журнал читался. У nextest формат сборки зовётся
+/// `--cargo-message-format`, а `--message-format` — формат результатов тестов.
+pub(super) fn leading(verb: &str) -> Vec<&str> {
+    if verb == NEXTEST {
+        vec![NEXTEST, "run", "--cargo-message-format=json"]
+    } else {
+        vec![verb, "--message-format=json"]
+    }
+}
 
 /// Разобранный вызов: что запускать и как отвечать.
 pub(super) struct Plan {
@@ -45,11 +70,11 @@ pub(super) fn parse(args: &[OsString], form: &str) -> Result<Plan, Refusal> {
             format = format_value(words.next())?;
             continue;
         }
-        if verb.is_none() {
+        let Some(chosen) = verb else {
             verb = Some(verb_of(&text)?);
             continue;
-        }
-        refuse_argument(&text)?;
+        };
+        refuse_argument(chosen, &text)?;
         if text == "--manifest-path" {
             cargo_args.push(word.clone());
             if let Some(value) = words.next() {
@@ -109,9 +134,12 @@ fn format_value(value: Option<&OsString>) -> Result<Format, Refusal> {
 }
 
 /// Отказ аргументу до `--`, который меняет, что исполняется или как читается
-/// вывод: конфигурация cargo, нестабильные флаги, свой формат сообщений.
-fn refuse_argument(word: &str) -> Result<(), Refusal> {
-    let reason = if word == "--config" || word.starts_with("--config=") {
+/// вывод: конфигурация cargo, нестабильные флаги, свой формат сообщений; для
+/// nextest — ещё конфигурация nextest, чужие собранные бинари и оболочка теста.
+fn refuse_argument(verb: &str, word: &str) -> Result<(), Refusal> {
+    let reason = if let Some(reason) = nextest_reason(verb, word) {
+        reason
+    } else if word == "--config" || word.starts_with("--config=") {
         "overrides the cargo configuration of the tree"
     } else if word == "--message-format" || word.starts_with("--message-format=") {
         "changes the message format, which the runner fixes to json so the log can be read"
@@ -128,6 +156,29 @@ fn refuse_argument(word: &str) -> Result<(), Refusal> {
         code::RUN_ARG_REFUSED,
         format!("run: {word} {reason}; arguments for the test binary or clippy go after --"),
     ))
+}
+
+/// Почему nextest не получает аргумент; `None` — аргумент обычный. Основание —
+/// `cargo nextest run --help`: тот же вопрос, что к `--config`, `-Z` и
+/// `--message-format`, — меняет ли аргумент, что исполняется, или формат вывода.
+fn nextest_reason(verb: &str, word: &str) -> Option<&'static str> {
+    if verb != NEXTEST {
+        return None;
+    }
+    let flag = word.split('=').next().unwrap_or(word);
+    match flag {
+        "--cargo-message-format" => Some(
+            "changes the build message format, which the runner fixes to json so the log can be read",
+        ),
+        "--config-file" | "--tool-config-file" => Some(
+            "replaces the nextest configuration of the tree, whose setup and wrapper scripts start programs",
+        ),
+        "--archive-file" | "--binaries-metadata" | "--cargo-metadata" => Some(
+            "runs test binaries that were not built from the tree by this run",
+        ),
+        "--debugger" | "--tracer" => Some("starts a program of the caller around the test"),
+        _ => None,
+    }
 }
 
 /// `-Z` в слове из коротких флагов: `-Zfoo`, `-qZ`, `-vvZ`. Короткий флаг со
@@ -193,6 +244,56 @@ mod tests {
         ] {
             let plan = parse(&words(&list), "run").expect("разбор");
             assert_eq!(plan.manifest, Some(OsString::from("x/Cargo.toml")));
+        }
+    }
+
+    #[test]
+    fn nextest_is_cargo_nextest_run_and_names_its_own_json_flag() {
+        assert_eq!(
+            leading("nextest"),
+            ["nextest", "run", "--cargo-message-format=json"]
+        );
+        assert_eq!(leading("test"), ["test", "--message-format=json"]);
+        assert_eq!(leading("doc"), ["doc", "--message-format=json"]);
+        assert!(runs_tests("test") && runs_tests("nextest"));
+        for verb in ["clippy", "check", "build", "doc"] {
+            assert!(!runs_tests(verb), "{verb}");
+        }
+    }
+
+    #[test]
+    fn the_nextest_refusals_hold_in_both_forms_and_only_for_nextest() {
+        let flags = [
+            "--cargo-message-format",
+            "--config-file",
+            "--tool-config-file",
+            "--archive-file",
+            "--binaries-metadata",
+            "--cargo-metadata",
+            "--debugger",
+            "--tracer",
+        ];
+        for flag in flags {
+            assert!(nextest_reason("nextest", flag).is_some(), "{flag}");
+            let valued = format!("{flag}=value");
+            assert!(nextest_reason("nextest", &valued).is_some(), "{valued}");
+            // Чужой глагол cargo разберёт слово сам.
+            assert!(nextest_reason("test", flag).is_none(), "{flag}");
+        }
+        // Слова рядом, что ничего не подменяют: другой флаг, не флаг, значение.
+        for word in [
+            "--profile",
+            "-P",
+            "--config-files",
+            "--cargo-message-formats",
+            "--archive",
+            "--debugger-x",
+            "--user-config-file",
+            "--no-capture",
+            "--cargo-quiet",
+            "config-file",
+        ] {
+            assert!(nextest_reason("nextest", word).is_none(), "{word}");
         }
     }
 

@@ -14,7 +14,7 @@ use std::fs;
 /// флаги и пустое слово на месте глагола.
 const FOREIGN: [&str; 27] = [
     "run",
-    "nextest",
+    "nextest-run",
     "publish",
     "install",
     "fmt",
@@ -47,6 +47,7 @@ const FOREIGN: [&str; 27] = [
 fn every_run_starts_only_a_listed_verb_and_keeps_the_full_log() {
     let repo = TempRepo::new("run-invariant");
     let fake = FakeCargo::new(&repo);
+    fake.install_nextest();
     // Прогон не оставляет следов там, где калитка ищет доказательство.
     repo.write("doc/journal.toml", "# journal\n");
     repo.git(&["add", "-A"]);
@@ -87,15 +88,41 @@ fn every_run_starts_only_a_listed_verb_and_keeps_the_full_log() {
         assert!(fake.logs().is_empty(), "{arg}: журнал создан");
     }
 
+    // Аргументы nextest, что подменили бы конфигурацию, собранные бинари или
+    // оболочку теста, не доходят до cargo так же.
+    for arg in [
+        "--cargo-message-format=short",
+        "--config-file=x.toml",
+        "--tool-config-file=t:/x.toml",
+        "--archive-file=a.tar.zst",
+        "--binaries-metadata=b.json",
+        "--cargo-metadata=c.json",
+        "--debugger=gdb",
+        "--tracer=strace",
+    ] {
+        let run = fake.tool(&repo.root, &["run", "nextest", arg], "ok", &[]);
+        assert_eq!(run.code, 2, "{arg}: {}", run.output());
+        assert!(
+            run.stdout.contains("run-arg-refused"),
+            "{arg}: {}",
+            run.output()
+        );
+        assert!(fake.record().is_empty(), "{arg}: cargo запускался");
+        assert!(fake.logs().is_empty(), "{arg}: журнал создан");
+    }
+
     // Каждый глагол списка: cargo получил его первым словом, а журнал хранит
-    // оба потока и назван в ответе.
-    for (at, verb) in ["test", "clippy", "check", "build", "doc"]
+    // оба потока и назван в ответе. У nextest подкоманда всегда `run`.
+    for (at, verb) in ["test", "clippy", "check", "build", "doc", "nextest"]
         .into_iter()
         .enumerate()
     {
         let run = fake.tool(&repo.root, &["run", verb], "ok", &[]);
         assert_eq!(run.code, 0, "{verb}: {}", run.output());
         assert_eq!(fake.args().first().map(String::as_str), Some(verb));
+        if verb == "nextest" {
+            assert_eq!(fake.args().get(1).map(String::as_str), Some("run"));
+        }
         let logs = fake.logs();
         assert_eq!(logs.len(), at + 1, "{verb}: {logs:?}");
         let named = run

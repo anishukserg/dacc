@@ -357,7 +357,7 @@ pub const ALL: &[(&str, &str)] = &[
     ),
     (
         RUN_ARG_REFUSED,
-        "run: an argument changes what cargo executes, rewrites the tree or how its output reads (--config, -Z, --message-format, --fix, --open)",
+        "run: an argument changes what cargo or nextest executes, rewrites the tree or how the output reads (--config, -Z, --message-format, --fix, --open; for nextest also --cargo-message-format, --config-file, --tool-config-file, --archive-file, --binaries-metadata, --cargo-metadata, --debugger, --tracer)",
     ),
     (
         RUN_NO_CARGO_TREE,
@@ -366,6 +366,10 @@ pub const ALL: &[(&str, &str)] = &[
     (
         RUN_NOT_STARTED,
         "run: the log cannot be opened or cargo cannot be started",
+    ),
+    (
+        RUN_NEXTEST_MISSING,
+        "run: the nextest verb needs cargo-nextest, which is not installed",
     ),
     (RUN_FAILED, "run: cargo ended with a failure"),
     (STEP_FAILED, "gate: a step failed"),
