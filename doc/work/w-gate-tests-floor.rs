@@ -8,5 +8,5 @@ dacc_work::work!("w-gate-tests-floor",
     origin: WorkOrigin::Divergence { specification: crate::rfc::rfc_2026_004, limitation: crate::limitation::l_cargo_config_substitutes },
     taxon: taxon!(Subsystem, Cli),
     radius: BlastRadius::Crate,
-    outcome: NonEmptyStr::new("Вердикт калитки называет число прошедших тестов, и калитка сверяет его с полом из настройки проверяемого дерева, как doctest_floor сверяет атаки: подмена запуска тестов псевдонимом или runner в .cargo/config.toml, тест с собственным main, молча отвечающий на --list, и дерево, что печатает итог своей программой, дают число ниже пола и отказ; тот же пол закрывает l-nextest-harness-silent; ограничение l-cargo-config-substitutes снято или заменено названной границей."),
+    outcome: NonEmptyStr::new("Вердикт калитки называет число прошедших тестов, и калитка сверяет его с полом из настройки проверяемого дерева, как doctest_floor сверяет атаки: runner в .cargo/config.toml и тест с собственным main, молча отвечающий на --list, дают число ниже пола и отказ, поэтому тот же пол закрывает l-nextest-harness-silent. Пол не ловит дерево, что печатает итог своей программой с любым числом или снижает пол в своей настройке, и не закрывает псевдонимы fmt, clippy и deny; ограничение l-cargo-config-substitutes заменено этой названной границей или снято другим механизмом."),
 );
