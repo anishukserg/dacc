@@ -176,7 +176,7 @@ fn a_passing_project_command_is_a_step_and_the_gate_goes_on() {
     // Шаг выполнен — у него есть журнал, — и калитка дошла до проверки
     // манифеста, как в прочих сценариях.
     assert!(
-        repo.path("target/gate/project.log").is_file(),
+        repo.path("target/gate-tree/project.log").is_file(),
         "шаг команды проекта не выполнялся: {}",
         run.output()
     );
@@ -232,13 +232,15 @@ fn a_project_command_replaces_fmt_clippy_and_test_but_attacks_still_run() {
 
     // Команда проекта выполнена, а fmt/clippy/test пропущены: журналов нет.
     assert!(
-        repo.path("target/gate/project.log").is_file(),
+        repo.path("target/gate-tree/project.log").is_file(),
         "команда проекта не выполнялась: {}",
         run.output()
     );
     for skipped in ["fmt", "clippy", "test"] {
         assert!(
-            !repo.path(&format!("target/gate/{skipped}.log")).is_file(),
+            !repo
+                .path(&format!("target/gate-tree/{skipped}.log"))
+                .is_file(),
             "шаг {skipped} не пропущен при заданной команде проекта: {}",
             run.output()
         );
@@ -247,12 +249,12 @@ fn a_project_command_replaces_fmt_clippy_and_test_but_attacks_still_run() {
     // Проба и атаки выполняются: их журналы есть. Калитка отказала на атаках
     // (нет Cargo.lock), а не на пропущенном шаге cargo.
     assert!(
-        repo.path("target/gate/probe.log").is_file(),
+        repo.path("target/gate-tree/probe.log").is_file(),
         "проба сверки кодов не выполнялась: {}",
         run.output()
     );
     assert!(
-        repo.path("target/gate/attacks.log").is_file(),
+        repo.path("target/gate-tree/attacks.log").is_file(),
         "атаки не выполнялись: {}",
         run.output()
     );

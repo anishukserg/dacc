@@ -534,6 +534,43 @@ around the block is yours.
   refusal summary picks the digest lines (error[CODE] file:line head, failed
   name) as evidence, the first of them rather than the last, so the root cause
   stays in it when there are many errors
+- `a gate run on the working tree (cargo dacc gate without a tree argument, or
+  with the repository root named) builds in its own directory target/gate-tree,
+  and the directories of its steps are target/gate-tree-<step> (attacks, msrv,
+  msrv-probe, msrv-attacks), while the commit tree that the pre-commit hook
+  exports stays in target/gate and the landing tree of work land in
+  target/gate-land; an explicit --build <suffix> still names the directory and
+  wins over the choice by tree; the lock of a build directory (gate.lock in it)
+  is the directory's own, so a gate run on the working tree no longer makes the
+  hook wait and the hook no longer makes it wait; before, the working tree and
+  the hook tree shared target/gate, the unit hash of a path package does not
+  depend on where its tree lies, and cargo judged a unit fresh by the
+  modification times of the files of the tree being checked against the build of
+  the other tree, so the hook gate ran the tests on the binary of the working
+  tree: a commit tree whose test fails on an honest build passed after a green
+  run on the working tree (a false pass), and a green commit tree failed on a
+  red test that existed only in the working tree (a false refusal; the case of
+  2026-11-02 was twenty tests that expected the text of the new code and ran
+  against an old binary until cargo clean -p cleared the directory)`: nothing to
+  change in a project that only reads the gate's verdict; the first gate run on
+  the working tree after the update builds in the new directory from scratch,
+  because the previous cache of the working tree stayed in target/gate, where
+  the hook tree builds now, and the new directory takes disk space of its own
+  (its size is that of target/gate, with the step directories
+  target/gate-tree-attacks and, in the full tier, target/gate-tree-msrv,
+  -msrv-probe and -msrv-attacks); target/ is ignored by git, so nothing is added
+  to .gitignore, and rm -rf target/gate-tree target/gate-tree-* removes the
+  cache when the space is needed; a script or a CI step that reads the step logs
+  of a working-tree run (fmt.log, clippy.log, test.log, doc.log, attacks.log,
+  probe.log, project.log, msrv-check.log, journal-check.log) reads them in
+  target/gate-tree instead of target/gate, while the logs of the hook run stay
+  in target/gate and the cargo dacc run logs in <target dir>/dacc-run are
+  unchanged; a gate run on the working tree and the hook of a commit may now
+  build at the same time, each in its own directory with its own gate.lock, so
+  the machine carries two builds and a cargo cache dirtied by a stale binary of
+  the other tree no longer exists; a stale target/gate that an earlier version
+  dirtied is not repaired by the update, cargo clean -p <package> in that
+  directory or rm -rf target/gate drops it
 - `the gate step journal judges a new landed event with evidence = "history":
   until now such an event, written into the journal by hand, passed the whole
   gate without a right of landing, an independent review or any proof, because

@@ -1,7 +1,8 @@
 //! Аргументы калитки. `--build <суффикс>` задаёт основной каталог сборки
-//! `target/gate-<суффикс>` вместо `target/gate`: у каждого выгруженного дерева
-//! свой каталог, и свежесть единиц сборки не решается временами изменения файлов
-//! двух разных деревьев (работа w-gate-target-isolation).
+//! `target/gate-<суффикс>` вместо выбранного по дереву (`target/gate-tree` у
+//! рабочего дерева, `target/gate` у остальных): у каждого дерева свой каталог, и
+//! свежесть единиц сборки не решается временами изменения файлов двух разных
+//! деревьев (работы w-gate-target-isolation и w-gate-tree-isolation).
 
 use super::{start_fail, Fail};
 use crate::format;
@@ -14,7 +15,8 @@ pub(super) struct Args {
     pub(super) base: Option<String>,
     /// Коммит, чья дата коммитера судит сроки заявок; без него — опора.
     pub(super) at: Option<String>,
-    /// Суффикс основного каталога сборки; без него — `target/gate`.
+    /// Суффикс основного каталога сборки; без него — `target/gate-tree` у
+    /// рабочего дерева и `target/gate` у выгруженного.
     pub(super) build: Option<String>,
     pub(super) journal_only: bool,
     pub(super) full: bool,

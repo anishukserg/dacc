@@ -1,6 +1,6 @@
 //! Число атак калитки детерминировано (работа w-attack-count-flake).
 //!
-//! Журнал шага атак — `target/gate/attacks.log`, общий для всех прогонов
+//! Журнал шага атак — `target/gate-tree/attacks.log`, общий для всех прогонов
 //! калитки в одном рабочем дереве: каждый прогон открывает его заново
 //! (`File::create` — усечение без дозаписи) и пишет со своего смещения. Два
 //! прогона поверх одного каталога сборки перемешивали журнал: после конца
@@ -220,7 +220,7 @@ fn a_gate_run_waits_for_the_build_directory_and_refuses_after_the_wait() {
     let (repo, path) = gate_repo("attack-log-lock-timeout", 2);
     let log = attack_log(&repo, CLEAN);
     let order = repo.outside("order.log", "");
-    let target = repo.path("target/gate");
+    let target = repo.path("target/gate-tree");
     fs::create_dir_all(&target).expect("каталог сборки");
     fs::write(
         target.join("gate.lock"),

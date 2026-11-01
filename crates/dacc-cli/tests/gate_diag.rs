@@ -147,7 +147,7 @@ fn every_rustc_step_of_the_full_tier_writes_a_structural_log_and_attacks_stay_te
     let run = repo.tool(&["gate", "--full"]);
     assert_eq!(run.code, 0, "{}", run.output());
     let log = |name: &str| {
-        fs::read_to_string(repo.path(&format!("target/gate/{name}.log")))
+        fs::read_to_string(repo.path(&format!("target/gate-tree/{name}.log")))
             .unwrap_or_else(|error| panic!("{name}.log: {error}"))
     };
     // Шаги, запускающие rustc, получили --message-format=json (решение 71).
@@ -295,7 +295,7 @@ fn the_journal_check_step_writes_a_structural_log_and_shows_its_digest() {
     repo.git(&["commit", "-q", "--no-verify", "-m", "крейт документов"]);
     let run = repo.tool(&["gate", "--journal-only"]);
     assert_eq!(run.code, 0, "{}", run.output());
-    let log = fs::read_to_string(repo.path("target/gate/journal-check.log")).expect("журнал");
+    let log = fs::read_to_string(repo.path("target/gate-tree/journal-check.log")).expect("журнал");
     assert!(log.contains("\"reason\":\"compiler-artifact\""), "{log}");
 
     doc_crate(&repo, "//! Doc probe.\npub fn broken( {\n");
