@@ -74,6 +74,7 @@
   - [adr-2026-070 — Язык шаблонов: альтернативы, строковые литералы, ограниченный разрыв; члены по шаблону](decisions/adr-2026-070.md)
   - [adr-2026-071 — Диагностика сборки — структурный digest: ридер отдельно от раннера](decisions/adr-2026-071.md)
   - [adr-2026-072 — MCP-сервер слоя доступа: ручной stdio JSON-RPC, rmcp — по триггерам](decisions/adr-2026-072.md)
+  - [adr-2026-073 — Запуск cargo через dacc вместо MCP-канала: раннер cargo dacc run, MCP отложен](decisions/adr-2026-073.md)
 - [Specifications](specifications/README.md)
   - [rfc-2026-001 — Слой знания](specifications/rfc-2026-001.md)
   - [rfc-2026-002 — Слой работы](specifications/rfc-2026-002.md)

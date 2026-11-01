@@ -4,7 +4,7 @@ use dacc_knowledge::{Breaking, DocStatus};
 
 dacc_knowledge::adr!(
     title: "MCP-сервер слоя доступа: ручной stdio JSON-RPC, rmcp — по триггерам",
-    status: DocStatus::Active,
+    status: DocStatus::SupersededBy(crate::adr::adr_2026_073),
     introduces_norm: true,
     channel: channel::Public,
     subsystems: &[taxon!(Subsystem, Access), taxon!(Subsystem, Cli)],
