@@ -1,0 +1,61 @@
+//! Алиас `cargo dacc` дерева (работа w-dacc-alias): в дереве DACC инструмент
+//! зовётся алиасом `.cargo/config.toml`, а не глобально установленным
+//! бинарём — один глобальный `cargo-dacc` служит другим проектам с их
+//! закреплёнными версиями, и установка из этого дерева сломала бы их. Хуки
+//! зовут инструмент прямым путём `cargo run --manifest-path`: они сами выбирают
+//! каталог сборки и не зависят от алиаса. Тест читает файлы репозитория как
+//! текст: исход держится исполнителем, а не памятью ревью.
+
+use std::fs;
+use std::path::Path;
+
+/// Файл корня репозитория как текст.
+fn root_file(relative: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(relative);
+    fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+/// Строки без комментариев и пустых: правило касается исполняемого, а не прозы.
+fn code_lines(text: &str) -> Vec<&str> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+#[test]
+fn the_tree_gives_the_tool_an_alias_that_needs_no_global_install() {
+    let config = root_file(".cargo/config.toml");
+    let lines = code_lines(&config);
+    assert!(
+        lines.contains(&"[alias]"),
+        "в .cargo/config.toml нет раздела [alias]: {lines:?}"
+    );
+    // `--locked` держит Cargo.lock дерева, `-p dacc-cli` собирает инструмент
+    // этого дерева, а не установленный в PATH.
+    assert!(
+        lines.contains(&r#"dacc = "run -q --locked -p dacc-cli --""#),
+        "алиас dacc не тот, что обещает работа: {lines:?}"
+    );
+}
+
+#[test]
+fn hooks_call_the_tool_by_a_direct_path_not_through_the_alias() {
+    for hook in ["commit-msg", "pre-commit", "pre-push"] {
+        let text = root_file(&format!(".githooks/{hook}"));
+        let lines = code_lines(&text);
+        let direct = format!("-p dacc-cli -- hook {hook}");
+        assert!(
+            lines.iter().any(|line| line.contains("cargo run")
+                && line.contains("--manifest-path")
+                && line.contains(&direct)),
+            "хук {hook} не зовёт инструмент прямым `cargo run --manifest-path`: {lines:?}"
+        );
+        assert!(
+            !lines.iter().any(|line| line.contains("cargo dacc")),
+            "хук {hook} зовёт инструмент через алиас: {lines:?}"
+        );
+    }
+}
