@@ -259,8 +259,10 @@ pub(super) fn cargo_summary(head: &str) -> bool {
     ]
     .iter()
     .any(|prefix| head.starts_with(prefix))
-        // «2 targets failed:» — перечень целей, чей провал уже назван выше.
+        // «2 targets failed:» и «1 target failed:» — перечень целей, чей провал
+        // уже назван выше.
         || head.ends_with(" targets failed:")
+        || head.ends_with(" target failed:")
 }
 
 /// Итог cargo, которым родитель сообщает, что бинарник вышел с ошибкой:
@@ -282,7 +284,10 @@ pub(super) fn derivative(is_error: bool, code: &Option<String>, file: &str, head
     if is_error {
         cargo_summary(head) || head.starts_with("aborting due to")
     } else {
-        head.starts_with('`') && head.contains("generated")
+        // «`имя` (lib) generated N warning» и «build failed, waiting for other
+        // jobs to finish...» — слова cargo, а не предупреждения компилятора.
+        (head.starts_with('`') && head.contains("generated"))
+            || head.starts_with("build failed, waiting for other jobs")
     }
 }
 
@@ -404,6 +409,12 @@ mod tests {
             "doctest failed, to rerun pass `--doc`"
         ));
         assert!(derivative(false, &none, "", "`spans` generated 1 warning"));
+        assert!(derivative(
+            false,
+            &none,
+            "",
+            "build failed, waiting for other jobs to finish..."
+        ));
         // Корневые: с кодом, со спаном, с иным заголовком.
         assert!(!derivative(
             true,
@@ -414,6 +425,7 @@ mod tests {
         assert!(!derivative(true, &none, "src/lib.rs", "could not compile"));
         assert!(!derivative(true, &none, "", "mismatched types"));
         assert!(derivative(true, &none, "", "2 targets failed:"));
+        assert!(derivative(true, &none, "", "1 target failed:"));
     }
 
     #[test]

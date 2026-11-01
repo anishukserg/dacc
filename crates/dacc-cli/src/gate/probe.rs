@@ -64,6 +64,7 @@ impl Gate {
             .args(["test", "--manifest-path"])
             .arg(self.target.join("probe").join("Cargo.toml"))
             .arg("--doc");
+        let step = log;
         let log = self.target.join(format!("{log}.log"));
         run_logged(&mut command, &log)?;
         let text = read_lossy(&log);
@@ -74,7 +75,7 @@ impl Gate {
         if wrong_code_refused && one_of_each {
             return Ok(());
         }
-        show_failure(&log);
+        show_failure(step, &log);
         let on = toolchain.map(|t| format!(" on {t}")).unwrap_or_default();
         Err(fail(format!(
             "error code matching in attacks does not work{on} — attacks would pass vacuously (decision 12)"

@@ -78,13 +78,13 @@ impl Gate {
     pub(super) fn cargo_step(
         &mut self,
         label: &str,
-        log: &str,
+        step: &str,
         command: &mut Command,
     ) -> Result<PathBuf, Fail> {
-        let log = self.target.join(format!("{log}.log"));
+        let log = self.target.join(format!("{step}.log"));
         let status = run_logged(command, &log)?;
         if !status.success() {
-            show_failure(&log);
+            show_failure(step, &log);
             let code = status
                 .code()
                 .map_or_else(|| "signal".to_owned(), |code| code.to_string());
@@ -114,10 +114,47 @@ pub(super) fn run_logged(command: &mut Command, log: &Path) -> Result<ExitStatus
         })
 }
 
+/// Шаги с структурным журналом: они получают `--message-format=json`, и отказ
+/// показывает digest ридера (решение 71, w-gate-diag) — код, главный спан и
+/// заголовок каждой различной ошибки, повторы и каскад счётчиком, упавшие
+/// тесты по именам, число подавленного и путь к полному журналу.
+const STRUCTURED: [&str; 5] = ["clippy", "test", "doc", "msrv-check", "journal-check"];
+
+/// Показывает ли отказ шага `step` digest. Остальные шаги — окно строк:
+/// атаки и проба кодов (журнал считает калитка, а нужная строка — «Some expected
+/// error codes were not found», не ошибка компиляции), `cargo fmt --check`
+/// (`Diff in …`), `cargo deny` (его заголовки `error[rejected]: …` ридер
+/// принял бы, но потерял бы крейт и лицензию рядом) и команда проекта (её
+/// формат калитка не знает).
+pub(super) fn shows_digest(step: &str) -> bool {
+    STRUCTURED.contains(&step)
+}
+
+/// Отказ шага: digest у структурных шагов; окно строк у остальных и у
+/// структурного шага, чей журнал ридеру нечего сказать (процесс убит до первой
+/// ошибки).
+pub(super) fn show_failure(step: &str, log: &Path) {
+    let structured = shows_digest(step);
+    if structured && crate::access::show_log(log) {
+        return;
+    }
+    show_window(log, structured);
+}
+
+/// Строки журнала, которые окно показывает. В структурном журнале строки-объекты
+/// JSON cargo — сырые диагностики и артефакты — не человеку, их читает ридер, и
+/// окно их пропускает. Журнал остальных шагов — вывод команды как есть: команда
+/// проекта, печатающая JSON, должна его показать.
+fn window_lines(text: &str, structured: bool) -> Vec<&str> {
+    text.lines()
+        .filter(|line| !structured || !line.starts_with("{\"reason\":"))
+        .collect()
+}
+
 /// Строки ошибок, затем хвост журнала и путь к нему.
-pub(super) fn show_failure(log: &Path) {
+fn show_window(log: &Path, structured: bool) {
     let text = read_lossy(log);
-    let lines: Vec<&str> = text.lines().collect();
+    let lines = window_lines(&text, structured);
     for line in lines
         .iter()
         .filter(|line| is_error_line(line))
@@ -163,6 +200,33 @@ fn is_error_line(line: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_json_steps_show_a_digest() {
+        for step in ["clippy", "test", "doc", "msrv-check", "journal-check"] {
+            assert!(shows_digest(step), "{step}");
+        }
+        // Атаки и проба кодов, форматирование, deny, команда проекта: окно.
+        for step in [
+            "attacks",
+            "msrv-attacks",
+            "probe",
+            "msrv-probe",
+            "fmt",
+            "deny",
+            "project",
+        ] {
+            assert!(!shows_digest(step), "{step}");
+        }
+    }
+
+    #[test]
+    fn the_window_never_prints_raw_json_diagnostics() {
+        let text = "{\"reason\":\"compiler-artifact\",\"target\":{}}\n   Compiling x\nerror: boom\n{\"reason\":\"build-finished\"}\n";
+        assert_eq!(window_lines(text, true), ["   Compiling x", "error: boom"]);
+        // Журнал не структурного шага — вывод команды, JSON в нём её слова.
+        assert_eq!(window_lines(text, false).len(), 4);
+    }
 
     #[test]
     fn error_lines_are_recognised() {

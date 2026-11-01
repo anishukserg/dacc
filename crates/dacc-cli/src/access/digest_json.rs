@@ -288,6 +288,28 @@ impl Digest {
     }
 }
 
+/// Полный `rendered` ошибок без спана: ошибка линковки, ошибка сборки без
+/// исходной строки. Её причина — «= note: …» внутри rendered, а не заголовок,
+/// который берёт digest. Только сообщения cargo с level «error» и пустым
+/// списком спанов, в порядке появления; цвет ANSI срезан.
+pub(super) fn spanless_rendered(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|line| line.starts_with('{'))
+        .filter_map(Value::parse)
+        .filter(|value| value.get("reason").and_then(Value::text) == Some("compiler-message"))
+        .filter_map(|value| {
+            let message = value.get("message")?;
+            let is_error = message.get("level").and_then(Value::text) == Some("error");
+            let no_span = message
+                .get("spans")
+                .and_then(Value::list)
+                .is_some_and(<[Value]>::is_empty);
+            let rendered = message.get("rendered").and_then(Value::text)?;
+            (is_error && no_span).then(|| strip_ansi(rendered).trim_end().to_owned())
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,5 +354,17 @@ mod tests {
         let lone = Value::parse(r#"{"u":"\ud83d"}"#).unwrap();
         assert_eq!(lone.get("u").and_then(Value::text), Some("\u{fffd}"));
         assert!(Value::parse(r#"{"u":"\u00"}"#).is_none());
+    }
+
+    #[test]
+    fn only_spanless_errors_give_their_rendered_text() {
+        let spanless = r#"{"reason":"compiler-message","message":{"level":"error","rendered":"error: linking with `cc` failed\n  = note: ld: cannot find -lx\n","spans":[]}}"#;
+        let spanned = r#"{"reason":"compiler-message","message":{"level":"error","rendered":"error[E0308]: x\n","spans":[{"file_name":"a.rs","line_start":1,"column_start":1,"is_primary":true}]}}"#;
+        let warning = r#"{"reason":"compiler-message","message":{"level":"warning","rendered":"warning: x\n","spans":[]}}"#;
+        let text = format!("{spanned}\n{spanless}\n{warning}\nplain line\n");
+        assert_eq!(
+            spanless_rendered(&text),
+            ["error: linking with `cc` failed\n  = note: ld: cannot find -lx"]
+        );
     }
 }

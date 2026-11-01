@@ -7,6 +7,10 @@ use crate::code::{self, Code};
 /// Сколько строк журнала показывать вместе с причиной.
 pub(crate) const EVIDENCE_LINES: usize = 10;
 
+/// Сколько из них оставлено строкам, не относящимся к digest, — последним: там
+/// `GATE FAIL` и причина.
+const OTHER_LINES: usize = 3;
+
 /// Причина отказа хука: код и текст.
 pub(crate) struct Cause {
     pub(crate) code: Code,
@@ -60,10 +64,27 @@ pub(crate) fn evidence(text: &str) -> Vec<String> {
         .filter(|line| is_refusal_line(line))
         .filter(|line| !line.starts_with("fix: ") && !line.starts_with("next: "))
         .collect();
-    lines[lines.len().saturating_sub(EVIDENCE_LINES)..]
-        .iter()
-        .map(|line| (*line).to_owned())
-        .collect()
+    // Digest печатает различные ошибки в порядке появления, корень первым, и
+    // последние десять строк выбросили бы его при большом числе ошибок. Строки
+    // digest берутся с начала, остальные (`GATE FAIL`, `FAILED`, проблемы
+    // сообщения) — с конца; порядок вывода сохраняется.
+    let digest: Vec<usize> = (0..lines.len())
+        .filter(|&at| is_digest_line(lines[at]))
+        .collect();
+    let others: Vec<usize> = (0..lines.len())
+        .filter(|&at| !is_digest_line(lines[at]))
+        .collect();
+    // Последним строкам калитки — не меньше `OTHER_LINES` мест (или сколько их
+    // есть), остальное — digest; без строк digest выходят прежние последние
+    // десять.
+    let digest_take = digest
+        .len()
+        .min(EVIDENCE_LINES - OTHER_LINES.min(others.len()));
+    let others_take = others.len().min(EVIDENCE_LINES - digest_take);
+    let mut keep: Vec<usize> = digest[..digest_take].to_vec();
+    keep.extend(&others[others.len() - others_take..]);
+    keep.sort_unstable();
+    keep.into_iter().map(|at| lines[at].to_owned()).collect()
 }
 
 /// Строка журнала, которую стоит показать при отказе.
@@ -73,6 +94,17 @@ fn is_refusal_line(line: &str) -> bool {
         .any(|marker| line.contains(marker))
         || line.starts_with("  - ")
         || has_error_marker(line)
+        || is_digest_line(line)
+}
+
+/// Строка digest ридера (решение 71, w-gate-diag), которым калитка показывает
+/// отказ шага: `error[E0308] src/lib.rs:5 …` — различная ошибка с кодом и
+/// спаном, `failed tests::имя at …` — упавший тест. Предупреждения digest не
+/// относятся к причине отказа.
+fn is_digest_line(line: &str) -> bool {
+    line.strip_prefix("error[")
+        .is_some_and(|rest| rest.split_once("] ").is_some())
+        || line.starts_with("failed ")
 }
 
 /// `error:` или `error[E0000]:` в строке.
@@ -102,12 +134,45 @@ mod tests {
             "error[E0308]: mismatched types",
             "error: could not compile",
             "test attacks::e1 ... FAILED",
+            "error[E0308] src/lib.rs:5 mismatched types",
+            "error[-] a libtest run ended without a `test result:` summary",
+            "failed tests::boom at src/lib.rs:9:5 — assertion failed",
         ] {
             assert!(is_refusal_line(line), "{line}");
         }
-        for line in ["Compiling dacc-core", "warning: unused", "errors are fine"] {
+        for line in [
+            "Compiling dacc-core",
+            "warning: unused",
+            "errors are fine",
+            "warning[unused_variables] src/a.rs:3 unused variable: `x`",
+            "passed 1, ignored 0, suppressed 3 of 9 lines in 1 file",
+        ] {
             assert!(!is_refusal_line(line), "{line}");
         }
+    }
+
+    #[test]
+    fn the_root_of_a_long_digest_is_not_pushed_out_of_the_evidence() {
+        // Двенадцать различных ошибок, корень первым, затем строка калитки.
+        let mut text = String::from("error[E0425] src/lib.rs:4 cannot find type `Missing`\n");
+        for line in 100..111 {
+            text.push_str(&format!(
+                "error[E0308] src/lib.rs:{line} mismatched types\n"
+            ));
+        }
+        text.push_str("GATE FAIL: cargo clippy -D warnings (code 101) [step-failed]\n");
+        let shown = evidence(&text);
+        assert_eq!(shown.len(), EVIDENCE_LINES);
+        assert_eq!(
+            shown[0],
+            "error[E0425] src/lib.rs:4 cannot find type `Missing`"
+        );
+        assert!(shown
+            .last()
+            .is_some_and(|line| line.starts_with("GATE FAIL")));
+        // Короткий вывод не режется и порядка не меняет.
+        let short = "msg\nerror[E0308] src/lib.rs:2 mismatched types\nGATE FAIL: x [step-failed]\n";
+        assert_eq!(evidence(short).len(), 2);
     }
 
     #[test]

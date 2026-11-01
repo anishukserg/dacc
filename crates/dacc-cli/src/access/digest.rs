@@ -25,7 +25,9 @@
 //! без непустых строк пуст и читается как чистый: успешный `cargo build -q`
 //! не печатает ничего.
 
+use super::digest_json;
 use super::digest_parse::{self, Digest};
+use super::digest_text;
 use super::scan_args;
 use crate::format::Format;
 use crate::work::{usage, Refusal};
@@ -143,6 +145,69 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         println!("DIGEST FAILED: {}", summary.join(", "));
     }
     Ok(1)
+}
+
+/// Сколько последних строк журнала вне структурных сообщений показывать после
+/// digest, когда у корня нет спана.
+const CONTEXT_LINES: usize = 12;
+
+/// Сколько ошибок без спана показывать полным rendered и сколько строк каждой:
+/// у ошибки линковки причина — «= note: …» после длинной строки команды.
+const RENDERED_MESSAGES: usize = 3;
+const RENDERED_LINES: usize = 14;
+
+/// Digest журнала шага калитки вместо окна строк (решение 71, w-gate-diag):
+/// тот же перечень и те же строки `suppressed` и `source:`, что у команды, без
+/// вердикта — отказ шага называет сама калитка. Корень без спана (паника
+/// build.rs, бинарник, упавший по сигналу) в диагностиках rustc не живёт: его
+/// причина — текст рядом, и она идёт следом, последними строками журнала вне
+/// структурных сообщений. `false` — ридеру показать нечего (журнал не cargo
+/// либо в нём нет ни ошибки, ни упавшего теста), и калитка показывает окно.
+pub(crate) fn show_log(log: &Path) -> bool {
+    let Ok(bytes) = fs::read(log) else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let Some(digest) = failure_digest(&text) else {
+        return false;
+    };
+    let source = log.display().to_string();
+    print(&digest, &[log.to_owned()], &source, &[]);
+    if digest.errors.iter().any(|msg| msg.file.is_empty()) {
+        let rendered = digest_json::spanless_rendered(&text);
+        if !rendered.is_empty() {
+            println!("errors without a span, as the compiler rendered them:");
+            for body in rendered.iter().take(RENDERED_MESSAGES) {
+                for line in body.lines().take(RENDERED_LINES) {
+                    println!("{}", digest_text::squeeze(line));
+                }
+            }
+        }
+        println!("log tail outside the structured messages:");
+        for line in context_lines(&text) {
+            println!("{line}");
+        }
+    }
+    true
+}
+
+/// Digest журнала, если ему есть что сказать об отказе: журнал cargo с ошибкой
+/// или упавшим тестом.
+fn failure_digest(text: &str) -> Option<Digest> {
+    let mut digest = digest_parse::parse(text);
+    digest.settle();
+    // Без распознанной структуры не бывает ни ошибок, ни упавших тестов: одной
+    // проверки пустоты хватает.
+    (!digest.errors.is_empty() || !digest.failed.is_empty()).then_some(digest)
+}
+
+/// Последние непустые строки журнала, кроме строк-объектов JSON cargo.
+fn context_lines(text: &str) -> Vec<&str> {
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty() && !line.starts_with("{\"reason\":"))
+        .collect();
+    lines[lines.len().saturating_sub(CONTEXT_LINES)..].to_vec()
 }
 
 /// Перечень для человека: различное — по строке, счётчики — итогом.
@@ -293,5 +358,41 @@ fn optional_code(code: Option<&str>) -> String {
     match code {
         Some(code) => crate::format::string(code),
         None => "null".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_log_with_nothing_to_say_gives_no_digest() {
+        // Не cargo: `cargo fmt --check`.
+        assert!(failure_digest("Diff in src/lib.rs:1:\n-pub fn a()->u32{1}\n").is_none());
+        // Cargo, но ни ошибки, ни упавшего теста: процесс убит до первой
+        // диагностики.
+        let killed = "{\"reason\":\"compiler-artifact\",\"package_id\":\"p\"}\n";
+        assert!(failure_digest(killed).is_none());
+        assert!(failure_digest("").is_none());
+    }
+
+    #[test]
+    fn a_cargo_error_gives_a_digest() {
+        let digest = failure_digest("error[E0308]: mismatched types\n --> src/lib.rs:2:5\n")
+            .expect("ошибка с кодом");
+        assert_eq!(digest.errors.len(), 1);
+    }
+
+    #[test]
+    fn the_context_is_the_tail_outside_the_json_messages() {
+        let mut text = String::from("{\"reason\":\"compiler-artifact\"}\n");
+        for n in 1..=20 {
+            text.push_str(&format!("line {n}\n\n"));
+        }
+        text.push_str("{\"reason\":\"build-finished\",\"success\":false}\n");
+        let tail = context_lines(&text);
+        assert_eq!(tail.len(), CONTEXT_LINES);
+        assert_eq!(tail.first(), Some(&"line 9"));
+        assert_eq!(tail.last(), Some(&"line 20"));
     }
 }

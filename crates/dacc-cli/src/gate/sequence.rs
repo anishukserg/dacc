@@ -10,6 +10,11 @@ use crate::config::Config;
 use crate::layout;
 use std::fs;
 
+/// Шаги, запускающие rustc, получают структурные диагностики (решение 71,
+/// w-gate-diag): отказ шага показывает digest ридера, а не окно строк. Шаги
+/// атак и пробы кодов остаются текстовыми — их журналы считает калитка.
+const JSON: &str = "--message-format=json";
+
 /// Общее число шагов калитки: команда проекта заменяет шесть стандартных шагов
 /// cargo и добавляет себя. Число в вердикте обязано быть правдой. Ярус коммита
 /// не исполняет полный ярус, и его шаги вычитаются.
@@ -77,6 +82,7 @@ impl Gate {
                     "--workspace",
                     "--all-targets",
                     "--locked",
+                    JSON,
                     "--",
                     "-D",
                     "warnings",
@@ -92,6 +98,7 @@ impl Gate {
                 "--all-targets",
                 "--no-fail-fast",
                 "--locked",
+                JSON,
             ]);
             self.cargo_step("cargo test --all-targets", "test", &mut test)?;
         }
@@ -123,7 +130,7 @@ impl Gate {
             doc.env("RUSTDOCFLAGS", "-D warnings")
                 .args(["doc", "--manifest-path"])
                 .arg(&manifest)
-                .args(["--workspace", "--no-deps", "--locked"]);
+                .args(["--workspace", "--no-deps", "--locked", JSON]);
             self.cargo_step("cargo doc -D warnings", "doc", &mut doc)?;
         }
 
@@ -148,7 +155,7 @@ impl Gate {
                     .arg(&toolchain)
                     .args(["check", "--manifest-path"])
                     .arg(&manifest)
-                    .args(["--workspace", "--all-targets", "--locked"]);
+                    .args(["--workspace", "--all-targets", "--locked", JSON]);
                 let label = format!("cargo {toolchain} check --all-targets");
                 self.cargo_step(&label, "msrv-check", &mut msrv_check)?;
             }
@@ -225,7 +232,7 @@ impl Gate {
         build
             .args(["check", "--manifest-path"])
             .arg(&manifest)
-            .arg("--locked");
+            .args(["--locked", JSON]);
         self.cargo_step("journal fold: cargo check doc", "journal-check", &mut build)?;
         Ok(Verdict {
             passed: self.passed,

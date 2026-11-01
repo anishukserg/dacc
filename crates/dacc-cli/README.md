@@ -50,7 +50,10 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   never read as clean; the guard judges every file of a directory, not their sum, and
   when a failure is already named the unread files are listed (`not understood:`, and
   `unread` in the JSON). A log with no non-blank line is empty and reads as clean — a
-  successful `cargo build -q` prints nothing. The reader is line-based and names its
+  successful `cargo build -q` prints nothing. When a gate step that runs rustc fails,
+  the gate shows the same digest (those steps write `--message-format=json` logs); a log
+  without cargo structure, such as `cargo fmt --check`, keeps the window of error lines
+  and the tail. The reader is line-based and names its
   limits: a test that prints JSON or `error[…]` lines into an ordinary log looks like the
   compiler; inside a libtest run every diagnostic is test output, and so is whatever the
   test started with inherited stdio (a child cargo and its own run), which means a

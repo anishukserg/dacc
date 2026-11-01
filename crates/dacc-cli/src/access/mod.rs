@@ -36,6 +36,7 @@ use crate::work::{refused, usage, Context, Refusal};
 use std::ffi::OsString;
 use std::fs;
 
+pub(crate) use digest::show_log;
 pub(crate) use emit::directives;
 pub(crate) use form::error_json;
 pub(crate) use report::orphaned_anchors;
