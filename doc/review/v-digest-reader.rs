@@ -14,31 +14,51 @@ dacc_knowledge::review!("v-digest-reader",
             text: NonEmptyStr::new(
                 "Ложное DIGEST OK на CI-логе с префиксом времени: журнал, который держит E0308, отвечает вердиктом OK и кодом выхода 0, а всё прочитанное уходит в suppressed. Контракт называет CI-лог входом (README, AGENTS.md, u-1-1-0-digest-reader), префикс времени — обычная форма выгруженного журнала GitHub Actions."
             ),
-            state: FindingState::Open,
+            state: FindingState::Resolved {
+                note: NonEmptyStr::new(
+                    "Исправлено: digest_text::strip_time срезает префикс времени GitHub Actions до разбора строки. Тест a_ci_log_with_time_prefixes_names_its_errors (digest_command.rs) красен на коде снимка cc9f094 и зелёный сейчас. Живая проба: журнал настоящего cargo build с префиксом 2026-10-31T12:34:56.1234567Z на каждой строке — «DIGEST FAILED: 1 error», код 1 (на cc9f094 — «DIGEST OK», код 0). Независимое ревью v-digest-reader-fixes проверило префиксные копии трёх живых журналов: тот же digest вплоть до suppressed."
+                ),
+            },
         },
         Finding {
             text: NonEmptyStr::new(
                 "Тот же отказ на журнале rustc --error-format=json: строки-диагностики без cargo-обёртки reason не распознаются, и живая ошибка компиляции даёт DIGEST OK, RC=0. Общей причиной первых двух находок служит отсутствие охраны «не понял ничего»: вердикт считается только по распознанным структурам, поэтому нераспознанный журнал отвечает OK, а не отказом или явной пометкой."
             ),
-            state: FindingState::Open,
+            state: FindingState::Resolved {
+                note: NonEmptyStr::new(
+                    "Исправлено и усилено: непустой файл без единой распознанной структуры отвечает «DIGEST NOT UNDERSTOOD», код выхода 2, код отказа digest-not-understood. Охрана судит каждый файл каталога, а не их сумму: распознанный сосед не покрывает нераспознанный (an_unread_file_in_a_directory_is_never_folded_into_clean). Живая проба: rustc --error-format=json — код 2. Тест an_unrecognized_log_is_refused_not_read_as_clean красен на cc9f094. Чтобы охрана не отвергала чистую сборку, статусные строки cargo (Compiling, Finished … target(s) in, Running unittests …, Doc-tests) считаются структурой (a_clean_cargo_log_is_understood_not_refused); одна строка постороннего текста с таким словом охрану не обходит (one_status_looking_line_does_not_make_arbitrary_text_a_cargo_log)."
+                ),
+            },
         },
         Finding {
             text: NonEmptyStr::new(
                 "Каскадная строка считается отдельной ошибкой и входит в счёт сводки: «error: could not compile … due to 2 previous errors» даёт DIGEST FAILED: 3 errors при двух корневых причинах, а «error: test failed, to rerun pass …» и «error: doctest failed …» дают «1 error, 1 failed test» на один упавший тест. В JSON ошибки без кода и спана (code null, file пуст, line 0) попадают в messages.errors и в errors: 1, поэтому машинный потребитель читает ошибку компиляции там, где её не было; решение 71 и upgrade-запись обещают корневые причины с каскадом счётчиком."
             ),
-            state: FindingState::Open,
+            state: FindingState::Resolved {
+                note: NonEmptyStr::new(
+                    "Исправлено: производные (could not compile, aborting due to, test failed, to rerun, doctest failed, N targets failed:, could not document, build-finished с success:false) не множат корневые причины. При корне в журнале они свёрнуты счётчиком (a_cascade_error_is_not_counted_as_an_error, a_cascade_compiler_message_is_not_an_error_in_json); без корня сами служат свидетельством провала (a_cascade_line_alone_still_fails_the_verdict, a_crashed_test_binary_is_not_read_as_clean). Первая версия исправления гасила их безусловно и давала «DIGEST OK» при упавшем по сигналу тестовом бинарнике — это найдено живой пробой cargo test со stack overflow и исправлено до приземления. Судьба производных решается на весь digest, а не на файл, поэтому stdout и stderr, сохранённые раздельно, не двоят каскад (stdout_and_stderr_saved_apart_do_not_double_count_the_cascade)."
+                ),
+            },
         },
         Finding {
             text: NonEmptyStr::new(
                 "Упавший doctest теряет место паники и суть: digest назвал «failed src/lib.rs - add (line 3) — Test executable failed (exit status: 101).» без места, хотя журнал держит «thread 'main' panicked at src/lib.rs:5:1:» и «assertion left == right failed, left: 4, right: 5». Причина — Block::feed закрывает блок на первой пустой строке, как только detail непуст, а у doctest перед строкой паники стоит преамбула harness с пустыми строками. Для DACC это основная форма отказа калитки: пол атак — 92 adversarial doctest."
             ),
-            state: FindingState::Open,
+            state: FindingState::Resolved {
+                note: NonEmptyStr::new(
+                    "Исправлено: блок stdout упавшего теста закрывается только границей («---- », «failures:», «test result:») или концом журнала; пустые строки преамбулы harness doctest его не рвут, первое место паники сбрасывает преамбулу. Живая проба: cargo test --doc с assert_eq! — «failed src/lib.rs - add (line 1) at src/lib.rs:5:1 — assertion left == right failed left: 4 right: 5». Тест a_doctest_log_keeps_the_panic_place_after_the_harness_preamble красен на cc9f094. Дополнительно a_doctest_after_a_failed_unit_run_keeps_its_panic_place: в журнале cargo test --no-fail-fast список имён первого прогона глотал блоки следующего бинарника — теперь прогоны отделены сводкой. Из двух паник в одном тесте называется первая (причина, а не join().unwrap())."
+                ),
+            },
         },
         Finding {
             text: NonEmptyStr::new(
                 "При rendered: null заголовок сообщения пуст: digest печатает «error[E0308] src/lib.rs:5 » без сути, хотя поле message.message её содержит и никогда не читается. На живом cargo rendered всегда есть, поэтому находка низкой серьёзности, но запас в одну строку возвращает суть там, где её потерял бы потребитель."
             ),
-            state: FindingState::Open,
+            state: FindingState::Resolved {
+                note: NonEmptyStr::new(
+                    "Исправлено: при отсутствующем, null или пустом rendered заголовок берётся из message.message (a_message_without_rendered_reads_its_message_field, красен на cc9f094). Независимое ревью проверило все три формы — «mismatched types» во всех. Заголовок с цветом ANSI в JSON-экранировании \\u001b теперь тоже читается словами (a_json_diagnostic_with_ansi_codes_reads_like_a_plain_one)."
+                ),
+            },
         },
         Finding {
             text: NonEmptyStr::new(
