@@ -153,6 +153,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "frozen-registry"
+version = "1.0.0"
+dependencies = [
+ "chrono",
+ "dacc-core",
+ "dacc-derive",
+ "dacc-knowledge",
+ "dacc-rules",
+ "dacc-rules-macro",
+ "dacc-scan",
+ "dacc-work",
+]
+
+[[package]]
 name = "num-traits"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"

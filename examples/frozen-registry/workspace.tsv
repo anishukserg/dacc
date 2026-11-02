@@ -1,0 +1,5 @@
+# порождено cargo dacc emit workspace — не править
+# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>
+# deps= — зависимости от членов этого же пространства через запятую, каждая <имя>:<вид>; вид — normal, build или dev
+# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev; сторонние крейты в снимок не входят
+frozen-registry	examples/frozen-registry	lib.rs	lints=own	build=yes	deps=dacc-core:normal,dacc-derive:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:build,dacc-work:normal

@@ -1,8 +1,9 @@
 //! Разбор записей реестра значениями полей — единственное место чтения
 //! записей (работа w-access-split). Комментарии снимаются по лексике, строковые
 //! литералы не трогаются, значение читается сбалансированной группой до запятой
-//! верхнего уровня: форма записи не даёт спрятать значение в комментарий,
-//! перенос строки или мультилайн. Идентификатор пути нормализуется в slug:
+//! или `;` верхнего уровня: `;` открывает секцию необязательных полей
+//! (ADR-2026-076), её поля читаются как обычные. Форма записи не даёт спрятать
+//! значение в комментарий, перенос строки или мультилайн. Идентификатор пути нормализуется в slug:
 //! `crate::slice::s_access_contract` и файл `s-access-contract.rs` — одна
 //! запись.
 
@@ -54,7 +55,7 @@ pub(crate) fn record_fields(text: &str) -> Vec<(String, String)> {
                             level -= 1;
                             i += 1;
                         }
-                        ',' if level == 0 => break,
+                        ',' | ';' if level == 0 => break,
                         _ => i += 1,
                     }
                 }
@@ -203,7 +204,7 @@ pub(crate) fn crate_refs(text: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for segment in text.split("crate::").skip(1) {
         let end = segment
-            .find([',', ')', '\n', '"', ' '])
+            .find([',', ';', ')', '\n', '"', ' '])
             .unwrap_or(segment.len());
         let mut parts = segment[..end].split("::");
         if let (Some(module), Some(ident), None) = (parts.next(), parts.next(), parts.next()) {
@@ -352,6 +353,53 @@ mod tests {
                 "thrust"
             ),
             Some("t-001".to_owned())
+        );
+    }
+
+    /// Секция необязательных полей (ADR-2026-076): `;` кончает значение
+    /// последнего обязательного поля, а поля секции читаются как обычные;
+    /// пустая секция и запятая перед `;` ничего не меняют.
+    #[test]
+    fn the_optional_section_after_a_semicolon_is_read_like_the_fields() {
+        let section = "limitation!(\"l-x\",\n    title: NonEmptyStr::new(\"Заголовок\"),\n    violated: NonEmptyStr::new(\"Расхождение\");\n    accepted: NonEmptyStr::new(\"Принято\"),\n);";
+        let fields = record_fields(section);
+        assert_eq!(
+            field_value(&fields, "violated"),
+            Some("NonEmptyStr::new(\"Расхождение\")")
+        );
+        assert_eq!(
+            field_value(&fields, "accepted"),
+            Some("NonEmptyStr::new(\"Принято\")")
+        );
+        assert_eq!(
+            field_string(section, "accepted").as_deref(),
+            Some("Принято")
+        );
+        for empty in [
+            "work!(\"w-1\", title: A::new(\"Работа\"), radius: BlastRadius::Local;);",
+            "work!(\"w-1\", title: A::new(\"Работа\"), radius: BlastRadius::Local,;);",
+            "work!(\"w-1\", title: A::new(\"Работа\"), radius: BlastRadius::Local;,);",
+        ] {
+            let fields = record_fields(empty);
+            assert_eq!(
+                field_value(&fields, "radius"),
+                Some("BlastRadius::Local"),
+                "{empty}"
+            );
+            assert_eq!(
+                field_value(&fields, "title"),
+                Some("A::new(\"Работа\")"),
+                "{empty}"
+            );
+        }
+    }
+
+    /// Ссылка на запись перед `;` читается без знака `;`.
+    #[test]
+    fn a_reference_before_the_semicolon_is_read_without_it() {
+        assert_eq!(
+            crate_refs("component!(\"c-x\", member: crate::workspace::dacc_cli; a: 1)"),
+            [("workspace".to_owned(), "dacc_cli".to_owned())]
         );
     }
 

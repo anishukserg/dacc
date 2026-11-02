@@ -51,6 +51,7 @@ impl Storage for Owned {
 /// Что измеряет правило. Вид записи реестра — [`Measure`], вид разобранной проекции —
 /// [`MeasureBuf`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MeasureOf<S: Storage> {
     /// Production-строки файла не выше `limit`; тестовый файл целиком — не выше `test_limit`.
     FileLines {

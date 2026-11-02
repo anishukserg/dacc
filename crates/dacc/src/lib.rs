@@ -34,9 +34,10 @@ pub use dacc_journal::{
     GateVerdict, Journal, Kind, Proof, Stage, Subject, Violation,
 };
 pub use dacc_knowledge::{
-    adr, guarantee, invariant, review, rfc, ArchitectureDecision, Breaking, CommitSha, DocStatus,
-    DomainSpecification, Enforced, Finding, FindingState, Guarantee, Invariant, InvariantStatus,
-    Review, ReviewLink, Reviewed, Reviewer,
+    adr, guarantee, invariant, review, rfc, ArchitectureDecision, ArchitectureDecisionOptional,
+    Breaking, CommitSha, DocStatus, DomainSpecification, DomainSpecificationOptional, Enforced,
+    Finding, FindingState, Guarantee, Invariant, InvariantOptional, InvariantStatus, Review,
+    ReviewLink, ReviewOptional, Reviewed, Reviewer,
 };
 pub use dacc_rules_macro::check_crate;
 pub use dacc_scan::{
@@ -48,9 +49,11 @@ pub use dacc_work::{
     admission, component, debt_is_open, intake, intakes_reconciled, level, limitation,
     limitations_declared, norms_reconciled, obligation, obligations_redeemed, radius_within_slice,
     rule, rule_discharges_live, slice, thrust, toil_within_local_radius, upgrade, work,
-    AdmissionProfile, Component, Conformance, DebtDischarge, Discharge, Identity, InquiryOutcome,
-    Intake, IntakeKind, IntakeOutcome, Known, Level, Limitation, Obligation, Rights, Rule,
-    RulesEntry, Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
+    AdmissionProfile, AdmissionProfileOptional, Component, ComponentOptional, Conformance,
+    ConformanceOptional, DebtDischarge, Discharge, Identity, InquiryOutcome, Intake, IntakeKind,
+    IntakeOutcome, Known, Level, Limitation, LimitationOptional, Obligation, ObligationOptional,
+    Rights, Rule, RulesEntry, Slice, SliceOptional, Thrust, ThrustOptional, Upgrade,
+    UpgradeOptional, WorkItem, WorkItemOptional, WorkOrigin, WorkState,
 };
 
 #[cfg(test)]

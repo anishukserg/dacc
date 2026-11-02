@@ -3,6 +3,9 @@
 //! Атаки на эти правила и их контроли — [`crate::attacks`].
 
 use crate::commit_sha::CommitSha;
+use crate::optional::{
+    ArchitectureDecisionOptional, DomainSpecificationOptional, InvariantOptional, ReviewOptional,
+};
 use chrono::NaiveDate;
 use dacc_core::{
     axis::Subsystem, AdmissionRef, AdrRef, AnchorId, Channel, NonEmpty, NonEmptyStr, RfcRef, Taxon,
@@ -31,6 +34,7 @@ pub enum DocStatus {
 /// список пустых строк формально непуст, но ничего не предписывает.
 #[dacc_derive::doc_anchor(id = "breaking-migration")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Breaking {
     No,
     Yes { migration: NonEmpty<NonEmptyStr> },
@@ -67,6 +71,8 @@ pub struct ArchitectureDecision {
     /// сканом исходников: удалили разметку, ссылка не собирается.
     pub code_refs: &'static [AnchorId],
     pub related_rfcs: &'static [RfcRef],
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: ArchitectureDecisionOptional,
 }
 
 #[cfg(test)]
@@ -122,6 +128,8 @@ pub struct DomainSpecification {
     /// исполнителя: приземлённой работы с происхождением Specification или
     /// записанного обязательства (работа w-obligation-gate-both-ways).
     pub introduces_norm: bool,
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: DomainSpecificationOptional,
 }
 
 /// Инвариант: гарантия, которая обязана держаться (решение 45). Статус —
@@ -146,6 +154,8 @@ pub struct Invariant {
     /// `Enforced::Unrepresentable`; у `Claimed` пустой список отвергает
     /// [`Invariant::checked`] при вычислении константы.
     pub tests: &'static [AnchorId],
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: InvariantOptional,
 }
 
 impl Invariant {
@@ -162,6 +172,7 @@ impl Invariant {
 
 /// Как далеко доведён инвариант (решение 45).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InvariantStatus {
     /// Решено, не построено: кода, тестов и обхода нет.
     Planned,
@@ -173,6 +184,7 @@ pub enum InvariantStatus {
 
 /// Проверенный инвариант: нарушение невыразимо или обход опробован тестами.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Enforced {
     /// Типы делают нарушение невыразимым.
     Unrepresentable,
@@ -210,6 +222,8 @@ pub struct Review {
     pub authors: NonEmpty<NonEmptyStr>,
     /// Когда чтение состоялось.
     pub decided_at: NaiveDate,
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: ReviewOptional,
 }
 
 impl Review {
@@ -235,6 +249,7 @@ impl Review {
 /// несёт для него `reviewer: None`) его проверкой независимость не засчитывает:
 /// сравнивать его с автором и приземляющим нечем.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Reviewer {
     /// Проверял исполнитель с профилем допуска.
     Profile(AdmissionRef),
@@ -262,6 +277,7 @@ impl Reviewer {
 /// называет себя профилем. Приземление сравнивает деревья, а не доверяет
 /// названию.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Reviewed {
     /// Проверяющий читал этот коммит.
     Commit(CommitSha),
@@ -291,6 +307,7 @@ pub struct Finding {
 /// Состояние находки. «Решена» несёт пояснение — как именно: решённая находка
 /// без пояснения невыразима.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FindingState {
     Open,
     Resolved { note: NonEmptyStr },

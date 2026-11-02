@@ -1,0 +1,114 @@
+[[events]]
+event = "started"
+work = "w-frozen-decision"
+at = "2026-10-01T09:00:00Z"
+executor = "a-frozen-agent"
+
+[[events]]
+event = "gate"
+work = "w-frozen-decision"
+at = "2026-10-01T09:10:00Z"
+gate = "commit"
+tree = "1111111111111111111111111111111111111111"
+passed = "15"
+total = "17"
+skipped = "external names, intake"
+attacks = "53"
+msrv = "1.99.0"
+executor = "a-frozen-agent"
+
+[[events]]
+event = "landed"
+work = "w-frozen-decision"
+at = "2026-10-01T09:11:00Z"
+commit = "2222222222222222222222222222222222222222"
+tree = "1111111111111111111111111111111111111111"
+red_before = "frozen::red_before_the_fix"
+mutation_proof = "frozen::mutation_is_caught"
+anti_vacuum = "frozen::control_is_live"
+executor = "a-frozen-agent"
+
+[[events]]
+event = "landed"
+work = "w-frozen-spec"
+at = "2026-10-02T09:00:00Z"
+evidence = "history"
+commit = "3333333333333333333333333333333333333333"
+tree = "4444444444444444444444444444444444444444"
+
+[[events]]
+event = "started"
+work = "w-frozen-defect"
+at = "2026-10-03T09:00:00Z"
+
+[[events]]
+event = "started"
+work = "w-frozen-defect"
+at = "2026-10-03T09:00:05Z"
+
+[[events]]
+event = "void"
+work = "w-frozen-defect"
+at = "2026-10-03T09:01:00Z"
+voids = "journal.toml#5"
+reason = "повтор начала после слияния двух веток"
+
+[[events]]
+event = "gate"
+work = "w-frozen-defect"
+at = "2026-10-03T09:10:00Z"
+gate = "commit"
+tree = "5555555555555555555555555555555555555555"
+verdict = "Калитка прошла: 11 шагов из 12, пропущено external names."
+
+[[events]]
+event = "landed"
+work = "w-frozen-defect"
+at = "2026-10-03T09:11:00Z"
+commit = "self"
+tree = "5555555555555555555555555555555555555555"
+red_before = "frozen::the_defect_is_red"
+bootstrap = "true"
+
+[[events]]
+event = "abandoned"
+work = "w-frozen-retire"
+at = "2026-10-04T09:00:00Z"
+reason = "замещённое решение уже убрано другой работой"
+
+[[events]]
+event = "started"
+work = "w-frozen-toil"
+at = "2026-10-05T09:00:00Z"
+executor = "a-frozen-human"
+
+[[events]]
+event = "gate"
+work = "w-frozen-toil"
+at = "2026-10-05T09:10:00Z"
+gate = "full"
+tree = "6666666666666666666666666666666666666666"
+passed = "19"
+total = "19"
+attacks = "92"
+msrv = "1.99.1"
+executor = "a-frozen-human"
+
+[[events]]
+event = "landed"
+work = "w-frozen-toil"
+at = "2026-10-05T09:11:00Z"
+commit = "7777777777777777777777777777777777777777"
+tree = "6666666666666666666666666666666666666666"
+executor = "a-frozen-human"
+
+[[events]]
+event = "closed"
+slice = "s-frozen-done"
+at = "2026-10-06T09:00:00Z"
+
+[[events]]
+event = "started"
+work = "w-frozen-divergence"
+at = "2026-10-07T09:00:00Z"
+executor = "a-frozen-agent"

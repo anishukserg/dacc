@@ -15,6 +15,7 @@
 #![allow(dead_code)]
 
 pub mod fake_cargo;
+pub mod frozen;
 pub mod gate_probe;
 pub mod json;
 pub mod records;

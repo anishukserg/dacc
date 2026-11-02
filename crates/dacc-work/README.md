@@ -16,6 +16,25 @@ items, written in the registry as Rust with the `thrust!`, `slice!` and `work!` 
 Fields appear together with the mechanism that reads them: the schema is deliberately
 minimal.
 
+**Form of the records.** Within a major version the required fields of a record macro
+do not grow. A new field is optional and has a default; the project writes it in a
+separate section after `;`, and a record without the section builds as before:
+
+```text
+limitation!("l-x", title: …, violated: …; accepted: …);
+```
+
+To add an optional field to a record, add it with its default to the record's
+`…Optional` declaration (`dacc_core::optional_fields!` in `src/optional.rs`), for example
+`accepted: Option<NonEmptyStr> = None`. The macro and the project's records stay the
+same. An enum of a record is `#[non_exhaustive]` unless the tool itself matches it
+exhaustively in another crate; a new variant of the others comes with an `upgrade`
+record that has an action. The sample
+[examples/frozen-registry](https://github.com/anishukserg/dacc/tree/master/examples/frozen-registry)
+holds records of every kind in the 1.1 form, and every 1.x release must build it
+unchanged. `rule!`, `intake!` and `guarantee!` have no `;` section: their field order
+is fixed.
+
 DACC's own plan, written with this layer —
 [doc](https://github.com/anishukserg/dacc/tree/master/doc).
 

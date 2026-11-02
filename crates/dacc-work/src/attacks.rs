@@ -69,12 +69,14 @@
 //!     id: "s-001", title: NonEmptyStr::new("срез"), thrust: ThrustRef::__from_scan("t-001"),
 //!     outcome: NonEmptyStr::new("исход"), specification: RfcRef::__from_scan("rfc-2026-001"),
 //!     max_radius: BlastRadius::Crate,
+//!     optional: dacc_work::SliceOptional::NONE,
 //! };
 //! static WORK: WorkItem = WorkItem {
 //!     id: "w-001", title: NonEmptyStr::new("работа"), slice: SliceRef::__from_scan("s-001"),
 //!     origin: WorkOrigin::Toil { justification: NonEmptyStr::new("рутина") },
 //!     taxon: Subsystem::Core, radius: BlastRadius::Persistent,
 //!     outcome: NonEmptyStr::new("готово"),
+//!     optional: dacc_work::WorkItemOptional::NONE,
 //! };
 //! const _: () = assert!(dacc_work::radius_within_slice(&WORK, &[&SLICE]));
 //! ```
@@ -89,12 +91,14 @@
 //!     id: "s-001", title: NonEmptyStr::new("срез"), thrust: ThrustRef::__from_scan("t-001"),
 //!     outcome: NonEmptyStr::new("исход"), specification: RfcRef::__from_scan("rfc-2026-001"),
 //!     max_radius: BlastRadius::Crate,
+//!     optional: dacc_work::SliceOptional::NONE,
 //! };
 //! static WORK: WorkItem = WorkItem {
 //!     id: "w-001", title: NonEmptyStr::new("работа"), slice: SliceRef::__from_scan("s-001"),
 //!     origin: WorkOrigin::Toil { justification: NonEmptyStr::new("рутина") },
 //!     taxon: Subsystem::Core, radius: BlastRadius::Local,
 //!     outcome: NonEmptyStr::new("готово"),
+//!     optional: dacc_work::WorkItemOptional::NONE,
 //! };
 //! const _: () = assert!(dacc_work::radius_within_slice(&WORK, &[&SLICE]));
 //! ```
@@ -125,12 +129,14 @@
 //!     id: "s-001", title: NonEmptyStr::new("срез"), thrust: ThrustRef::__from_scan("t-001"),
 //!     outcome: NonEmptyStr::new("исход"), specification: RfcRef::__from_scan("rfc-2026-001"),
 //!     max_radius: BlastRadius::Crate,
+//!     optional: dacc_work::SliceOptional::NONE,
 //! };
 //! static WORK: WorkItem = WorkItem {
 //!     id: "w-001", title: NonEmptyStr::new("работа"), slice: SliceRef::__from_scan("s-001"),
 //!     origin: WorkOrigin::Toil { justification: NonEmptyStr::new("рутина") },
 //!     taxon: Subsystem::Core, radius: BlastRadius::Crate,
 //!     outcome: NonEmptyStr::new("готово"),
+//!     optional: dacc_work::WorkItemOptional::NONE,
 //! };
 //! const _: () = assert!(dacc_work::toil_within_local_radius(&WORK));
 //! ```
@@ -145,12 +151,14 @@
 //!     id: "s-001", title: NonEmptyStr::new("срез"), thrust: ThrustRef::__from_scan("t-001"),
 //!     outcome: NonEmptyStr::new("исход"), specification: RfcRef::__from_scan("rfc-2026-001"),
 //!     max_radius: BlastRadius::Crate,
+//!     optional: dacc_work::SliceOptional::NONE,
 //! };
 //! static WORK: WorkItem = WorkItem {
 //!     id: "w-001", title: NonEmptyStr::new("работа"), slice: SliceRef::__from_scan("s-001"),
 //!     origin: WorkOrigin::Toil { justification: NonEmptyStr::new("рутина") },
 //!     taxon: Subsystem::Core, radius: BlastRadius::Local,
 //!     outcome: NonEmptyStr::new("готово"),
+//!     optional: dacc_work::WorkItemOptional::NONE,
 //! };
 //! const _: () = assert!(dacc_work::toil_within_local_radius(&WORK));
 //! ```
@@ -164,6 +172,7 @@
 //!     id: "o-fix-x",
 //!     title: NonEmptyStr::new("Перейти на …"),
 //!     discharge: Discharge::ByObligation,
+//!     optional: dacc_work::ObligationOptional::NONE,
 //! };
 //! ```
 //!
@@ -177,6 +186,7 @@
 //!     title: NonEmptyStr::new("Перейти на …"),
 //!     discharge: Discharge::ByObligation,
 //!     criteria: nonempty_str!["названа мера решения"],
+//!     optional: dacc_work::ObligationOptional::NONE,
 //! };
 //! ```
 //!

@@ -88,6 +88,7 @@ mod tests {
             introduces_norm: false,
             code_refs: &[],
             related_rfcs: rfc,
+            optional: dacc_knowledge::ArchitectureDecisionOptional::NONE,
         }
     }
 
@@ -105,6 +106,7 @@ mod tests {
             decided_at: chrono::NaiveDate::from_ymd_opt(2026, 9, 29).unwrap(),
             decided_by,
             introduces_norm: false,
+            optional: dacc_knowledge::DomainSpecificationOptional::NONE,
         }
     }
 

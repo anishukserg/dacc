@@ -236,6 +236,7 @@ mod tests {
             introduces_norm: false,
             code_refs: &[],
             related_rfcs: RELATED_RFCS,
+            optional: dacc_knowledge::ArchitectureDecisionOptional::NONE,
         };
         let spec = DomainSpecification {
             title: "Слой доступа",
@@ -250,11 +251,13 @@ mod tests {
             decided_at: chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
             decided_by: DECIDED_BY,
             introduces_norm: false,
+            optional: dacc_knowledge::DomainSpecificationOptional::NONE,
         };
         let thrust = Thrust {
             id: "t-003",
             title: NonEmptyStr::new("Спецификация — компилируемый реестр"),
             outcome: NonEmptyStr::new("Норма в реестре"),
+            optional: dacc_work::ThrustOptional::NONE,
         };
         let slice = Slice {
             id: "s-013",
@@ -263,6 +266,7 @@ mod tests {
             outcome: NonEmptyStr::new("Реестр отдаётся проекцией"),
             specification: dacc_core::RfcRef::__from_scan("rfc-2026-003"),
             max_radius: BlastRadius::Crate,
+            optional: dacc_work::SliceOptional::NONE,
         };
         let work = WorkItem {
             id: "w-036",
@@ -272,6 +276,7 @@ mod tests {
             taxon: taxon!(Subsystem, Access),
             radius: BlastRadius::Local,
             outcome: NonEmptyStr::new("Карта из скомпилированного реестра"),
+            optional: dacc_work::WorkItemOptional::NONE,
         };
         let states = [(dacc_core::WorkRef::__from_scan("w-036"), WorkState::Landed)];
         let closed = [dacc_core::SliceRef::__from_scan("s-013")];

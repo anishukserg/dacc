@@ -101,6 +101,7 @@ mod tests {
             id: "t-001",
             title: NonEmptyStr::new("Направление"),
             outcome: NonEmptyStr::new("Исход направления"),
+            optional: crate::ThrustOptional::NONE,
         };
         let slice = Slice {
             id: "s-003",
@@ -109,6 +110,7 @@ mod tests {
             outcome: NonEmptyStr::new("Исход среза"),
             specification: RfcRef::__from_scan("rfc-2026-001"),
             max_radius: BlastRadius::Crate,
+            optional: crate::SliceOptional::NONE,
         };
         let work = WorkItem {
             id: "w-007",
@@ -120,6 +122,7 @@ mod tests {
             taxon: Subsystem::Core,
             radius: BlastRadius::Local,
             outcome: NonEmptyStr::new("готово"),
+            optional: crate::WorkItemOptional::NONE,
         };
         let states = [(WorkRef::__from_scan("w-007"), WorkState::Started)];
         let closed = [SliceRef::__from_scan("s-003")];

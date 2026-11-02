@@ -1,9 +1,13 @@
 //! Схема слоя работы. Ссылки — пути к константам, порождённым сканом
 //! реестров; правило, выразимое типом, валидатором не проверяется.
 
+use crate::optional::{
+    AdmissionProfileOptional, ConformanceOptional, LimitationOptional, ObligationOptional,
+    SliceOptional, ThrustOptional, UpgradeOptional, WorkItemOptional,
+};
 use dacc_core::{
     axis::Subsystem, AdrRef, BlastRadius, IntakeRef, LimitationRef, NonEmpty, NonEmptyStr,
-    ObligationRef, RfcRef, SliceRef, SupersededRef, Taxon, ThrustRef, WorkRef,
+    ObligationRef, RfcRef, SliceRef, SupersededRef, Taxon, ThrustRef,
 };
 use std::num::NonZeroU16;
 
@@ -14,6 +18,8 @@ pub struct Thrust {
     pub title: NonEmptyStr,
     /// Наблюдаемый исход. Формулировка обязана быть проверяемой, а не оценочной.
     pub outcome: NonEmptyStr,
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: ThrustOptional,
 }
 
 /// Срез: вертикальное изменение на недели, закрываемое по исходу, а не по календарю.
@@ -27,6 +33,8 @@ pub struct Slice {
     pub specification: RfcRef,
     /// Потолок радиуса для единиц работы среза.
     pub max_radius: BlastRadius,
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: SliceOptional,
 }
 
 /// Единица работы: от половины дня до недели.
@@ -42,12 +50,15 @@ pub struct WorkItem {
     /// Чем подтверждается готовность. Пока словами: каталог гейтов заменит
     /// это поле ссылками на гейты.
     pub outcome: NonEmptyStr,
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: WorkItemOptional,
 }
 
 /// Условие погашения обязательства — типизированный предикат, а не свободный
 /// текст (работа w-discharge-predicate): свёртка журнала вычисляет, погашено
 /// ли обязательство, по этому варианту, а не читает прозу.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Discharge {
     /// Погашается приземлённой работой, ссылающейся на само обязательство как
     /// на основание ([`WorkOrigin::Obligation`]).
@@ -75,6 +86,8 @@ pub struct Obligation {
     /// Критерии решения — обязательные и непустые по типу: вопрос не погашается
     /// «когда-нибудь» без названной меры, по которой он считается решённым.
     pub criteria: NonEmpty<NonEmptyStr>,
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: ObligationOptional,
 }
 
 /// Ограничение: расхождение фактического с заявленным, объявленное отдельной
@@ -88,6 +101,8 @@ pub struct Limitation {
     /// Что расходится с заявленным — обязательное: без него запись не
     /// компилируется.
     pub violated: NonEmptyStr,
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: LimitationOptional,
 }
 
 /// Инструкция повышения версии: шаг, который потребитель обязан сделать при
@@ -105,11 +120,14 @@ pub struct Upgrade {
     pub subject: NonEmptyStr,
     /// Что потребитель обязан сделать.
     pub how: NonEmptyStr,
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: UpgradeOptional,
 }
 
 /// Уровень внедрения подсистемы (L0–L4): чем выше, тем больше механизмов
 /// методологии держится для подсистемы. Понижение — решение, а не поле.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Level {
     L0,
     L1,
@@ -125,6 +143,8 @@ pub struct Conformance {
     pub id: &'static str,
     pub subsystem: Taxon<Subsystem>,
     pub level: Level,
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: ConformanceOptional,
 }
 
 /// Идентичность исполнителя (срез s-executor-admission): имя, род и, у
@@ -155,6 +175,7 @@ pub struct Conformance {
 /// ```
 #[dacc_derive::doc_anchor(id = "admission-identity")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Identity {
     /// Человек: модель не называется — называть нечего.
     Human { name: NonEmptyStr },
@@ -190,6 +211,8 @@ pub struct AdmissionProfile {
     pub id: &'static str,
     pub identity: Identity,
     pub rights: Rights,
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: AdmissionProfileOptional,
 }
 
 /// Происхождение работы: тип задачи и её обоснование — одно поле.
@@ -197,8 +220,11 @@ pub struct AdmissionProfile {
 /// Перечисление неполное относительно части III: `Migration` появится вместе
 /// с реестром, на который ссылается. `Mandate` и `DebtService` той же части
 /// реализованы как запись [`Obligation`] и вариант [`WorkOrigin::Obligation`]
-/// (решение 35). `#[non_exhaustive]` не ставится намеренно: новый вариант
-/// обязан сломать сборку валидатора, а не молча остаться без правила.
+/// (решение 35). `#[non_exhaustive]` не ставится намеренно: инструмент сам
+/// разбирает перечисление исчерпывающим сопоставлением в другом крейте
+/// (`dacc-access`), новый вариант обязан сломать его сборку, а не молча
+/// остаться без правила, и сопровождается записью upgrade с действием
+/// (ADR-2026-076).
 /// Точка разметки кода для контракта «работа имеет основание»: ссылки из
 /// записей инвариантов ведут сюда константой, порождённой сканом.
 #[dacc_derive::doc_anchor(id = "work-origin")]
@@ -248,6 +274,7 @@ pub enum WorkOrigin {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InquiryOutcome {
     Adr,
     Rfc,
@@ -288,33 +315,6 @@ impl WorkOrigin {
     }
 }
 
-/// Радиус работы не выше потолка её среза.
-///
-/// Функция `const`: скан порождает утверждение на каждую единицу работы,
-/// и нарушение становится ошибкой вычисления константы, а не находкой
-/// валидатора. Правило связывает две записи, но вычисляется компилятором.
-pub const fn radius_within_slice(work: &WorkItem, slices: &[&Slice]) -> bool {
-    let mut i = 0;
-    while i < slices.len() {
-        if slug_eq(slices[i].id, work.slice.as_str()) {
-            return work.radius as u8 <= slices[i].max_radius as u8;
-        }
-        i += 1;
-    }
-    false
-}
-
-/// Работа с происхождением `Toil` не может объявить радиус выше `Local`:
-/// рутина не трогает публичный API крейта. Функция `const`: скан порождает
-/// утверждение на каждую единицу работы, и нарушение становится ошибкой
-/// вычисления константы, а не находкой валидатора.
-pub const fn toil_within_local_radius(work: &WorkItem) -> bool {
-    if let WorkOrigin::Toil { .. } = work.origin {
-        return matches!(work.radius, BlastRadius::Local);
-    }
-    true
-}
-
 /// Побайтовое сравнение slug в `const`: `==` для `&str` нестабилен в константах.
 pub(crate) const fn slug_eq(a: &str, b: &str) -> bool {
     let a = a.as_bytes();
@@ -330,169 +330,6 @@ pub(crate) const fn slug_eq(a: &str, b: &str) -> bool {
         i += 1;
     }
     true
-}
-
-/// Каждое обязательство погашено работой, которая не брошена — приземлённой,
-/// начатой или запланированной (решение 35, работа w-land-atomic-discharge).
-/// Функция `const`: скан порождает утверждение, и нарушение — ошибка вычисления
-/// константы, а не находка валидатора. Так молчаливое забывание обязательства
-/// невыразимо.
-pub const fn obligations_redeemed(
-    obligations: &[&Obligation],
-    work: &[&WorkItem],
-    states: &[(WorkRef, WorkState)],
-) -> bool {
-    let mut i = 0;
-    while i < obligations.len() {
-        if !redeemed(obligations[i], work, states) {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-const fn redeemed(
-    obligation: &Obligation,
-    work: &[&WorkItem],
-    states: &[(WorkRef, WorkState)],
-) -> bool {
-    let mut j = 0;
-    while j < work.len() {
-        if origin_discharges(obligation.discharge, obligation.id, work[j].origin)
-            && not_abandoned(work[j].id, states)
-        {
-            return true;
-        }
-        j += 1;
-    }
-    false
-}
-
-/// Совпадает ли происхождение работы с условием погашения обязательства.
-const fn origin_discharges(discharge: Discharge, id: &str, origin: WorkOrigin) -> bool {
-    match discharge {
-        Discharge::ByObligation => matches!(
-            origin,
-            WorkOrigin::Obligation(reference) if slug_eq(id, reference.as_str())
-        ),
-        Discharge::ByDecision(adr) => matches!(
-            origin,
-            WorkOrigin::Decision(reference) if slug_eq(adr.as_str(), reference.as_str())
-        ),
-        Discharge::BySpecification(rfc) => matches!(
-            origin,
-            WorkOrigin::Specification(reference) if slug_eq(rfc.as_str(), reference.as_str())
-        ),
-    }
-}
-
-/// Работа не брошена: запланирована, начата или приземлена. Приземление не
-/// требуется заранее (курица и яйцо), но брошенная работа обязательство не
-/// погашает. Поиск закрыт: свёртка даёт состояние каждой работы плана (и
-/// `Planned`), а неизвестный идентификатор — расхождение с файлом — не исполнитель.
-pub(crate) const fn not_abandoned(id: &str, states: &[(WorkRef, WorkState)]) -> bool {
-    let mut k = 0;
-    while k < states.len() {
-        if slug_eq(id, states[k].0.as_str()) {
-            return !matches!(states[k].1, WorkState::Abandoned);
-        }
-        k += 1;
-    }
-    false
-}
-
-/// Обратная сверка обязательств (работа w-obligation-gate-both-ways): каждое
-/// решение или спецификация с маркером нормы `introduces_norm: true` имеет
-/// исполнителя — не брошенную работу с происхождением Decision/Specification —
-/// или записанное обязательство с предикатом [`Discharge`], ссылающимся на
-/// него. Функция `const`: скан порождает утверждение, и норма без исполнителя
-/// не может быть молча пропущена.
-pub const fn norms_reconciled(
-    adrs: &[(&str, bool)],
-    rfcs: &[(&str, bool)],
-    obligations: &[&Obligation],
-    work: &[&WorkItem],
-    states: &[(WorkRef, WorkState)],
-) -> bool {
-    let mut i = 0;
-    while i < adrs.len() {
-        if adrs[i].1 && !norm_has_executor(adrs[i].0, false, obligations, work, states) {
-            return false;
-        }
-        i += 1;
-    }
-    let mut j = 0;
-    while j < rfcs.len() {
-        if rfcs[j].1 && !norm_has_executor(rfcs[j].0, true, obligations, work, states) {
-            return false;
-        }
-        j += 1;
-    }
-    true
-}
-
-/// Есть ли у нормы исполнитель: приземлённая работа или записанное обязательство.
-const fn norm_has_executor(
-    slug: &str,
-    is_spec: bool,
-    obligations: &[&Obligation],
-    work: &[&WorkItem],
-    states: &[(WorkRef, WorkState)],
-) -> bool {
-    let mut i = 0;
-    while i < work.len() {
-        let matches = if is_spec {
-            matches!(work[i].origin, WorkOrigin::Specification(r) if slug_eq(slug, r.as_str()))
-        } else {
-            matches!(work[i].origin, WorkOrigin::Decision(r) if slug_eq(slug, r.as_str()))
-        };
-        if matches && not_abandoned(work[i].id, states) {
-            return true;
-        }
-        i += 1;
-    }
-    let mut k = 0;
-    while k < obligations.len() {
-        let matches = if is_spec {
-            matches!(obligations[k].discharge, Discharge::BySpecification(r) if slug_eq(slug, r.as_str()))
-        } else {
-            matches!(obligations[k].discharge, Discharge::ByDecision(r) if slug_eq(slug, r.as_str()))
-        };
-        if matches {
-            return true;
-        }
-        k += 1;
-    }
-    false
-}
-
-/// Каждое ограничение объявлено работой с происхождением
-/// [`WorkOrigin::Divergence`], ссылающейся на него путём. Функция `const`: скан
-/// порождает утверждение, и необъявленное ограничение — ошибка вычисления
-/// константы, а не находка валидатора.
-pub const fn limitations_declared(limitations: &[&Limitation], work: &[&WorkItem]) -> bool {
-    let mut i = 0;
-    while i < limitations.len() {
-        if !declared(limitations[i].id, work) {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-const fn declared(slug: &str, work: &[&WorkItem]) -> bool {
-    let mut j = 0;
-    while j < work.len() {
-        if let WorkOrigin::Divergence { limitation, .. } = work[j].origin {
-            if slug_eq(slug, limitation.as_str()) {
-                return true;
-            }
-        }
-        j += 1;
-    }
-    false
 }
 
 #[cfg(test)]
@@ -531,6 +368,7 @@ mod contract_anchors {
                 irreversible: false,
                 loosen: false,
             },
+            optional: AdmissionProfileOptional::NONE,
         };
         assert!(matches!(agent.identity, Identity::Agent { .. }));
         assert!(agent.rights.authorship && agent.rights.landing);

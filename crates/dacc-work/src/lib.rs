@@ -19,6 +19,7 @@ dacc_rules_macro::check_crate!();
 
 pub mod attacks;
 mod component;
+mod consistency;
 mod graph;
 pub mod graph_attacks;
 pub mod graph_build_attacks;
@@ -26,11 +27,20 @@ pub mod guarantee_attacks;
 mod intake;
 pub mod intake_attacks;
 pub mod intake_outcome_attacks;
+mod optional;
+pub mod plan_record_attacks;
+pub mod registry_record_attacks;
 pub mod roadmap;
 mod rule;
 mod schema;
 
 pub use component::{Component, RulesEntry};
+pub use consistency::{
+    limitations_declared, norms_reconciled, obligations_redeemed, radius_within_slice,
+    toil_within_local_radius,
+};
+#[doc(hidden)]
+pub use dacc_core::__optional_section;
 pub use dacc_core::date::CalendarDate;
 pub use graph::{
     build_allowance_needed, build_script_allowed, edge_not_banned, graph_is_acyclic,
@@ -41,39 +51,63 @@ pub use intake::{
 };
 pub use rule::{debt_is_open, rule_discharges_live, DebtDischarge, Known, Rule};
 
+pub use optional::{
+    AdmissionProfileOptional, ComponentOptional, ConformanceOptional, LimitationOptional,
+    ObligationOptional, SliceOptional, ThrustOptional, UpgradeOptional, WorkItemOptional,
+};
 pub use schema::{
-    limitations_declared, norms_reconciled, obligations_redeemed, radius_within_slice,
-    toil_within_local_radius, AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome,
-    Level, Limitation, Obligation, Rights, Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
+    AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome, Level, Limitation,
+    Obligation, Rights, Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
 };
 
 /// Регистрация направления. Файл обязан называться по slug-идентификатору
 /// (`t-pilot.rs`), а slug — первый аргумент.
+///
+/// Необязательные поля, когда они есть, пишутся после обязательных секцией
+/// `; поле: значение`; запись без секции собирается с умолчаниями (ADR-2026-076).
 #[macro_export]
 macro_rules! thrust {
-    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+    ($id:literal, $($field:ident : $value:expr),* $(,)? $(; $($opt:ident : $optv:expr),* $(,)?)?) => {
         /// Запись направления этого файла.
-        pub static THRUST: $crate::Thrust = $crate::Thrust { id: $id, $($field: $value),* };
+        pub static THRUST: $crate::Thrust = $crate::Thrust {
+            id: $id,
+            $($field: $value,)*
+            optional: $crate::__optional_section!($crate::ThrustOptional; $($($opt: $optv),*)?),
+        };
     };
 }
 
 /// Регистрация среза. Файл обязан называться по slug-идентификатору
 /// (`s-versioning.rs`), а slug — первый аргумент.
+///
+/// Необязательные поля, когда они есть, пишутся после обязательных секцией
+/// `; поле: значение`; запись без секции собирается с умолчаниями (ADR-2026-076).
 #[macro_export]
 macro_rules! slice {
-    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+    ($id:literal, $($field:ident : $value:expr),* $(,)? $(; $($opt:ident : $optv:expr),* $(,)?)?) => {
         /// Запись среза этого файла.
-        pub static SLICE: $crate::Slice = $crate::Slice { id: $id, $($field: $value),* };
+        pub static SLICE: $crate::Slice = $crate::Slice {
+            id: $id,
+            $($field: $value,)*
+            optional: $crate::__optional_section!($crate::SliceOptional; $($($opt: $optv),*)?),
+        };
     };
 }
 
 /// Регистрация единицы работы. Файл обязан называться по slug-идентификатору
 /// (`w-fix-gitignore.rs`), а slug — первый аргумент.
+///
+/// Необязательные поля, когда они есть, пишутся после обязательных секцией
+/// `; поле: значение`; запись без секции собирается с умолчаниями (ADR-2026-076).
 #[macro_export]
 macro_rules! work {
-    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+    ($id:literal, $($field:ident : $value:expr),* $(,)? $(; $($opt:ident : $optv:expr),* $(,)?)?) => {
         /// Запись единицы работы этого файла.
-        pub static WORK: $crate::WorkItem = $crate::WorkItem { id: $id, $($field: $value),* };
+        pub static WORK: $crate::WorkItem = $crate::WorkItem {
+            id: $id,
+            $($field: $value,)*
+            optional: $crate::__optional_section!($crate::WorkItemOptional; $($($opt: $optv),*)?),
+        };
     };
 }
 
@@ -82,55 +116,90 @@ macro_rules! work {
 /// типизированный предикат [`Discharge`] — и критерии решения `criteria`
 /// обязательны (решение 35): вопрос не погашается «когда-нибудь» без
 /// названной меры.
+///
+/// Необязательные поля, когда они есть, пишутся после обязательных секцией
+/// `; поле: значение`; запись без секции собирается с умолчаниями (ADR-2026-076).
 #[macro_export]
 macro_rules! obligation {
-    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+    ($id:literal, $($field:ident : $value:expr),* $(,)? $(; $($opt:ident : $optv:expr),* $(,)?)?) => {
         /// Запись обязательства этого файла.
-        pub static OBLIGATION: $crate::Obligation = $crate::Obligation { id: $id, $($field: $value),* };
+        pub static OBLIGATION: $crate::Obligation = $crate::Obligation {
+            id: $id,
+            $($field: $value,)*
+            optional: $crate::__optional_section!($crate::ObligationOptional; $($($opt: $optv),*)?),
+        };
     };
 }
 
 /// Регистрация ограничения. Файл обязан называться по slug-идентификатору
 /// (`l-fix-x.rs`), а slug — первый аргумент. Утверждение о расхождении
 /// `violated` обязательно: необъявленное расхождение не выразимо.
+///
+/// Необязательные поля, когда они есть, пишутся после обязательных секцией
+/// `; поле: значение`; запись без секции собирается с умолчаниями (ADR-2026-076).
 #[macro_export]
 macro_rules! limitation {
-    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+    ($id:literal, $($field:ident : $value:expr),* $(,)? $(; $($opt:ident : $optv:expr),* $(,)?)?) => {
         /// Запись ограничения этого файла.
-        pub static LIMITATION: $crate::Limitation = $crate::Limitation { id: $id, $($field: $value),* };
+        pub static LIMITATION: $crate::Limitation = $crate::Limitation {
+            id: $id,
+            $($field: $value,)*
+            optional: $crate::__optional_section!($crate::LimitationOptional; $($($opt: $optv),*)?),
+        };
     };
 }
 
 /// Регистрация инструкции повышения версии. Файл обязан называться по
 /// slug-идентификатору (`u-0-4-0-scan-journal.rs`), а slug — первый аргумент.
 /// Поля `from`, `to`, `subject` и `how` обязательны (решение 44).
+///
+/// Необязательные поля, когда они есть, пишутся после обязательных секцией
+/// `; поле: значение`; запись без секции собирается с умолчаниями (ADR-2026-076).
 #[macro_export]
 macro_rules! upgrade {
-    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+    ($id:literal, $($field:ident : $value:expr),* $(,)? $(; $($opt:ident : $optv:expr),* $(,)?)?) => {
         /// Запись инструкции повышения версии этого файла.
-        pub static UPGRADE: $crate::Upgrade = $crate::Upgrade { id: $id, $($field: $value),* };
+        pub static UPGRADE: $crate::Upgrade = $crate::Upgrade {
+            id: $id,
+            $($field: $value,)*
+            optional: $crate::__optional_section!($crate::UpgradeOptional; $($($opt: $optv),*)?),
+        };
     };
 }
 
 /// Регистрация объявления уровня внедрения подсистемы. Файл обязан называться
 /// по slug-идентификатору (`level-cli.rs`), а slug — первый аргумент. Поля
 /// `subsystem` и `level` обязательны.
+///
+/// Необязательные поля, когда они есть, пишутся после обязательных секцией
+/// `; поле: значение`; запись без секции собирается с умолчаниями (ADR-2026-076).
 #[macro_export]
 macro_rules! level {
-    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+    ($id:literal, $($field:ident : $value:expr),* $(,)? $(; $($opt:ident : $optv:expr),* $(,)?)?) => {
         /// Запись объявления уровня этого файла.
-        pub static LEVEL: $crate::Conformance = $crate::Conformance { id: $id, $($field: $value),* };
+        pub static LEVEL: $crate::Conformance = $crate::Conformance {
+            id: $id,
+            $($field: $value,)*
+            optional: $crate::__optional_section!($crate::ConformanceOptional; $($($opt: $optv),*)?),
+        };
     };
 }
 
 /// Регистрация профиля допуска исполнителя (срез s-executor-admission). Файл
 /// обязан называться по slug-идентификатору (`a-*.rs`), а slug — первый
 /// аргумент. Поля `identity` и `rights` обязательны.
+///
+/// Необязательные поля, когда они есть, пишутся после обязательных секцией
+/// `; поле: значение`; запись без секции собирается с умолчаниями (ADR-2026-076).
 #[macro_export]
 macro_rules! admission {
-    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+    ($id:literal, $($field:ident : $value:expr),* $(,)? $(; $($opt:ident : $optv:expr),* $(,)?)?) => {
         /// Запись профиля допуска этого файла.
-        pub static ADMISSION: $crate::AdmissionProfile = $crate::AdmissionProfile { id: $id, $($field: $value),* };
+        pub static ADMISSION: $crate::AdmissionProfile = $crate::AdmissionProfile {
+            id: $id,
+            $($field: $value,)*
+            optional: $crate::__optional_section!($crate::AdmissionProfileOptional; $($($opt: $optv),*)?),
+        };
     };
 }
 

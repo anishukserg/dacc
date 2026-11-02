@@ -101,3 +101,53 @@ fn facade_core_macros_expand_without_direct_dependencies() {
     assert_eq!(list.iter().count(), 2);
     dacc::assure!(list.iter().count() == 2);
 }
+
+/// Структуры необязательных полей записей: все тринадцать названы через фасад.
+/// Запись, собранная литералом структуры, а не макросом, дописывает поле
+/// `optional` с `<Имя>Optional::NONE` (запись upgrade u-1-1-0-record-form), и
+/// проекту, у которого единственная зависимость — фасад, это имя нужно.
+#[test]
+fn facade_names_every_optional_section() {
+    let sections = [
+        format!("{:?}", dacc::ThrustOptional::NONE),
+        format!("{:?}", dacc::SliceOptional::NONE),
+        format!("{:?}", dacc::WorkItemOptional::NONE),
+        format!("{:?}", dacc::ObligationOptional::NONE),
+        format!("{:?}", dacc::LimitationOptional::NONE),
+        format!("{:?}", dacc::UpgradeOptional::NONE),
+        format!("{:?}", dacc::ConformanceOptional::NONE),
+        format!("{:?}", dacc::AdmissionProfileOptional::NONE),
+        format!("{:?}", dacc::ComponentOptional::NONE),
+        format!("{:?}", dacc::ArchitectureDecisionOptional::NONE),
+        format!("{:?}", dacc::DomainSpecificationOptional::NONE),
+        format!("{:?}", dacc::InvariantOptional::NONE),
+        format!("{:?}", dacc::ReviewOptional::NONE),
+    ];
+    assert_eq!(sections.len(), 13);
+    let literal = dacc::Limitation {
+        id: "l-literal",
+        title: dacc::NonEmptyStr::new("ограничение"),
+        violated: dacc::NonEmptyStr::new("расхождение"),
+        optional: dacc::LimitationOptional::NONE,
+    };
+    assert_eq!(literal.id, "l-literal");
+}
+
+/// Секция после `;` принимается макросами через фасад: пустая и запись без неё.
+mod optional_section {
+    use dacc::NonEmptyStr;
+
+    dacc::limitation!("l-section",
+        title: NonEmptyStr::new("ограничение"),
+        violated: NonEmptyStr::new("расхождение");
+    );
+
+    pub fn id() -> &'static str {
+        LIMITATION.id
+    }
+}
+
+#[test]
+fn facade_macros_accept_the_optional_section() {
+    assert_eq!(optional_section::id(), "l-section");
+}

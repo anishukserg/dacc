@@ -3,6 +3,7 @@
 //! продукта. Полноту покрытия судит скан реестра: член снимка `workspace.tsv`
 //! без записи — ошибка сборки реестра с именем члена.
 
+use crate::optional::ComponentOptional;
 use dacc_core::{
     axis::{Subsystem, Team},
     MemberRef, NonEmptyStr, Taxon,
@@ -10,6 +11,7 @@ use dacc_core::{
 
 /// Как член исполняет правила продукта (решение 60).
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum RulesEntry {
     /// Член вызывает `check_crate!()` в корне крейта.
     Macro,
@@ -28,16 +30,24 @@ pub struct Component {
     pub subsystem: Taxon<Subsystem>,
     pub owner: Taxon<Team>,
     pub rules: RulesEntry,
+    /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
+    pub optional: ComponentOptional,
 }
 
 /// Регистрация компонента. Файл обязан называться по slug-идентификатору
-/// (`c-dacc-cli.rs`), а slug — первый аргумент. Все поля обязательны: компонент
-/// без подсистемы, владельца или входа в правила невыразим.
+/// (`c-dacc-cli.rs`), а slug — первый аргумент. Поля `member`, `subsystem`,
+/// `owner` и `rules` обязательны: компонент без подсистемы, владельца или входа
+/// в правила невыразим. Необязательные поля, когда они появятся, пишутся после
+/// `;`.
 #[macro_export]
 macro_rules! component {
-    ($id:literal, $($field:ident : $value:expr),* $(,)?) => {
+    ($id:literal, $($field:ident : $value:expr),* $(,)? $(; $($opt:ident : $optv:expr),* $(,)?)?) => {
         /// Запись компонента этого файла.
-        pub static COMPONENT: $crate::Component = $crate::Component { id: $id, $($field: $value),* };
+        pub static COMPONENT: $crate::Component = $crate::Component {
+            id: $id,
+            $($field: $value,)*
+            optional: $crate::__optional_section!($crate::ComponentOptional; $($($opt: $optv),*)?),
+        };
     };
 }
 
@@ -63,6 +73,7 @@ mod tests {
             rules: RulesEntry::Exempt {
                 reason: NonEmptyStr::new("check_crate!() is not wired yet"),
             },
+            optional: ComponentOptional::NONE,
         };
         assert_eq!(component.member.as_str(), "dacc-scan");
         assert_eq!(component.subsystem.as_str(), "Scan");

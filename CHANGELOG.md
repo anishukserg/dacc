@@ -1250,6 +1250,19 @@ around the block is yours.
   the key; there is nothing to migrate, a pattern with a string was refused
   before; Rust API: nothing changes in signatures, the text of the pattern
   parameter is the only thing that reads differently
+- `the form of the records is frozen from 1.1: the required fields of a record
+  macro stay the same within 1.x, a new field arrives as an optional one in a
+  section after a semicolon, and the frozen sample examples/frozen-registry,
+  built in every gate run, holds records of every kind in this form`: nothing to
+  change in your records: they build as before. Rust code outside the registry
+  needs two edits: a match on an enum of a record gets a `_` arm (Level,
+  Identity, Discharge, InquiryOutcome, DebtDischarge, RulesEntry, IntakeKind,
+  IntakeOutcome, KnowledgeRef, Breaking, InvariantStatus, Enforced, Reviewer,
+  Reviewed, FindingState, BlastRadius, dacc_rules::Measure; WorkOrigin and
+  DocStatus stay exhaustive), and a record built by a struct literal instead of
+  its macro gets `optional: <Name>Optional::NONE` (Thrust, Slice, WorkItem,
+  Obligation, Limitation, Upgrade, Conformance, AdmissionProfile, Component,
+  ArchitectureDecision, DomainSpecification, Invariant, Review)
 - `a rule! record can require an inner attribute in the crate root:
   dacc_rules::Measure has a new variant RequiredAttr { attr }, judged by
   check_crate!() on the root file of the crate (the file that holds the

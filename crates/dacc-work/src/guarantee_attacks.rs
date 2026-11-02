@@ -68,6 +68,7 @@ pub struct ControlInquiryTimeboxed;
 ///     id: "o-fix-x",
 ///     title: NonEmptyStr::new("Перейти на …"),
 ///     criteria: nonempty_str!["названа мера решения"],
+///     optional: dacc_work::ObligationOptional::NONE,
 /// };
 /// ```
 #[dacc_derive::doc_anchor(id = "attack-obligation-without-discharge")]
@@ -83,6 +84,7 @@ pub struct AttackObligationWithoutDischarge;
 ///     title: NonEmptyStr::new("Перейти на …"),
 ///     discharge: Discharge::ByObligation,
 ///     criteria: nonempty_str!["названа мера решения"],
+///     optional: dacc_work::ObligationOptional::NONE,
 /// };
 /// assert!(matches!(OBLIGATION.discharge, Discharge::ByObligation));
 /// ```

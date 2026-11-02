@@ -32,6 +32,7 @@ fn work(id: &'static str, origin: WorkOrigin) -> WorkItem {
         taxon: Subsystem::Work,
         radius: BlastRadius::Local,
         outcome: NonEmptyStr::new("готово"),
+        optional: crate::WorkItemOptional::NONE,
     }
 }
 

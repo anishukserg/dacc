@@ -2,6 +2,7 @@
 
 mod cases {
     use super::super::*;
+    use crate::consistency::*;
     use dacc_core::{BlastRadius, NonEmptyStr, SliceRef, WorkRef};
 
     dacc_core::declare_taxonomy! { Subsystem => [Core] }
@@ -15,6 +16,7 @@ mod cases {
             title: NonEmptyStr::new("Перейти на …"),
             discharge: Discharge::ByObligation,
             criteria: dacc_core::nonempty_str!["названа мера решения"],
+            optional: ObligationOptional::NONE,
         };
         assert_eq!(obligation.id, "o-fix-x");
         assert!(matches!(obligation.discharge, Discharge::ByObligation));
@@ -41,6 +43,7 @@ mod cases {
             title: NonEmptyStr::new("Перейти на …"),
             discharge: Discharge::ByObligation,
             criteria: dacc_core::nonempty_str!["названа мера решения"],
+            optional: ObligationOptional::NONE,
         };
         let work = WorkItem {
             id: "w-001",
@@ -50,6 +53,7 @@ mod cases {
             taxon: Subsystem::Core,
             radius: BlastRadius::Local,
             outcome: NonEmptyStr::new("готово"),
+            optional: WorkItemOptional::NONE,
         };
 
         let obligations = [&obligation];
@@ -80,6 +84,7 @@ mod cases {
             title: NonEmptyStr::new("Перейти на …"),
             discharge: Discharge::ByObligation,
             criteria: dacc_core::nonempty_str!["названа мера решения"],
+            optional: ObligationOptional::NONE,
         };
         let work = WorkItem {
             id: "w-002",
@@ -89,6 +94,7 @@ mod cases {
             taxon: Subsystem::Core,
             radius: BlastRadius::Local,
             outcome: NonEmptyStr::new("готово"),
+            optional: WorkItemOptional::NONE,
         };
         assert!(!obligations_redeemed(&[&obligation], &[&work], &known));
     }
@@ -103,12 +109,14 @@ mod cases {
             title: NonEmptyStr::new("Перейти на …"),
             discharge: Discharge::ByDecision(AdrRef::__from_scan("adr-2026-001")),
             criteria: dacc_core::nonempty_str!["названа мера решения"],
+            optional: ObligationOptional::NONE,
         };
         let by_specification = Obligation {
             id: "o-fix-y",
             title: NonEmptyStr::new("Другая норма"),
             discharge: Discharge::BySpecification(RfcRef::__from_scan("rfc-2026-002")),
             criteria: dacc_core::nonempty_str!["названа мера решения"],
+            optional: ObligationOptional::NONE,
         };
         let decision_work = WorkItem {
             id: "w-001",
@@ -118,6 +126,7 @@ mod cases {
             taxon: Subsystem::Core,
             radius: BlastRadius::Local,
             outcome: NonEmptyStr::new("готово"),
+            optional: WorkItemOptional::NONE,
         };
         let specification_work = WorkItem {
             id: "w-002",
@@ -127,6 +136,7 @@ mod cases {
             taxon: Subsystem::Core,
             radius: BlastRadius::Local,
             outcome: NonEmptyStr::new("готово"),
+            optional: WorkItemOptional::NONE,
         };
 
         let obligations = [&by_decision, &by_specification];
@@ -158,6 +168,7 @@ mod cases {
             taxon: Subsystem::Core,
             radius: BlastRadius::Local,
             outcome: NonEmptyStr::new("готово"),
+            optional: WorkItemOptional::NONE,
         };
         let work = [&work];
 
@@ -179,6 +190,7 @@ mod cases {
             title: NonEmptyStr::new("Норма без исполнителя"),
             discharge: Discharge::ByDecision(AdrRef::__from_scan("adr-2026-001")),
             criteria: dacc_core::nonempty_str!["названа мера решения"],
+            optional: ObligationOptional::NONE,
         };
         let obligations = [&obligation];
         assert!(norms_reconciled(
@@ -202,6 +214,7 @@ mod cases {
             id: "l-fix-x",
             title: NonEmptyStr::new("Ограничение"),
             violated: NonEmptyStr::new("фактическое расходится с заявленным"),
+            optional: LimitationOptional::NONE,
         };
         let declaring = WorkItem {
             id: "w-001",
@@ -214,6 +227,7 @@ mod cases {
             taxon: Subsystem::Core,
             radius: BlastRadius::Local,
             outcome: NonEmptyStr::new("готово"),
+            optional: WorkItemOptional::NONE,
         };
 
         let limitations = [&limitation];
@@ -229,6 +243,7 @@ mod cases {
             taxon: Subsystem::Core,
             radius: BlastRadius::Local,
             outcome: NonEmptyStr::new("готово"),
+            optional: WorkItemOptional::NONE,
         };
         assert!(!limitations_declared(&limitations, &[&other]));
     }
@@ -241,6 +256,7 @@ mod cases {
             id: "l-fix-x",
             title: NonEmptyStr::new("Ограничение"),
             violated: NonEmptyStr::new("фактическое расходится с заявленным"),
+            optional: LimitationOptional::NONE,
         };
         let defect = WorkItem {
             id: "w-001",
@@ -253,6 +269,7 @@ mod cases {
             taxon: Subsystem::Core,
             radius: BlastRadius::Crate,
             outcome: NonEmptyStr::new("готово"),
+            optional: WorkItemOptional::NONE,
         };
         assert!(!limitations_declared(&[&limitation], &[&defect]));
         assert!(limitations_declared(&[], &[&defect]));
@@ -274,6 +291,7 @@ mod cases {
             taxon: Subsystem::Core,
             radius,
             outcome: NonEmptyStr::new("готово"),
+            optional: WorkItemOptional::NONE,
         };
         assert!(toil_within_local_radius(&toil(BlastRadius::Local)));
         assert!(!toil_within_local_radius(&toil(BlastRadius::Crate)));
@@ -286,6 +304,7 @@ mod cases {
             taxon: Subsystem::Core,
             radius: BlastRadius::Crate,
             outcome: NonEmptyStr::new("готово"),
+            optional: WorkItemOptional::NONE,
         };
         assert!(toil_within_local_radius(&decision));
     }

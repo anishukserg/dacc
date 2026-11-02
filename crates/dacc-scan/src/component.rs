@@ -83,7 +83,7 @@ fn member_field(tokens: proc_macro2::TokenStream) -> Option<String> {
         let mut last = None;
         for value in iter.by_ref() {
             match value {
-                TokenTree::Punct(p) if p.as_char() == ',' => break,
+                TokenTree::Punct(p) if matches!(p.as_char(), ',' | ';') => break,
                 TokenTree::Ident(ident) => last = Some(ident.to_string()),
                 _ => {}
             }
@@ -136,5 +136,16 @@ mod tests {
         assert_eq!(member_field(tokens).as_deref(), Some("dacc_cli"));
         let none: proc_macro2::TokenStream = "\"c-x\", owner: member".parse().unwrap();
         assert_eq!(member_field(none), None);
+    }
+
+    /// Значение поля кончается на `;` секции необязательных полей (ADR-2026-076):
+    /// идентификаторы за `;` членом не становятся.
+    #[test]
+    fn the_member_value_ends_at_a_semicolon() {
+        let tokens: proc_macro2::TokenStream =
+            "\"c-x\", owner: a::b, member: crate::workspace::dacc_cli; later: crate::x::y"
+                .parse()
+                .unwrap();
+        assert_eq!(member_field(tokens).as_deref(), Some("dacc_cli"));
     }
 }

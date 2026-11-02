@@ -66,6 +66,7 @@ fn a_specification_with_quotes_and_backslashes_stays_valid_json() {
         outcome: NonEmptyStr::new("Итог"),
         specification: RfcRef::__from_scan("rfc\"x\\y"),
         max_radius: BlastRadius::Crate,
+        optional: dacc_work::SliceOptional::NONE,
     };
     let out = dacc_access::export_graph(&[], &[], &[], &[&slice], &[], &[], &[], "abc");
     let value = field(&out, "specification").unwrap_or_else(|error| panic!("{error}\n{out}"));

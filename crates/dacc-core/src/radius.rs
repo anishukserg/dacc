@@ -3,6 +3,7 @@
 /// Мощность множества субъектов, которые должны согласованно измениться,
 /// чтобы отменить изменение.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum BlastRadius {
     /// Приватный код внутри крейта. Всех пострадавших находит компилятор.
     Local,

@@ -27,6 +27,7 @@ use crate::{schema::slug_eq, WorkItem, WorkOrigin};
 
 /// Вид входящего.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IntakeKind {
     Request,
     Question,
@@ -39,6 +40,7 @@ pub enum IntakeKind {
 /// спецификация или инвариант. Каждый вариант несёт типизированную ссылку своего
 /// вида, поэтому удалённая или опечатанная запись не собирается.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum KnowledgeRef {
     Adr(AdrRef),
     Rfc(RfcRef),
@@ -59,6 +61,7 @@ impl KnowledgeRef {
 /// Исход заявки: пока не решена (`Open`) или закрыта одним из пяти исходов.
 /// Закрытый исход срока не имеет: калитка судит срок только открытой заявки.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IntakeOutcome {
     Open,
     /// Стала работой; работа обязана иметь происхождение `Request` на эту заявку.
@@ -154,6 +157,9 @@ impl Intake {
 /// `dacc_core::date!(2026, 10, 1)` с литералами: макрос вызывает настоящий
 /// `date!` (несуществующая дата не собирается), а для сравнения срока берёт те
 /// же три литерала в [`CalendarDate`] — `NaiveDate` в `const` не сравнить.
+///
+/// Секции необязательных полей после `;` у `intake!` нет: порядок полей
+/// закреплён, как у `rule!` (ADR-2026-076).
 #[macro_export]
 macro_rules! intake {
     ($id:literal,

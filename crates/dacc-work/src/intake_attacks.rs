@@ -95,7 +95,7 @@
 //! #     due: date!(2026, 10, 15),
 //! #     outcome: IntakeOutcome::BecameWork(WorkRef::__from_scan("w-001")),
 //! # );
-//! const ITEM: WorkItem = WorkItem { id: "w-001", title: NonEmptyStr::new("Экспорт"), slice: dacc_core::SliceRef::__from_scan("s-001"), origin: WorkOrigin::Toil { justification: NonEmptyStr::new("рутина") }, taxon: Subsystem::Work, radius: BlastRadius::Local, outcome: NonEmptyStr::new("готово") };
+//! const ITEM: WorkItem = WorkItem { id: "w-001", title: NonEmptyStr::new("Экспорт"), slice: dacc_core::SliceRef::__from_scan("s-001"), origin: WorkOrigin::Toil { justification: NonEmptyStr::new("рутина") }, taxon: Subsystem::Work, radius: BlastRadius::Local, outcome: NonEmptyStr::new("готово"), optional: dacc_work::WorkItemOptional::NONE, };
 //! const _: () = assert!(intakes_reconciled(&[&INTAKE], &[&ITEM]));
 //! ```
 //!
@@ -115,7 +115,7 @@
 //! #     due: date!(2026, 10, 15),
 //! #     outcome: IntakeOutcome::BecameWork(WorkRef::__from_scan("w-001")),
 //! # );
-//! const ITEM: WorkItem = WorkItem { id: "w-001", title: NonEmptyStr::new("Экспорт"), slice: dacc_core::SliceRef::__from_scan("s-001"), origin: WorkOrigin::Request(IntakeRef::__from_scan("i-001")), taxon: Subsystem::Work, radius: BlastRadius::Local, outcome: NonEmptyStr::new("готово") };
+//! const ITEM: WorkItem = WorkItem { id: "w-001", title: NonEmptyStr::new("Экспорт"), slice: dacc_core::SliceRef::__from_scan("s-001"), origin: WorkOrigin::Request(IntakeRef::__from_scan("i-001")), taxon: Subsystem::Work, radius: BlastRadius::Local, outcome: NonEmptyStr::new("готово"), optional: dacc_work::WorkItemOptional::NONE, };
 //! const _: () = assert!(intakes_reconciled(&[&INTAKE], &[&ITEM]));
 //! ```
 //!
@@ -139,7 +139,7 @@
 //! #     due: date!(2026, 10, 15),
 //! #     outcome: IntakeOutcome::Rejected { reason: NonEmptyStr::new("вне охвата") },
 //! # );
-//! const ITEM: WorkItem = WorkItem { id: "w-001", title: NonEmptyStr::new("Экспорт"), slice: dacc_core::SliceRef::__from_scan("s-001"), origin: WorkOrigin::Request(IntakeRef::__from_scan("i-001")), taxon: Subsystem::Work, radius: BlastRadius::Local, outcome: NonEmptyStr::new("готово") };
+//! const ITEM: WorkItem = WorkItem { id: "w-001", title: NonEmptyStr::new("Экспорт"), slice: dacc_core::SliceRef::__from_scan("s-001"), origin: WorkOrigin::Request(IntakeRef::__from_scan("i-001")), taxon: Subsystem::Work, radius: BlastRadius::Local, outcome: NonEmptyStr::new("готово"), optional: dacc_work::WorkItemOptional::NONE, };
 //! const _: () = assert!(intakes_reconciled(&[&INTAKE], &[&ITEM]));
 //! ```
 //!
@@ -159,7 +159,7 @@
 //! #     due: date!(2026, 10, 15),
 //! #     outcome: IntakeOutcome::Open,
 //! # );
-//! const ITEM: WorkItem = WorkItem { id: "w-001", title: NonEmptyStr::new("Экспорт"), slice: dacc_core::SliceRef::__from_scan("s-001"), origin: WorkOrigin::Request(IntakeRef::__from_scan("i-001")), taxon: Subsystem::Work, radius: BlastRadius::Local, outcome: NonEmptyStr::new("готово") };
+//! const ITEM: WorkItem = WorkItem { id: "w-001", title: NonEmptyStr::new("Экспорт"), slice: dacc_core::SliceRef::__from_scan("s-001"), origin: WorkOrigin::Request(IntakeRef::__from_scan("i-001")), taxon: Subsystem::Work, radius: BlastRadius::Local, outcome: NonEmptyStr::new("готово"), optional: dacc_work::WorkItemOptional::NONE, };
 //! const _: () = assert!(intakes_reconciled(&[&INTAKE], &[&ITEM]));
 //! ```
 //!
@@ -179,6 +179,6 @@
 //! #     due: date!(2026, 10, 15),
 //! #     outcome: IntakeOutcome::BecameWork(WorkRef::__from_scan("w-001")),
 //! # );
-//! const ITEM: WorkItem = WorkItem { id: "w-001", title: NonEmptyStr::new("Экспорт"), slice: dacc_core::SliceRef::__from_scan("s-001"), origin: WorkOrigin::Request(IntakeRef::__from_scan("i-001")), taxon: Subsystem::Work, radius: BlastRadius::Local, outcome: NonEmptyStr::new("готово") };
+//! const ITEM: WorkItem = WorkItem { id: "w-001", title: NonEmptyStr::new("Экспорт"), slice: dacc_core::SliceRef::__from_scan("s-001"), origin: WorkOrigin::Request(IntakeRef::__from_scan("i-001")), taxon: Subsystem::Work, radius: BlastRadius::Local, outcome: NonEmptyStr::new("готово"), optional: dacc_work::WorkItemOptional::NONE, };
 //! const _: () = assert!(intakes_reconciled(&[&INTAKE], &[&ITEM]));
 //! ```

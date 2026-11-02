@@ -61,11 +61,13 @@ mod tests {
     #[test]
     fn breaking_decision_carries_migration() {
         let d = &adr_page_format_v4::DECISION;
+        // Перечисление `non_exhaustive` (ADR-2026-076): другой крейт разбирает его
+        // с веткой на будущие варианты.
         match d.breaking {
             dacc_knowledge::Breaking::Yes { migration } => {
                 assert_eq!(migration.len(), 2);
             }
-            dacc_knowledge::Breaking::No => panic!("ожидалось ломающее решение"),
+            _ => panic!("ожидалось ломающее решение"),
         }
         assert!(matches!(d.status, DocStatus::Active));
     }
