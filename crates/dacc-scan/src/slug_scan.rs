@@ -79,7 +79,7 @@ fn parse_slug_entry_at(
     macro_name: &str,
     file: &str,
 ) -> Result<ScannedSlug, ScanError> {
-    let parsed = syn::parse_file(text).map_err(|e| ScanError::syntax(file, &e))?;
+    let parsed = syn::parse_file(text).map_err(|e| ScanError::syntax(file, text, &e))?;
 
     let mac = parsed
         .items

@@ -75,6 +75,9 @@ pub enum ScanError {
     },
 }
 
+/// Подсказка к ошибке разбора файла, где есть `\|`: ловушку создаёт язык шаблона, не Rust.
+const PIPE_HINT: &str = "`\\|` is not an escape in an ordinary Rust string: write the pattern as a raw string, r\"a \\| b\", or double the backslash, \"a \\\\| b\"";
+
 impl ScanError {
     /// Ошибка разбора без известного места: нет ожидаемого вызова, недопустимый
     /// slug.
@@ -86,8 +89,10 @@ impl ScanError {
         }
     }
 
-    /// Ошибка разбора `syn` с местом из её span (нужен `span-locations`).
-    pub(crate) fn syntax(file: &str, error: &syn::Error) -> Self {
+    /// Ошибка разбора `syn` с местом из её span (нужен `span-locations`). Если текст файла содержит
+    /// `\|`, ошибка получает подсказку: в обычной строке Rust такой экранировки нет, а знак кода `|`
+    /// в шаблоне пишется `\|` (решение 70) — сырой строкой или удвоенной чертой.
+    pub(crate) fn syntax(file: &str, text: &str, error: &syn::Error) -> Self {
         let start = error.span().start();
         // Без позиции (`line == 0`) место не называется, а не выдумывается.
         let position = (start.line > 0).then_some(Position {
@@ -97,7 +102,11 @@ impl ScanError {
         Self::Parse {
             file: file.to_owned(),
             position,
-            detail: error.to_string(),
+            detail: if text.contains("\\|") {
+                format!("{error}; {PIPE_HINT}")
+            } else {
+                error.to_string()
+            },
         }
     }
 

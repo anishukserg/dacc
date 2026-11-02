@@ -155,7 +155,7 @@ pub fn anchors_in_file(text: &str, file: &str) -> Result<Vec<ScannedAnchor>, sup
 
 /// Вся разметка одного файла: якоря и маркеры `governed_by`.
 fn markup_in_file(text: &str, file: &str) -> Result<Markup, super::ScanError> {
-    let parsed = syn::parse_file(text).map_err(|e| super::ScanError::syntax(file, &e))?;
+    let parsed = syn::parse_file(text).map_err(|e| super::ScanError::syntax(file, text, &e))?;
 
     let lines: Vec<&str> = text.lines().collect();
     let mut collector = Collector {

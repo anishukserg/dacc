@@ -9,7 +9,8 @@
 //! ничего, `# ! [ … ]` — тот же атрибут, что `#![…]`. Атрибут — один целый внутренний атрибут:
 //! `#![`, тело и закрывающая `]`; внешний `#[…]`, часть атрибута и два атрибута подряд
 //! параметром не бывают. Литерал и время жизни внутри атрибута недопустимы — у токена-литерала
-//! нет содержимого, сопоставить нечем (`#![doc = "…"]`, `cfg(feature = "x")`).
+//! нет содержимого, сопоставить нечем (`#![doc = "…"]`, `cfg(feature = "x")`). Альтернатив
+//! атрибут не берёт (решение 70): неэкранированный `|` в нём отказ, а `\|` — знак кода.
 //!
 //! **Подчинения нет, ни в одну сторону.** `#![deny(clippy::unwrap_used)]` не удовлетворяет
 //! требованию `#![cfg_attr(not(test), deny(clippy::unwrap_used))]`, хотя действует и вне тестов,
@@ -37,8 +38,9 @@
 
 use crate::lexer::Tok;
 use crate::measure::{MeasureBuf, MeasureOf};
-use crate::pattern::{Pattern, SHAPE};
+use crate::pattern::Pattern;
 use crate::scan::Parsed;
+use crate::variant::SHAPE;
 
 /// Атрибут допустим: непустой, один целый внутренний атрибут, без комментариев, литералов и
 /// времён жизни. Ошибка называет причину; разобранный атрибут — шаблон токенов.
@@ -54,7 +56,7 @@ pub(crate) fn parse(attr: &str) -> Result<Pattern, String> {
     if head.starts_with("#!") && !head.starts_with("#![") {
         return Err(SHAPE.to_owned());
     }
-    let pattern = Pattern::parse_named(attr, "attribute")?;
+    let pattern = Pattern::parse_single(attr, "attribute")?;
     pattern.check_inner_attribute()?;
     Ok(pattern)
 }

@@ -45,7 +45,8 @@ pub(crate) fn scan(registry_dir: &Path) -> Result<Vec<ScannedSlug>, ScanError> {
 fn member_of(record: &ScannedSlug) -> Result<String, ScanError> {
     let text =
         fs::read_to_string(&record.file).map_err(|error| ScanError::Io(error.to_string()))?;
-    let parsed = syn::parse_file(&text).map_err(|error| ScanError::syntax(&record.file, &error))?;
+    let parsed =
+        syn::parse_file(&text).map_err(|error| ScanError::syntax(&record.file, &text, &error))?;
     for item in &parsed.items {
         let syn::Item::Macro(call) = item else {
             continue;

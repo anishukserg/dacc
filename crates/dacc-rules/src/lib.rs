@@ -177,6 +177,8 @@ mod lexer;
 mod live;
 mod loosen;
 #[cfg(test)]
+mod loosen_alternation_tests;
+#[cfg(test)]
 mod loosen_tests;
 mod marker;
 #[cfg(test)]
@@ -186,6 +188,10 @@ mod measure;
 mod param_tests;
 mod params;
 mod pattern;
+#[cfg(test)]
+mod pattern_alternation_tests;
+#[cfg(test)]
+mod pattern_ratchet_property_tests;
 #[cfg(test)]
 mod pattern_tests;
 mod project;
@@ -200,6 +206,9 @@ mod shape;
 mod test_paths_tests;
 #[cfg(test)]
 mod tests;
+mod variant;
+#[cfg(test)]
+mod variant_tests;
 mod walk;
 
 pub use check::{check_crate, check_member, Verdict};

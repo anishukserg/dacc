@@ -151,7 +151,7 @@ fn parse_rule(
     registry_dir: &Path,
 ) -> Result<ScannedRule, ScanError> {
     let fail = |detail: String| ScanError::parse(file, detail);
-    let ast = syn::parse_file(text).map_err(|e| ScanError::syntax(file, &e))?;
+    let ast = syn::parse_file(text).map_err(|e| ScanError::syntax(file, text, &e))?;
     let mac = ast
         .items
         .iter()
@@ -163,7 +163,7 @@ fn parse_rule(
         })
         .ok_or_else(|| fail("no rule! call found".to_owned()))?;
     let fields = syn::parse::Parser::parse2(parse_fields, mac.tokens.clone())
-        .map_err(|e| ScanError::syntax(file, &e))?;
+        .map_err(|e| ScanError::syntax(file, text, &e))?;
 
     let mut seen: HashSet<String> = HashSet::new();
     let (mut measure, mut known, mut pins) = (None, None, None);

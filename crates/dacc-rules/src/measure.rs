@@ -74,7 +74,7 @@ pub enum MeasureOf<S: Storage> {
     /// вхождений: известный долг записывается числом. Синтаксис шаблона — в `pattern.rs`,
     /// области — в `glob.rs`.
     ForbiddenPattern {
-        /// Шаблон лексем, например `std::env::var` или `Rc`.
+        /// Шаблон лексем, например `std::env::var` или `Rc`; варианты через `|`, знак кода — `\|`.
         pattern: S::Str,
         /// Шаблоны путей от корня крейта; `!` в начале — исключение.
         scope: S::List,
@@ -86,7 +86,7 @@ pub enum MeasureOf<S: Storage> {
     /// комментария, а не строки; мера файла — число вхождений без пометки, и известный долг
     /// записывается им же. Что считается комментарием и как считается близость — в `marker.rs`.
     MarkerNear {
-        /// Шаблон лексем, у которого должна быть пометка, например `unsafe {`.
+        /// Шаблон лексем, у которого должна быть пометка, например `unsafe {`; варианты через `|`.
         pattern: S::Str,
         /// Текст пометки, например `SAFETY:`; ищется в тексте комментариев.
         marker: S::Str,
@@ -113,7 +113,7 @@ pub enum MeasureOf<S: Storage> {
     /// не долг: исполнителя у него нет и в `debt_capacity` оно не входит. Шаблон, область и
     /// `production_only` те же, что у `ForbiddenPattern`; режим и вердикт — в `inventory.rs`.
     PatternInventory {
-        /// Шаблон лексем, например `unsafe {` или `.unwrap(`.
+        /// Шаблон лексем, например `unsafe {` или `.unwrap(`; варианты через `|`.
         pattern: S::Str,
         /// Шаблоны путей от корня крейта; `!` в начале — исключение.
         scope: S::List,
@@ -350,7 +350,8 @@ impl<S: Storage> MeasureOf<S> {
     /// `pattern=Rc,scope=src/**,production_only=true`, `pattern=unsafe {,marker=SAFETY:,window=2,
     /// scope=src/**,production_only=true`, `attr=#![forbid(unsafe_code)]` (в одну строку),
     /// `pattern=unsafe {,scope=src/**,production_only=true,mode=exact`; у мер без параметров —
-    /// пустая строка.
+    /// пустая строка. Варианты шаблона пишутся как есть (`pattern=.unwrap( | .expect(,…`), а `\|`
+    /// шаблона — с удвоенной чертой (`pattern=a \\|\\| b,…`), как любая `\` в тексте.
     pub fn params(&self) -> String {
         self.schema().render(&self.to_values())
     }

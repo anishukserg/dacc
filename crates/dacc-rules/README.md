@@ -8,17 +8,24 @@ never disagree.
   part files, inline test modules, `pub mod` count, and a forbidden token pattern
   (`ForbiddenPattern { pattern, scope, production_only }`: matched on lexer tokens outside
   comments and strings, in files selected by path globs, with known debt as a count per
-  file), and a marker near a pattern (`MarkerNear { pattern, marker, window, scope,
-  production_only }`: every occurrence of the pattern needs a comment holding the marker text
-  within `window` lines before or after it; a marker in a string or an attribute does not
-  count; known debt is the count of unmarked occurrences per file), and a required inner
-  attribute in the crate root (`RequiredAttr { attr }`: the root file carries the attribute
-  token for token, so a lint that the compiler or clippy judges stays switched on; no scope,
-  no subsumption between attributes; known debt is 1 per root), a pinned inventory of
-  occurrences (`PatternInventory { pattern, scope, production_only, mode }`: the occurrences
-  of the pattern in each file are compared with a pinned count, `exact` requires equality
-  both ways and `ratchet-down` only forbids growth; the pins are not debt, they have no
-  executor and are not counted in `debt_capacity`), and a graph measure
+  file; the pattern is one or more alternatives separated by `|`, so `.unwrap( | .expect(`
+  is two alternatives; there are no groups, a bare `|` always separates, an empty or a
+  repeated alternative is refused, the longest alternative wins at a position and
+  occurrences never overlap; the code sign `|` is written `\|`, in a `rule!` record as a raw
+  string, `pattern: r"a \|\| b"`, which looks for the code `a || b`; the ratchet charges for
+  a dropped alternative and for an added one that contains an old one or overlaps it with
+  its end and start), and a marker near a pattern (`MarkerNear { pattern, marker, window,
+  scope, production_only }`: every occurrence of the pattern needs a comment holding the
+  marker text within `window` lines before or after it; a marker in a string or an
+  attribute does not count; known debt is the count of unmarked occurrences per file), and
+  a required inner attribute in the crate root (`RequiredAttr { attr }`: the root file
+  carries the attribute token for token, so a lint that the compiler or clippy judges stays
+  switched on; no scope, no subsumption between attributes; known debt is 1 per root), a
+  pinned inventory of occurrences (`PatternInventory { pattern, scope, production_only,
+  mode }`: the occurrences of the pattern in each file are compared with a pinned count,
+  `exact` requires equality both ways and `ratchet-down` only forbids growth; the pins
+  are not debt, they have no executor and are not counted in `debt_capacity`), and a graph
+  measure
   (`LintsInherited`: every member of the workspace snapshot has `lints=workspace`; it has no
   parameters and no scope, `is_graph()` is true, `check_crate` skips it because a crate sees
   only itself, and the registry scan judges it from `workspace.tsv` as a `const` assertion;
