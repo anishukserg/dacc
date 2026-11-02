@@ -4,7 +4,7 @@
 use super::{refuse, Refusal};
 use crate::{code, git};
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 
 /// Пути по умолчанию: изменённые и удалённые отслеживаемые файлы — рабочее
@@ -37,13 +37,37 @@ pub(crate) fn default_paths(root: &Path) -> Vec<OsString> {
     all.into_iter().map(OsString::from).collect()
 }
 
-/// Первый путь, лежащий во вложенном репозитории или являющийся им: он или
-/// его предок — каталог с `.git` (каталогом или файлом рабочего дерева).
-/// Сам корень не считается.
+/// Первый вложенный репозиторий, который `git add` по этим путям записал бы
+/// как gitlink. Два случая:
+///
+/// - путь лежит во вложенном репозитории или является им: он или его предок —
+///   каталог с `.git` (каталогом или файлом рабочего дерева); называется путь;
+/// - путь — каталог (`.`, `crates`), под которым лежит вложенный репозиторий:
+///   называется сам репозиторий.
+///
+/// Сам корень не считается: `.` и начало `./` — компоненты текущего каталога,
+/// а абсолютный путь внутри корня проверяется от корня. Вложенный репозиторий
+/// под `.gitignore` не считается во втором случае: git его не добавит.
+///
+/// Граница: gitlink, уже проиндексированный и отсутствующий в HEAD, под
+/// каталогом списка не ловится — `ls-files --others` не видит отслеживаемых.
 pub(crate) fn nested_repository(root: &Path, paths: &[OsString]) -> Option<String> {
+    named_nested(root, paths).or_else(|| nested_below(root, paths))
+}
+
+/// Первый путь, лежащий во вложенном репозитории или являющийся им.
+fn named_nested(root: &Path, paths: &[OsString]) -> Option<String> {
     paths.iter().find_map(|path| {
+        // Абсолютный путь внутри корня проверяется от корня: сам корень не
+        // считается, а его предки лежат вне репозитория.
+        let named = Path::new(path);
+        let named = named.strip_prefix(root).unwrap_or(named);
         let mut prefix = PathBuf::new();
-        for part in Path::new(path).components() {
+        for part in named.components() {
+            // Текущий каталог — сам корень, у него `.git` есть всегда.
+            if part == Component::CurDir {
+                continue;
+            }
             prefix.push(part);
             let dir = root.join(&prefix);
             if dir.is_dir() && dir.join(".git").exists() {
@@ -52,6 +76,29 @@ pub(crate) fn nested_repository(root: &Path, paths: &[OsString]) -> Option<Strin
         }
         None
     })
+}
+
+/// Первый вложенный репозиторий под каталогами списка, который `git add -A`
+/// принял бы к записи. Отвечает сам git: `ls-files --others --exclude-standard`
+/// по тем же путям называет вложенный репозиторий записью с косой чертой в
+/// конце, а игнорируемые не называет вовсе. Ничего не пишет ни в индекс, ни в
+/// объекты. Сбой git — не отказ: тот же сбой остановит и сам `git add`.
+fn nested_below(root: &Path, paths: &[OsString]) -> Option<String> {
+    if paths.is_empty() {
+        return None;
+    }
+    let out = git::command(root)
+        .args(["ls-files", "--others", "--exclude-standard", "-z", "--"])
+        .args(paths)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|out| out.status.success())?;
+    String::from_utf8_lossy(&out.stdout)
+        .split('\0')
+        .find_map(|entry| entry.strip_suffix('/'))
+        .map(str::to_owned)
 }
 
 pub(super) fn nested_refusal(path: &str) -> Refusal {

@@ -219,3 +219,56 @@ fn a_failed_gate_leaves_no_commit_and_no_journal() {
     assert!(run.stdout.contains("full-tier-failed"), "{}", run.output());
     assert!(state_of(&repo, "w-002").contains("planned"));
 }
+
+/// Точка в списке путей — корень дерева, а не вложенный репозиторий: `work
+/// done -- .` приземляет работу, как и `commit -- .`.
+#[test]
+fn done_accepts_the_dot_path() {
+    let repo = done_repo("done-dot");
+    let before = commits(&repo);
+    feature(&repo);
+    // Полный ярус собирает крейт в дереве: без игнорирования `target/` точка
+    // охватила бы и сборку, а дерево изменилось бы между калиткой и коммитом.
+    repo.write(".gitignore", "target/\n");
+    let run = done(&repo, "w-002", &["-m", "[FEAT](cli): значение", "--", "."]);
+    assert_ok(&run);
+    assert_eq!(commits(&repo), before + 1, "{}", run.output());
+    let files = repo.git(&["show", "--name-only", "--format=", "HEAD"]);
+    for path in [
+        ".gitignore",
+        "src/lib.rs",
+        "tests/value.rs",
+        "doc/journal.toml",
+    ] {
+        assert!(
+            files.lines().any(|line| line == path),
+            "{path} not in {files}"
+        );
+    }
+}
+
+/// Каталог в списке путей, под которым лежит вложенный репозиторий, — отказ
+/// до калитки и до записи: коммита нет, индекс и журнал нетронуты.
+#[test]
+fn done_refuses_a_nested_repository_below_the_dot_path() {
+    let repo = done_repo("done-nested-below");
+    let before = head(&repo);
+    let journal = journal_at_head(&repo);
+    feature(&repo);
+    repo.nested_repository("vendor/inner", true);
+    let run = done(&repo, "w-002", &["-m", "[FEAT](cli): значение", "--", "."]);
+    assert_eq!(run.code, 2, "{}", run.output());
+    assert!(
+        run.verdict().ends_with("[nested-repository]"),
+        "{}",
+        run.output()
+    );
+    assert!(run.verdict().contains("vendor/inner"), "{}", run.output());
+    assert_eq!(head(&repo), before, "{}", run.output());
+    assert_eq!(journal_at_head(&repo), journal);
+    assert!(
+        repo.git(&["diff", "--cached", "--name-only"]).is_empty(),
+        "индекс изменён отказом"
+    );
+    assert!(state_of(&repo, "w-002").contains("planned"));
+}

@@ -193,6 +193,147 @@ fn nested_repository_is_refused_by_default() {
     assert_eq!(repo.git(&["rev-parse", "HEAD"]), before);
 }
 
+/// Точка в списке путей — корень самого дерева, а не вложенный репозиторий:
+/// корень несёт `.git`, и проверка отказывала всякому `.`.
+#[test]
+fn the_dot_path_is_the_root_not_a_nested_repository() {
+    let repo = planned_repo("ergo-dot");
+    repo.write("tracked.txt", "two\n");
+    repo.write("doc/x.rs", "// новый\n");
+    let run = commit_m(&repo, &["."]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert_eq!(
+        files_of_head(&repo),
+        ["doc/x.rs", "tracked.txt"],
+        "{}",
+        run.output()
+    );
+}
+
+/// Начало `./` не делает корень вложенным репозиторием.
+#[test]
+fn a_dot_slash_path_is_not_refused_for_the_root() {
+    let repo = planned_repo("ergo-dot-slash");
+    repo.write("doc/x.rs", "// новый\n");
+    let run = commit_m(&repo, &["./doc/x.rs"]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert_eq!(files_of_head(&repo), ["doc/x.rs"], "{}", run.output());
+}
+
+/// Абсолютный путь внутри корня — тот же файл, что `doc/x.rs`: корень не
+/// вложенный, а вложенный репозиторий по абсолютному пути по-прежнему отказ.
+#[test]
+fn an_absolute_path_inside_the_root_is_checked_from_the_root() {
+    let repo = planned_repo("ergo-absolute");
+    let root = repo.root.canonicalize().expect("корень дерева");
+    repo.write("doc/x.rs", "// новый\n");
+    let file = root.join("doc/x.rs");
+    let run = commit_m(&repo, &[file.to_str().expect("путь в UTF-8")]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert_eq!(files_of_head(&repo), ["doc/x.rs"], "{}", run.output());
+
+    repo.nested_repository("sub", true);
+    let nested = root.join("sub/file.txt");
+    let run = commit_m(&repo, &[nested.to_str().expect("путь в UTF-8")]);
+    assert!(
+        run.verdict().contains("nested-repository"),
+        "{}",
+        run.output()
+    );
+}
+
+/// Отказ вложенного репозитория: код, имя репозитория, ни коммита, ни индекса.
+fn assert_nested_refused(repo: &TempRepo, run: &Run, nested: &str) {
+    assert_ne!(run.code, 0, "{}", run.output());
+    assert!(
+        run.verdict().contains("nested-repository"),
+        "{}",
+        run.output()
+    );
+    assert!(run.verdict().contains(nested), "{}", run.output());
+    assert!(
+        repo.git(&["diff", "--cached", "--name-only"]).is_empty(),
+        "отказ изменил индекс"
+    );
+}
+
+/// Каталог `path` в списке путей, под которым лежит вложенный репозиторий:
+/// отказ, а не молчаливый gitlink. Без коммитов внутри `git add` упал бы сам.
+fn refused_below(name: &str, path: &str, committed: bool) {
+    let repo = planned_repo(name);
+    repo.nested_repository("crates/deep/inner", committed);
+    repo.write("tracked.txt", "two\n");
+    let before = repo.git(&["rev-parse", "HEAD"]);
+    let run = commit_m(&repo, &[path]);
+    assert_nested_refused(&repo, &run, "crates/deep/inner");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), before);
+}
+
+/// Точка охватывает и вложенный репозиторий ниже по дереву.
+#[test]
+fn the_dot_with_a_nested_repository_below_is_refused() {
+    refused_below("ergo-below-dot", ".", true);
+}
+
+/// Подкаталог тоже: сегодня проверялся лишь сам путь и его предки.
+#[test]
+fn a_directory_with_a_nested_repository_below_is_refused() {
+    refused_below("ergo-below-dir", "crates", true);
+}
+
+/// Вложенный репозиторий без единого коммита `git add` не записал бы, а упал
+/// бы на нём; отказ вложенности приходит раньше и называет его.
+#[test]
+fn a_directory_with_a_nested_repository_without_commits_is_refused() {
+    refused_below("ergo-below-empty", "crates", false);
+}
+
+/// Точка после каталога не прячет вложенный репозиторий.
+#[test]
+fn a_dot_suffixed_nested_repository_is_refused() {
+    let repo = planned_repo("ergo-sub-dot");
+    repo.nested_repository("sub", true);
+    let run = commit_m(&repo, &["sub/."]);
+    assert_nested_refused(&repo, &run, "sub");
+}
+
+/// Связанный рабочий каталог (`git worktree add`, файл `.git`) внутри дерева
+/// вне `.gitignore` — случай из подсказки отказа: `.` отказывает и называет его.
+#[test]
+fn a_linked_worktree_inside_the_tree_is_refused_below_the_dot() {
+    let repo = planned_repo("ergo-linked");
+    repo.git(&["worktree", "add", "-q", "sub", "-b", "linked"]);
+    assert!(
+        repo.path("sub/.git").is_file(),
+        "у связанной копии файл .git"
+    );
+    repo.write("tracked.txt", "two\n");
+    let before = repo.git(&["rev-parse", "HEAD"]);
+    let run = commit_m(&repo, &["."]);
+    assert_nested_refused(&repo, &run, "sub");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), before);
+}
+
+/// Вложенный репозиторий под `.gitignore` git не добавит: он не мешает пути-
+/// каталогу, и в коммит не попадает ссылка на него.
+#[test]
+fn an_ignored_nested_repository_does_not_block_a_directory() {
+    let repo = planned_repo("ergo-ignored");
+    repo.write(".gitignore", "vendor/\n");
+    repo.nested_repository("vendor/inner", true);
+    repo.write("tracked.txt", "two\n");
+    let run = commit_m(&repo, &["."]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert_eq!(
+        files_of_head(&repo),
+        [".gitignore", "tracked.txt"],
+        "{}",
+        run.output()
+    );
+    let tree = repo.git(&["ls-tree", "-r", "HEAD"]);
+    assert!(!tree.contains("160000"), "в коммите gitlink: {tree}");
+}
+
 /// `-F` работает по-прежнему.
 #[test]
 fn message_file_still_works() {

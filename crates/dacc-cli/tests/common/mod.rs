@@ -162,6 +162,20 @@ impl TempRepo {
             .unwrap_or(-1)
     }
 
+    /// Вложенный репозиторий в каталоге `dir`: файл внутри и, если `committed`,
+    /// один его собственный коммит. С коммитом `git add` молча записал бы
+    /// ссылку на чужой коммит (gitlink); без коммита он упал бы сам.
+    pub fn nested_repository(&self, dir: &str, committed: bool) {
+        self.write(&format!("{dir}/file.txt"), "чужое\n");
+        self.git(&["-C", dir, "init", "-q"]);
+        if committed {
+            self.git(&["-C", dir, "config", "user.name", "selftest"]);
+            self.git(&["-C", dir, "config", "user.email", "selftest@localhost"]);
+            self.git(&["-C", dir, "add", "-A"]);
+            self.git(&["-C", dir, "commit", "-q", "-m", "чужой коммит"]);
+        }
+    }
+
     /// Коммит всего рабочего дерева с трейлером работы; сообщение проходит
     /// хук commit-msg репозитория.
     pub fn commit_work(&self, subject: &str, work: &str) {

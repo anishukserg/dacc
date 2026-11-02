@@ -8,5 +8,5 @@ dacc_work::work!("w-commit-root-path",
     origin: WorkOrigin::Defect { specification: crate::rfc::rfc_2026_003, violated: NonEmptyStr::new("Отказ nested-repository называет вложенный репозиторий; точка в списке путей — корень самого дерева, а отказ называет его вложенным.") },
     taxon: taxon!(Subsystem, Cli),
     radius: BlastRadius::Local,
-    outcome: NonEmptyStr::new("cargo dacc commit, work done и review snapshot с путём . в корне дерева не отказывают кодом nested-repository, а настоящий вложенный репозиторий по-прежнему отказывает и при пути . внутри своего каталога."),
+    outcome: NonEmptyStr::new("cargo dacc commit и work done с путём . или ./x в корне дерева не отказывают кодом nested-repository; вложенный репозиторий по-прежнему отказывает по пути в него или к нему, включая sub/., и теперь отказывает и каталог списка (., crates), под которым он лежит вне .gitignore, называя его."),
 );
