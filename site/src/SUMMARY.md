@@ -77,6 +77,8 @@
   - [adr-2026-073 — Запуск cargo через dacc вместо MCP-канала: раннер cargo dacc run, MCP отложен](decisions/adr-2026-073.md)
   - [adr-2026-074 — Шаг тестов калитки — cargo nextest](decisions/adr-2026-074.md)
   - [adr-2026-075 — Старт проекта — команда cargo dacc init](decisions/adr-2026-075.md)
+  - [adr-2026-076 — Выпуск DACC не заставляет проект править свои файлы](decisions/adr-2026-076.md)
+  - [adr-2026-077 — Ритуал дешевле: ярус записей реестра и принятое ограничение](decisions/adr-2026-077.md)
 - [Specifications](specifications/README.md)
   - [rfc-2026-001 — Слой знания](specifications/rfc-2026-001.md)
   - [rfc-2026-002 — Слой работы](specifications/rfc-2026-002.md)
