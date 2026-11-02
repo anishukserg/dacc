@@ -7,7 +7,7 @@ mod work_support;
 
 use common::{Run, TempRepo};
 use std::path::PathBuf;
-use work_support::planned_repo;
+use work_support::{planned_repo, planned_repo_inside};
 
 /// Бюджет ответа status (ADR-2026-064): 2 КБ.
 const BUDGET: usize = 2048;
@@ -243,6 +243,70 @@ fn a_claim_of_another_worktree_names_its_owner() {
         "{}",
         run.output()
     );
+}
+
+/// Глубокий каталог внутри каталога сценария: `levels` уровней по 50 знаков.
+fn deep(levels: usize) -> String {
+    let level = format!("level-{}", "x".repeat(50));
+    vec![level; levels].join("/")
+}
+
+/// Владелец захвата — путь его дерева, и строка захвата не обрезается: корень
+/// длиннее строки ответа назван целиком и в тексте, и в JSON.
+#[test]
+fn a_claim_names_its_owner_when_the_root_is_longer_than_a_line() {
+    let repo = planned_repo_inside("status-claim-long", &deep(4));
+    let owner = repo.root.to_string_lossy().into_owned();
+    assert!(owner.chars().count() > 160, "корень короче строки: {owner}");
+    let tree = worktree(&repo, "wt-status-long");
+    assert_eq!(repo.tool(&["work", "next"]).code, 0);
+
+    let text = repo.tool_in(&tree, &["status"]);
+    let json = repo.tool_in(&tree, &["status", "--format", "json"]);
+    assert!(
+        text.stdout
+            .contains(&format!("  w-001 claimed by {owner}\n")),
+        "{}",
+        text.output()
+    );
+    assert!(
+        json.stdout.contains(&format!("\"who\": \"{owner}\"")),
+        "{}",
+        json.output()
+    );
+    for run in [&text, &json] {
+        assert_eq!(run.code, 0, "{}", run.output());
+        assert!(
+            run.stdout.len() <= BUDGET,
+            "ответ {} байт",
+            run.stdout.len()
+        );
+    }
+}
+
+/// Предел ответа держит бюджет, а не обрезка строки: корень длиннее бюджета не
+/// раздувает ответ (захват уходит в «and N more»); корень около 2900 знаков,
+/// короче PATH_MAX.
+#[test]
+fn a_claim_with_a_root_beyond_the_budget_does_not_widen_the_answer() {
+    let repo = planned_repo_inside("status-claim-huge", &deep(50));
+    let tree = worktree(&repo, "wt-status-huge");
+    assert_eq!(repo.tool(&["work", "next"]).code, 0);
+    for args in [&["status"][..], &["status", "--format", "json"]] {
+        let run = repo.tool_in(&tree, args);
+        assert_eq!(run.code, 0, "{}", run.output());
+        assert!(
+            run.stdout.len() <= BUDGET,
+            "ответ {} байт",
+            run.stdout.len()
+        );
+        // Захват посчитан, хотя в ответ не вошёл.
+        assert!(
+            run.stdout.contains("1 items") || run.stdout.contains("\"items\": 1"),
+            "{}",
+            run.output()
+        );
+    }
 }
 
 /// Грязный журнал назван с командой исправления и выбирается раньше работы

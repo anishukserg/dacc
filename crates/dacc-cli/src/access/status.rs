@@ -27,7 +27,7 @@ const OVERHEAD: usize = 600;
 /// Больше элементов одного раздела не показывается, сколько бы места ни было.
 const MAX_SHOWN: usize = 6;
 
-/// Предел длины одной строки ответа в знаках.
+/// Предел длины одной строки ответа в знаках, кроме строки захвата чужой копии.
 const LINE: usize = 160;
 
 /// Элемент раздела в обоих видах ответа.
@@ -55,8 +55,14 @@ fn object(pairs: &[(&str, &str)]) -> String {
 }
 
 fn item(text: String, pairs: &[(&str, &str)]) -> Item {
+    whole(&clip(&text), pairs)
+}
+
+/// Элемент с текстом как есть: строка, чья длинная часть и есть содержание.
+/// Предел ответа держит `fit` по полной длине, а не усечение строки.
+fn whole(text: &str, pairs: &[(&str, &str)]) -> Item {
     Item {
-        text: format!("  {}\n", clip(&text)),
+        text: format!("  {text}\n"),
         json: object(pairs),
     }
 }
@@ -200,8 +206,9 @@ fn in_flight(context: &Context) -> Result<(Vec<Item>, Option<String>), Refusal> 
         land.get_or_insert(fix);
     }
     for claim in claims::foreign(&context.repo) {
-        items.push(item(
-            format!("{} claimed by {}", claim.work, claim.worktree),
+        // Путь рабочей копии и есть имя владельца: усечение стёрло бы его.
+        items.push(whole(
+            &format!("{} claimed by {}", claim.work, claim.worktree),
             &[
                 ("id", &claim.work),
                 ("state", "claimed"),

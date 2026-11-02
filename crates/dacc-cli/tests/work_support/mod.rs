@@ -8,7 +8,12 @@ use crate::common::{self, Run, TempRepo};
 /// Репозиторий с таксономией, срезом s-001, работами w-001 и w-002 в нём,
 /// каталогом журнала и хуком commit-msg.
 pub fn planned_repo(name: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
+    planned_repo_inside(name, "")
+}
+
+/// То же в подкаталоге `parent` каталога сценария: корень дерева длиннее.
+pub fn planned_repo_inside(name: &str, parent: &str) -> TempRepo {
+    let repo = TempRepo::inside(name, parent);
     repo.write(
         "doc/taxonomy.rs",
         "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli, Work],\n}\n",
