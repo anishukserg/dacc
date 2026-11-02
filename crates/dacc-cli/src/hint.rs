@@ -83,6 +83,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::RULE_PATH_NO_MEMBER, No("edit the rule record: a known debt path must lie in a workspace member")),
     (code::CHANGELOG_STALE, Fix("cargo dacc emit changelog, and name the regenerated file among the commit paths")),
     (code::CHANGELOG_BLOCK, Derive(changelog_block)),
+    (code::REGEN_FAILED, Fix("repair the cause the reason names for each step and repeat cargo dacc emit all; the files it wrote before the failure are kept")),
     (code::PACKAGED_MARKER_IN_TREE, Derive(packaged_marker)),
     (code::RULE_SCOPE_EMPTY, Derive(rule_scope_empty)),
     (code::DEBT_OVER_CAPACITY, Fix("discharge debt, or raise debt_capacity as a loosening with Dacc-Loosen")),

@@ -145,8 +145,11 @@ fn the_agent_directive_names_the_record_commands_and_the_new_kinds() {
              review, guarantee, level, admission, adr, rfc, intake, component, rule.",
         ],
     );
-    assert_eq!(
-        text(&repo, &["emit", "all", "--check"]),
-        "AGENTS.md is fresh\n"
+    // Первая строка успеха называет, что свежо: `AGENTS.md` идёт первым.
+    let check = text(&repo, &["emit", "all", "--check"]);
+    let first = check.lines().next().unwrap_or_default();
+    assert!(
+        first.starts_with("emit all --check: fresh: AGENTS.md"),
+        "{check}"
     );
 }

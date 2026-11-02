@@ -150,7 +150,7 @@ pub(crate) const COMMANDS: &[Command] = &[
             "all|workspace|rules|changelog [--check] [--format json]",
             true,
             Cost::Registry,
-            "write AGENTS.md, doc/workspace.tsv, the rule projections or the upgrade notes of CHANGELOG.md; --check only compares",
+            "all regenerates everything generated — AGENTS.md, doc/workspace.tsv, the rule projections, the upgrade notes of CHANGELOG.md — and runs regen_command, naming each changed file and the number unchanged, and refuses when a step fails; workspace, rules and changelog write one of them; --check only compares, every file at once for all, and never runs regen_command",
             access::run_emit,
         ),
         &["all", "workspace", "rules", "changelog"],

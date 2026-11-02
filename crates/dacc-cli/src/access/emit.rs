@@ -2,12 +2,31 @@
 //! директивы агентов, снимок рабочего пространства, проекции правил о форме
 //! дерева и заметки об обновлении в CHANGELOG.md. Записанный файл коммитится
 //! обычным ритуалом; `--check` сверяет свежесть без записи.
+//!
+//! `emit all` — всё порождаемое разом (работа w-emit-all-regen): те же
+//! генераторы, что у `commit` и `work done` ([`crate::regen::regenerate`]), а
+//! потом `regen_command` проекта. Называет каждый изменённый файл и число
+//! неизменённых. Файлы, которых проект не завёл, не создаются — их создаёт
+//! именная команда, — кроме `AGENTS.md`, как и прежде; ответ называет, чего нет.
+//! Сбой генератора или `regen_command` — отказ с именем шага: человек просил
+//! именно это, и сделанное остаётся. `emit all --check` сверяет те же четыре
+//! файла теми же функциями, что шаги калитки, называет все устаревшие разом и
+//! ничего не пишет; `regen_command` он не запускает — чужая команда может писать
+//! файлы, — и ответ говорит об этом.
 
 use super::scan_args;
 use crate::code;
+use crate::config::Config;
+use crate::format::Format;
+use crate::gate::freshness::{
+    changelog_fresh, directives_fresh, projections_fresh, workspace_fresh, Freshness,
+};
+use crate::gate::Fail;
+use crate::regen::{self, Directives, Failed};
 use crate::work::{refused, usage, Context, Refusal};
 use std::ffi::OsString;
 use std::fs;
+use std::path::Path;
 
 pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     const FORM: &str = "emit all|workspace|rules|changelog [--check]";
@@ -23,27 +42,119 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         _ => return Err(usage(code::USAGE, FORM)),
     }
     let context = Context::open()?;
-    let text = directives(&context.repo.config);
-    let path = context.repo.root.join("AGENTS.md");
+    let text = scan.format != Format::Json;
     if scan.check {
-        let committed = fs::read_to_string(&path).unwrap_or_default();
-        if committed != text {
-            return Err(refused(
-                code::DIRECTIVES_STALE,
-                "AGENTS.md is stale: run cargo dacc emit all",
-            ));
-        }
-        println!("AGENTS.md is fresh");
-        return Ok(0);
+        return check_all(&context.repo.root, &context.repo.config, text);
     }
-    fs::write(&path, text).map_err(|error| {
-        refused(
-            code::FILE_NOT_READ,
-            format!("AGENTS.md not written: {error}"),
-        )
-    })?;
-    println!("AGENTS.md written");
-    crate::outcome::changed("AGENTS.md");
+    let done = regen::regenerate(&context.repo, &context.repo.config, Directives::Create);
+    // Названы и файлы, записанные до сбоя: они остаются в дереве.
+    regen::announce(&done.changed);
+    if !done.failed.is_empty() {
+        return Err(refused(code::REGEN_FAILED, failures(&done.failed)));
+    }
+    if text {
+        println!(
+            "emit all: {} changed, {} unchanged",
+            done.changed.len(),
+            done.unchanged
+        );
+        for line in &done.absent {
+            println!("{line}");
+        }
+    }
+    Ok(0)
+}
+
+/// Причина отказа: каждый сбойный шаг с его причиной в одну строку.
+fn failures(failed: &[Failed]) -> String {
+    let steps: Vec<String> = failed
+        .iter()
+        .map(|failure| format!("{}: {}", failure.step, one_line(&failure.reason)))
+        .collect();
+    let count = steps.len();
+    format!(
+        "emit all: {count} step{} failed — {}; the files written before it are kept",
+        if count == 1 { "" } else { "s" },
+        steps.join("; ")
+    )
+}
+
+/// Последние строки сообщения в одну строку: чужая команда может ответить
+/// страницей, а причина отказа — одна строка вердикта.
+fn one_line(text: &str) -> String {
+    const LINES: usize = 5;
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let cut = lines.len().saturating_sub(LINES);
+    let tail = lines[cut..].join(" | ");
+    if cut > 0 {
+        format!("… {tail}")
+    } else {
+        tail
+    }
+}
+
+/// `emit all --check`: директивы, снимок, проекции и `CHANGELOG.md` теми же
+/// функциями, что шаги калитки; ничего не пишет и `regen_command` не запускает.
+/// Устаревшие названы все сразу, код отказа — код первого из них.
+fn check_all(root: &Path, config: &Config, text: bool) -> Result<u8, Refusal> {
+    // `emit all` создаёт `AGENTS.md`, поэтому его отсутствие — устаревшее, а не
+    // «нет предмета», как у калитки.
+    let directives = if root.join("AGENTS.md").is_file() {
+        directives_fresh(root, config)
+    } else {
+        Err(Fail {
+            step: "directives: AGENTS.md is missing — run cargo dacc emit all".to_owned(),
+            refusal: code::DIRECTIVES_STALE,
+            exit_code: 1,
+        })
+    };
+    let workspace = format!("{}/{}", config.doc, crate::workspace::FILE);
+    let parts = [
+        ("AGENTS.md", directives),
+        (workspace.as_str(), workspace_fresh(root, config)),
+        ("rule projections", projections_fresh(root, config)),
+        (crate::changelog_emit::FILE, changelog_fresh(root, config)),
+    ];
+    let (mut fresh, mut absent, mut stale) = (Vec::new(), Vec::new(), Vec::new());
+    for (name, outcome) in parts {
+        match outcome {
+            Ok(Freshness::Fresh) => fresh.push(name),
+            Ok(Freshness::NoSubject(_)) => absent.push(name),
+            Err(fail) => stale.push(fail),
+        }
+    }
+    if let Some(first) = stale.first() {
+        let reason = match stale.as_slice() {
+            [only] => only.step.clone(),
+            many => {
+                let steps: Vec<&str> = many.iter().map(|fail| fail.step.as_str()).collect();
+                format!(
+                    "{} generated parts are stale: {}",
+                    many.len(),
+                    steps.join("; ")
+                )
+            }
+        };
+        return Err(refused(first.refusal, reason));
+    }
+    if text {
+        println!("emit all --check: fresh: {}", fresh.join(", "));
+        if !absent.is_empty() {
+            println!(
+                "not checked: {} (the project has no such file or block)",
+                absent.join(", ")
+            );
+        }
+        if config.regen_command.is_some() {
+            println!(
+                "regen_command is not run by --check: it may write files, so the files it makes are not compared"
+            );
+        }
+    }
     Ok(0)
 }
 

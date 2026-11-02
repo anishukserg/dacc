@@ -64,8 +64,10 @@ pub fn run_where(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), place::run(args))
 }
 
-/// `cargo dacc emit all [--check]` — файлы-директивы агентов. Записанный файл
-/// коммитится обычным ритуалом; `--check` сверяет свежесть без записи.
+/// `cargo dacc emit all [--check]` — всё порождаемое: директивы агентов, снимок
+/// рабочего пространства, проекции правил, блоки CHANGELOG.md и `regen_command`.
+/// Записанный файл коммитится обычным ритуалом; `--check` сверяет свежесть без
+/// записи и без `regen_command`.
 pub fn run_emit(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), emit::run(args))
 }

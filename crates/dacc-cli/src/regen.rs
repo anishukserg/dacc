@@ -24,6 +24,12 @@
 //! Отказ от всего этого — флаг `--no-regen`: прежний отказ калитки с
 //! исправлением. Вызывающий передаёт его явно (`work done` — внутреннему
 //! коммиту аргументом), глобального состояния нет.
+//!
+//! Те же генераторы зовёт `cargo dacc emit all` (работа w-emit-all-regen), но
+//! через [`regenerate`], которая не молчит о сбое: коммит и `work done` судит
+//! калитка, а человек, попросивший `emit all`, ждёт ответа, и сбой шага —
+//! отказ с его именем. Второго списка генераторов нет: [`regenerate_derived`]
+//! — та же [`regenerate`] без отказа.
 
 use crate::config::Config;
 use crate::{changelog_emit, format, git, hint, layout, outcome, rules_emit, workspace};
@@ -37,81 +43,168 @@ use std::process::Command;
 /// Флаг отказа от перепорождения в командах `commit` и `work done`.
 pub(crate) const NO_REGEN: &str = "--no-regen";
 
+/// Имя шага команды проекта: оно же ключ `dacc.toml`.
+pub(crate) const REGEN_COMMAND: &str = "regen_command";
+
+/// Шаги генераторов DACC под теми же именами, что у шагов калитки.
+const DIRECTIVES: &str = "directives";
+const WORKSPACE: &str = "workspace";
+const PROJECTIONS: &str = "rules projections";
+const CHANGELOG: &str = "changelog";
+
+/// Что делать с `AGENTS.md`, которого проект не завёл: `commit` и `work done`
+/// его не создают, как и прочие порождённые файлы, а `emit all` создаёт.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Directives {
+    IfPresent,
+    Create,
+}
+
+/// Шаг, который не удался: имя шага и причина.
+pub(crate) struct Failed {
+    pub(crate) step: &'static str,
+    pub(crate) reason: String,
+}
+
+/// Исход перепорождения: изменённые пути от корня репозитория, число файлов
+/// DACC, что уже были свежи (файлы `regen_command` не в счёте: о них известно
+/// лишь, что она тронула), строки о том, чего проект не завёл, и сбои шагов.
+#[derive(Default)]
+pub(crate) struct Regeneration {
+    pub(crate) changed: Vec<PathBuf>,
+    pub(crate) unchanged: usize,
+    pub(crate) absent: Vec<String>,
+    pub(crate) failed: Vec<Failed>,
+}
+
+impl Regeneration {
+    fn fail(&mut self, step: &'static str, reason: impl Into<String>) {
+        self.failed.push(Failed {
+            step,
+            reason: reason.into(),
+        });
+    }
+}
+
 /// Перепорождает порождённые файлы проекта и возвращает изменённые пути от
 /// корня репозитория. Не создаёт файлов, которых проект не завёл; сбой
 /// генератора не отказ: файл остаётся как был, и судит калитка.
 pub(crate) fn regenerate_derived(repo: &git::Repo, config: &Config) -> Vec<PathBuf> {
-    let root = repo.root.as_path();
-    let mut changed = Vec::new();
-    // Порядок: проекции правил читают снимок рабочего пространства.
-    workspace_snapshot(root, config, &mut changed);
-    rule_projections(root, config, &mut changed);
-    directives(root, config, &mut changed);
-    changelog(root, config, &mut changed);
-    project_files(root, config, &mut changed);
-    changed.sort();
-    changed.dedup();
-    changed
+    let done = regenerate(repo, config, Directives::IfPresent);
+    // О сбое генератора молчим, судит калитка; о команде проекта говорили всегда.
+    for failure in done.failed.iter().filter(|f| f.step == REGEN_COMMAND) {
+        eprintln!("{} {}", failure.step, failure.reason);
+    }
+    done.changed
 }
 
-/// Записывает `text` в `relative`, если файл другой; путь — в `changed`.
-fn refresh(root: &Path, relative: &str, text: &str, changed: &mut Vec<PathBuf>) {
+/// Перепорождает те же файлы и ничего не скрывает: сбои шагов названы в
+/// исходе, а шаги после сбойного всё равно идут — сделанное остаётся.
+pub(crate) fn regenerate(
+    repo: &git::Repo,
+    config: &Config,
+    directives: Directives,
+) -> Regeneration {
+    let root = repo.root.as_path();
+    let mut done = Regeneration::default();
+    // Порядок: проекции правил читают снимок рабочего пространства.
+    workspace_snapshot(root, config, &mut done);
+    rule_projections(root, config, &mut done);
+    directive_file(root, config, directives, &mut done);
+    changelog(root, config, &mut done);
+    project_files(root, config, &mut done);
+    done.changed.sort();
+    done.changed.dedup();
+    done
+}
+
+/// Записывает `text` в `relative`, если файл другой: путь — в `changed`, равный
+/// файл — в счёт неизменённых, сбой записи — сбой шага `step`.
+fn refresh(root: &Path, relative: &str, text: &str, step: &'static str, done: &mut Regeneration) {
     let path = root.join(relative);
-    if fs::read_to_string(&path).ok().as_deref() != Some(text) && fs::write(&path, text).is_ok() {
-        changed.push(PathBuf::from(relative));
+    if fs::read_to_string(&path).ok().as_deref() == Some(text) {
+        done.unchanged += 1;
+    } else if let Err(error) = fs::write(&path, text) {
+        done.fail(step, format!("{relative} not written: {error}"));
+    } else {
+        done.changed.push(PathBuf::from(relative));
     }
 }
 
 /// Снимок рабочего пространства — если проект его завёл.
-fn workspace_snapshot(root: &Path, config: &Config, changed: &mut Vec<PathBuf>) {
+fn workspace_snapshot(root: &Path, config: &Config, done: &mut Regeneration) {
+    let shown = format!("{}/{}", config.doc, workspace::FILE);
     if !workspace::path(root, config).is_file() {
+        done.absent.push(format!(
+            "not created: {shown} — the project has none; cargo dacc emit workspace creates it"
+        ));
         return;
     }
-    if let Ok(text) = workspace::render(root) {
-        let shown = format!("{}/{}", config.doc, workspace::FILE);
-        refresh(root, &shown, &text, changed);
+    match workspace::render(root) {
+        Ok(text) => refresh(root, &shown, &text, WORKSPACE, done),
+        Err(problem) => done.fail(WORKSPACE, problem),
     }
 }
 
 /// Проекции правил — если проект завёл `dacc.rules` или записи правил (так же
 /// решает шаг калитки).
-fn rule_projections(root: &Path, config: &Config, changed: &mut Vec<PathBuf>) {
+fn rule_projections(root: &Path, config: &Config, done: &mut Regeneration) {
     let has_file = root.join(rules_emit::RULES_FILE).is_file();
     let has_records = fs::read_dir(root.join(&config.doc).join("rule"))
         .is_ok_and(|mut records| records.next().is_some());
     if !has_file && !has_records {
+        done.absent.push(format!(
+            "not created: {} — the project has neither it nor rule records; cargo dacc emit rules creates it",
+            rules_emit::RULES_FILE
+        ));
         return;
     }
-    if let Ok(fresh) = rules_emit::render(root, config) {
-        if let Ok(paths) = rules_emit::write(root, &fresh) {
-            changed.extend(paths.into_iter().map(PathBuf::from));
+    let fresh = match rules_emit::render(root, config) {
+        Ok(fresh) => fresh,
+        Err((_, problem)) => {
+            done.fail(PROJECTIONS, problem);
+            return;
         }
+    };
+    let pending = rules_emit::stale(root, &fresh);
+    done.unchanged += fresh
+        .files
+        .keys()
+        .filter(|path| !pending.contains(path))
+        .count();
+    match rules_emit::write(root, &fresh) {
+        Ok(paths) => done.changed.extend(paths.into_iter().map(PathBuf::from)),
+        // Записанное до сбоя остаётся в дереве, но не называется: `write` отдаёт
+        // пути только целиком, как и для `commit`, который их тоже не получал.
+        Err(refusal) => done.fail(PROJECTIONS, refusal.reason()),
     }
 }
 
-/// Директивы агентов — если проект завёл `AGENTS.md`.
-fn directives(root: &Path, config: &Config, changed: &mut Vec<PathBuf>) {
-    if root.join("AGENTS.md").is_file() {
-        refresh(
-            root,
-            "AGENTS.md",
-            &crate::access::directives(config),
-            changed,
-        );
+/// Директивы агентов — если проект завёл `AGENTS.md` или просит создать его.
+fn directive_file(root: &Path, config: &Config, mode: Directives, done: &mut Regeneration) {
+    if mode == Directives::IfPresent && !root.join("AGENTS.md").is_file() {
+        return;
     }
+    let text = crate::access::directives(config);
+    refresh(root, "AGENTS.md", &text, DIRECTIVES, done);
 }
 
 /// Блоки Upgrade notes в `CHANGELOG.md` — если в нём есть размеченные блоки.
 /// Выпуск записей без блока генератор не чинит (раздел — проза): файл остаётся
 /// как был, и судит калитка.
-fn changelog(root: &Path, config: &Config, changed: &mut Vec<PathBuf>) {
-    if let Ok(Some(notes)) = changelog_emit::fresh(root, config) {
-        refresh(root, changelog_emit::FILE, &notes.fresh, changed);
+fn changelog(root: &Path, config: &Config, done: &mut Regeneration) {
+    match changelog_emit::fresh(root, config) {
+        Ok(Some(notes)) => refresh(root, changelog_emit::FILE, &notes.fresh, CHANGELOG, done),
+        Ok(None) => done.absent.push(format!(
+            "not generated: {} — no marked upgrade-notes block in it; the blocks are written by hand",
+            changelog_emit::FILE
+        )),
+        Err((_, problem)) => done.fail(CHANGELOG, problem),
     }
 }
 
 /// Файлы проекта: `regen_command` запускается в корне, входят затронутые ею.
-fn project_files(root: &Path, config: &Config, changed: &mut Vec<PathBuf>) {
+fn project_files(root: &Path, config: &Config, done: &mut Regeneration) {
     let Some((program, args)) = config
         .regen_command
         .as_deref()
@@ -123,15 +216,19 @@ fn project_files(root: &Path, config: &Config, changed: &mut Vec<PathBuf>) {
     let ran = Command::new(program).args(args).current_dir(root).output();
     match ran {
         Ok(out) if out.status.success() => {}
-        Ok(out) => eprintln!(
-            "regen_command failed ({}): {}",
-            out.status,
-            String::from_utf8_lossy(&out.stderr).trim_end()
+        Ok(out) => done.fail(
+            REGEN_COMMAND,
+            format!(
+                "failed ({}): {}",
+                out.status,
+                String::from_utf8_lossy(&out.stderr).trim_end()
+            ),
         ),
-        Err(error) => eprintln!("regen_command not started: {error}"),
+        Err(error) => done.fail(REGEN_COMMAND, format!("not started: {error}")),
     }
     let after = dirty(root);
-    changed.extend(touched(&before, &after).into_iter().map(PathBuf::from));
+    done.changed
+        .extend(touched(&before, &after).into_iter().map(PathBuf::from));
 }
 
 /// Грязные пути рабочего дерева и отпечаток содержимого каждого (`None` —

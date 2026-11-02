@@ -9,6 +9,7 @@ cargo dacc commit -F <message> [--log <file>] [--timeout <seconds>] [--commit-ti
 cargo dacc msg-check [--form-only] <message> | --range <range>
 cargo dacc gate [--repo <directory>] [--journal-only] [--full] [--commit-tier] [<tree>]
 cargo dacc rules [--format json]
+cargo dacc emit all|workspace|rules|changelog [--check] [--format json]
 cargo dacc show <id> [--full] [--format json]
 cargo dacc refs <id> [--full] [--format json]
 cargo dacc find <text> [--full] [--format json]
@@ -70,6 +71,21 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `BuildScripts`) are judged when the registry compiles, not by this command, and the
   output says so. With `--format json` the last line is a `dacc-outcome` whose
   `data.rules` carries the list.
+- **Everything generated in one call**: `cargo dacc emit all` regenerates what `commit`
+  and `work done` regenerate before they stage paths, with the same generators and no
+  second list: `AGENTS.md`, the workspace snapshot, the rule projections, the
+  upgrade-notes blocks of `CHANGELOG.md`, then the `regen_command` of `dacc.toml`. It names
+  each changed file (`regenerated: <path>`, and `changed` in the JSON outcome) and the
+  number of generated files that were already fresh (`emit all: 5 changed, 2 unchanged`;
+  of `regen_command` only the files it touched are named). `AGENTS.md` is created when it
+  is missing; the snapshot, `dacc.rules` and a `CHANGELOG.md` without a marked block are not
+  created, the answer names each, and `emit workspace` or `emit rules` creates the first
+  two. Unlike in `commit`, where the gate judges, a failing step is a refusal with the code
+  `regen-failed`: `emit all` runs every step, keeps what it wrote, and names each failed step
+  and its cause. `emit all --check` writes nothing: it compares `AGENTS.md`, the snapshot,
+  the projections and `CHANGELOG.md` with the same functions as the gate steps, names every
+  stale file at once with the code of the first, and does not run `regen_command`, because a
+  foreign command may write files; the answer says so.
 - **The ceiling of an answer**: `show`, `refs`, `find`, `brief`, `where`, `digest` and
   `run` answer with at most 8192 bytes (bytes, not characters: Cyrillic costs two), in text
   and in JSON — for `digest` and `run` the whole outcome, the `log:` line and the verdict

@@ -57,6 +57,7 @@ pub const DIGEST_FAILED: Code = "digest-failed";
 pub const DIGEST_NOT_UNDERSTOOD: Code = "digest-not-understood";
 pub const CHANGELOG_STALE: Code = "changelog-stale";
 pub const CHANGELOG_BLOCK: Code = "changelog-block";
+pub const REGEN_FAILED: Code = "regen-failed";
 pub const PACKAGED_MARKER_IN_TREE: Code = "packaged-marker-in-tree";
 pub const RULE_SCOPE_EMPTY: Code = "rule-scope-empty";
 pub const DEBT_OVER_CAPACITY: Code = "debt-over-capacity";

@@ -104,6 +104,10 @@ pub const ALL: &[(&str, &str)] = &[
         "emit: CHANGELOG.md has no marked block for a release of the upgrade! records, or its markers are broken",
     ),
     (
+        REGEN_FAILED,
+        "emit all: a generator or regen_command failed; the files written before it are kept",
+    ),
+    (
         PACKAGED_MARKER_IN_TREE,
         "gate: a source tree holds Cargo.toml.orig, which switches check_crate!() off",
     ),

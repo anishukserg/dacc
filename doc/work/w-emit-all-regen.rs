@@ -10,5 +10,5 @@ dacc_work::work!("w-emit-all-regen",
     },
     taxon: taxon!(Subsystem, Cli),
     radius: BlastRadius::Local,
-    outcome: NonEmptyStr::new("cargo dacc emit all пишет директивы, снимок рабочего пространства, проекции правил, блок CHANGELOG и запускает regen_command, а --check сверяет всё это; после неё cargo dacc status не называет ничего устаревшим."),
+    outcome: NonEmptyStr::new("cargo dacc emit all пишет директивы, снимок рабочего пространства, проекции правил, блок CHANGELOG и запускает regen_command, а --check сверяет всё это, кроме regen_command: чужую команду --check не запускает, потому что она может писать файлы; после неё cargo dacc status не называет ничего устаревшим."),
 );

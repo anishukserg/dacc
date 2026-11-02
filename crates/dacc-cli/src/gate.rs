@@ -150,7 +150,7 @@ pub(crate) mod call_scan;
 mod cargo_steps;
 pub(crate) mod debt_capacity;
 mod export_lock;
-mod freshness;
+pub(crate) mod freshness;
 pub(crate) mod intake;
 mod journal;
 mod journal_bootstrap;

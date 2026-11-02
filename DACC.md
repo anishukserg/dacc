@@ -117,7 +117,7 @@ cargo dacc where --file <path> --format json
 
 For a file that carries `#[doc_anchor]` markup the answer contains: the subsystems named by the documents that reference the place, the owners (the authors of those decisions), the decisions and specifications with their constraints, the invariants, the works related to the place, the gate list, and — directly — whether you are allowed to touch it under your admission. A file without markup gets one line saying so, not an empty success.
 
-The directive is written to `AGENTS.md` by `cargo dacc emit all`. Its freshness is a step of the gate, so it is checked by the pre-commit hook and by CI; `cargo dacc emit all --check` makes the same comparison by hand. A tree without `AGENTS.md` skips the step, and the gate verdict names it as not run. The full CLI contract is `cargo dacc help --format json`.
+The directive is written to `AGENTS.md` by `cargo dacc emit all`, which also regenerates everything else the project generates and runs its `regen_command`. Its freshness is a step of the gate, so it is checked by the pre-commit hook and by CI; `cargo dacc emit all --check` makes the same comparison by hand, for the other generated files as well, and does not run `regen_command`. A tree without `AGENTS.md` skips the step, and the gate verdict names it as not run. The full CLI contract is `cargo dacc help --format json`.
 
 ### For a person opening the project for the first time
 

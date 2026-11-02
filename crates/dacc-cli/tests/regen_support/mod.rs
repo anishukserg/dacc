@@ -42,6 +42,26 @@ pub fn base(repo: &TempRepo) {
     repo.git(&["commit", "-q", "--no-verify", "-m", "база"]);
 }
 
+/// Крейт `probe` с пустой настройкой калитки (команда проекта заменяет cargo
+/// fmt, clippy и тесты, проба и атаки выполняются), планом и хуками; снимок
+/// рабочего пространства свеж и закоммичен.
+pub fn crate_repo(name: &str, config: &str) -> TempRepo {
+    let repo = TempRepo::new(name);
+    for (path, text) in common::minimal_crate_files() {
+        repo.write(path, text);
+    }
+    repo.write("dacc.toml", &format!("gate_command = \"true\"\n{config}"));
+    plan(&repo, true);
+    assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
+    base(&repo);
+    repo
+}
+
+/// Новый член-сценарий: build.rs меняет строку снимка (`build=yes`).
+pub fn make_snapshot_stale(repo: &TempRepo) {
+    repo.write("build.rs", "fn main() {}\n");
+}
+
 /// Коммит `-m <тема> -m <трейлер> [флаги] -- <пути>`.
 pub fn commit(repo: &TempRepo, flags: &[&str], paths: &[&str]) -> Run {
     let mut args = vec!["commit", "-m", SUBJECT, "-m", TRAILER];

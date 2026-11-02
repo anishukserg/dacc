@@ -26,26 +26,6 @@ fn attacks(count: u8) -> String {
         .collect()
 }
 
-/// Крейт `probe` с пустой настройкой калитки (команда проекта заменяет cargo
-/// fmt, clippy и тесты, проба и атаки выполняются), планом и хуками; снимок
-/// рабочего пространства свеж и закоммичен.
-fn crate_repo(name: &str, config: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    for (path, text) in common::minimal_crate_files() {
-        repo.write(path, text);
-    }
-    repo.write("dacc.toml", &format!("gate_command = \"true\"\n{config}"));
-    plan(&repo, true);
-    assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
-    base(&repo);
-    repo
-}
-
-/// Новый член-сценарий: build.rs меняет строку снимка (`build=yes`).
-fn make_snapshot_stale(repo: &TempRepo) {
-    repo.write("build.rs", "fn main() {}\n");
-}
-
 /// (a) Коммит, после которого снимок устарел, проходит без ручного `emit`:
 /// свежий снимок входит в коммит, вывод называет его.
 #[test]
