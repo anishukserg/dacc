@@ -86,6 +86,17 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   the projections and `CHANGELOG.md` with the same functions as the gate steps, names every
   stale file at once with the code of the first, and does not run `regen_command`, because a
   foreign command may write files; the answer says so.
+- **A tool newer than the tree**: the tool works with a tree whose `dacc-work` pin in
+  `Cargo.lock` is older than the tool, of the same major and not below 1.1 (a pin newer than the
+  tool, of another major or below 1.1 is refused with `tool-version-drift`, as before; `commit`, `work done` and every kind of `emit`, `--check` included, check it before they write anything). The
+  generated files of such a tree (`AGENTS.md`, the workspace snapshot, the rule projections, the
+  upgrade-notes blocks) are read by the pinned build, and their form may change between
+  releases, so the tool leaves them alone: `commit` and `work done` do not regenerate them
+  (`regen_command` still runs) and say so in one line, the gate names the steps `directives`,
+  `workspace`, `rules projections` and `changelog` as not run, `status` shows a `generated:`
+  line instead of calling them stale, and `emit` refuses with `generated-by-pin` (`emit
+  --check` answers that it does not judge, with exit code 0). Raise the pin to hand them to the
+  tool again.
 - **The ceiling of an answer**: `show`, `refs`, `find`, `brief`, `where`, `digest` and
   `run` answer with at most 8192 bytes (bytes, not characters: Cyrillic costs two), in text
   and in JSON — for `digest` and `run` the whole outcome, the `log:` line and the verdict

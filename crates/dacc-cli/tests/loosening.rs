@@ -72,6 +72,7 @@ fn base(name: &str) -> TempRepo {
     repo.write("doc/taxonomy.rs", TAXONOMY);
     repo.write("doc/work/w-dec.rs", WORK);
     repo.write("Cargo.lock", &lock("1.0.0"));
+    repo.set_tool_version("1.0.0");
     repo.write("dacc.toml", &floor(47));
     repo.write("dacc.rules", &rules(500, true));
     repo.write("crates/a/dacc.allow", &allow(600));
@@ -398,6 +399,7 @@ fn a_root_commit_loosens_nothing() {
     repo.write("doc/taxonomy.rs", TAXONOMY);
     repo.write("doc/work/w-dec.rs", WORK);
     repo.write("Cargo.lock", &lock("1.0.0"));
+    repo.set_tool_version("1.0.0");
     repo.write("dacc.rules", &rules(500, true));
     repo.write("crates/a/dacc.allow", &allow(600));
     commit_raw(&repo, None);
@@ -416,6 +418,7 @@ fn range_judges_only_commits_pinning_the_rule_version() {
     let before = head(&repo);
 
     repo.write("Cargo.lock", &lock("0.6.0"));
+    repo.set_tool_version("0.6.0");
     repo.write("dacc.toml", &floor(40));
     commit_raw(&repo, None);
     let run = range(&repo, &before);
@@ -423,6 +426,7 @@ fn range_judges_only_commits_pinning_the_rule_version() {
 
     let mid = head(&repo);
     repo.write("Cargo.lock", &lock("1.0.0"));
+    repo.set_tool_version("1.0.0");
     repo.write("dacc.toml", &floor(30));
     commit_raw(&repo, None);
     let run = range(&repo, &mid);

@@ -15,6 +15,28 @@ use std::fs;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Версию фасада `init` берёт из того же источника, что сверка версии (`version::tool_version`),
+/// а не из собственной константы: подмена версии инструмента в отладочной сборке (работа
+/// w-tool-tree-compat) доходит до `dacc = "=…"`. Сверка и `init` не могут разойтись.
+#[test]
+fn init_pins_the_facade_to_the_one_source_of_the_tool_version() {
+    let repo = project("init-tool-source");
+    let run = repo.tool_env(
+        &["init"],
+        &[OFFLINE[0], ("DACC_TEST_TOOL_VERSION", "9.8.7")],
+    );
+    assert_eq!(run.code, 0, "{}", run.output());
+    let manifest = read(&repo, "doc/Cargo.toml");
+    assert!(
+        manifest.contains("[dependencies]\ndacc = \"=9.8.7\"\n"),
+        "{manifest}"
+    );
+    assert!(
+        manifest.contains("[build-dependencies]\ndacc = \"=9.8.7\"\n"),
+        "{manifest}"
+    );
+}
+
 /// Запись и ответ: файлы реестра, корневой манифест, дерево и команда приземления.
 #[test]
 fn init_writes_the_registry_and_names_the_next_command() {

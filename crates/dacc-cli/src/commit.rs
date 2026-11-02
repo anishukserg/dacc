@@ -39,7 +39,7 @@ use crate::code::{self, Code};
 use crate::format::{self, Format};
 use crate::lock::Lock;
 use crate::render::Report;
-use crate::{cause, git, layout, message, next_step, outcome, regen};
+use crate::{cause, git, layout, message, next_step, outcome, regen, version};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
@@ -57,19 +57,28 @@ pub(crate) const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// `cargo dacc commit`.
 pub fn run(args: &[OsString]) -> u8 {
-    run_tailed(args, &String::new)
+    run_with(args, &String::new, true)
 }
 
 /// Коммит с хвостом ответа вызывающей команды: `tail` печатается перед
 /// строкой `next:` и вердиктом, чтобы вердикт остался последней строкой
 /// (ADR-2026-064). Хвост вычисляется после коммита.
+///
+/// Это внутренний коммит `work done`: строку о закреплении (`regen::Derived::announce_pin`)
+/// печатает сама `work done`, а не он.
 pub(crate) fn run_tailed(args: &[OsString], tail: &dyn Fn() -> String) -> u8 {
+    run_with(args, tail, false)
+}
+
+/// Общее тело `run` и `run_tailed`; `announce_pin` — называет ли коммит, что порождённое ведёт
+/// закрепление дерева.
+fn run_with(args: &[OsString], tail: &dyn Fn() -> String, announce_pin: bool) -> u8 {
     let format = format::scan(args);
     let args = match Args::parse(args) {
         Ok(args) => args,
         Err(refusal) => return refusal.print(None, format),
     };
-    match commit(&args) {
+    match commit(&args, announce_pin) {
         Ok((sha, paths)) => {
             let next = next_after(&args, &paths);
             outcome::committed(&sha, &paths, next.as_deref());
@@ -327,10 +336,16 @@ impl Refusal {
     }
 }
 
-fn commit(args: &Args) -> Result<(String, Vec<OsString>), Refusal> {
+fn commit(args: &Args, announce_pin: bool) -> Result<(String, Vec<OsString>), Refusal> {
     let repo = git::Repo::discover(Path::new("."))
         .map_err(|problem| refuse(2, problem.code, problem.reason))?;
     let root = repo.root.as_path();
+    // Сверка версии — до всего, что пишет: перепорождение переписало бы файлы дерева формой
+    // инструмента, который с этим деревом не работает, а отказ калитки оставил бы их испорченными.
+    // `--no-regen` от сверки не освобождает.
+    if let Some(problem) = version::drift(root) {
+        return Err(refuse(2, code::TOOL_VERSION_DRIFT, problem));
+    }
     let output = Output::open(args.log.as_deref())?;
 
     // Явные пути проверяются на вложенные репозитории до всего остального.
@@ -387,11 +402,12 @@ fn commit(args: &Args) -> Result<(String, Vec<OsString>), Refusal> {
 
     // Порождённое порождается само: перепорождение до набора путей, чтобы
     // изменённые генераторами файлы вошли и в набор по умолчанию.
-    let regenerated = if args.no_regen {
-        Vec::new()
+    let derived = if args.no_regen {
+        regen::Derived::none()
     } else {
         regen::regenerate_derived(&repo, &repo.config)
     };
+    let regenerated = derived.changed.clone();
     // Без путей — изменённые и удалённые отслеживаемые файлы (под блокировкой,
     // чтобы набор не менялся между выбором и коммитом).
     let mut paths: Vec<OsString> = if args.paths.is_empty() {
@@ -413,6 +429,9 @@ fn commit(args: &Args) -> Result<(String, Vec<OsString>), Refusal> {
         }
     }
     regen::announce(&regenerated);
+    if announce_pin {
+        derived.announce_pin();
+    }
 
     // Единственный отказ калитки «атак больше точного пола» — ужесточение:
     // пол поднимается в `dacc.toml`, файл входит в коммит, попытка повторяется.

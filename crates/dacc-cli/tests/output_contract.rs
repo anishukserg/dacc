@@ -184,6 +184,8 @@ fn a_hook_refusal_surfaces_the_hook_code() {
         "Cargo.lock",
         "version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"1.0.0\"\n",
     );
+    // Дерево закрепляет dacc-work 1.0.0: инструмент той же версии (ADR-2026-076).
+    repo.set_tool_version("1.0.0");
     repo.write("dacc.toml", "doctest_floor = \"47\"\n");
     repo.executable(
         "hooks/commit-msg",

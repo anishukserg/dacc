@@ -77,6 +77,7 @@ pub const IMPORT_UNATTESTED: Code = "import-unattested";
 pub const IMPORT_NO_COMMIT: Code = "import-no-commit";
 pub const IMPORT_BASIS: Code = "import-basis";
 pub const TOOL_VERSION_DRIFT: Code = "tool-version-drift";
+pub const GENERATED_BY_PIN: Code = "generated-by-pin";
 pub const SLICE_ID: Code = "not-slice-id";
 pub const SLICE_NO_WORKS: Code = "slice-has-no-works";
 pub const SLICE_ALREADY_CLOSED: Code = "slice-already-closed";

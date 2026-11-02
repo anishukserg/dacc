@@ -24,6 +24,8 @@ pub fn base(name: &str, from: &str) -> TempRepo {
     repo.write("doc/taxonomy.rs", TAXONOMY);
     repo.write("doc/work/w-dec.rs", WORK);
     repo.write("Cargo.lock", LOCK);
+    // Дерево закрепляет dacc-work 1.0.0 (версия ввода правил): инструмент той же версии.
+    repo.set_tool_version("1.0.0");
     repo.write("dacc.toml", "doctest_floor = \"47\"\n");
     repo.write("dacc.rules", from);
     repo.write(ALLOW_PATH, &allow(3));

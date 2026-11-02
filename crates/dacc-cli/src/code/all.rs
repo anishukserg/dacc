@@ -184,7 +184,11 @@ pub const ALL: &[(&str, &str)] = &[
     ),
     (
         TOOL_VERSION_DRIFT,
-        "the tool and the tree pin different dacc-work versions",
+        "the tree pins a dacc-work the tool does not work with: newer than the tool, of another major, or below 1.1",
+    ),
+    (
+        GENERATED_BY_PIN,
+        "emit: the generated files follow the pinned version of the tree, which is older than the tool",
     ),
     (JOURNAL_NOT_READ, "work: the journal cannot be read"),
     (JOURNAL_NOT_FOLD, "work: the journal does not fold"),

@@ -137,7 +137,8 @@ impl Args {
 pub(crate) fn done(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, Refusal> {
     let first = Args::parse(flags)?;
     let mut added = Vec::new();
-    let refusal = match attempt(id, flags, trailers, &mut added) {
+    let mut pin_noted = false;
+    let refusal = match attempt(id, flags, trailers, &mut added, &mut pin_noted) {
         Err(refusal) if refusal.code() == code::FULL_TIER_FAILED => refusal,
         other => return other,
     };
@@ -152,7 +153,7 @@ pub(crate) fn done(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
     };
     regen::announce(&[regen::Raised::path()]);
     added.push(regen::Raised::path());
-    let retried = attempt(id, flags, trailers, &mut added);
+    let retried = attempt(id, flags, trailers, &mut added, &mut pin_noted);
     if retried.as_ref().map_or(true, |code| *code != 0) {
         raised.restore();
     }
@@ -167,20 +168,29 @@ fn attempt(
     flags: &[&str],
     trailers: &[String],
     extra: &mut Vec<PathBuf>,
+    pin_noted: &mut bool,
 ) -> Result<u8, Refusal> {
     let mut args = Args::parse(flags)?;
     let context = crate::work::Context::open_for_write()?;
     let repo = &context.repo;
+    // Сверка версии — до перепорождения и калитки: дерево, с которым инструмент не работает,
+    // получает отказ tool-version-drift, а не записанные файлы и отказ полного яруса.
+    crate::work::ensure_no_drift(repo)?;
     let root = repo.root.as_path();
     let number = work_number(id)?;
     let work = context.own_work(id)?;
     let stage = ensure_landable(&context, id, &number, &work)?;
-    let regenerated = if args.no_regen {
-        Vec::new()
+    let derived = if args.no_regen {
+        regen::Derived::none()
     } else {
         regen::regenerate_derived(repo, &repo.config)
     };
+    let regenerated = derived.changed.clone();
     regen::announce(&regenerated);
+    // Строка о закреплении — один раз за команду, хотя попытка может повториться.
+    if !std::mem::replace(pin_noted, true) {
+        derived.announce_pin();
+    }
     let text = with_trailers(&args.text()?, id, trailers)?;
     let mut paths = content_paths(&context, id, &args.paths)?;
     regen::include(&mut paths, &regenerated);

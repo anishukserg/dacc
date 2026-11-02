@@ -112,6 +112,8 @@ fn an_old_projection_that_does_not_parse_is_never_stricter_so_its_rewrite_needs_
     repo.write("doc/taxonomy.rs", TAXONOMY);
     repo.write("doc/work/w-dec.rs", WORK);
     repo.write("Cargo.lock", LOCK);
+    // Дерево закрепляет dacc-work 1.0.0: инструмент той же версии (ADR-2026-076).
+    repo.set_tool_version("1.0.0");
     repo.write("dacc.toml", "doctest_floor = \"47\"\n");
     repo.write("dacc.rules", &rules("a || b"));
     repo.write(ALLOW_PATH, HEADER);

@@ -66,6 +66,8 @@ pub struct TempRepo {
     pub root: PathBuf,
     /// Профиль допуска детей по умолчанию; `None` — переменная снята.
     executor: Mutex<Option<String>>,
+    /// Версия инструмента детей (`DACC_TEST_TOOL_VERSION`); `None` — версия пакета.
+    tool_version: Mutex<Option<String>>,
 }
 
 impl TempRepo {
@@ -100,6 +102,7 @@ impl TempRepo {
             case,
             root,
             executor: Mutex::new(None),
+            tool_version: Mutex::new(None),
         };
         repo.git(&["init", "-q"]);
         repo.git(&["config", "user.name", "selftest"]);
@@ -114,11 +117,22 @@ impl TempRepo {
         *self.executor.lock().expect("замок профиля") = Some(profile.to_owned());
     }
 
+    /// Версия инструмента для всех следующих детей (`DACC_TEST_TOOL_VERSION`, только отладочная
+    /// сборка): сценарий, чьё дерево закрепляет `dacc-work` версии `version`, зовёт инструмент
+    /// этой же версии, и сверка версии (ADR-2026-076) сходится. Окружение самого теста не меняется.
+    pub fn set_tool_version(&self, version: &str) {
+        *self.tool_version.lock().expect("замок версии") = Some(version.to_owned());
+    }
+
     /// Ребёнок репозитория: чистое окружение и профиль по умолчанию.
     fn command(&self, program: &str) -> Command {
         let mut command = clean(program);
         if let Some(profile) = self.executor.lock().expect("замок профиля").as_deref() {
             command.env("DACC_EXECUTOR", profile);
+        }
+        if let Some(version) = self.tool_version.lock().expect("замок версии").as_deref()
+        {
+            command.env("DACC_TEST_TOOL_VERSION", version);
         }
         command
     }
@@ -335,9 +349,12 @@ pub fn clean(program: &str) -> Command {
             command.env_remove(key);
         }
     }
+    // Версию инструмента подменяет только тест, который это объявил (`tool_env`): окружение
+    // разработчика не должно менять сверку версии во всех сценариях.
     command
         .env_remove("DACC_EXECUTOR")
         .env_remove("DACC_COMMIT_TIER")
+        .env_remove("DACC_TEST_TOOL_VERSION")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_SYSTEM", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1");

@@ -194,12 +194,14 @@ fn landing_needs(root: &Path, manifest: &str) -> Vec<String> {
 fn init(args: &Args) -> Result<(), Refusal> {
     let root = checks::tree_root()?;
     let facts = checks::preflight(&root, &args.doc)?;
+    // Версия фасада — версия инструмента из единственного источника (`version::tool_version`).
+    let tool = crate::version::tool_version();
     let input = Inputs {
         doc: &args.doc,
         author: &facts.author,
         date: today(),
         head: &facts.head,
-        version: env!("CARGO_PKG_VERSION"),
+        version: &tool,
     };
     let writes = contents(&args.doc, &input);
     let mut done = summary(&root, &args.doc, &facts, &writes, args.dry_run);

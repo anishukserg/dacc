@@ -25,6 +25,8 @@ fn base(name: &str, capacity: Option<usize>) -> TempRepo {
     repo.write("doc/taxonomy.rs", TAXONOMY);
     repo.write("doc/work/w-dec.rs", WORK);
     repo.write("Cargo.lock", LOCK);
+    // Дерево закрепляет dacc-work 1.0.0: инструмент той же версии (ADR-2026-076).
+    repo.set_tool_version("1.0.0");
     repo.write("dacc.toml", &toml(capacity));
     repo.executable(
         "hooks/commit-msg",

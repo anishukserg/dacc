@@ -21,6 +21,14 @@
 //! случая; повтор платит вторым прогоном калитки только там, где пол и правда
 //! поднимается.
 //!
+//! Исключение — дерево, чьё закрепление `dacc-work` старше инструмента (ADR-2026-076,
+//! работа w-tool-tree-compat). Порождённые файлы такого дерева читает закреплённая
+//! сборка, а их форма менялась между выпусками, поэтому генераторы DACC здесь не
+//! пишут ничего: ни директивы, ни снимок, ни проекции, ни блоки `CHANGELOG.md`.
+//! `regen_command` проекта запускается как обычно — это его команда. Ответ
+//! называет пропуск одной строкой один раз за команду ([`Derived::announce_pin`]):
+//! печатает её тот, кто отвечает за команду.
+//!
 //! Отказ от всего этого — флаг `--no-regen`: прежний отказ калитки с
 //! исправлением. Вызывающий передаёт его явно (`work done` — внутреннему
 //! коммиту аргументом), глобального состояния нет.
@@ -32,7 +40,7 @@
 //! — та же [`regenerate`] без отказа.
 
 use crate::config::Config;
-use crate::{changelog_emit, format, git, hint, layout, outcome, rules_emit, workspace};
+use crate::{changelog_emit, format, git, hint, layout, outcome, rules_emit, version, workspace};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
@@ -68,13 +76,15 @@ pub(crate) struct Failed {
 
 /// Исход перепорождения: изменённые пути от корня репозитория, число файлов
 /// DACC, что уже были свежи (файлы `regen_command` не в счёте: о них известно
-/// лишь, что она тронула), строки о том, чего проект не завёл, и сбои шагов.
+/// лишь, что она тронула), строки о том, чего проект не завёл, сбои шагов и
+/// закрепление, если оно старше инструмента и генераторы DACC не запускались.
 #[derive(Default)]
 pub(crate) struct Regeneration {
     pub(crate) changed: Vec<PathBuf>,
     pub(crate) unchanged: usize,
     pub(crate) absent: Vec<String>,
     pub(crate) failed: Vec<Failed>,
+    pub(crate) pinned: Option<version::Pinned>,
 }
 
 impl Regeneration {
@@ -86,32 +96,75 @@ impl Regeneration {
     }
 }
 
+/// Перепорождённое `commit` и `work done`: изменённые пути и закрепление дерева, если оно
+/// старше инструмента.
+pub(crate) struct Derived {
+    pub(crate) changed: Vec<PathBuf>,
+    pinned: Option<version::Pinned>,
+}
+
+impl Derived {
+    /// Ничего не перепорождалось: `--no-regen`.
+    pub(crate) fn none() -> Derived {
+        Derived {
+            changed: Vec::new(),
+            pinned: None,
+        }
+    }
+
+    /// Одна строка о том, что порождённые файлы ведёт версия закрепления. Печатает её тот, кто
+    /// отвечает за команду: `commit` в своей внешней функции, `work done` в `done` (попытка
+    /// повторяется, строка нужна один раз). Внутренний `commit::run_tailed` не печатает.
+    pub(crate) fn announce_pin(&self) {
+        let Some(pinned) = &self.pinned else {
+            return;
+        };
+        let args: Vec<OsString> = std::env::args_os().collect();
+        if format::scan(&args) != format::Format::Json {
+            println!(
+                "not regenerated: the generated files {}; raise the pin to hand them to the tool",
+                pinned.follows()
+            );
+        }
+    }
+}
+
 /// Перепорождает порождённые файлы проекта и возвращает изменённые пути от
 /// корня репозитория. Не создаёт файлов, которых проект не завёл; сбой
 /// генератора не отказ: файл остаётся как был, и судит калитка.
-pub(crate) fn regenerate_derived(repo: &git::Repo, config: &Config) -> Vec<PathBuf> {
+pub(crate) fn regenerate_derived(repo: &git::Repo, config: &Config) -> Derived {
     let done = regenerate(repo, config, Directives::IfPresent);
     // О сбое генератора молчим, судит калитка; о команде проекта говорили всегда.
     for failure in done.failed.iter().filter(|f| f.step == REGEN_COMMAND) {
         eprintln!("{} {}", failure.step, failure.reason);
     }
-    done.changed
+    Derived {
+        changed: done.changed,
+        pinned: done.pinned,
+    }
 }
 
 /// Перепорождает те же файлы и ничего не скрывает: сбои шагов названы в
-/// исходе, а шаги после сбойного всё равно идут — сделанное остаётся.
+/// исходе, а шаги после сбойного всё равно идут — сделанное остаётся. Дерево
+/// старше инструмента: генераторы DACC не запускаются (порождённое ведёт версия
+/// закрепления), `regen_command` проекта запускается как обычно.
 pub(crate) fn regenerate(
     repo: &git::Repo,
     config: &Config,
     directives: Directives,
 ) -> Regeneration {
     let root = repo.root.as_path();
-    let mut done = Regeneration::default();
-    // Порядок: проекции правил читают снимок рабочего пространства.
-    workspace_snapshot(root, config, &mut done);
-    rule_projections(root, config, &mut done);
-    directive_file(root, config, directives, &mut done);
-    changelog(root, config, &mut done);
+    let mut done = Regeneration {
+        pinned: version::older_tree(root),
+        ..Regeneration::default()
+    };
+    if done.pinned.is_none() {
+        // Порядок: проекции правил читают снимок рабочего пространства.
+        workspace_snapshot(root, config, &mut done);
+        rule_projections(root, config, &mut done);
+        directive_file(root, config, directives, &mut done);
+        changelog(root, config, &mut done);
+    }
     project_files(root, config, &mut done);
     done.changed.sort();
     done.changed.dedup();

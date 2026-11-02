@@ -13,6 +13,17 @@
 //! файла теми же функциями, что шаги калитки, называет все устаревшие разом и
 //! ничего не пишет; `regen_command` он не запускает — чужая команда может писать
 //! файлы, — и ответ говорит об этом.
+//!
+//! Дерево, чьё закрепление `dacc-work` старше инструмента (ADR-2026-076, работа
+//! w-tool-tree-compat), порождённое ведёт версия закрепления: его читает закреплённая
+//! сборка, а форма менялась между выпусками. `emit` всех видов без `--check` отказывает
+//! кодом `generated-by-pin` с советом поднять закрепление и ничего не пишет; `--check`
+//! отвечает, что не судит, кодом успеха ([`led_by_pin`]).
+//!
+//! Сверка версии идёт раньше всего, и для `--check` тоже: дерево новее инструмента, другого
+//! major или ниже порога совместимости получает отказ `tool-version-drift`, а не записанные
+//! файлы (иначе инструмент, не работающий с деревом, переписал бы его порождённое своей
+//! формой раньше, чем отказала бы калитка).
 
 use super::scan_args;
 use crate::code;
@@ -23,6 +34,7 @@ use crate::gate::freshness::{
 };
 use crate::gate::Fail;
 use crate::regen::{self, Directives, Failed};
+use crate::version;
 use crate::work::{refused, usage, Context, Refusal};
 use std::ffi::OsString;
 use std::fs;
@@ -34,15 +46,26 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     if scan.status.is_some() || scan.file.is_some() {
         return Err(usage(code::USAGE, FORM));
     }
-    match scan.position.as_deref() {
-        Some("all") => {}
-        Some("workspace") => return workspace(scan.check),
-        Some("rules") => return crate::rules_emit::run(scan.check),
-        Some("changelog") => return crate::changelog_emit::run(scan.check),
+    let text = scan.format != Format::Json;
+    let kind = match scan.position.as_deref() {
+        Some(kind @ ("all" | "workspace" | "rules" | "changelog")) => kind,
         _ => return Err(usage(code::USAGE, FORM)),
+    };
+    // Сверка версии — раньше всего, что пишет и что судит, и для `--check` тоже: дерево, с которым
+    // инструмент не работает, не получает ни записанных файлов, ни ответа «свежо».
+    if let Ok(repo) = crate::git::Repo::discover(Path::new(".")) {
+        crate::work::ensure_no_drift(&repo)?;
+        if let Some(answer) = led_by_pin(&repo, kind, scan.check, text) {
+            return answer;
+        }
+    }
+    match kind {
+        "workspace" => return workspace(scan.check),
+        "rules" => return crate::rules_emit::run(scan.check),
+        "changelog" => return crate::changelog_emit::run(scan.check),
+        _ => {}
     }
     let context = Context::open()?;
-    let text = scan.format != Format::Json;
     if scan.check {
         return check_all(&context.repo.root, &context.repo.config, text);
     }
@@ -63,6 +86,28 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         }
     }
     Ok(0)
+}
+
+/// Ответ `emit <вид>` на дерево старше инструмента: без `--check` — отказ `generated-by-pin`,
+/// с `--check` — «не сужу» и успех; `None` — дерево не такое.
+fn led_by_pin(
+    repo: &crate::git::Repo,
+    kind: &str,
+    check: bool,
+    text: bool,
+) -> Option<Result<u8, Refusal>> {
+    let pinned = version::older_tree(&repo.root)?;
+    let follows = pinned.follows();
+    if check {
+        if text {
+            println!("emit {kind} --check: not judged: the generated files {follows}");
+        }
+        return Some(Ok(0));
+    }
+    Some(Err(refused(
+        code::GENERATED_BY_PIN,
+        format!("emit {kind}: the generated files {follows}; the tool writes none of them"),
+    )))
 }
 
 /// Причина отказа: каждый сбойный шаг с его причиной в одну строку.

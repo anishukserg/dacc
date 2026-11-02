@@ -4,19 +4,25 @@
 //! следующая команда. Команда только читает и не дублирует проверки: свежесть
 //! берётся у `emit`, правила — у калитки, грязный журнал — у транзакции
 //! журнала, захваты — у `claims`, снимки — у `review_snapshot`.
+//!
+//! У дерева, чьё закрепление старше инструмента (ADR-2026-076, работа
+//! w-tool-tree-compat), порождённые файлы ведёт версия закрепления: команда не
+//! называет их устаревшими и не советует `emit`, а строкой `generated:` говорит,
+//! чьё над ними слово, и называет обе версии.
 
 mod intake;
 mod review;
+mod stale;
 
 use super::form::{json_string, STATE_LIMIT};
 use super::{limitation, records, scan_args};
 use crate::format::Format;
 use crate::work::{usage, Context, Refusal};
 use crate::work_context::Record;
-use crate::{changelog_emit, claims, code, journal_tx, rules_emit, workspace};
+use crate::{claims, code};
 use dacc_journal::Stage;
+use stale::stale;
 use std::ffi::OsString;
-use std::fs;
 
 const FORM: &str = "status [--format json]";
 
@@ -67,13 +73,6 @@ fn whole(text: &str, pairs: &[(&str, &str)]) -> Item {
     }
 }
 
-/// Устаревшее: элементы и команды исправления по приоритету.
-struct Stale {
-    items: Vec<Item>,
-    generated: Option<String>,
-    journal: Option<String>,
-}
-
 /// Правила: элементы по членам и пояснение, когда показывать нечего.
 struct Rules {
     items: Vec<Item>,
@@ -81,93 +80,6 @@ struct Rules {
     checked: bool,
     members: usize,
     violations: usize,
-}
-
-fn stale_item(what: &str, problem: &str, fix: &str) -> Item {
-    item(
-        format!("{what} {problem}: {fix}"),
-        &[("what", what), ("problem", problem), ("fix", fix)],
-    )
-}
-
-/// Порождённые файлы и грязный журнал. Файла нет — у проверки нет предмета,
-/// как у шага калитки.
-fn stale(context: &Context) -> Stale {
-    let repo = &context.repo;
-    let mut out = Stale {
-        items: Vec::new(),
-        generated: None,
-        journal: None,
-    };
-    let mut generated = |what: &str, problem: &str, fix: &str| {
-        out.items.push(stale_item(what, problem, fix));
-        out.generated.get_or_insert_with(|| fix.to_owned());
-    };
-    let agents = repo.root.join("AGENTS.md");
-    if agents.is_file()
-        && fs::read_to_string(&agents).unwrap_or_default() != super::directives(&repo.config)
-    {
-        generated("AGENTS.md", "is stale", "cargo dacc emit all");
-    }
-    let snapshot = workspace::path(&repo.root, &repo.config);
-    let shown = format!("{}/{}", repo.config.doc, workspace::FILE);
-    if snapshot.is_file() {
-        match workspace::render(&repo.root) {
-            Err(problem) => generated(
-                &shown,
-                &format!("cannot be checked ({problem})"),
-                "cargo dacc emit workspace",
-            ),
-            Ok(fresh) if fs::read_to_string(&snapshot).unwrap_or_default() != fresh => {
-                generated(&shown, "is stale", "cargo dacc emit workspace");
-            }
-            Ok(_) => {}
-        }
-    }
-    let has_records = fs::read_dir(repo.root.join(&repo.config.doc).join("rule"))
-        .is_ok_and(|mut entries| entries.next().is_some());
-    if repo.root.join(rules_emit::RULES_FILE).is_file() || has_records {
-        match rules_emit::render(&repo.root, &repo.config) {
-            Err((_, problem)) => generated(
-                "rule projections",
-                &format!("cannot be checked ({problem})"),
-                "cargo dacc emit rules",
-            ),
-            Ok(fresh) => {
-                let paths = rules_emit::stale(&repo.root, &fresh);
-                if !paths.is_empty() {
-                    let names = match paths.len() {
-                        1..=2 => paths.join(", "),
-                        n => format!("{}, {} and {} more", paths[0], paths[1], n - 2),
-                    };
-                    generated(&names, "are stale", "cargo dacc emit rules");
-                }
-            }
-        }
-    }
-    match changelog_emit::fresh(&repo.root, &repo.config) {
-        Ok(Some(notes)) if notes.stale() => {
-            generated(
-                changelog_emit::FILE,
-                "is stale",
-                "cargo dacc emit changelog",
-            );
-        }
-        Err((_, problem)) => generated(
-            changelog_emit::FILE,
-            &format!("cannot be checked ({problem})"),
-            "cargo dacc emit changelog",
-        ),
-        _ => {}
-    }
-    if journal_tx::dirty_problem(repo).is_some() {
-        let file = repo.config.journal_file();
-        let fix = format!("git checkout -- {file}");
-        out.items
-            .push(stale_item(&file, "has uncommitted changes", &fix));
-        out.journal = Some(fix);
-    }
-    out
 }
 
 /// Работы плана; проект без каталога работ их не имеет — это не отказ.
@@ -446,8 +358,16 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     ];
     if scan.format == Format::Json {
         let more = |all: usize, n: usize| all - n;
+        // Ключ только у дерева старше инструмента: ответ прочих деревьев не меняется ни на байт.
+        let pinned = stale.pinned.as_ref().map_or_else(String::new, |pinned| {
+            format!(
+                "\"generated\": {{\"led_by\": \"pin\", \"pin\": {}, \"tool\": {}}}, ",
+                json_string(&pinned.tree),
+                json_string(&pinned.tool)
+            )
+        });
         println!(
-            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"debt\": {}, \"accepted_limitations\": {accepted}, \"intakes\": {}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {}, \"intakes\": {}, \"slices_ready\": {}}}, \"next\": {}, \"items\": {total}, \"verdict\": {}}}",
+            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"debt\": {}, \"accepted_limitations\": {accepted}, \"intakes\": {}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {}, \"intakes\": {}, \"slices_ready\": {}}}, {pinned}\"next\": {}, \"items\": {total}, \"verdict\": {}}}",
             json_list(&flight, shown[0]),
             json_list(&reviews, shown[1]),
             json_list(&stale.items, shown[2]),
@@ -489,6 +409,13 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     // Строка только при принятых ограничениях: чистое дерево не шумит.
     if accepted > 0 {
         out.push_str(&limitation::status_line(accepted));
+    }
+    // Строка только у дерева старше инструмента: порождённое ведёт версия закрепления.
+    if let Some(pinned) = &stale.pinned {
+        out.push_str(&format!(
+            "generated: the generated files {}: not checked, not regenerated; raise the pin to hand them to the tool\n",
+            pinned.follows()
+        ));
     }
     out.push_str(&format!("next: {next}\n{verdict}\n"));
     print!("{out}");

@@ -6,10 +6,16 @@
 //! [`changelog_fresh`]) и собирает отказы всех четырёх. Нет файла — у шага нет
 //! предмета: он называется невыполненным, чтобы проект, не заводивший файл, не
 //! отказывал калитке.
+//!
+//! Так же называется невыполненным шаг дерева, закрепление которого старше
+//! инструмента (ADR-2026-076, работа w-tool-tree-compat): порождённые файлы такого
+//! дерева читает закреплённая сборка, их форма могла измениться, и вывод генератора
+//! инструмента новее — не мера их свежести. Причина названа в строке шага. Это не
+//! ослабление: когда закрепление поднято, шаги судят снова.
 
 use super::{Fail, Gate};
 use crate::config::Config;
-use crate::{changelog_emit, code, rules_emit};
+use crate::{changelog_emit, code, rules_emit, version};
 use std::fs;
 use std::path::Path;
 
@@ -20,10 +26,23 @@ pub(crate) enum Freshness {
     NoSubject(String),
 }
 
+/// Шаг без предмета, если порождённые файлы `tree` ведёт версия закрепления (дерево старше
+/// инструмента); строка называет шаг, обе версии и то, что шаг не запускался.
+fn led_by_pin(tree: &Path, step: &str) -> Option<Freshness> {
+    let pinned = version::older_tree(tree)?;
+    Some(Freshness::NoSubject(format!(
+        "{step}: the generated files {} — step not run",
+        pinned.follows()
+    )))
+}
+
 /// Шаг 5: снимок рабочего пространства совпадает со свежим порождением `emit workspace`
 /// (решение 56). Порождение — `cargo metadata` без сети из самого дерева; его сбой — отказ, а не
 /// пропуск. Общая часть шага калитки и `cargo dacc rules`.
 pub(crate) fn workspace_fresh(tree: &Path, config: &Config) -> Result<Freshness, Fail> {
+    if let Some(led) = led_by_pin(tree, "workspace") {
+        return Ok(led);
+    }
     let path = crate::workspace::path(tree, config);
     let shown = format!("{}/{}", config.doc, crate::workspace::FILE);
     if !path.is_file() {
@@ -54,6 +73,9 @@ const PROJECTIONS: &str = "rules projections";
 /// нет предмета; записи без проекции — устаревшие проекции. Общая часть шага калитки и
 /// `cargo dacc rules`.
 pub(crate) fn projections_fresh(tree: &Path, config: &Config) -> Result<Freshness, Fail> {
+    if let Some(led) = led_by_pin(tree, PROJECTIONS) {
+        return Ok(led);
+    }
     let has_file = tree.join(rules_emit::RULES_FILE).is_file();
     let has_records = fs::read_dir(tree.join(&config.doc).join("rule"))
         .is_ok_and(|mut records| records.next().is_some());
@@ -83,6 +105,9 @@ pub(crate) fn projections_fresh(tree: &Path, config: &Config) -> Result<Freshnes
 /// настройку проверяемого дерева. Нет файла — у шага нет предмета. Общая часть шага калитки
 /// и `emit all --check`.
 pub(crate) fn directives_fresh(tree: &Path, config: &Config) -> Result<Freshness, Fail> {
+    if let Some(led) = led_by_pin(tree, "directives") {
+        return Ok(led);
+    }
     let path = tree.join("AGENTS.md");
     if !path.is_file() {
         return Ok(Freshness::NoSubject(
@@ -109,6 +134,9 @@ const CHANGELOG: &str = "changelog";
 /// кодом `changelog-block`. Нет файла или меток — у шага нет предмета. Общая часть шага калитки
 /// и `emit all --check`.
 pub(crate) fn changelog_fresh(tree: &Path, config: &Config) -> Result<Freshness, Fail> {
+    if let Some(led) = led_by_pin(tree, CHANGELOG) {
+        return Ok(led);
+    }
     let step = |text: String| format!("{CHANGELOG}: {text}");
     let notes = changelog_emit::fresh(tree, config).map_err(|(refusal, text)| Fail {
         step: step(text),
