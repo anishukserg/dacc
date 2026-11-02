@@ -6,15 +6,29 @@ never disagree.
 
 - **`Measure`** — what a rule measures: production lines per file, `mod.rs` files,
   part files, inline test modules, `pub mod` count, and a forbidden token pattern
-  (`ForbiddenPattern { pattern, scope, production_only }`: matched on lexer tokens outside
-  comments and strings, in files selected by path globs, with known debt as a count per
+  (`ForbiddenPattern { pattern, scope, production_only }`: matched on lexer tokens, never in
+  comments and, outside an atom, never in strings, in files selected by path globs, with known debt as a count per
   file; the pattern is one or more alternatives separated by `|`, so `.unwrap( | .expect(`
   is two alternatives; there are no groups, a bare `|` always separates, an empty or a
   repeated alternative is refused, the longest alternative wins at a position and
   occurrences never overlap; the code sign `|` is written `\|`, in a `rule!` record as a raw
   string, `pattern: r"a \|\| b"`, which looks for the code `a || b`; the ratchet charges for
   a dropped alternative and for an added one that contains an old one or overlaps it with
-  its end and start), and a marker near a pattern (`MarkerNear { pattern, marker, window,
+  its end and start; a string in quotes inside the pattern is an atom that matches the value
+  of a string literal, plain or raw, and a literal outside an atom matches nothing: `"text"`
+  is the exact value, `"text"*` a value starting with the text (the star right after the
+  closing quote), `i"text"` ignores the case of ASCII letters (the `i` right before the
+  opening quote), `i"text"*` both; `r"text"` and `r#"text"#` are the same atom, `"a|b"` is
+  one atom and not two alternatives, with a space it is something else (`"a" *` is an atom
+  and the code sign `*`, `i "a"` an identifier and an atom); the value is compared after the
+  escapes are expanded as the compiler sees them, on both sides, so `"a\tb"` equals a string
+  with a real tab and `r"a\tb"` does not; byte strings, C strings, characters and numbers
+  have no value and are still refused in a pattern; an atom compares with the whole value or
+  with its start, there is no search inside a string; in a `rule!` record the quotes are
+  written in a raw string, `pattern: r#"( "ANGARABASE_"* | , "ANGARABASE_"*"#`, which looks
+  for a call argument that is a literal starting with `ANGARABASE_`; the ratchet lets a
+  prefix replace the exact value and a case-insensitive atom replace a case-sensitive one,
+  and charges for the reverse), and a marker near a pattern (`MarkerNear { pattern, marker, window,
   scope, production_only }`: every occurrence of the pattern needs a comment holding the
   marker text within `window` lines before or after it; a marker in a string or an
   attribute does not count; known debt is the count of unmarked occurrences per file), and

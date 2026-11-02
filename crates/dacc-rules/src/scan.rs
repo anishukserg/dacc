@@ -310,7 +310,13 @@ impl Scan<'_, '_> {
             {
                 j += 1;
             } else if self.ident(j, "extern")
-                && matches!(self.t.get(j + 1), Some(Token { tok: Tok::Lit, .. }))
+                && matches!(
+                    self.t.get(j + 1),
+                    Some(Token {
+                        tok: Tok::Lit | Tok::Str(_),
+                        ..
+                    })
+                )
                 && !self.punct(j + 2, '{')
             {
                 j += 2;

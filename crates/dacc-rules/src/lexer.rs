@@ -1,23 +1,34 @@
 //! Собственный лексер по тексту: ровно столько Rust, сколько нужно, чтобы не путать код со
-//! строками и комментариями. Литералы и комментарии не дают токенов с содержимым; комментарии
-//! лексер отдаёт отдельным списком [`Comment`] (мера `MarkerNear` ищет в них пометку); ошибка
-//! (незакрытая строка или комментарий) — отказ, а не догадка.
+//! строками и комментариями. Обычная и сырая строка дают токен с телом (значение раскрывает
+//! `literal.rs`, решение 70); остальные литералы (байтовые и C-строки, символы, числа) и комментарии
+//! токенов с содержимым не дают; комментарии лексер отдаёт отдельным списком [`Comment`] (мера
+//! `MarkerNear` ищет в них пометку); ошибка (незакрытая строка или комментарий) — отказ, а не
+//! догадка. Токен несёт смещения в байтах: по ним видно, что два токена идут вплотную.
 
-/// Токен: идентификатор (в том числе сырой `r#x`), знак, литерал целиком или время жизни.
+use crate::literal::Str;
+
+/// Токен: идентификатор (в том числе сырой `r#x`), знак, строка (обычная или сырая) с содержимым,
+/// другой литерал целиком или время жизни.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tok<'a> {
     Ident(&'a str),
     Punct(char),
+    /// Обычная или сырая строка: единственный литерал, у которого есть значение (решение 70).
+    Str(Str<'a>),
+    /// Литерал без содержимого: число, символ, байтовая и C-строка.
     Lit,
     Lifetime,
 }
 
-/// Токен и строки (с 1), на которых он начинается и кончается.
+/// Токен, строки (с 1), на которых он начинается и кончается, и его смещения в тексте в байтах
+/// (`start` включительно, `stop` исключительно): по ним видно, что два токена идут вплотную.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Token<'a> {
     pub tok: Tok<'a>,
     pub line: usize,
     pub end: usize,
+    pub start: usize,
+    pub stop: usize,
 }
 
 /// Комментарий: строчный `//`, `///`, `//!` или блочный `/* */`, `/** */`, `/*! */` (вложенный
@@ -37,22 +48,21 @@ struct Lexer<'a> {
     text: &'a str,
     b: &'a [u8],
     i: usize,
+    /// Смещение, с которого начался разбираемый сейчас токен.
+    from: usize,
     line: usize,
     out: Vec<Token<'a>>,
     comments: Vec<Comment<'a>>,
 }
 
-/// Разбор текста в токены. Ошибка — незакрытая строка, символ или блочный комментарий.
-pub(crate) fn tokenize(text: &str) -> Result<Vec<Token<'_>>, String> {
-    lex(text).map(|(toks, _)| toks)
-}
-
-/// Разбор текста в токены и комментарии, в порядке следования. Ошибки те же, что у [`tokenize`].
+/// Разбор текста в токены и комментарии, в порядке следования. Ошибка — незакрытая строка, символ
+/// или блочный комментарий.
 pub(crate) fn lex(text: &str) -> Result<(Vec<Token<'_>>, Vec<Comment<'_>>), String> {
     let mut lx = Lexer {
         text,
         b: text.as_bytes(),
         i: 0,
+        from: 0,
         line: 1,
         out: Vec::new(),
         comments: Vec::new(),
@@ -86,6 +96,8 @@ impl<'a> Lexer<'a> {
             tok,
             line,
             end: self.line,
+            start: self.from,
+            stop: self.i,
         });
     }
 
@@ -104,6 +116,7 @@ impl<'a> Lexer<'a> {
     fn step(&mut self) -> Result<(), String> {
         let c = self.b[self.i];
         let line = self.line;
+        self.from = self.i;
         match c {
             b'\n' => {
                 self.line += 1;
@@ -123,8 +136,10 @@ impl<'a> Lexer<'a> {
             b'/' if self.at(1) == b'*' => self.block_comment()?,
             b'"' => {
                 self.i += 1;
+                let body = self.i;
                 self.cooked_string(line)?;
-                self.push(Tok::Lit, line);
+                let text = self.text;
+                self.push(Tok::Str(Str::new(&text[body..self.i - 1], false)), line);
             }
             b'\'' => self.quote(line),
             c if c.is_ascii_digit() => {
@@ -196,13 +211,16 @@ impl<'a> Lexer<'a> {
         Err(format!("line {start}: unterminated string literal"))
     }
 
-    /// Сырая строка: `self.i` стоит на первой `#` или на `"`; `hashes` решёток.
-    fn raw_string(&mut self, hashes: usize, start: usize) -> Result<(), String> {
+    /// Сырая строка: `self.i` стоит на первой `#` или на `"`; `hashes` решёток. Возвращает тело строки.
+    fn raw_string(&mut self, hashes: usize, start: usize) -> Result<&'a str, String> {
         self.i += hashes + 1;
+        let body = self.i;
         while self.i < self.b.len() {
             if self.b[self.i] == b'"' && (1..=hashes).all(|k| self.at(k) == b'#') {
+                let text = self.text;
+                let tail = self.i;
                 self.i += hashes + 1;
-                return Ok(());
+                return Ok(&text[body..tail]);
             }
             if self.b[self.i] == b'\n' {
                 self.line += 1;
@@ -274,8 +292,16 @@ impl<'a> Lexer<'a> {
             "r" | "br" | "cr" => {
                 let hashes = (0..).take_while(|&k| self.at(k) == b'#').count();
                 if self.at(hashes) == b'"' {
-                    self.raw_string(hashes, line)?;
-                    self.push(Tok::Lit, line);
+                    let body = self.raw_string(hashes, line)?;
+                    // Только `r"…"` — строка со значением; `br"…"` и `cr"…"` — байтовая и C-строка.
+                    self.push(
+                        if word == "r" {
+                            Tok::Str(Str::new(body, true))
+                        } else {
+                            Tok::Lit
+                        },
+                        line,
+                    );
                 } else if word == "r" && hashes == 1 && is_ident_start(self.at(1)) {
                     // Сырой идентификатор `r#type`: остаётся одним токеном с префиксом.
                     self.i += 1;

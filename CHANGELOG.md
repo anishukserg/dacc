@@ -1128,6 +1128,75 @@ around the block is yours.
   dacc_scan::rules::ScannedRule { .. } (dacc_scan::rules::ScannedPin is the new
   element), and note that dacc_rules::check_crate treats the dacc.allow entries
   of a PatternInventory rule as pins and not as known debt
+- `a pattern of ForbiddenPattern, MarkerNear and PatternInventory takes a string
+  in quotes as an atom that matches the value of a string literal: exact,
+  "text"* by its start, i"text" without regard to ASCII case`: to match the
+  value of a string literal write the string in quotes inside the pattern of
+  ForbiddenPattern, MarkerNear or PatternInventory, as one element of a variant
+  beside identifiers and signs: "text" is the exact value, "text"* a value that
+  starts with the text (the star right after the closing quote), i"text" ignores
+  the case of ASCII letters (the i right before the opening quote), i"text"*
+  both; r"text" and r#"text"# are the same atom with the same value; a space
+  changes the meaning, "a" * is an atom and the code sign *, i "a" an identifier
+  i and an atom; | inside an atom is part of the value, "a|b" is one atom and
+  "a" | "b" two alternatives; the value is the expanded one, as the compiler
+  sees it (\n \r \t \\ \0 \" \' \xNN up to 7F, \u{...}, and the line
+  continuation: a backslash and a line end skip the blanks after it), on both
+  sides, so "a\tb" equals a file string with a real tab and r"a\tb" does not,
+  and a file string with a wrong escape matches nothing and does not stop the
+  scan of the file; case is folded for ASCII letters only, so i"é" does not
+  match "É"; byte strings and C strings (b"a", br"a", c"a"), characters, numbers
+  and lifetimes have no value in the file and are still refused in a pattern, a
+  literal outside an atom still matches nothing (foo ( ) does not find foo("x"),
+  foo ( "x" ) does); refused with the reason named: another identifier right
+  before a quote (x"a", ir"a": only i may stand there, a raw atom takes the star
+  suffix and nothing else), a wrong escape in an atom, the empty prefix ""* (it
+  catches every string) and i"" and i""* (no different from ""; the exact "" is
+  allowed), and a repeated alternative written two ways ("a" | r"a"); a comment
+  in a pattern is now found by the lexer and not by the substring // or /*, so
+  "http://x" is an atom and a // b is still refused; an attribute of
+  RequiredAttr takes no atoms, a string there is refused with the old text; in a
+  rule! record write the quotes in a raw string, pattern: r#"( "ANGARABASE_"* |
+  , "ANGARABASE_"*"#, which finds a call argument that is a literal starting
+  with ANGARABASE_ (or an ordinary string, "( \"ANGARABASE_\"* | ,
+  \"ANGARABASE_\"*") (an inner quote that is not escaped ends the Rust string,
+  the record does not parse, and the scan error says so and shows both
+  spellings), the generated dacc.rules carries the same pattern as it is with a
+  backslash doubled and a comma, a semicolon, a tab and a line end escaped like
+  any value (pattern=( "ANGARABASE_"* | \, "ANGARABASE_"*); a message shows an
+  atom in its canonical text with the escapes (\" \\ \n \r \t \0 \u{..}) and a
+  space between an identifier and an atom and between an atom and the sign *,
+  and parsing that text gives the same pattern; the ratchet compares atoms by
+  what they catch: a new atom is not looser than the old one when every literal
+  the old one catches is caught by the new one, that is a prefix in place of the
+  exact value of which it is the start, and a case-insensitive atom in place of
+  a case-sensitive one (the values equal for ASCII, or the start under the
+  fold), while an old i needs a new i and the exact value in place of a prefix
+  is never free, every other change is the knob pattern changed and its detail
+  names the old and the new pattern; two different atoms can catch one literal
+  ("a"* and "ab", i"A" and "a"), so the check of an added alternative that
+  contains an old one or overlaps it with its end and start asks whether the two
+  atoms can match one literal and not whether they are equal; the boundary of
+  the ratchet is established by a search, not derived: the deterministic
+  generator that checked the alternatives now also builds the atoms "x", "xy",
+  "x"*, i"X", i"X"* and the texts of the literals "x", "xy", "X", "y", and no
+  pair that the ratchet lets through loses an occurrence or moves one, and the
+  search catches an ordinary equality check of atoms and a coverage by
+  coincidence; production_only is no longer outside the search: the same pairs
+  are also tried on texts with a test item in the middle (#[cfg(test)] use ...
+  ;) over words that include ; and # and over atoms, so that an alternative lies
+  across the border of test code, is not counted and a shorter one wins, and
+  there too no pair without a knob loses or moves an occurrence, while the
+  choice of the occurrence next to test code is checked against the stated rule
+  by an independent reference; the boundary of the atom: it compares with the
+  whole value of a literal or with its start, and there is no search inside a
+  string and no form "contains", so pg_catalog. in the middle of an SQL string
+  is not found by "pg_catalog."* (a string that starts with it is), the check of
+  pg_catalog. inside a string in the pg_leak_deny gate stays a script, and a key
+  assembled by format!("ANGARABASE_{}", n) is the literal "ANGARABASE_{}", not
+  the key; there is nothing to migrate, a pattern with a string was refused
+  before; Rust API: nothing changes in signatures, the text of the pattern
+  parameter is the only thing that reads differently
 - `a rule! record can require an inner attribute in the crate root:
   dacc_rules::Measure has a new variant RequiredAttr { attr }, judged by
   check_crate!() on the root file of the crate (the file that holds the

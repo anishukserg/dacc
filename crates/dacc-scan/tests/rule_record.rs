@@ -345,7 +345,7 @@ fn malformed_pattern_parameters_are_refused_with_the_file_and_the_reason() {
         ),
         (
             "literal-pattern",
-            "pattern: \"\\\"x\\\"\", scope: &[\"src/**\"], production_only: true",
+            "pattern: \"b\\\"x\\\"\", scope: &[\"src/**\"], production_only: true",
             "parameter `pattern`",
         ),
         (

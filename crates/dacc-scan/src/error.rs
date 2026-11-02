@@ -78,6 +78,37 @@ pub enum ScanError {
 /// Подсказка к ошибке разбора файла, где есть `\|`: ловушку создаёт язык шаблона, не Rust.
 const PIPE_HINT: &str = "`\\|` is not an escape in an ordinary Rust string: write the pattern as a raw string, r\"a \\| b\", or double the backslash, \"a \\\\| b\"";
 
+/// Подсказка к ошибке разбора файла, где в `pattern:` обычная строка с кавычкой внутри: кавычка атома
+/// (решение 70) кончает строку Rust, и остаток шаблона читается как код.
+const QUOTE_HINT: &str = "a quote inside a pattern ends an ordinary Rust string: write the pattern as a raw string, r#\"( \"A_\"* \"#, or put a backslash before every inner quote, \"( \\\"A_\\\"* \"";
+
+/// В тексте есть `pattern:` с обычной строкой, за чьей закрывающей кавычкой идёт не конец параметра
+/// (`,`, `)`, `}`, комментарий или конец текста), а продолжение: в `pattern: "( "A_"* "` строка
+/// кончается на второй кавычке, и дальше идёт `A_`. Проверка грубая: файл, не разобравшийся по другой
+/// причине (пропущена запятая после шаблона), может получить подсказку зря, как у `\|`; сырая строка
+/// и верно экранированная кавычка её не вызывают.
+fn pattern_with_inner_quote(text: &str) -> bool {
+    text.match_indices("pattern:").any(|(at, key)| {
+        let Some(rest) = text[at + key.len()..].trim_start().strip_prefix('"') else {
+            return false;
+        };
+        let mut chars = rest.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => {
+                    chars.next();
+                }
+                '"' => {
+                    let next = chars.as_str().trim_start().chars().next();
+                    return !matches!(next, None | Some(',' | ')' | '}' | '/'));
+                }
+                _ => {}
+            }
+        }
+        false
+    })
+}
+
 impl ScanError {
     /// Ошибка разбора без известного места: нет ожидаемого вызова, недопустимый
     /// slug.
@@ -91,7 +122,9 @@ impl ScanError {
 
     /// Ошибка разбора `syn` с местом из её span (нужен `span-locations`). Если текст файла содержит
     /// `\|`, ошибка получает подсказку: в обычной строке Rust такой экранировки нет, а знак кода `|`
-    /// в шаблоне пишется `\|` (решение 70) — сырой строкой или удвоенной чертой.
+    /// в шаблоне пишется `\|` (решение 70) — сырой строкой или удвоенной чертой. Если в `pattern:` обычная
+    /// строка с кавычкой внутри, подсказка другая: кавычку атома пишут в сырой строке или с обратной
+    /// чертой.
     pub(crate) fn syntax(file: &str, text: &str, error: &syn::Error) -> Self {
         let start = error.span().start();
         // Без позиции (`line == 0`) место не называется, а не выдумывается.
@@ -102,10 +135,15 @@ impl ScanError {
         Self::Parse {
             file: file.to_owned(),
             position,
-            detail: if text.contains("\\|") {
-                format!("{error}; {PIPE_HINT}")
-            } else {
-                error.to_string()
+            detail: {
+                let mut detail = error.to_string();
+                if text.contains("\\|") {
+                    detail = format!("{detail}; {PIPE_HINT}");
+                }
+                if pattern_with_inner_quote(text) {
+                    detail = format!("{detail}; {QUOTE_HINT}");
+                }
+                detail
             },
         }
     }

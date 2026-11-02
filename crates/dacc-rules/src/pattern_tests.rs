@@ -42,7 +42,7 @@ fn malformed_patterns_are_refused_with_a_reason() {
     for (text, reason) in [
         ("", "empty"),
         (" \n\t", "empty"),
-        ("\"std\"", "literal"),
+        ("b\"std\"", "literal"),
         ("42", "literal"),
         ("'a", "lifetime"),
         ("'x'", "literal"),

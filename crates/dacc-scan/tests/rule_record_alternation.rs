@@ -79,7 +79,7 @@ fn a_bad_alternation_stops_the_registry_build_with_the_file_and_the_parameter() 
         ("duplicate", "\"a b | a  b\"", "twice"),
         ("lone-backslash", "\"a \\\\ b\"", "`\\`"),
         ("backslash-at-end", "\"a \\\\\"", "`\\`"),
-        ("literal-in-alternative", "\"a | \\\"s\\\"\"", "literal"),
+        ("literal-in-alternative", "\"a | 42\"", "literal"),
     ] {
         let text = rule(&forbidden(literal), "");
         assert_refused(&format!("alt-{tag}"), &text, "parameter `pattern`");

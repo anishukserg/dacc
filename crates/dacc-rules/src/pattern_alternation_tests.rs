@@ -172,7 +172,7 @@ fn identical_alternatives_are_refused_not_merged() {
 #[test]
 fn the_other_refusals_hold_in_every_alternative() {
     for (text, reason) in [
-        ("a | \"std\"", "literal"),
+        ("a | b\"std\"", "literal"),
         ("42 | a", "literal"),
         ("a | b | 'x", "lifetime"),
         ("a | // c", "comment"),

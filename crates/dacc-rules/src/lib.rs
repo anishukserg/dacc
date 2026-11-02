@@ -155,6 +155,9 @@
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
 #![doc(test(attr(forbid(unstable_features))))]
 
+mod atom;
+#[cfg(test)]
+mod atom_tests;
 mod attr;
 #[cfg(test)]
 mod attr_tests;
@@ -174,10 +177,15 @@ mod inventory;
 mod inventory_tests;
 mod judge;
 mod lexer;
+mod literal;
+#[cfg(test)]
+mod literal_tests;
 mod live;
 mod loosen;
 #[cfg(test)]
 mod loosen_alternation_tests;
+#[cfg(test)]
+mod loosen_literal_tests;
 #[cfg(test)]
 mod loosen_tests;
 mod marker;
@@ -190,6 +198,12 @@ mod params;
 mod pattern;
 #[cfg(test)]
 mod pattern_alternation_tests;
+#[cfg(test)]
+mod pattern_literal_match_tests;
+#[cfg(test)]
+mod pattern_literal_tests;
+#[cfg(test)]
+mod pattern_ratchet_controls_tests;
 #[cfg(test)]
 mod pattern_ratchet_property_tests;
 #[cfg(test)]
@@ -207,6 +221,8 @@ mod test_paths_tests;
 #[cfg(test)]
 mod tests;
 mod variant;
+#[cfg(test)]
+mod variant_literal_tests;
 #[cfg(test)]
 mod variant_tests;
 mod walk;
