@@ -9,6 +9,8 @@
 //!   называет [`MeasureBuf::loosened_by`];
 //! - [`Rule`] (мера, охват — члены и область — и тестовые пути), [`AllowEntry`] и разбор/вывод проекций `dacc.rules`
 //!   и `dacc.allow`;
+//! - [`members_fault`] — члены правила как шаблоны имён пакетов (`*`, `?`, `!` исключает): живость
+//!   каждого элемента против членов снимка рабочего пространства, вход скана реестра;
 //! - [`production_lines`] и [`is_test_file`] — собственный лексер production-строк;
 //! - [`check_crate`] и [`check_member`] — обход каталога корневого файла крейта
 //!   (`src/` или сам каталог крейта), его `tests/`, `benches/`, `examples/` и `build.rs` и строгий
@@ -195,6 +197,7 @@ mod marker;
 #[cfg(test)]
 mod marker_tests;
 mod measure;
+mod members;
 #[cfg(test)]
 mod param_tests;
 mod params;
@@ -239,6 +242,7 @@ mod walk;
 pub use check::{check_crate, check_member, Verdict};
 pub use loosen::Loosening;
 pub use measure::{Measure, MeasureBuf, MeasureOf, Owned, Static, Storage};
+pub use members::{members_fault, MembersFault};
 pub use params::{MeasureSchema, ParamDef, Ty, Value, SCHEMA};
 pub use project::{
     parse_allow, parse_rules, render_allow, render_rules, AllowEntry, Rule, PROJECTION_HEADER,

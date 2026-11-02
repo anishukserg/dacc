@@ -4,9 +4,11 @@
 //! Охват и тестовые пути — не параметры меры, а необязательные поля правила (`dacc_rules::reach`):
 //! запись без них собирается как прежде. Поля пишутся после `known` и `inventory` в фиксированном порядке, скан
 //! отказывает при другом раньше компилятора. Скан читает только литералы, а годность охвата мере
-//! судит тот же `dacc_rules::Rule::validate`, что разбирает проекцию. Член, которого нет в
-//! снимке рабочего пространства, — отказ с именем члена: правило, что нигде не действует, не
-//! рождается.
+//! судит тот же `dacc_rules::Rule::validate`, что разбирает проекцию. Элементы `members` — шаблоны
+//! имён (работа w-members-glob, ADR-2026-070), и против снимка рабочего пространства их судит
+//! `dacc_rules::members_fault`: элемент, который не выбирает (включающий) или не убирает
+//! (исключение) ни одного члена, и правило, у которого после исключений не осталось ни одного
+//! члена, — отказ с именем правила и элемента: правило, что нигде не действует, не рождается.
 
 use std::path::Path;
 
@@ -82,9 +84,11 @@ pub(super) fn check_belonging(
     rule.validate().map_err(fail)
 }
 
-/// Каждый член, названный правилами, входит в снимок рабочего пространства реестра. Снимок читают
+/// Члены, названные правилами, судятся против снимка рабочего пространства реестра (работа
+/// w-members-glob): каждый включающий элемент выбирает члена снимка, каждое исключение убирает
+/// члена, которого выбрали включающие, и после исключений остаётся хотя бы один член. Снимок читают
 /// только когда члены названы: реестр без них от снимка не зависит. Нет снимка — члены неизвестны:
-/// отказ, а не молчаливое «любой».
+/// отказ, а не молчаливое «любой». Отказ называет файл записи, правило и элемент.
 pub(super) fn check_members(registry_dir: &Path, rules: &[ScannedRule]) -> Result<(), ScanError> {
     if rules.iter().all(|rule| rule.members.is_empty()) {
         return Ok(());
@@ -101,18 +105,43 @@ pub(super) fn check_members(registry_dir: &Path, rules: &[ScannedRule]) -> Resul
         ));
     };
     let names: Vec<String> = members.into_iter().map(|member| member.name).collect();
-    for rule in rules {
-        for member in &rule.members {
-            if !names.contains(member) {
-                return Err(ScanError::parse(
-                    &rule.file,
-                    format!(
-                        "the member `{member}` is not in the workspace snapshot {shown} (members: {}) — fix the name or run cargo dacc emit workspace",
-                        names.join(", ")
-                    ),
-                ));
-            }
+    for rule in rules.iter().filter(|rule| !rule.members.is_empty()) {
+        if let Err(fault) = dacc_rules::members_fault(&rule.members, &names) {
+            let snapshot = format!("{shown} (members: {})", names.join(", "));
+            return Err(ScanError::parse(
+                &rule.file,
+                fault_message(&rule.id, &rule.members, &fault, &snapshot),
+            ));
         }
     }
     Ok(())
+}
+
+/// Текст отказа: правило, элемент и что с ним делать. Имя без знаков отказывает прежним текстом.
+fn fault_message(
+    id: &str,
+    members: &[String],
+    fault: &dacc_rules::MembersFault,
+    snapshot: &str,
+) -> String {
+    use dacc_rules::MembersFault::{DeadExclusion, DeadInclude, NoMember, Syntax};
+    match fault {
+        Syntax(reason) => format!("rule `{id}`: parameter `members`: {reason}"),
+        DeadInclude(text) if !text.contains(['*', '?']) => format!(
+            "rule `{id}`: the member `{text}` is not in the workspace snapshot {snapshot} — fix the name or run cargo dacc emit workspace"
+        ),
+        DeadInclude(text) => format!(
+            "rule `{id}`: the member pattern `{text}` selects no member of the workspace snapshot {snapshot} — fix the pattern or run cargo dacc emit workspace"
+        ),
+        DeadExclusion(text) => format!(
+            "rule `{id}`: the exclusion `{text}` removes no member that the other member patterns select in the workspace snapshot {snapshot} — remove it or fix the pattern"
+        ),
+        NoMember => {
+            let listed: Vec<String> = members.iter().map(|item| format!("`{item}`")).collect();
+            format!(
+                "rule `{id}`: the members {} leave no member of the workspace snapshot {snapshot}, so the rule would judge nothing — fix the patterns",
+                listed.join(", ")
+            )
+        }
+    }
 }

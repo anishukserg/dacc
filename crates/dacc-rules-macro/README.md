@@ -13,7 +13,7 @@ dacc::check_crate!();
   call (`src/`, or the crate directory for a root like `lib.rs`) and the crate's `tests/`, `benches/`, `examples/` and `build.rs`; every line of the verdict becomes a
   `compile_error!`, word for word as the gate prints it.
 - **Knows its member.** The crate name is the package name cargo gives the compiler
-  (`CARGO_PKG_NAME`), so a rule limited to `members` applies only in the crates it names; without the
+  (`CARGO_PKG_NAME`), so a rule limited to `members` applies only in the crates whose package name its patterns select; without the
   name such a rule is a compile error, never a silent pass.
 - **Strict ratchet.** A violation without an entry, a measure above the entry, a measure
   below it and a stale entry all fail the build.

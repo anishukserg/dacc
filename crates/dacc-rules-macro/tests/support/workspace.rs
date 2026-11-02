@@ -73,6 +73,28 @@ pub fn add_second_member(root: &Path, lib_rs: &str) {
     fs::write(root.join("second/src/lib.rs"), lib_rs).expect("lib.rs второго члена записан");
 }
 
+/// Ещё один член с произвольным именем пакета `package` в каталоге `dir`, с `src/lib.rs` =
+/// `lib_rs`; каталог дописан в `members` манифеста рабочего пространства. Имена членов, которые
+/// шаблон `members` правила должен различать (`engine-core`, `engine-new`, `app`), задаёт тест.
+pub fn add_named_member(root: &Path, dir: &str, package: &str, lib_rs: &str) {
+    let manifest = root.join("Cargo.toml");
+    let text = fs::read_to_string(&manifest).expect("манифест рабочего пространства прочитан");
+    let listed = text.replacen("\"]\n", &format!("\", {dir:?}]\n"), 1);
+    assert_ne!(listed, text, "в манифесте нет списка members");
+    fs::write(&manifest, listed).expect("манифест рабочего пространства записан");
+    fs::create_dir_all(root.join(dir).join("src")).expect("каталог члена создан");
+    fs::write(
+        root.join(dir).join("Cargo.toml"),
+        format!(
+            "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
+             [dependencies]\ndacc-rules-macro = {{ path = {macro_dir:?} }}\n",
+            macro_dir = Path::new(env!("CARGO_MANIFEST_DIR")),
+        ),
+    )
+    .expect("манифест члена записан");
+    fs::write(root.join(dir).join("src/lib.rs"), lib_rs).expect("lib.rs члена записан");
+}
+
 /// `cargo check` фикстуры без сети и с отдельным каталогом сборки. Переменные родительского
 /// cargo, git и тест-раннера не утекают: они направили бы вложенную сборку в чужой каталог
 /// сборки, манифест или индекс.

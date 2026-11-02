@@ -2,9 +2,11 @@
 //!
 //! Охват — два необязательных поля правила, а не параметры меры:
 //!
-//! - `members` — имена пакетов из снимка рабочего пространства; пусто — все члены. Годится любой
-//!   мере, что судит крейт. Имя своего члена крейт получает у вызывающего: макрос берёт его у cargo
-//!   (`CARGO_PKG_NAME`), калитка — из снимка;
+//! - `members` — шаблоны имён пакетов из снимка рабочего пространства (`members.rs`: `*`, `?` и `!`
+//!   первым знаком для исключения; имя без знаков значит то же, что прежде); пусто — все члены.
+//!   Годится любой мере, что судит крейт. Имя своего члена крейт получает у вызывающего: макрос
+//!   берёт его у cargo (`CARGO_PKG_NAME`), калитка — из снимка. Что каждый элемент выбирает члена
+//!   снимка, судит скан реестра по снимку (`members_fault`), а не крейт: у крейта снимка нет;
 //! - `scope` — шаблоны путей от каталога члена, тот же язык и тот же [`Scoped`], что у мер с
 //!   шаблоном; пусто — все файлы. Нужен мерам без собственной области: `FileLines`, `FileBytes`,
 //!   `NoModRs`, `NoPartFiles`, `NoNumberedParts`, `TestLocality`. У `ForbiddenPattern`,
@@ -33,6 +35,7 @@
 use crate::glob::Scope;
 use crate::judge::Scoped;
 use crate::measure::{MeasureBuf, MeasureOf};
+use crate::members::Members;
 use crate::params;
 use crate::project::Rule;
 use crate::scan::{test_path, Parsed};
@@ -149,7 +152,7 @@ fn validate_reach(kind: &str, members: &[String], scope: &[String]) -> Result<()
                 "parameter `members`: the measure `{kind}` is not judged per crate, so it takes no members"
             ));
         }
-        check_members(members).map_err(|error| format!("parameter `members`: {error}"))?;
+        Members::parse(members).map_err(|error| format!("parameter `members`: {error}"))?;
     }
     if scope.is_empty() {
         return Ok(());
@@ -215,25 +218,6 @@ fn validate_tests(measure: &MeasureBuf, tests: &[String]) -> Result<(), String> 
         .map_err(|error| format!("parameter `tests`: {error}"))
 }
 
-/// Имя члена — имя пакета cargo: буквы, цифры, `-` и `_`; имя не повторяется.
-fn check_members(members: &[String]) -> Result<(), String> {
-    for (index, name) in members.iter().enumerate() {
-        let valid = !name.is_empty()
-            && name
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-        if !valid {
-            return Err(format!(
-                "`{name}` is not a member name (a package name: letters, digits, `-` and `_`)"
-            ));
-        }
-        if members[..index].contains(name) {
-            return Err(format!("`{name}` is named twice"));
-        }
-    }
-    Ok(())
-}
-
 /// Охват и тестовые пути правила, разобранные раз на крейт: действует ли правило в этом члене,
 /// какие файлы выбирает и какие считает тестовыми.
 pub(crate) struct Reach {
@@ -262,7 +246,7 @@ impl Reach {
                 "the rule is limited to members, and the name of this crate is unknown — call check_member with the member name"
                     .to_owned()
             })?;
-            rule.members.iter().any(|m| m == name)
+            Members::parse(&rule.members)?.selects(name)
         };
         let scoped = if rule.scope.is_empty() {
             None

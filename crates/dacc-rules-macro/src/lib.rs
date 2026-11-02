@@ -11,7 +11,8 @@
 //! runs `dacc_rules::check_member` on the crate directory, and turns every line
 //! of the verdict into a `compile_error!`. The member name is the package name
 //! cargo gives the compiler (`CARGO_PKG_NAME`); a rule limited to `members`
-//! applies only to the crates it names. The directory of the file with the
+//! applies only to the crates whose package name its name patterns select
+//! (`*`, `?`, a leading `!` excludes). The directory of the file with the
 //! call is the one walked: `src/` for `src/lib.rs`, the whole crate directory
 //! for a root such as `lib.rs` (`dacc-doc`). The other cargo targets of the
 //! crate are always included: its `tests/`, `benches/` and `examples/`

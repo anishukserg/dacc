@@ -68,7 +68,11 @@ never disagree.
   `Copy` and can be built in a `const` context; the parsed form of a projection is `MeasureBuf`, and
   `MeasureBuf::loosened_by` names what a change of a parameter loosens.
 - **`Rule`** — a measure, its reach and its test paths: `members` limits the rule to workspace members by
-  package name (empty is every member), `scope` selects files for a measure that has no
+  package name patterns (`*` is any substring, `?` is exactly one character, a leading `!` excludes, the
+  exclusion wins and the order does not matter, at least one include is required, a name without signs
+  means what it always meant; empty is every member; the scan of the registry judges each element
+  against the workspace snapshot and refuses an element that selects no member, an exclusion that removes
+  none and a list that leaves no member, `members_fault`), `scope` selects files for a measure that has no
   scope of its own (`FileLines`, `FileBytes`, `NoModRs`, `NoPartFiles`, `NoNumberedParts`,
   `TestLocality`; empty is every file), `tests` adds path globs the rule counts as test files
   besides the built-in ones (a `tests/` directory, `tests.rs`, `*_tests.rs`), for a project
@@ -78,8 +82,9 @@ never disagree.
   files by its own `tests`. Only a measure that tells tests apart takes `tests`
   (`FileLines`, `TestLocality`, and the pattern measures with `production_only`); any other
   measure refuses it, and so does an exclusion `!`. A reach is where the rule applies, so
-  narrowing it is the loosening (`Rule::loosened_by`: `members narrowed`, `scope narrowed`);
-  widening it is free. More test files means less production code judged, so an added
+  narrowing it is the loosening (`Rule::loosened_by`: `members narrowed`, `members changed` for a
+  rewritten pattern, `scope narrowed`; members and scope are compared by text, the way the scope
+  of a measure is); widening it is free. More test files means less production code judged, so an added
   `tests` glob is the loosening (`tests widened`, a rewritten one `tests changed`) and
   removing one is free.
 - **`production_lines`** — an own lexer: strings, raw strings, characters and nested

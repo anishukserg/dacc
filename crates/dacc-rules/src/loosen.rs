@@ -70,9 +70,17 @@
 //! действует, и мягче то, что видит меньше. Пустое значение значит «все», поэтому сужает и переход к
 //! списку:
 //!
-//! - члены: убранное имя — уже (ручка `members narrowed` на каждое); из пустого списка (все члены) в
-//!   названные — уже (одна ручка). Добавленное имя и пустой список вместо названных — шире, строже и
-//!   ничего не стоят;
+//! - члены — шаблоны имён (`members.rs`: `*`, `?`, `!` первым знаком исключает); они сравниваются по
+//!   тексту, как область, и смысл шаблона не вычисляется (решение 70). Снятый включающий и
+//!   добавленное исключение — уже (ручка `members narrowed`, подробность называет элемент:
+//!   `removed `x``, `added the exclusion `y``). Снятый и добавленный включающий вместе, то есть
+//!   переписанный шаблон, и любое сужение вместе с расширением несравнимы: одна ручка
+//!   `members changed`, `["engine-*"]` и `["engine-core", "engine-wal"]` — в обе стороны, и что
+//!   они выбирают тех же членов, храповик не знает. Из пустого списка (все члены) в названные —
+//!   уже, одна ручка, в том числе в `["*"]`: лишняя ручка допустима. Добавленный включающий, снятое
+//!   исключение и пустой список вместо названных — шире, строже и ничего не стоят. Прежние имена без
+//!   знаков: убранное имя — по-прежнему `members narrowed`, а замена одних имён другими — теперь
+//!   `members changed`;
 //! - область у мер без собственной области: те же ручки, что у области меры (`scope narrowed`,
 //!   `scope changed`), а из пустой области (все файлы) в заданную — уже (одна ручка `scope narrowed`).
 //!   Заданная область вместо пустой — шире и ничего не стоит. Область у мер с собственной областью —
@@ -180,21 +188,33 @@ pub(crate) fn pattern_knob(old: &str, new: &str) -> Option<Loosening> {
     Some(knob("pattern changed", detail))
 }
 
-/// Область правила — там, где оно действует, и мягче то, что видит меньше кода. Сужение (снятый
-/// включающий шаблон, добавленное исключение) — по ручке `scope narrowed` на каждое; область, у
-/// которой одно сужено, а другое расширено (переписанный шаблон), несравнима и ослабляет одной
-/// ручкой `scope changed`. Расширение — ужесточение, пустой ответ.
-fn scope_knobs(old: &[String], new: &[String]) -> Vec<Loosening> {
+/// Имена ручек списка с включающими и исключающими элементами: сужение и несравнимое изменение.
+type ListKnobs = (&'static str, &'static str);
+
+const SCOPE_KNOBS: ListKnobs = ("scope narrowed", "scope changed");
+const MEMBERS_KNOBS: ListKnobs = ("members narrowed", "members changed");
+
+/// Список из включающих и исключающих элементов — область правила или его члены — там, где правило
+/// действует, и мягче то, что видит меньше. Сужение (снятый включающий элемент, добавленное
+/// исключение) — по ручке `narrowed` на каждое; список, у которого одно сужено, а другое расширено
+/// (переписанный шаблон), несравним и ослабляет одной ручкой `changed`. Расширение — ужесточение,
+/// пустой ответ. Элементы сравниваются по тексту (`scope_change`).
+fn text_knobs(old: &[String], new: &[String], (narrowed, changed): ListKnobs) -> Vec<Loosening> {
     match scope_change(old, new) {
         ScopeChange::NotNarrower => Vec::new(),
         ScopeChange::Narrower(details) => details
             .into_iter()
-            .map(|detail| knob("scope narrowed", detail))
+            .map(|detail| knob(narrowed, detail))
             .collect(),
         ScopeChange::Incomparable(details) => {
-            vec![knob("scope changed", details.join(", "))]
+            vec![knob(changed, details.join(", "))]
         }
     }
+}
+
+/// Область меры с собственной областью.
+fn scope_knobs(old: &[String], new: &[String]) -> Vec<Loosening> {
+    text_knobs(old, new, SCOPE_KNOBS)
 }
 
 /// `production_only` из false в true: тестовый код выпал из проверки.
@@ -375,36 +395,15 @@ fn listed(items: &[String]) -> String {
     quoted.join(", ")
 }
 
-/// Члены, в которых правило действует, — там оно и судит, и мягче то, что судит меньше крейтов.
-/// Убранное имя — ручка `members narrowed` на каждое; из пустого списка (все члены) в названные —
-/// одна ручка. Добавленное имя и пустой список вместо названных расширяют охват — ужесточение,
-/// пустой ответ. Члены сравниваются точно, поэтому «несравнимого» исхода здесь нет.
-fn members_knobs(old: &[String], new: &[String]) -> Vec<Loosening> {
-    if new.is_empty() {
-        return Vec::new();
-    }
-    if old.is_empty() {
-        return vec![knob(
-            "members narrowed",
-            format!("every member -> {}", listed(new)),
-        )];
-    }
-    old.iter()
-        .filter(|name| !new.contains(name))
-        .map(|name| knob("members narrowed", format!("removed `{name}`")))
-        .collect()
-}
-
-/// Область охвата у меры без собственной области; пустая область — все файлы. Из пустой в заданную —
-/// уже; из заданной в пустую — шире, пустой ответ; две заданные сравнивает `scope_knobs`.
-fn reach_scope_knobs(old: &[String], new: &[String]) -> Vec<Loosening> {
+/// Охват-список (члены или область у меры без собственной области): пустой список — «все», и из
+/// него в заданный — уже, одна ручка `narrowed` (в том числе в `*`: текст не доказывает, что шаблон
+/// выбирает всех). Заданный список вместо пустого — шире, пустой ответ. Два заданных сравнивает
+/// `text_knobs`: по тексту, без вычисления вложения шаблонов.
+fn reach_knobs(old: &[String], new: &[String], every: &str, knobs: ListKnobs) -> Vec<Loosening> {
     match (old.is_empty(), new.is_empty()) {
         (_, true) => Vec::new(),
-        (true, false) => vec![knob(
-            "scope narrowed",
-            format!("every file -> {}", listed(new)),
-        )],
-        (false, false) => scope_knobs(old, new),
+        (true, false) => vec![knob(knobs.0, format!("every {every} -> {}", listed(new)))],
+        (false, false) => text_knobs(old, new, knobs),
     }
 }
 
@@ -431,8 +430,13 @@ impl Rule {
     /// область охвата, затем тестовые пути. Пусто — `newer` не мягче.
     pub fn loosened_by(&self, newer: &Rule) -> Vec<Loosening> {
         let mut out = self.measure.loosened_by(&newer.measure);
-        out.extend(members_knobs(&self.members, &newer.members));
-        out.extend(reach_scope_knobs(&self.scope, &newer.scope));
+        out.extend(reach_knobs(
+            &self.members,
+            &newer.members,
+            "member",
+            MEMBERS_KNOBS,
+        ));
+        out.extend(reach_knobs(&self.scope, &newer.scope, "file", SCOPE_KNOBS));
         out.extend(tests_knobs(&self.tests, &newer.tests));
         out
     }

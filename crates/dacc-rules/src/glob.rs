@@ -82,8 +82,9 @@ impl Glob {
     }
 }
 
-/// Имя сегмента с `*` и `?` против сегмента пути: жадный разбор с откатом к последней `*`.
-fn name_matches(pattern: &[char], text: &[char]) -> bool {
+/// Имя сегмента с `*` и `?` против сегмента пути: жадный разбор с откатом к последней `*`. Им же
+/// сопоставляются шаблоны имён членов (`members.rs`).
+pub(crate) fn name_matches(pattern: &[char], text: &[char]) -> bool {
     let (mut p, mut t) = (0, 0);
     let mut star: Option<(usize, usize)> = None;
     while t < text.len() {

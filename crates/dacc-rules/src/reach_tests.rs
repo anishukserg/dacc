@@ -249,13 +249,14 @@ fn fewer_members_loosen_and_more_members_or_all_members_do_not() {
             "members narrowed: removed `query`"
         ]
     );
-    // Имена сравниваются точно: из одних в другие — убрано то, что было, добавленное ничего не стоит.
+    // Члены сравниваются по тексту, как область: из одних имён в другие — переписанный список,
+    // снятое и добавленное вместе несравнимы (ADR-2026-070, решение 5), ручка `members changed`.
     assert_eq!(
         knobs(
             &one,
             &Rule::new("r", size()).with_members(&["query", "util"])
         ),
-        ["members narrowed: removed `core`"]
+        ["members changed: removed `core`, added `query`, added `util`"]
     );
     assert!(knobs(&one, &two).is_empty());
     assert!(knobs(&one, &all).is_empty());
