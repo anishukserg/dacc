@@ -372,6 +372,32 @@ pub fn emit_limitation_checks(limitations: &[ScannedSlug]) -> String {
     )
 }
 
+/// Утверждения «принятое ограничение не объявлено живой работой Divergence», по одному на
+/// каждое ограничение: сообщение называет его slug, и в реестре на сотни ограничений нарушителя
+/// не искать поиском (ADR-2026-077, у записи одно состояние). Скан не разбирает поле причины,
+/// поэтому утверждение порождается для каждого, а ограничение без причины компилятор пропускает.
+/// Утверждение читает `WORK_STATES`, которое порождает скан журнала: снятая работа принятию не
+/// мешает. Зовёт эту функцию только `emit_registry`. `build.rs`, собранный из отдельных функций,
+/// может не порождать `WORK_STATES` там, где зовёт [`emit_limitation_checks`], и новое имя не
+/// должно его ломать, поэтому такой `build.rs` этой сверки не получает.
+pub fn emit_accepted_limitation_checks(limitations: &[ScannedSlug]) -> String {
+    if limitations.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "// An accepted limitation is not declared by a live Divergence work — the compiler evaluates it.\n",
+    );
+    for l in limitations {
+        let ident = slug_ident(&l.slug);
+        let slug = l.slug.as_str();
+        let _ = writeln!(
+            out,
+            "const _: () = assert!(dacc_work::accepted_limitation_unclaimed(&{ident}::LIMITATION, ALL_WORK, WORK_STATES), \"dacc: the limitation {slug} has a reason and a live Divergence work declares it: a record has one state, drop the work or remove the reason\");",
+        );
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -93,6 +93,7 @@ fn facade_names_the_upgrade_action() {
 fn facade_names_remaining_work_items() {
     let _: Option<dacc::Discharge> = None;
     let _ = dacc::limitations_declared;
+    let _ = dacc::accepted_limitation_unclaimed;
     let _ = dacc::norms_reconciled;
 }
 
@@ -170,6 +171,30 @@ mod optional_section {
 #[test]
 fn facade_macros_accept_the_optional_section() {
     assert_eq!(optional_section::id(), "l-section");
+}
+
+/// Причина принятого ограничения (ADR-2026-077) пишется через фасад и доходит до записи.
+mod accepted_section {
+    use dacc::NonEmptyStr;
+
+    dacc::limitation!("l-accepted",
+        title: NonEmptyStr::new("ограничение"),
+        violated: NonEmptyStr::new("расхождение");
+        accepted: Some(NonEmptyStr::new("не чиним")));
+
+    pub fn reason() -> Option<&'static str> {
+        LIMITATION
+            .optional
+            .accepted
+            .as_ref()
+            .map(NonEmptyStr::as_str)
+    }
+}
+
+#[test]
+fn facade_macros_carry_the_accepted_reason() {
+    assert_eq!(accepted_section::reason(), Some("не чиним"));
+    assert_eq!(dacc::LimitationOptional::NONE.accepted, None);
 }
 
 /// Скрытый модуль `__layers` держит ровно те слои, что называет порождённый код: таблица скана и

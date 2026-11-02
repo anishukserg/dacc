@@ -158,3 +158,57 @@ mod upgrade_action {
         }
     }
 }
+
+/// Поле `accepted` записи limitation! (работа w-limitation-accepted, ADR-2026-077):
+/// вторая живая секция после `;`. Запись без секции не принята, с секцией несёт причину,
+/// и значение доходит до записи в любом из написаний секции.
+mod limitation_accepted {
+    use super::*;
+
+    mod without_section {
+        use super::*;
+        dacc_work::limitation!("l-acc-none",
+            title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение"));
+    }
+    mod with_reason {
+        use super::*;
+        dacc_work::limitation!("l-acc-reason",
+            title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение");
+            accepted: Some(NonEmptyStr::new("не чиним: цена выше пользы")));
+    }
+    mod with_reason_and_comma {
+        use super::*;
+        dacc_work::limitation!("l-acc-comma",
+            title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение");
+            accepted: Some(NonEmptyStr::new("причина")),);
+    }
+    mod explicit_none {
+        use super::*;
+        dacc_work::limitation!("l-acc-explicit",
+            title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение");
+            accepted: None);
+    }
+
+    #[test]
+    fn the_reason_reaches_the_record_and_a_record_without_it_is_not_accepted() {
+        assert_eq!(without_section::LIMITATION.optional.accepted, None);
+        assert_eq!(explicit_none::LIMITATION.optional.accepted, None);
+        assert_eq!(
+            with_reason::LIMITATION
+                .optional
+                .accepted
+                .as_ref()
+                .map(NonEmptyStr::as_str),
+            Some("не чиним: цена выше пользы")
+        );
+        assert_eq!(
+            with_reason_and_comma::LIMITATION
+                .optional
+                .accepted
+                .as_ref()
+                .map(NonEmptyStr::as_str),
+            Some("причина")
+        );
+        assert_eq!(dacc_work::LimitationOptional::NONE.accepted, None);
+    }
+}

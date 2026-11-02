@@ -508,6 +508,24 @@ around the block is yours.
   only for IntakeKind::Observation (any other kind does not compile, E0080).
   Both are closed outcomes: the gate, status and the loosening knob treat them
   as not open; the due date stays mandatory (intake-expired); see adr-2026-069
+- `a limitation! record can be accepted with a reason: the optional field
+  accepted (Some(NonEmptyStr::new("..."))), written in the section after a
+  semicolon, makes the limitation need no Divergence work and hold no slice; the
+  reason together with a live Divergence work that names the limitation does not
+  build and the error names the limitation, while a dropped work does not get in
+  the way; cargo dacc status names the number of accepted limitations, and cargo
+  dacc ls limitation shows the status accepted and the reason`: nothing to
+  change in your records: a limitation without the section builds and behaves as
+  before, so a Divergence work still has to declare it. To record a limitation
+  the project knowingly will not fix, without a stub work, add the section:
+  limitation!("l-x", title: ..., violated: ...; accepted:
+  Some(NonEmptyStr::new("why it is not fixed"))); (dacc::NonEmptyStr through the
+  facade). Drop the stub Divergence work and add the section: a dropped work
+  does not get in the way, a planned or started one makes the build refuse,
+  naming the limitation (accepted or declared by a live work, not both). Nothing
+  checks that the reason makes sense; it stays visible: cargo dacc status shows
+  the number of accepted limitations and cargo dacc ls limitation --status
+  accepted lists them with their reasons. See adr-2026-077
 - `a rule! record can require every member of the workspace snapshot to inherit
   the workspace lints: dacc_rules::Measure has a new variant LintsInherited, a
   graph measure with no parameters and no scope (the measure in dacc.rules is

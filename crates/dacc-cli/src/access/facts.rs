@@ -11,6 +11,12 @@
 //! Запись `upgrade!` (работа w-upgrade-action) называет статусом действие
 //! (`Required`, `None`, `Unmarked`), а заголовком — начало subject; полей у неё
 //! для `show` нет.
+//!
+//! Запись `limitation!` (работа w-limitation-accepted, ADR-2026-077) называет статусом
+//! `accepted`, когда секция после `;` несёт причину, и прежний `-` иначе; заголовком
+//! — заголовок записи и после него причина, обрезанная как subject в `ls upgrade`.
+//! Причина — значение поля `accepted`, прочитанное разбором полей записи, поэтому
+//! комментарий и `accepted: None` ограничения не принимают.
 
 use super::form::json_string;
 use super::locate;
@@ -173,6 +179,7 @@ pub(super) fn read(kind: &str, text: &str, tree: &Path, config: &Config) -> Opti
         "component" => Some(component(text, tree, config)),
         "rule" => Some(rule(text)),
         "upgrade" => Some(upgrade(text)),
+        "limitation" => Some(super::limitation::reading(text)),
         _ => None,
     }
 }

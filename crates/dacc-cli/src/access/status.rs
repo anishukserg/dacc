@@ -9,7 +9,7 @@ mod intake;
 mod review;
 
 use super::form::{json_string, STATE_LIMIT};
-use super::{records, scan_args};
+use super::{limitation, records, scan_args};
 use crate::format::Format;
 use crate::work::{usage, Context, Refusal};
 use crate::work_context::Record;
@@ -409,6 +409,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         crate::gate::debt_capacity::status(&context.repo.root, &context.repo.config);
     let (slices, close) = slices_ready(&context)?;
     let (intakes, expired) = intake::items(&context.repo.root, &context.repo.config);
+    let accepted = limitation::accepted_count(&context);
 
     // Приоритет следующего шага: исправить устаревшее, разобрать грязный
     // журнал, исправить нарушения правил (приземление их не пройдёт; калитка
@@ -446,7 +447,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     if scan.format == Format::Json {
         let more = |all: usize, n: usize| all - n;
         println!(
-            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"debt\": {}, \"intakes\": {}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {}, \"intakes\": {}, \"slices_ready\": {}}}, \"next\": {}, \"items\": {total}, \"verdict\": {}}}",
+            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"debt\": {}, \"accepted_limitations\": {accepted}, \"intakes\": {}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {}, \"intakes\": {}, \"slices_ready\": {}}}, \"next\": {}, \"items\": {total}, \"verdict\": {}}}",
             json_list(&flight, shown[0]),
             json_list(&reviews, shown[1]),
             json_list(&stale.items, shown[2]),
@@ -484,6 +485,10 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     text_section(&mut out, "slices ready to close", "none", &slices, shown[5]);
     if let Some(line) = debt_line {
         out.push_str(&format!("{line}\n"));
+    }
+    // Строка только при принятых ограничениях: чистое дерево не шумит.
+    if accepted > 0 {
+        out.push_str(&limitation::status_line(accepted));
     }
     out.push_str(&format!("next: {next}\n{verdict}\n"));
     print!("{out}");

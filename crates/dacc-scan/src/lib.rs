@@ -156,6 +156,7 @@ fn emit_with(
     code.push_str(&plan::emit_toil_checks(&work));
     code.push_str(&plan::emit_obligation_checks(&obligations));
     code.push_str(&plan::emit_limitation_checks(&limitations));
+    code.push_str(&plan::emit_accepted_limitation_checks(&limitations));
     code.push_str(&plan::emit_intake_checks(&intakes));
     code.push_str(&plan::emit_norm_checks(
         !work.is_empty() || !obligations.is_empty(),

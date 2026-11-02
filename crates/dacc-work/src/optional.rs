@@ -1,14 +1,13 @@
 //! Необязательные поля записей слоя работы (ADR-2026-076, форма записей).
 //!
 //! У каждой записи слоя, кроме `rule!`, `intake!` и `guarantee!` с их закреплённым
-//! порядком полей, есть структура необязательных полей. Живое поле одно — `action`
-//! записи `upgrade!`, остальные структуры пусты: поле появляется здесь вместе с
-//! механизмом, который его читает, со значением по умолчанию, и записи проектов
-//! не меняются. Прибавить поле — дописать его в
-//! объявление структуры записи, например
-//! `accepted: Option<NonEmptyStr> = None`; макрос записи и записи проектов
-//! остаются теми же, а проект пишет поле в секции после `;`:
-//! `limitation!("l-x", title: …, violated: …; accepted: …);`.
+//! порядком полей, есть структура необязательных полей. Живых полей два — `action`
+//! записи `upgrade!` и `accepted` записи `limitation!`, остальные структуры пусты: поле
+//! появляется здесь вместе с механизмом, который его читает, со значением по умолчанию,
+//! и записи проектов не меняются. Прибавить поле — дописать его в объявление структуры
+//! записи, например `accepted: Option<NonEmptyStr> = None`; макрос записи и записи
+//! проектов остаются теми же, а проект пишет поле в секции после `;`:
+//! `limitation!("l-x", title: …, violated: …; accepted: Some(NonEmptyStr::new("…")));`.
 //!
 //! Первое живое поле — `action` записи `upgrade!`: [`UpgradeAction`] говорит, требует
 //! ли запись действия от проекта. Секция принимает только названные варианты и
@@ -54,6 +53,56 @@
 //!     action: dacc_work::UpgradeAction::None);
 //! assert_eq!(UPGRADE.optional.action, dacc_work::UpgradeAction::None);
 //! ```
+//!
+//! Второе живое поле — `accepted` записи `limitation!` (ADR-2026-077): причина, по
+//! которой проект сознательно не собирается чинить расхождение. Ограничение с причиной
+//! не требует работы Divergence (сверка — [`crate::accepted_limitation_unclaimed`]).
+//! Поле — `Option<NonEmptyStr>`, и пустая причина не собирается, как и везде.
+//!
+//! Пустая причина — ошибка вычисления константы (E0080):
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::NonEmptyStr;
+//! dacc_work::limitation!("l-x", title: NonEmptyStr::new("t"), violated: NonEmptyStr::new("v");
+//!     accepted: Some(NonEmptyStr::new("   ")));
+//! ```
+//!
+//! Текст вместо `Some(NonEmptyStr)` — не то поле по типу (E0308):
+//!
+//! ```compile_fail,E0308
+//! use dacc_core::NonEmptyStr;
+//! dacc_work::limitation!("l-x", title: NonEmptyStr::new("t"), violated: NonEmptyStr::new("v");
+//!     accepted: "причина");
+//! ```
+//!
+//! Повтор поля не молчит, оставляя последнее значение (E0025):
+//!
+//! ```compile_fail,E0025
+//! use dacc_core::NonEmptyStr;
+//! dacc_work::limitation!("l-x", title: NonEmptyStr::new("t"), violated: NonEmptyStr::new("v");
+//!     accepted: Some(NonEmptyStr::new("одна")), accepted: Some(NonEmptyStr::new("другая")));
+//! ```
+//!
+//! Контроль: причина, названная один раз, собирается, и значение доходит до записи;
+//! запись без секции остаётся непринятой.
+//!
+//! ```
+//! use dacc_core::NonEmptyStr;
+//! mod accepted {
+//!     use dacc_core::NonEmptyStr;
+//!     dacc_work::limitation!("l-x", title: NonEmptyStr::new("t"), violated: NonEmptyStr::new("v");
+//!         accepted: Some(NonEmptyStr::new("не чиним: цена выше пользы")));
+//! }
+//! mod plain {
+//!     use dacc_core::NonEmptyStr;
+//!     dacc_work::limitation!("l-y", title: NonEmptyStr::new("t"), violated: NonEmptyStr::new("v"));
+//! }
+//! assert_eq!(
+//!     accepted::LIMITATION.optional.accepted.as_ref().map(NonEmptyStr::as_str),
+//!     Some("не чиним: цена выше пользы")
+//! );
+//! assert_eq!(plain::LIMITATION.optional.accepted, None);
+//! ```
 
 /// Требует ли запись `upgrade!` действия от проекта (ADR-2026-076, запись upgrade):
 /// `cargo dacc upgrade` показывает обязательные записи с текстом how, а остальные
@@ -77,6 +126,8 @@ pub enum UpgradeAction {
     Unmarked,
 }
 
+use dacc_core::NonEmptyStr;
+
 dacc_core::optional_fields! {
     /// Необязательные поля направления.
     ThrustOptional {}
@@ -87,7 +138,15 @@ dacc_core::optional_fields! {
     /// Необязательные поля обязательства.
     ObligationOptional {}
     /// Необязательные поля ограничения.
-    LimitationOptional {}
+    LimitationOptional {
+        /// Причина, по которой проект сознательно не собирается чинить расхождение
+        /// (ADR-2026-077): ограничение с причиной не требует работы Divergence и не
+        /// держит срез, а причина вместе с такой работой не собирается. Без секции —
+        /// `None`: ограничение, как прежде, обязано быть объявлено работой. Причина
+        /// видна в `cargo dacc status` и `cargo dacc ls limitation`; что она верна по
+        /// смыслу, не проверяет никто.
+        accepted: Option<NonEmptyStr> = None,
+    }
     /// Необязательные поля инструкции повышения версии.
     UpgradeOptional {
         /// Требует ли запись действия от проекта; без секции — `Unmarked`.

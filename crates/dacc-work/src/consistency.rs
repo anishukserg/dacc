@@ -171,16 +171,49 @@ const fn norm_has_executor(
 }
 
 /// Каждое ограничение объявлено работой с происхождением
-/// [`WorkOrigin::Divergence`], ссылающейся на него путём. Функция `const`: скан
-/// порождает утверждение, и необъявленное ограничение — ошибка вычисления
-/// константы, а не находка валидатора.
+/// [`WorkOrigin::Divergence`], ссылающейся на него путём, — кроме принятого: ограничению с
+/// причиной (`accepted`, ADR-2026-077) работа не нужна, а что она ему не мешает, судит
+/// [`accepted_limitation_unclaimed`]. Функция `const`: скан порождает утверждение, и
+/// необъявленное ограничение — ошибка вычисления константы, а не находка валидатора.
 pub const fn limitations_declared(limitations: &[&Limitation], work: &[&WorkItem]) -> bool {
     let mut i = 0;
     while i < limitations.len() {
-        if !declared(limitations[i].id, work) {
+        if limitations[i].optional.accepted.is_none() && !declared(limitations[i].id, work) {
             return false;
         }
         i += 1;
+    }
+    true
+}
+
+/// Принятое ограничение не объявлено живой работой Divergence: у записи одно состояние — принята
+/// с причиной или объявлена работой, — и не снятая работа, ссылающаяся на принятое ограничение,
+/// второе состояние той же записи (ADR-2026-077). Снятая работа принятию не мешает: записи
+/// снятой работы из реестра не убрать, пока журнал её называет, а естественный путь проекта —
+/// решили не чинить, сняли заглушку, приняли ограничение. Состояние работы берётся из свёртки
+/// журнала ([`WorkState`]), как у [`obligations_redeemed`]. Ограничение без причины сверка не
+/// касается. Функция `const`: скан порождает утверждение на каждое ограничение, называющее его
+/// slug, и нарушение — ошибка вычисления константы.
+pub const fn accepted_limitation_unclaimed(
+    limitation: &Limitation,
+    work: &[&WorkItem],
+    states: &[(WorkRef, WorkState)],
+) -> bool {
+    if limitation.optional.accepted.is_none() {
+        return true;
+    }
+    let mut j = 0;
+    while j < work.len() {
+        if let WorkOrigin::Divergence {
+            limitation: claimed,
+            ..
+        } = work[j].origin
+        {
+            if slug_eq(limitation.id, claimed.as_str()) && not_abandoned(work[j].id, states) {
+                return false;
+            }
+        }
+        j += 1;
     }
     true
 }

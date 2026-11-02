@@ -248,6 +248,95 @@ mod cases {
         assert!(!limitations_declared(&limitations, &[&other]));
     }
 
+    fn limitation(id: &'static str, accepted: Option<NonEmptyStr>) -> Limitation {
+        Limitation {
+            id,
+            title: NonEmptyStr::new("Ограничение"),
+            violated: NonEmptyStr::new("фактическое расходится с заявленным"),
+            optional: LimitationOptional { accepted },
+        }
+    }
+
+    fn divergence(id: &'static str, limitation: &'static str) -> WorkItem {
+        WorkItem {
+            id,
+            title: NonEmptyStr::new("Работа Divergence"),
+            slice: SliceRef::__from_scan("s-003"),
+            origin: WorkOrigin::Divergence {
+                specification: RfcRef::__from_scan("rfc-2026-002"),
+                limitation: LimitationRef::__from_scan(limitation),
+            },
+            taxon: Subsystem::Core,
+            radius: BlastRadius::Local,
+            outcome: NonEmptyStr::new("готово"),
+            optional: WorkItemOptional::NONE,
+        }
+    }
+
+    /// ADR-2026-077: ограничение с причиной не требует работы Divergence, а без
+    /// причины требует, как прежде; причина по умолчанию — `None`.
+    #[test]
+    fn an_accepted_limitation_needs_no_divergence_work() {
+        let accepted = limitation("l-fix-x", Some(NonEmptyStr::new("не чиним")));
+        let plain = limitation("l-fix-y", None);
+        assert_eq!(LimitationOptional::NONE.accepted, None);
+        assert!(limitations_declared(&[&accepted], &[]));
+        assert!(!limitations_declared(&[&plain], &[]));
+        // Принятое рядом с непринятым не прячет непринятое.
+        assert!(!limitations_declared(&[&accepted, &plain], &[]));
+        assert!(limitations_declared(
+            &[&accepted, &plain],
+            &[&divergence("w-001", "l-fix-y")]
+        ));
+    }
+
+    /// ADR-2026-077: принятое ограничение, на которое ссылается живая работа Divergence, — два
+    /// состояния одной записи; снятая работа принятию не мешает, без причины ссылка нормальна, а
+    /// ссылка на другое ограничение принятого не касается.
+    #[test]
+    fn an_accepted_limitation_is_not_claimed_by_a_live_divergence_work() {
+        let accepted = limitation("l-fix-x", Some(NonEmptyStr::new("не чиним")));
+        let plain = limitation("l-fix-y", None);
+        let claims_accepted = divergence("w-001", "l-fix-x");
+        let claims_plain = divergence("w-002", "l-fix-y");
+        let works = [&claims_accepted, &claims_plain];
+        let states = |first, second| {
+            [
+                (WorkRef::__from_scan("w-001"), first),
+                (WorkRef::__from_scan("w-002"), second),
+            ]
+        };
+        assert!(accepted_limitation_unclaimed(&accepted, &[], &[]));
+        for live in [
+            WorkState::Planned,
+            WorkState::Started,
+            WorkState::Landed,
+            WorkState::LandedFromHistory,
+        ] {
+            assert!(
+                !accepted_limitation_unclaimed(
+                    &accepted,
+                    &works,
+                    &states(live, WorkState::Planned)
+                ),
+                "{live:?}"
+            );
+        }
+        // Снятая работа принятию не мешает, а работа на другое ограничение — тем более.
+        let abandoned = states(WorkState::Abandoned, WorkState::Planned);
+        assert!(accepted_limitation_unclaimed(&accepted, &works, &abandoned));
+        let other = states(WorkState::Planned, WorkState::Started);
+        assert!(!accepted_limitation_unclaimed(&accepted, &works, &other));
+        assert!(accepted_limitation_unclaimed(
+            &accepted,
+            &[&claims_plain],
+            &other
+        ));
+        // Ограничение без причины сверка не касается, какая бы работа на него ни ссылалась.
+        assert!(accepted_limitation_unclaimed(&plain, &works, &other));
+        assert!(accepted_limitation_unclaimed(&plain, &works, &abandoned));
+    }
+
     /// Defect не ссылается на ограничение: он не объявляет ни одного, а радиус
     /// выше Local ему доступен (потолок только у Toil).
     #[test]
