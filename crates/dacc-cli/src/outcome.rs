@@ -239,7 +239,7 @@ mod tests {
         refused(code::DIRECTIVES_STALE, "AGENTS.md is stale");
         assert_eq!(
             render("emit all", 1),
-            "{\"schema\":\"dacc-outcome\",\"command\":\"emit all\",\"ok\":false,\"verdict\":\"REFUSED\",\"code\":\"directives-stale\",\"reason\":\"AGENTS.md is stale\",\"fix\":\"cargo dacc emit all\",\"next\":null,\"changed\":[],\"data\":{}}"
+            "{\"schema\":\"dacc-outcome\",\"command\":\"emit all\",\"ok\":false,\"verdict\":\"REFUSED\",\"code\":\"directives-stale\",\"reason\":\"AGENTS.md is stale\",\"fix\":\"cargo dacc emit all, and name the regenerated file among the commit paths\",\"next\":null,\"changed\":[],\"data\":{}}"
         );
     }
 

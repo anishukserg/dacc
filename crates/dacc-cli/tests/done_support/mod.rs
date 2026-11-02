@@ -39,6 +39,32 @@ pub fn done_repo(name: &str) -> TempRepo {
     repo
 }
 
+/// Запись `upgrade!` выпуска 1.0.0.
+pub fn upgrade_record(slug: &str, subject: &str, how: &str) -> String {
+    format!(
+        "use dacc_core::NonEmptyStr;\n\ndacc_work::upgrade!(\"{slug}\",\n    from: NonEmptyStr::new(\"0.0.1\"),\n    to: NonEmptyStr::new(\"1.0.0\"),\n    subject: NonEmptyStr::new(\"{subject}\"),\n    how: NonEmptyStr::new(\"{how}\"),\n);\n"
+    )
+}
+
+/// CHANGELOG.md с размеченным блоком выпуска 1.0.0 и пунктами `items`.
+fn changelog_with(items: &str) -> String {
+    format!(
+        "# Changelog\n\nВступление.\n\n<!-- dacc:upgrade-notes 1.0.0 -->\n{items}<!-- /dacc:upgrade-notes -->\n\nПосле блока.\n"
+    )
+}
+
+/// `done_repo` с записью выпуска `u-1-0-0-a` и свежим CHANGELOG.md в корне.
+pub fn changelog_repo(name: &str) -> TempRepo {
+    let repo = done_repo(name);
+    repo.write(
+        "doc/upgrade/u-1-0-0-a.rs",
+        &upgrade_record("u-1-0-0-a", "release", "do it"),
+    );
+    repo.write("CHANGELOG.md", &changelog_with("- `release`: do it\n"));
+    fold_into_root(&repo);
+    repo
+}
+
 /// Профили и крейт входят в корневой коммит: выдача прав после корня должна
 /// быть приземлена держателем права (l-admission-self-grant), а в корне права
 /// — начало истории. Хук не пропускает пополнение корня как расширение прав,

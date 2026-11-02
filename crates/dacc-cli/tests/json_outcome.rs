@@ -359,7 +359,10 @@ fn a_gate_failure_answers_fail_with_the_fix() {
         json.get("reason").text().starts_with("directives"),
         "{json:?}"
     );
-    assert_eq!(json.get("fix").text(), "cargo dacc emit all");
+    assert_eq!(
+        json.get("fix").text(),
+        "cargo dacc emit all, and name the regenerated file among the commit paths"
+    );
     assert!(json.get("next").is_null());
     assert!(
         run.stdout

@@ -25,6 +25,12 @@ const RECHECKED_FIX: &str = "remove the hand-written landed event from the journ
 
 const HISTORY_FIX: &str = "restore from history only a work landed before the journal began, with cargo dacc journal import --work <basis> --land <w-slug>[=<commit>] in a commit of its own; remove the hand-written landed event, and land a work done later with cargo dacc work land or work done";
 
+/// Конец совета об устаревшем порождённом файле: `emit` исправляет файл в
+/// дереве, но команда коммита берёт в коммит только названные пути, и повтор
+/// вызова с теми же путями снова получает тот же отказ. Тот же текст стоит в
+/// записях таблицы четырёх кодов устаревшего порождённого.
+const NAME_THE_FILE: &str = ", and name the regenerated file among the commit paths";
+
 /// Таблица подсказок: код отказа и его исправление.
 pub(crate) const TABLE: &[(Code, Hint)] = &[
     // Команда commit.
@@ -69,13 +75,13 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
         code::DIGEST_NOT_UNDERSTOOD,
         No("the reader found no recognized structure — not a cargo log, a gate log, a libtest run or a CI log; pass a log in one of those forms"),
     ),
-    (code::DIRECTIVES_STALE, Fix("cargo dacc emit all")),
-    (code::WORKSPACE_STALE, Fix("cargo dacc emit workspace")),
+    (code::DIRECTIVES_STALE, Fix("cargo dacc emit all, and name the regenerated file among the commit paths")),
+    (code::WORKSPACE_STALE, Fix("cargo dacc emit workspace, and name the regenerated file among the commit paths")),
     (code::WORKSPACE_NOT_READ, No("cargo metadata failed; the reason carries its message")),
-    (code::RULES_STALE, Fix("cargo dacc emit rules")),
+    (code::RULES_STALE, Fix("cargo dacc emit rules, and name the regenerated file among the commit paths")),
     (code::RULES_NOT_READ, No("a rule record cannot be read; the reason names the record to repair")),
     (code::RULE_PATH_NO_MEMBER, No("edit the rule record: a known debt path must lie in a workspace member")),
-    (code::CHANGELOG_STALE, Fix("cargo dacc emit changelog")),
+    (code::CHANGELOG_STALE, Fix("cargo dacc emit changelog, and name the regenerated file among the commit paths")),
     (code::CHANGELOG_BLOCK, Derive(changelog_block)),
     (code::PACKAGED_MARKER_IN_TREE, Derive(packaged_marker)),
     (code::RULE_SCOPE_EMPTY, Derive(rule_scope_empty)),
@@ -340,7 +346,7 @@ fn gate_step(reason: &str) -> Option<String> {
         ));
     }
     if let Some(command) = word_after(reason, "run cargo dacc emit ") {
-        return Some(format!("cargo dacc emit {command}"));
+        return Some(format!("cargo dacc emit {command}{NAME_THE_FILE}"));
     }
     reason
         .contains("cargo fmt --check")
@@ -397,6 +403,29 @@ mod tests {
         );
     }
 
+    /// Совет об устаревшем порождённом файле называет и его включение в пути
+    /// коммита, в таблице и в шаге калитки одинаково.
+    #[test]
+    fn stale_derived_advice_names_the_file_among_the_paths() {
+        for (code, command) in [
+            (code::DIRECTIVES_STALE, "all"),
+            (code::WORKSPACE_STALE, "workspace"),
+            (code::RULES_STALE, "rules"),
+            (code::CHANGELOG_STALE, "changelog"),
+        ] {
+            let expected = format!(
+                "cargo dacc emit {command}, and name the regenerated file among the commit paths"
+            );
+            assert_eq!(fix(code, "").as_deref(), Some(expected.as_str()), "{code}");
+            let reason = format!("GATE FAIL: x is stale — run cargo dacc emit {command} [{code}]");
+            assert_eq!(
+                fix(code::FULL_TIER_FAILED, &reason).as_deref(),
+                Some(expected.as_str()),
+                "{code}"
+            );
+        }
+    }
+
     #[test]
     fn derived_fixes_read_the_reason() {
         let fix = |code: Code, reason: &str| fix(code, reason);
@@ -417,7 +446,7 @@ mod tests {
         );
         assert_eq!(
             fix(code::FULL_TIER_FAILED, "the full gate tier did not pass on commit abc: GATE FAIL: directives: AGENTS.md is stale — run cargo dacc emit all [step-failed]").as_deref(),
-            Some("cargo dacc emit all")
+            Some("cargo dacc emit all, and name the regenerated file among the commit paths")
         );
         assert_eq!(
             fix(

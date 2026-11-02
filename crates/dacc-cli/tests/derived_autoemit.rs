@@ -320,3 +320,160 @@ fn work_done_raises_the_exact_floor() {
     let config = repo.git(&["show", "HEAD:dacc.toml"]);
     assert!(config.contains("doctest_floor = \"1\""), "{config}");
 }
+
+/// Дефект w-done-regen-retry: посадке нужны и перепорождённый файл, и подъём
+/// пола. Первая попытка перепорождает CHANGELOG.md и падает на полу; повтор не
+/// видит файла (он уже свеж) и без помощи отдавал дереву будущего коммита
+/// старый CHANGELOG.md, то есть отказ `changelog-stale`. Теперь файлы первой
+/// попытки входят в пути повтора: посадка проходит с первого вызова, хотя в
+/// путях нет ни CHANGELOG.md, ни dacc.toml.
+#[test]
+fn work_done_retry_keeps_the_files_regenerated_by_the_first_attempt() {
+    let repo = done_support::changelog_repo("autoemit-done-floor-changelog");
+    done_support::feature(&repo);
+    repo.write(
+        "src/lib.rs",
+        &format!("{}\n{}\n", done_support::LIB_AFTER, attacks(1).trim_end()),
+    );
+    repo.write(
+        "doc/upgrade/u-1-0-0-b.rs",
+        &done_support::upgrade_record("u-1-0-0-b", "added", "later"),
+    );
+    let before = head(&repo);
+    let run = done_support::done(
+        &repo,
+        "w-002",
+        &[
+            "-m",
+            "[FEAT](cli): значение",
+            "--",
+            "src/lib.rs",
+            "tests/value.rs",
+            "doc/upgrade/u-1-0-0-b.rs",
+        ],
+    );
+    work_support::assert_ok(&run);
+    assert_ne!(head(&repo), before);
+    for file in ["CHANGELOG.md", "dacc.toml"] {
+        assert_eq!(
+            run.stdout.matches(&format!("regenerated: {file}")).count(),
+            1,
+            "{}",
+            run.output()
+        );
+        assert_in_head(&repo, file);
+    }
+    let changelog = repo.git(&["show", "HEAD:CHANGELOG.md"]);
+    assert!(changelog.contains("- `added`: later\n"), "{changelog}");
+    let config = repo.git(&["show", "HEAD:dacc.toml"]);
+    assert!(config.contains("doctest_floor = \"1\""), "{config}");
+    let check = repo.tool(&["emit", "changelog", "--check"]);
+    assert_eq!(check.code, 0, "{}", check.output());
+}
+
+/// То же для файлов команды проекта: повтор не видит, что `regen_command`
+/// коснулась файла, потому что тот уже свеж, и без помощи терял его.
+#[test]
+fn work_done_retry_keeps_the_files_touched_by_regen_command() {
+    let repo = done_support::done_repo("autoemit-done-floor-command");
+    repo.write(
+        "dacc.toml",
+        "doctest_floor = \"0\"\nregen_command = \"./gen.sh\"\n",
+    );
+    repo.executable("gen.sh", "#!/bin/sh\ncp source.txt generated.txt\n");
+    repo.write("source.txt", "one\n");
+    repo.write("generated.txt", "one\n");
+    done_support::fold_into_root(&repo);
+    done_support::feature(&repo);
+    repo.write(
+        "src/lib.rs",
+        &format!("{}\n{}\n", done_support::LIB_AFTER, attacks(1).trim_end()),
+    );
+    repo.write("source.txt", "two\n");
+    let before = head(&repo);
+    let run = done_support::done(
+        &repo,
+        "w-002",
+        &[
+            "-m",
+            "[FEAT](cli): значение",
+            "--",
+            "src/lib.rs",
+            "tests/value.rs",
+            "source.txt",
+        ],
+    );
+    work_support::assert_ok(&run);
+    assert_ne!(head(&repo), before);
+    for file in ["generated.txt", "dacc.toml"] {
+        assert_in_head(&repo, file);
+    }
+    assert_eq!(repo.git(&["show", "HEAD:generated.txt"]), "two\n");
+    let config = repo.git(&["show", "HEAD:dacc.toml"]);
+    assert!(config.contains("doctest_floor = \"1\""), "{config}");
+}
+
+/// Первый вызов `work done` отказан по постороннему поводу (падает тест), но
+/// успел перепорождить CHANGELOG.md. Повод устранён, второй вызов с теми же
+/// путями получает `changelog-stale`: файл свеж в дереве, но в путях его нет, а
+/// команда не добавляет в коммит то, что ей не назвали. Совет называет это:
+/// перепорождённый файл надо назвать в путях, и третий вызов с ним проходит.
+#[test]
+fn work_done_advice_names_the_regenerated_file_for_the_retry() {
+    let repo = done_support::changelog_repo("autoemit-done-advice");
+    done_support::feature(&repo);
+    repo.write(
+        "tests/value.rs",
+        &done_support::VALUE_TEST.replace("probe::value(), 1", "probe::value(), 2"),
+    );
+    repo.write(
+        "doc/upgrade/u-1-0-0-b.rs",
+        &done_support::upgrade_record("u-1-0-0-b", "added", "later"),
+    );
+    let before = head(&repo);
+    let journal = done_support::journal_at_head(&repo);
+    let paths = ["src/lib.rs", "tests/value.rs", "doc/upgrade/u-1-0-0-b.rs"];
+    let call = |named: &[&str]| {
+        let mut args = vec!["-m", "[FEAT](cli): значение", "--"];
+        args.extend_from_slice(named);
+        done_support::done(&repo, "w-002", &args)
+    };
+
+    let failed = call(&paths);
+    done_support::assert_refused_untouched(&repo, &failed, &before, &journal);
+    assert!(
+        failed.stdout.contains("regenerated: CHANGELOG.md"),
+        "{}",
+        failed.output()
+    );
+    assert!(
+        !failed.stdout.contains("changelog-stale"),
+        "{}",
+        failed.output()
+    );
+
+    done_support::feature(&repo);
+    let stale = call(&paths);
+    done_support::assert_refused_untouched(&repo, &stale, &before, &journal);
+    assert!(
+        stale.stdout.contains("changelog-stale"),
+        "{}",
+        stale.output()
+    );
+    assert!(
+        stale.stdout.contains(
+            "fix: cargo dacc emit changelog, and name the regenerated file among the commit paths\n"
+        ),
+        "{}",
+        stale.output()
+    );
+
+    let mut named = paths.to_vec();
+    named.push("CHANGELOG.md");
+    let run = call(&named);
+    work_support::assert_ok(&run);
+    assert_ne!(head(&repo), before);
+    assert_in_head(&repo, "CHANGELOG.md");
+    let changelog = repo.git(&["show", "HEAD:CHANGELOG.md"]);
+    assert!(changelog.contains("- `added`: later\n"), "{changelog}");
+}

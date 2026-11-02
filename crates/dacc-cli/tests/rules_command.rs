@@ -285,7 +285,9 @@ fn a_stale_rules_projection_is_refused_like_the_gate() {
     );
     let run = repo.tool(&["rules"]);
     assert!(
-        run.stdout.contains("fix: cargo dacc emit rules\n"),
+        run.stdout.contains(
+            "fix: cargo dacc emit rules, and name the regenerated file among the commit paths\n"
+        ),
         "{}",
         run.output()
     );
@@ -313,7 +315,7 @@ fn a_stale_workspace_snapshot_is_refused_like_the_gate() {
     );
     let run = repo.tool(&["rules"]);
     assert!(
-        run.stdout.contains("fix: cargo dacc emit workspace\n"),
+        run.stdout.contains("fix: cargo dacc emit workspace, and name the regenerated file among the commit paths\n"),
         "{}",
         run.output()
     );

@@ -85,7 +85,7 @@ mod tests {
             .text();
         assert_eq!(
             text,
-            "cause: x\nGATE FAIL: x [workspace-stale]\nfull output: /tmp/log\nfix: cargo dacc emit workspace\nCOMMIT REFUSED: x [workspace-stale]\n"
+            "cause: x\nGATE FAIL: x [workspace-stale]\nfull output: /tmp/log\nfix: cargo dacc emit workspace, and name the regenerated file among the commit paths\nCOMMIT REFUSED: x [workspace-stale]\n"
         );
         let plain = Report::new("WORK REFUSED", "commit-failed", "y").text();
         assert_eq!(plain, "WORK REFUSED: y [commit-failed]\n");

@@ -102,7 +102,10 @@ fn a_gate_refusal_names_its_cause_and_the_exact_fix() {
         "{}",
         run.output()
     );
-    assert_eq!(lines(&run)[fix], "fix: cargo dacc emit all");
+    assert_eq!(
+        lines(&run)[fix],
+        "fix: cargo dacc emit all, and name the regenerated file among the commit paths"
+    );
     assert!(
         fix - cause <= 11,
         "more than 10 log lines: {}",
@@ -139,7 +142,7 @@ fn a_stale_workspace_snapshot_points_at_emit_workspace() {
         run.output()
     );
     assert!(
-        run.stdout.contains("fix: cargo dacc emit workspace\n"),
+        run.stdout.contains("fix: cargo dacc emit workspace, and name the regenerated file among the commit paths\n"),
         "{}",
         run.output()
     );
@@ -334,7 +337,7 @@ fn the_gate_prints_the_fix_before_its_verdict() {
     );
     assert_eq!(
         lines(&run)[lines(&run).len() - 2],
-        "fix: cargo dacc emit all",
+        "fix: cargo dacc emit all, and name the regenerated file among the commit paths",
         "{}",
         run.output()
     );

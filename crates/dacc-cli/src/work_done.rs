@@ -131,10 +131,13 @@ impl Args {
 
 /// `cargo dacc work done`. Полный ярус отказал единственным «атак больше
 /// точного пола» — пол поднимается в `dacc.toml`, файл входит в коммит, команда
-/// повторяется; дальнейший отказ возвращает `dacc.toml` как был.
+/// повторяется; дальнейший отказ возвращает `dacc.toml` как был. Файлы,
+/// перепорождённые первой попыткой, входят в пути повтора: к его началу они уже
+/// свежи, и перепорождение их не вернёт.
 pub(crate) fn done(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, Refusal> {
     let first = Args::parse(flags)?;
-    let refusal = match attempt(id, flags, trailers, &[]) {
+    let mut added = Vec::new();
+    let refusal = match attempt(id, flags, trailers, &mut added) {
         Err(refusal) if refusal.code() == code::FULL_TIER_FAILED => refusal,
         other => return other,
     };
@@ -148,19 +151,22 @@ pub(crate) fn done(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
         return Err(refusal);
     };
     regen::announce(&[regen::Raised::path()]);
-    let retried = attempt(id, flags, trailers, &[regen::Raised::path()]);
+    added.push(regen::Raised::path());
+    let retried = attempt(id, flags, trailers, &mut added);
     if retried.as_ref().map_or(true, |code| *code != 0) {
         raised.restore();
     }
     retried
 }
 
-/// Одна попытка приземления; `extra` — пути, добавленные командой сверх названных.
+/// Одна попытка приземления; `extra` — пути, добавленные командой сверх
+/// названных. Попытка включает их в коммит и дописывает к ним перепорождённые
+/// ею файлы, так что повтор получает пути всех предыдущих попыток.
 fn attempt(
     id: &str,
     flags: &[&str],
     trailers: &[String],
-    extra: &[PathBuf],
+    extra: &mut Vec<PathBuf>,
 ) -> Result<u8, Refusal> {
     let mut args = Args::parse(flags)?;
     let context = crate::work::Context::open_for_write()?;
@@ -179,6 +185,11 @@ fn attempt(
     let mut paths = content_paths(&context, id, &args.paths)?;
     regen::include(&mut paths, &regenerated);
     regen::include(&mut paths, extra);
+    let fresh: Vec<PathBuf> = regenerated
+        .into_iter()
+        .filter(|path| !extra.contains(path))
+        .collect();
+    extra.extend(fresh);
 
     // Дерево и висячий коммит будущего коммита работы; сообщение проверено
     // тем же правилом, что и хук commit-msg по индексу.
