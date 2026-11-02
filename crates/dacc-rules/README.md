@@ -28,7 +28,14 @@ never disagree.
   written in a raw string, `pattern: r#"( "ANGARABASE_"* | , "ANGARABASE_"*"#`, which looks
   for a call argument that is a literal starting with `ANGARABASE_`; the ratchet lets a
   prefix replace the exact value and a case-insensitive atom replace a case-sensitive one,
-  and charges for the reverse), and a marker near a pattern (`MarkerNear { pattern, marker, window,
+  and charges for the reverse; a gap `..N` between two parts of an alternative skips from 0 to
+  N tokens of any kind, `load ( ) ..12 . ok ( )` finds a call and an `.ok()` in the same
+  statement and `assert ! ( ..32 . is_ok ( ) ) ;` a bare boolean assertion: N is written right
+  after two dots with plain digits, from 1 to 64, the skipped tokens hold no `;` and are
+  balanced in `( )`, `[ ]` and `{ }`, so a gap never leaves the group it began in, the shortest
+  occurrence counts, a gap stands only between two parts and at most four to an alternative,
+  and the ratchet charges for any change of a gap, because a longer gap catches no less but
+  takes the position of the old occurrence), and a marker near a pattern (`MarkerNear { pattern, marker, window,
   scope, production_only }`: every occurrence of the pattern needs a comment holding the
   marker text within `window` lines before or after it; a marker in a string or an
   attribute does not count; known debt is the count of unmarked occurrences per file), and

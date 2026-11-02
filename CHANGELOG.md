@@ -1042,9 +1042,24 @@ around the block is yours.
   one or an old occurrence without a new occurrence inside it
   (pattern_ratchet_property_tests.rs, which also checks that the search catches
   the two earlier forms of the rule, coverage alone and added alternatives
-  alone); the search covers words only, so a rule that matters beyond that is
-  outside the proof; Rust API: nothing changes in signatures, the text of the
-  pattern parameter is the only thing that reads differently
+  alone); the same generator has since grown to cover the whole pattern
+  language, words, string atoms, gaps and test code, within the sizes it tries;
+  Rust API: nothing changes in signatures, the text of the pattern parameter is
+  the only thing that reads differently
+- `a pattern of ForbiddenPattern, MarkerNear and PatternInventory takes a
+  bounded gap ..N between two parts: from 0 to N tokens of any kind in one
+  statement, N from 1 to 64`: to find a call and a later token in the same
+  statement write a gap between two parts of the pattern, pattern: load ( ) ..12
+  . ok ( ) or assert ! ( ..32 . is_ok ( ) ) ; a gap skips from 0 to N tokens of
+  any kind and is written as two dots and a plain decimal number right after
+  them, N from 1 to 64 (..0, ..65, ..08, ..0x8, ..8u8, ..8.5, ..1_0 and ...8 are
+  refused with the reason; .. 8 with a space stays the code sign); it stands
+  between two parts, never first or last, at most four to an alternative; the
+  skipped tokens hold no ; and are balanced in ( ) [ ] { }, so a gap never
+  leaves the group it began in; the shortest occurrence counts, and under
+  production_only skipped tokens in test code spoil the occurrence; the ratchet
+  charges for any change of a gap (pattern changed), as a longer gap takes the
+  position of the old occurrence; RequiredAttr takes no gap; nothing to migrate
 - `a rule! record can pin the occurrences of a token pattern against an
   inventory: dacc_rules::Measure has a new variant PatternInventory { pattern,
   scope, production_only, mode }, judged by check_crate!() in every member: the

@@ -108,6 +108,7 @@ fn expressible(syms: &[Sym]) -> bool {
         Sym::Punct('|') => "\\|".to_owned(),
         Sym::Punct(c) => c.to_string(),
         Sym::Atom(atom) => atom.display(),
+        Sym::Gap(size) => format!("..{size}"),
     };
     let parts: Vec<String> = syms.iter().map(one).collect();
     [parts.join(" "), parts.concat()].iter().any(|text| {

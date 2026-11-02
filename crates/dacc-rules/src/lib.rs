@@ -169,6 +169,7 @@ mod edges;
 #[cfg(test)]
 mod edges_tests;
 mod forbidden;
+mod gap;
 mod glob;
 #[cfg(test)]
 mod glob_tests;
@@ -185,6 +186,8 @@ mod loosen;
 #[cfg(test)]
 mod loosen_alternation_tests;
 #[cfg(test)]
+mod loosen_gap_tests;
+#[cfg(test)]
 mod loosen_literal_tests;
 #[cfg(test)]
 mod loosen_tests;
@@ -199,6 +202,10 @@ mod pattern;
 #[cfg(test)]
 mod pattern_alternation_tests;
 #[cfg(test)]
+mod pattern_gap_match_tests;
+#[cfg(test)]
+mod pattern_gap_parse_tests;
+#[cfg(test)]
 mod pattern_literal_match_tests;
 #[cfg(test)]
 mod pattern_literal_tests;
@@ -206,6 +213,8 @@ mod pattern_literal_tests;
 mod pattern_ratchet_controls_tests;
 #[cfg(test)]
 mod pattern_ratchet_property_tests;
+#[cfg(test)]
+mod pattern_ratchet_search_tests;
 #[cfg(test)]
 mod pattern_tests;
 mod project;
