@@ -4,7 +4,8 @@
 //!
 //! Чего здесь нет: `cargo update` в конце запуска идёт без сети, и обновит ли он `Cargo.lock`,
 //! зависит от кэша реестра, поэтому сценарии не судят о нём, кроме сценария, где cargo заменён
-//! программой, которая отказывает.
+//! программой, которая отказывает, и сценария `--dry-run`, где крейты DACC подменены путевой
+//! заменой, чтобы кэш не требовал опубликованной версии инструмента.
 
 mod common;
 mod init_support;
@@ -156,9 +157,12 @@ fn the_machine_answer_names_the_paths_and_the_next_command() {
 }
 
 /// `--dry-run` называет те же пути, что настоящий запуск, и не пишет ничего: дерево то же.
+/// Крейты DACC подменены путевой заменой: `Cargo.lock` пишется, только если `cargo update`
+/// находит `dacc = "=<версия инструмента>"`, а версия свежего выпуска ещё не опубликована.
 #[test]
 fn dry_run_names_the_same_paths_and_writes_nothing() {
-    let dry = project("init-dry");
+    let package = format!("{PACKAGE}{}", patch_table());
+    let dry = project_with("init-dry", Some(&package));
     let before = snapshot(&dry);
     let named = init(&dry, &["--dry-run", "--format", "json"]);
     assert_eq!(named.code, 0, "{}", named.output());
@@ -169,7 +173,7 @@ fn dry_run_names_the_same_paths_and_writes_nothing() {
         named.verdict().contains("\"dry_run\":true") || named.stdout.contains("INIT OK (dry run)")
     );
 
-    let real = project("init-dry-real");
+    let real = project_with("init-dry-real", Some(&package));
     let written = init(&real, &["--format", "json"]);
     assert_eq!(written.code, 0, "{}", written.output());
     let (dry_paths, real_paths) = (paths_of(&named), paths_of(&written));

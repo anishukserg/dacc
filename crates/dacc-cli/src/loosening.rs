@@ -40,9 +40,10 @@
 //! сравнилось бы с одним из родителей и назвало бы чужие правки).
 //!
 //! Правило не судит историю задним числом: в диапазоне оно применяется к
-//! коммиту, чей Cargo.lock закрепляет dacc-work версии не ниже 1.0.0. Нет
-//! Cargo.lock, записи или читаемой версии — правило применяется. Коммит,
-//! который создаётся, судится без условий.
+//! коммиту, чей Cargo.lock закрепляет dacc-work версии не ниже версии ввода
+//! правила, 1.0.0 (`version::LOOSENING_SINCE`: она своя у правила и не растёт с
+//! выпусками). Нет Cargo.lock, записи или читаемой версии — правило
+//! применяется. Коммит, который создаётся, судится без условий.
 
 mod admission;
 mod changelog;
@@ -90,7 +91,7 @@ pub fn problem(
     text: &str,
 ) -> Result<Option<Problem>, String> {
     if !tree.is_empty()
-        && crate::version::commit_pins_tool_below(dir, tree, crate::version::NEXT_RELEASE)
+        && crate::version::commit_pins_tool_below(dir, tree, crate::version::LOOSENING_SINCE)
     {
         return Ok(None);
     }

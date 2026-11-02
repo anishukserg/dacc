@@ -309,10 +309,12 @@ fn the_range_judges_each_commit_that_touched_the_journal() {
 }
 
 /// Диапазон: коммит с записью вместе с содержанием, закрепивший dacc-work ниже
-/// версии правила, не судится; закрепивший версию правила — судится.
+/// версии правила, не судится; закрепивший версию правила (1.0.0, она не
+/// меняется, `version::JOURNAL_RANGE_SINCE`) — судится, хотя инструмент уже
+/// новее. Конец диапазона закрепляет версию инструмента: калитка сверяет её.
 #[test]
 fn a_range_commit_pinning_the_tool_below_the_rule_is_not_judged() {
-    for (version, judged) in [("0.6.0", false), (env!("CARGO_PKG_VERSION"), true)] {
+    for (version, judged) in [("0.6.0", false), ("1.0.0", true)] {
         let repo = recheck_repo(&format!("history-pin-{version}"), &[]);
         let start = head(&repo);
         pin(&repo, version);
@@ -322,9 +324,7 @@ fn a_range_commit_pinning_the_tool_below_the_rule_is_not_judged() {
         forge(&repo, &history("w-002", &commit, &tree));
         repo.write("extra.txt", "правка\n");
         forced(&repo, "[PLAN](cli): журнал");
-        if version != env!("CARGO_PKG_VERSION") {
-            pin(&repo, env!("CARGO_PKG_VERSION"));
-        }
+        pin(&repo, env!("CARGO_PKG_VERSION"));
         let run = range(&repo, &start);
         if judged {
             assert_history_refused(&run, "also changes extra.txt");

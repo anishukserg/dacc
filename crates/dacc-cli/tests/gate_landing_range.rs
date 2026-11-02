@@ -152,9 +152,10 @@ fn pinned_range(name: &str, version: &str) -> (TempRepo, String, String) {
 }
 
 /// Диапазон судит коммит, лишь если тот закрепляет dacc-work не ниже версии
-/// правила (`version::NEXT_RELEASE`, 1.0.0): правило не имеет обратной силы, и
-/// первая отправка после его появления не наказывает приземления, которые ему
-/// предшествовали. Хук pre-commit судит создаваемый коммит всегда.
+/// ввода правила (`version::JOURNAL_RANGE_SINCE`, 1.0.0, при инструменте новее):
+/// правило не имеет обратной силы, и первая отправка после его появления не
+/// наказывает приземления, которые ему предшествовали. Хук pre-commit судит
+/// создаваемый коммит всегда.
 #[test]
 fn a_range_commit_pinning_the_tool_below_the_rule_is_not_judged() {
     let (repo, start, work) = pinned_range("range-pin-old", "0.6.0");
@@ -162,8 +163,8 @@ fn a_range_commit_pinning_the_tool_below_the_rule_is_not_judged() {
 
     // Тот же журнал в создаваемом коммите того же дерева судится. Создаваемый
     // коммит делает текущий инструмент и закрепляет его версию (иначе калитка
-    // откажет раньше, tool-version-drift): версия выпуска правила и версия
-    // инструмента совпали, поэтому судится он без условий.
+    // откажет раньше, tool-version-drift); судится он без условий, какой бы ни
+    // была версия ввода правила.
     repo.git(&["checkout", "-q", &work]);
     repo.write("Cargo.lock", &lock_pinning(env!("CARGO_PKG_VERSION")));
     let tree = tree_of(&repo, "HEAD");
@@ -174,7 +175,8 @@ fn a_range_commit_pinning_the_tool_below_the_rule_is_not_judged() {
     assert_rechecked(&gate(&repo), "landing-denied");
 }
 
-/// Контроль: тот же коммит, закрепляющий версию правила, судится.
+/// Контроль: тот же коммит, закрепляющий версию ввода правила, судится, хотя
+/// инструмент уже новее: версия ввода не растёт с выпусками.
 #[test]
 fn a_range_commit_pinning_the_rule_version_is_judged() {
     let (repo, start, _) = pinned_range("range-pin-new", "1.0.0");

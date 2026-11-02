@@ -28,30 +28,6 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const NOT_RUN: &str =
     "external names, journal, workspace, rules projections, rules, changelog, intake, levels";
 
-/// Таблица `[patch.crates-io]`: крейты DACC — крейты этого дерева.
-fn patch_table() -> String {
-    let root = repo_root().canonicalize().expect("корень репозитория");
-    let mut text = String::from("\n[patch.crates-io]\n");
-    for name in [
-        "dacc",
-        "dacc-access",
-        "dacc-core",
-        "dacc-derive",
-        "dacc-journal",
-        "dacc-knowledge",
-        "dacc-rules",
-        "dacc-rules-macro",
-        "dacc-scan",
-        "dacc-work",
-    ] {
-        text.push_str(&format!(
-            "{name} = {{ path = {:?} }}\n",
-            root.join("crates").join(name)
-        ));
-    }
-    text
-}
-
 /// Проект до `init`: пакет с минимальной версией и лицензией, закрепление компилятора, политика
 /// зависимостей DACC и `Cargo.lock`, который cargo написал до реестра: записи `dacc-work` в нём нет.
 fn new_project(name: &str) -> (TempRepo, String) {

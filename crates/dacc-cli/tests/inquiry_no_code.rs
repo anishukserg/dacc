@@ -180,7 +180,9 @@ fn range_accepts_a_root_commit_of_registry_only() {
 
 /// Диапазон не судит историю задним числом: коммит, чей Cargo.lock закрепляет
 /// dacc-work ниже 1.0.0, правилом не затрагивается; то же нарушение при 1.0.0
-/// отказывается, а дерево без Cargo.lock судится (отказ закрыт).
+/// отказывается, а дерево без Cargo.lock судится (отказ закрыт). 1.0.0 — версия
+/// ввода правила (`version::INQUIRY_NO_CODE_SINCE`), она не растёт с выпусками,
+/// хотя инструмент уже новее.
 #[test]
 fn range_judges_only_commits_pinning_the_rule_version() {
     let repo = repo_with_works("inquiry-range-version");

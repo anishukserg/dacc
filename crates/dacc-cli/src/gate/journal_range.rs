@@ -13,10 +13,11 @@
 //! набор: хэш `self`, исполнитель, пометка начального приземления и права с
 //! независимостью приземления ([`Gate::commit_checks`]).
 //!
-//! Без обратной силы: коммит диапазона, чей Cargo.lock закрепляет dacc-work ниже
-//! `version::NEXT_RELEASE`, не судится (см. `journal_landing`). Это относится и к
-//! приземлениям из истории (`journal_history`): их судит тот же шаг диапазона,
-//! коммит за коммитом, и слияние, написавшее такое приземление, отвергается.
+//! Без обратной силы: коммит диапазона, чей Cargo.lock закрепляет dacc-work
+//! ниже `version::JOURNAL_RANGE_SINCE`, не судится (см. `journal_landing`). Это
+//! относится и к приземлениям из истории (`journal_history`): их судит тот же
+//! шаг диапазона, коммит за коммитом, и слияние, написавшее такое приземление,
+//! отвергается.
 //!
 //! Слияние. Событие, которого нет ни в одном родителе слияния, написано в самом
 //! слиянии и судится как приземление (права и независимость); событие, принесённое
@@ -121,8 +122,11 @@ impl Gate {
     /// наказывает прошлые приземления. Создаваемый коммит хука pre-commit в
     /// диапазон не входит и судится всегда.
     fn range_step(&self, commit: &str) -> Checks {
-        if crate::version::commit_pins_tool_below(&self.root, commit, crate::version::NEXT_RELEASE)
-        {
+        if crate::version::commit_pins_tool_below(
+            &self.root,
+            commit,
+            crate::version::JOURNAL_RANGE_SINCE,
+        ) {
             return Checks::default();
         }
         let parents = self.parents_of(commit);

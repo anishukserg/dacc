@@ -193,7 +193,8 @@ fn a_hand_appended_landing_in_the_pushed_range_is_not_published() {
 
 /// Приземление, сделанное до правила, при отправке не судится: коммит журнала,
 /// закрепляющий dacc-work ниже версии правила, правилом не охвачен; закрепляющий
-/// версию правила — судится.
+/// версию ввода правила (1.0.0, `version::JOURNAL_RANGE_SINCE`; инструмент уже
+/// новее) — судится.
 #[test]
 fn a_landing_made_before_the_rule_is_published() {
     let (repo, base, tip) = forged_landing("push-pre-rule", "a-nolanding", Some("0.6.0"));

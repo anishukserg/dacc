@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*", "doc", "examples/demo-doc", "examples/demo-product", "examples/frozen-facade", "examples/frozen-registry"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 rust-version = "1.99.1"
 # Лицензия и публичный адрес — решение 17.
@@ -19,17 +19,23 @@ unsafe_code = "forbid"
 unstable_features = "forbid"
 
 [workspace.dependencies]
-# Версия у path-зависимостей обязательна публикуемым крейтам (решение 13).
-dacc-core = { path = "crates/dacc-core", version = "1.0.0" }
-dacc-derive = { path = "crates/dacc-derive", version = "1.0.0" }
-dacc-knowledge = { path = "crates/dacc-knowledge", version = "1.0.0" }
-dacc-rules = { path = "crates/dacc-rules", version = "1.0.0" }
-dacc-rules-macro = { path = "crates/dacc-rules-macro", version = "1.0.0" }
-dacc-work = { path = "crates/dacc-work", version = "1.0.0" }
-dacc-scan = { path = "crates/dacc-scan", version = "1.0.0" }
-dacc-journal = { path = "crates/dacc-journal", version = "1.0.0" }
-dacc-access = { path = "crates/dacc-access", version = "1.0.0" }
-dacc = { path = "crates/dacc", version = "1.0.0" }
+# Версия у path-зависимостей обязательна публикуемым крейтам (решение 13) и
+# точная (`=`), равная версии рабочего пространства: `cargo dacc init` пишет
+# проекту `dacc = "=<версия>"`, и без точных внутренних зависимостей фасад тянул
+# бы `dacc-work` любой 1.x — закрепление проекта уехало бы выше инструмента
+# (запись v-project-init). Тест crates/dacc-cli/tests/publish_set.rs
+# держит оба условия. Выпуск поднимает версию рабочего пространства и все
+# строки ниже вместе.
+dacc-core = { path = "crates/dacc-core", version = "=1.1.0" }
+dacc-derive = { path = "crates/dacc-derive", version = "=1.1.0" }
+dacc-knowledge = { path = "crates/dacc-knowledge", version = "=1.1.0" }
+dacc-rules = { path = "crates/dacc-rules", version = "=1.1.0" }
+dacc-rules-macro = { path = "crates/dacc-rules-macro", version = "=1.1.0" }
+dacc-work = { path = "crates/dacc-work", version = "=1.1.0" }
+dacc-scan = { path = "crates/dacc-scan", version = "=1.1.0" }
+dacc-journal = { path = "crates/dacc-journal", version = "=1.1.0" }
+dacc-access = { path = "crates/dacc-access", version = "=1.1.0" }
+dacc = { path = "crates/dacc", version = "=1.1.0" }
 syn = { version = "2", features = ["full", "extra-traits", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 chrono = { version = "0.4.32", default-features = false, features = ["std"] }

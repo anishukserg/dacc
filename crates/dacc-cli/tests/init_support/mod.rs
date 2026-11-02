@@ -46,6 +46,31 @@ pub fn project_with(name: &str, manifest: Option<&str>) -> TempRepo {
     repo
 }
 
+/// Таблица `[patch.crates-io]`: крейты DACC — крейты этого дерева. Сеть не нужна, и версия
+/// инструмента может быть ещё не опубликована: выпуск публикуют после своего коммита.
+pub fn patch_table() -> String {
+    let root = repo_root().canonicalize().expect("корень репозитория");
+    let mut text = String::from("\n[patch.crates-io]\n");
+    for name in [
+        "dacc",
+        "dacc-access",
+        "dacc-core",
+        "dacc-derive",
+        "dacc-journal",
+        "dacc-knowledge",
+        "dacc-rules",
+        "dacc-rules-macro",
+        "dacc-scan",
+        "dacc-work",
+    ] {
+        text.push_str(&format!(
+            "{name} = {{ path = {:?} }}\n",
+            root.join("crates").join(name)
+        ));
+    }
+    text
+}
+
 /// Текст файла проекта; тест падает, если файла нет.
 pub fn read(repo: &TempRepo, path: &str) -> String {
     fs::read_to_string(repo.path(path)).unwrap_or_else(|error| panic!("{path}: {error}"))

@@ -12,10 +12,12 @@
 //! Происхождение работы читается из записи в дереве того же коммита.
 //!
 //! Правило не судит историю задним числом: в диапазоне оно применяется к
-//! коммиту, чей Cargo.lock закрепляет dacc-work версии не ниже 1.0.0 (запись
-//! обновления u-1-0-0-inquiry-no-code). Нет Cargo.lock, записи dacc-work или
-//! версия не читается — правило применяется. Коммит, который создаётся, всегда
-//! делается текущим инструментом, и для него правило действует без условий.
+//! коммиту, чей Cargo.lock закрепляет dacc-work версии не ниже версии ввода
+//! правила, 1.0.0 (`version::INQUIRY_NO_CODE_SINCE`, запись обновления
+//! u-1-0-0-inquiry-no-code; она не растёт с выпусками). Нет Cargo.lock, записи
+//! dacc-work или версия не читается — правило применяется. Коммит, который
+//! создаётся, всегда делается текущим инструментом, и для него правило
+//! действует без условий.
 
 use crate::code;
 use crate::config::Config;
@@ -42,7 +44,7 @@ pub fn problem(
     text: &str,
 ) -> Result<Option<Problem>, String> {
     if !tree.is_empty()
-        && crate::version::commit_pins_tool_below(dir, tree, crate::version::NEXT_RELEASE)
+        && crate::version::commit_pins_tool_below(dir, tree, crate::version::INQUIRY_NO_CODE_SINCE)
     {
         return Ok(None);
     }

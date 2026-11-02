@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "dacc"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dacc-access",
  "dacc-core",
@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "dacc-access"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "dacc-core",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "dacc-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dacc-derive",
  "dacc-journal",
@@ -56,11 +56,11 @@ dependencies = [
 
 [[package]]
 name = "dacc-core"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "dacc-derive"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dacc-core",
  "dacc-rules-macro",
@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "dacc-doc"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "dacc-access",
@@ -83,7 +83,7 @@ dependencies = [
 
 [[package]]
 name = "dacc-journal"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dacc-core",
  "dacc-rules-macro",
@@ -91,7 +91,7 @@ dependencies = [
 
 [[package]]
 name = "dacc-knowledge"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "dacc-core",
@@ -101,18 +101,18 @@ dependencies = [
 
 [[package]]
 name = "dacc-rules"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "dacc-rules-macro"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dacc-rules",
 ]
 
 [[package]]
 name = "dacc-scan"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dacc-core",
  "dacc-derive",
@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "dacc-work"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "dacc-core",
@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "demo-doc"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "dacc-core",
@@ -148,7 +148,7 @@ dependencies = [
 
 [[package]]
 name = "demo-product"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dacc-derive",
  "dacc-rules-macro",
@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "frozen-facade"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "dacc",
@@ -164,7 +164,7 @@ dependencies = [
 
 [[package]]
 name = "frozen-registry"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "dacc-core",
