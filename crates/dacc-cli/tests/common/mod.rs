@@ -18,6 +18,7 @@ pub mod fake_cargo;
 pub mod gate_probe;
 pub mod json;
 pub mod records;
+pub mod tier;
 
 use std::fs;
 use std::io::Write;
@@ -307,6 +308,7 @@ pub fn clean(program: &str) -> Command {
     }
     command
         .env_remove("DACC_EXECUTOR")
+        .env_remove("DACC_COMMIT_TIER")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_SYSTEM", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1");

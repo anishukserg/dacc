@@ -11,6 +11,7 @@
 //! логика хуков — здесь.
 
 mod pre_push;
+pub(crate) mod tier;
 
 pub(crate) use self::pre_push::export_commit;
 
@@ -151,6 +152,13 @@ pub fn install(args: &[OsString]) -> u8 {
 /// Доказательство (решение 15): после полной калитки для хэша дерева коммита
 /// без журнала сохраняется доказательство. Если оно уже есть, дерево без
 /// журнала не изменилось, и калитка проверяет только журнал.
+///
+/// Ярус (ADR-2026-077): коммит записей реестра идёт ярусом записей (`tier`), и
+/// его доказательство лежит в отдельном файле (`proof::record_records`), которого
+/// прежняя версия инструмента не читает. Такое доказательство принимает только
+/// ярус записей: приземление, коммит с флагом `--commit-tier` и любой коммит
+/// обычного яруса проходят свой ярус по-настоящему, а обычное доказательство
+/// принимают все.
 fn pre_commit() -> u8 {
     let repo = match git::Repo::discover(Path::new(".")) {
         Ok(repo) => repo,
@@ -176,17 +184,30 @@ fn pre_commit() -> u8 {
         eprintln!("pre-commit: {problem}");
         return 2;
     }
-    let hash = proof::index_hash(&repo.root, &repo.config.journal_dir());
+    // Дерево индекса — коммит, который создаётся; по нему хэш без журнала и
+    // разность путей против HEAD.
+    let index_tree = git::read(&repo.root, &["write-tree"]);
+    let hash = index_tree
+        .as_deref()
+        .and_then(|tree| proof::content_hash(&repo.root, &repo.config.journal_dir(), tree));
+    let tier = tier::choose(&repo, index_tree.as_deref());
+    println!("{}", tier.line());
     let proven = hash
         .as_deref()
-        .and_then(|hash| proof::verdict(&repo.common_dir, hash));
+        .and_then(|hash| proof::accepted(&repo.common_dir, hash, tier.is_records()));
     if let (Some(hash), Some(verdict)) = (&hash, &proven) {
         println!(
             "pre-commit: the tree without the journal is already checked ({}: {verdict}) — checking the journal",
             hash.get(..12).unwrap_or(hash)
         );
     }
-    let (code, verdict, structured) = run_gate(&repo, &tree, proven.is_some(), hash.as_deref());
+    let (code, verdict, structured) = run_gate(
+        &repo,
+        &tree,
+        proven.is_some(),
+        tier.is_records(),
+        hash.as_deref(),
+    );
     drop(export);
     if code != 0 {
         // Исход хука при `--format json`: шаг и код отказа калитки.
@@ -205,9 +226,16 @@ fn pre_commit() -> u8 {
     if proven.is_none() {
         match (hash, verdict) {
             (Some(hash), Some(verdict)) => {
-                if let Err(error) =
+                // Ярус записей пишет своё доказательство в отдельный файл; ярус
+                // коммита и откат калитки с яруса записей на ярус коммита пишут
+                // обычное.
+                let records = tier.is_records() && tier::ran_records(structured.as_deref());
+                let written = if records {
+                    proof::record_records(&repo.common_dir, &hash, &verdict, structured.as_deref())
+                } else {
                     proof::record(&repo.common_dir, &hash, &verdict, structured.as_deref())
-                {
+                };
+                if let Err(error) = written {
                     eprintln!("pre-commit: proof not written: {error}");
                 }
             }
@@ -303,10 +331,20 @@ type GateRun = (u8, Option<String>, Option<String>);
 /// Калитка из дерева коммита, если в нём есть сам инструмент: изменение правил
 /// проверяется изменёнными правилами. Иначе — калитка этого инструмента.
 /// Возвращает код, строку вердикта и структурный вердикт в JSON (решение 22).
-fn run_gate(repo: &git::Repo, tree: &Path, journal_only: bool, hash: Option<&str>) -> GateRun {
+fn run_gate(
+    repo: &git::Repo,
+    tree: &Path,
+    journal_only: bool,
+    records_tier: bool,
+    hash: Option<&str>,
+) -> GateRun {
     let mut args = vec![OsString::from("--repo"), repo.root.clone().into_os_string()];
     if journal_only {
         args.push(OsString::from("--journal-only"));
+    } else if records_tier {
+        // Просьба о ярусе записей: калитка исполнит его, если может, иначе
+        // назовёт причину и пойдёт ярусом коммита (ADR-2026-077).
+        args.push(OsString::from("--records-tier"));
     }
     // Хэш дерева без журнала создаваемого коммита: по нему калитка сверяет
     // приземления `self`, которые вносит этот коммит (ADR-2026-063).

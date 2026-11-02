@@ -4,9 +4,9 @@ The `cargo dacc` command of [DACC](https://github.com/anishukserg/dacc). It auto
 three parts of the daily workflow: commit messages, the check gate, and the work log.
 
 ```text
-cargo dacc commit -F <message> [--log <file>] [--timeout <seconds>] -- <paths…>
+cargo dacc commit -F <message> [--log <file>] [--timeout <seconds>] [--commit-tier] -- <paths…>
 cargo dacc msg-check [--form-only] <message> | --range <range>
-cargo dacc gate [--repo <directory>] [--journal-only] [<tree>]
+cargo dacc gate [--repo <directory>] [--journal-only] [--full] [--commit-tier] [<tree>]
 cargo dacc rules [--format json]
 cargo dacc show <id> [--full] [--format json]
 cargo dacc refs <id> [--full] [--format json]
@@ -33,6 +33,32 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   and clears the nextest environment. The dependency policy needs `cargo-deny`. If
   your project declared its own command (`gate_command`), it replaces the cargo
   steps, needs neither tool, and its result counts toward the gate's pass/fail.
+- **The three tiers of the gate**: the pre-commit hook runs the *commit tier* (formatting,
+  clippy, tests, the code probe, the attacks, documentation); `gate --full`, which
+  `work land`, `work done` and CI run, adds the *full tier* (the build and the attacks on
+  the minimum supported version, the dependency policy). A commit whose paths are all
+  registry records gets a third, shorter *records tier*: the same steps of form and
+  freshness (links, journal, generated files, rules, changelog, intakes, levels) and
+  formatting, then clippy, tests and documentation of the registry crate and of the
+  workspace crates that depend on it (any kind of dependency, by `cargo metadata`), but
+  neither the code probe nor the attacks. The list of paths is closed and read from the
+  registry directory of `dacc.toml`: the `adr`, `rfc`, `thrust`, `slice`, `work`, `review`,
+  `limitation`, `obligation`, `upgrade`, `intake` and `invariant` directories, the journal
+  (`journal.toml` and the `journal` directory), `CHANGELOG.md`, `AGENTS.md` and the
+  `derived_paths` of `dacc.toml` (list only generated files that are not code there).
+  Everything else — `rule`, `component`, `admission`, `level` and `guarantee` records, the
+  taxonomy, `build.rs`, `lib.rs`, manifests, the workspace snapshot and the rules
+  projections, `dacc.toml` — takes the commit tier, and so do a mixed commit, a rename
+  across the boundary (both sides are judged), a deletion outside the list, the first
+  commit, a merge, a commit whose paths cannot be read, a project with `gate_command`,
+  and a commit whose journal adds a `landed` event (found by parsing the journal, not by
+  the path). `cargo dacc commit --commit-tier` and `DACC_COMMIT_TIER=1 git commit`
+  ask for the commit tier explicitly. A registry that is not a member of the workspace,
+  or an unreadable `cargo metadata`, sends the records tier back to the commit tier with
+  the reason printed. The verdict names the tier: `GATE OK (records tier: N of M;
+  checked: <packages>)`, and `tier` and `packages` in JSON; the other verdicts are
+  unchanged. The records tier tests only what Cargo says depends on the registry: a crate
+  that reads registry files without a dependency on it is not tested by such a commit.
 - **The rules entry for CI**: `cargo dacc rules` judges the shape rules of every
   workspace member by the same code as the gate step `rules`, without a build and
   without the other steps. It prints the full list of violations by member, ends with
@@ -155,7 +181,13 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   in `dacc-cli` or its dependencies is answered by that build — raw rustc output, code 101,
   no log and no digest. A project that has the tool installed does not have this boundary.
 - **The work log**: the `work` and `slice` commands record events and commit them. A
-  commit that only changes the log reuses the gate result for the same tree.
+  commit that only changes the log reuses the gate result for the same tree. The proof
+  of a records-tier commit is kept in its own file (`dacc-proofs/records/<hash>`, beside
+  the ordinary `dacc-proofs/<hash>`), so an older `cargo-dacc` in another working copy
+  of the same repository does not see it at all; only a records-tier commit of that tree
+  reads it. A landing, a commit with `--commit-tier` and a commit of the commit tier run
+  their own tier for real, and `work land` records an ordinary proof after its full
+  tier, as `work done` does.
 - **No external dependencies**: the git hook builds the tool, and the build does not
   pull in a crate graph.
 

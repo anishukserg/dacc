@@ -2,7 +2,7 @@
 //! вердикт.
 //!
 //! ```text
-//! cargo dacc gate [--repo <directory>] [--journal-only] [--full] [--base <revision>] [--at <revision>] [--content-hash <hash>] [--format json|text] [<tree>]
+//! cargo dacc gate [--repo <directory>] [--journal-only] [--full] [--records-tier | --commit-tier] [--base <revision>] [--at <revision>] [--content-hash <hash>] [--format json|text] [<tree>]
 //! ```
 //!
 //! Хук pre-commit передаёт выгруженное дерево коммита; без аргумента
@@ -113,11 +113,24 @@
 //! сворачивается; директивы, снимок, правила и команда проекта не проверяются:
 //! коммит одного журнала их не меняет, а дерево без журнала прошло эти шаги.
 //!
-//! Два яруса (решение 33): без `--full` исполняется ярус коммита — шаги 1–16;
+//! Три яруса. Без флагов исполняется ярус коммита (решение 33) — шаги 1–16;
 //! `--full` добавляет полный ярус закрытия работы — шаги 17–19 (MSRV и
 //! зависимости). Хук pre-commit исполняет ярус коммита, чтобы коммит был
 //! дешёвым; полный ярус исполняет `work land` при приземлении работы, и его
 //! доказательство несёт `msrv`. CI на пути в master — тоже полный ярус.
+//!
+//! Ярус записей (ADR-2026-077, `records`) короче яруса коммита: коммит из одних
+//! записей реестра и порождённого из них не менял код, поэтому проба кодов и
+//! атаки не идут, а clippy, тесты nextest и документация идут по реестру и
+//! крейтам рабочего пространства, зависящим от него (`records_graph`); шаги формы
+//! и свежести (1–9) и форматирование те же. Его просит хук флагом
+//! `--records-tier` и выбирает по путям коммита (`hooks::tier`); калитка
+//! исполняет ярус, если может, иначе печатает причину и идёт ярусом коммита:
+//! проект с `gate_command`, метаданные рабочего пространства не прочитаны,
+//! реестр не член рабочего пространства либо зависимых нельзя определить.
+//! `--commit-tier` главнее просьбы, `--full` и `--journal-only` ярус выключают.
+//! Вердикт называет ярус: `GATE OK (records tier: N of M; checked: <пакеты>)`;
+//! вердикты других ярусов не меняются.
 //!
 //! Отсутствующий инструмент — отказ шага, а не пропуск: `cargo-nextest` и
 //! `cargo-deny` ставятся отдельно. Шаг без предмета проверки называется
@@ -126,13 +139,15 @@
 //! Код возврата: 0 — пройдено; 1 — шаг упал; 2 — ошибка запуска. Последняя
 //! строка — `GATE OK (<n> of <m>; …)` или `GATE FAIL: <step>`; с
 //! `--format json` — объект с полями `ok`, `passed`, `total`, `attacks`, `msrv`,
-//! `msrv_attacks`, `skipped`, либо `step` и `code` при отказе.
+//! `msrv_attacks`, `skipped` (у яруса записей — `tier` и `packages` вместо атак),
+//! либо `step` и `code` при отказе.
 
 mod args;
 mod attacks;
 mod attacks_log;
 mod build_lock;
 pub(crate) mod call_scan;
+mod cargo_steps;
 pub(crate) mod debt_capacity;
 mod export_lock;
 mod freshness;
@@ -147,6 +162,8 @@ mod journal_self;
 mod levels;
 mod markdown;
 mod probe;
+mod records;
+mod records_graph;
 pub(crate) mod rules;
 mod runner;
 mod sequence;
@@ -312,6 +329,7 @@ pub(crate) fn recheck_range(repo: &git::Repo, range: Vec<String>) -> Vec<String>
         config: repo.config.clone(),
         journal_only: true,
         full: false,
+        records: false,
         content_hash: None,
         range,
         step: None,
@@ -335,6 +353,9 @@ struct Gate {
     config: Config,
     journal_only: bool,
     full: bool,
+    /// Ярус записей просят и он разрешён (`Args::records`); исполнит ли его
+    /// калитка, решает `records_packages` после дешёвых шагов.
+    records: bool,
     /// Хэш дерева без журнала проверяемого дерева, если вызывающий его знает.
     content_hash: Option<String>,
     /// Аргументы `rev-list`, выбирающие коммиты диапазона, чьи записи журнала
@@ -397,6 +418,7 @@ impl Gate {
             config,
             journal_only: args.journal_only,
             full: args.full,
+            records: args.records(),
             content_hash: args.content_hash.clone(),
             range: match (&args.base, &args.at) {
                 (base, Some(at)) if base.as_ref() != Some(at) => {

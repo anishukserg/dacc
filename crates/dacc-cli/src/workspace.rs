@@ -100,6 +100,14 @@ struct Member {
 /// которой наблюдение не удалось: нет манифеста, cargo отказал, вывод не
 /// разобран.
 pub fn render(tree: &Path) -> Result<String, String> {
+    Ok(table(&members(&metadata(tree)?)?))
+}
+
+/// Метаданные рабочего пространства в `tree`: `cargo metadata --no-deps
+/// --offline` в чистом окружении калитки. Их читают снимок и ярус записей
+/// калитки (замыкание зависимых реестра). Ошибка — причина, по которой
+/// наблюдение не удалось.
+pub(crate) fn metadata(tree: &Path) -> Result<Value, String> {
     let manifest = tree.join(layout::MANIFEST);
     if !manifest.is_file() {
         return Err("no Cargo.toml in the tree".to_owned());
@@ -126,8 +134,7 @@ pub fn render(tree: &Path) -> Result<String, String> {
     }
     let text = String::from_utf8(output.stdout)
         .map_err(|_| "cargo metadata printed non-UTF-8 text".to_owned())?;
-    let metadata = json_read::parse(&text)?;
-    Ok(table(&members(&metadata)?))
+    json_read::parse(&text)
 }
 
 /// Строки снимка.

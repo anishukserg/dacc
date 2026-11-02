@@ -59,7 +59,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
             format!("the tree of commit {} cannot be read", short(&commit)),
         )
     })?;
-    let verdict = full_gate_verdict(&context.repo, &commit).map_err(|problem| {
+    let (gate_verdict, prose) = full_gate_run(&context.repo, &commit).map_err(|problem| {
         refused(
             code::FULL_TIER_FAILED,
             format!(
@@ -68,6 +68,20 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
             ),
         )
     })?;
+    // Доказательство полного яруса для этого дерева, как у `work done`: коммит
+    // приземления меняет только журнал, и его хук проверит только журнал. Без
+    // него коммит записей, прошедший ярус записей, оставил бы только
+    // доказательство яруса записей, которого приземление не принимает, и хук
+    // гонял бы ярус коммита второй раз (ADR-2026-077).
+    if let Err(error) = proof::record(
+        &context.repo.common_dir,
+        &tree,
+        &prose,
+        Some(&gate_verdict.json()),
+    ) {
+        eprintln!("work land: proof not written: {error}");
+    }
+    let verdict = structured(&gate_verdict);
     let area = work.area(id)?;
     let events = landing_events(&number, stage, tree, verdict, &commit, proofs, &landing);
     let message = message(
@@ -92,13 +106,8 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
 
 /// Полный ярус закрытия работы (решение 33): выгружает дерево коммита и
 /// исполняет `gate --full` — ярус коммита плюс MSRV и зависимости. Вердикт
-/// структурный и обязательно с `msrv`: ярус коммита работу не приземляет.
-pub(crate) fn full_gate_verdict(repo: &git::Repo, commit: &str) -> Result<GateVerdict, String> {
-    full_gate_run(repo, commit).map(|(verdict, _)| structured(&verdict))
-}
-
-/// То же с вердиктом калитки и его прозой: `work done` сохраняет их как
-/// доказательство для хэша дерева.
+/// калитки и его проза: приземление сохраняет их как доказательство для хэша
+/// дерева. Вердикт обязательно с `msrv`: ярус коммита работу не приземляет.
 pub(crate) fn full_gate_run(
     repo: &git::Repo,
     commit: &str,

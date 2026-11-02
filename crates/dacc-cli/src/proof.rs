@@ -40,13 +40,6 @@ pub fn content_hash(root: &Path, journal: &str, tree: &str) -> Option<String> {
     hash_stdin(root, &kept)
 }
 
-/// Хэш дерева коммита, который сейчас собирается: индекса, на который
-/// указывает GIT_INDEX_FILE хука.
-pub fn index_hash(root: &Path, journal: &str) -> Option<String> {
-    let tree = git::read(root, &["write-tree"])?;
-    content_hash(root, journal, &tree)
-}
-
 /// git-хэши файлов по содержимому, без фильтров git, в порядке путей; `None` —
 /// хэш файла не посчитан.
 pub fn file_hashes(root: &Path, files: &[PathBuf]) -> Vec<Option<String>> {
@@ -81,6 +74,30 @@ pub fn path(common_dir: &Path, hash: &str) -> PathBuf {
     common_dir.join(layout::PROOFS_DIR).join(hash)
 }
 
+/// Подкаталог доказательств яруса записей в каталоге доказательств
+/// (ADR-2026-077, работа w-gate-records-tier): `dacc-proofs/records/<хэш>`.
+///
+/// Вердикт яруса записей слабее вердикта яруса коммита: он не гонял clippy и
+/// тесты крейтов, не зависящих от реестра, и не гонял атаки. Лежи он в обычном
+/// файле `dacc-proofs/<хэш>`, хук взял бы его как «дерево без журнала уже
+/// проверено» для приземления и для коммита с флагом `--commit-tier`. Хуже:
+/// каталог общий для всех рабочих копий репозитория, а в них могут работать
+/// разные версии инструмента, и версия, не знающая яруса, приняла бы такой файл
+/// за обычное доказательство, что бы в нём ни было написано. Поэтому
+/// доказательство яруса лежит в другом месте, которого прежняя версия не читает
+/// вовсе, а [`accepted`] читает его только для яруса записей. Прежние файлы
+/// работают как раньше.
+const RECORDS_DIR: &str = "records";
+
+/// Путь доказательства яруса записей для хэша: рядом с каталогом обычных, а
+/// не среди них.
+fn records_path(common_dir: &Path, hash: &str) -> PathBuf {
+    common_dir
+        .join(layout::PROOFS_DIR)
+        .join(RECORDS_DIR)
+        .join(hash)
+}
+
 /// Сохраняет доказательство: время, человекочитаемый вердикт и структурный
 /// вердикт в JSON (решение 22). Структура прежних доказательств отсутствует.
 pub fn record(
@@ -89,7 +106,21 @@ pub fn record(
     verdict: &str,
     structured: Option<&str>,
 ) -> io::Result<()> {
-    let file = path(common_dir, hash);
+    write(&path(common_dir, hash), verdict, structured)
+}
+
+/// Сохраняет доказательство яруса записей в его файл. Обычный файл того же
+/// дерева не читается и не пишется: его читают все версии инструмента.
+pub fn record_records(
+    common_dir: &Path,
+    hash: &str,
+    verdict: &str,
+    structured: Option<&str>,
+) -> io::Result<()> {
+    write(&records_path(common_dir, hash), verdict, structured)
+}
+
+fn write(file: &Path, verdict: &str, structured: Option<&str>) -> io::Result<()> {
     if let Some(dir) = file.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -101,10 +132,19 @@ pub fn record(
     fs::write(file, text)
 }
 
-/// Человекочитаемый вердикт сохранённого доказательства для хэша.
-pub fn verdict(common_dir: &Path, hash: &str) -> Option<String> {
-    let text = fs::read_to_string(path(common_dir, hash)).ok()?;
-    text.lines().nth(1).map(str::to_owned)
+/// Человекочитаемый вердикт сохранённого доказательства для хэша, если его
+/// принимает коммит этого яруса: `records_tier` — коммит идёт ярусом записей.
+/// Обычное доказательство принимают все ярусы; доказательство яруса записей
+/// принимает только он, а всякий другой коммит — приземление, коммит с флагом
+/// `--commit-tier`, коммит кода — его не видит и проходит свой ярус
+/// по-настоящему.
+pub fn accepted(common_dir: &Path, hash: &str, records_tier: bool) -> Option<String> {
+    let verdict = |file: PathBuf| {
+        let text = fs::read_to_string(file).ok()?;
+        text.lines().nth(1).map(str::to_owned)
+    };
+    verdict(path(common_dir, hash))
+        .or_else(|| records_tier.then(|| verdict(records_path(common_dir, hash)))?)
 }
 
 /// Отказ RedBefore: стабильный код и текст.
@@ -337,6 +377,79 @@ mod tests {
 
     fn is_test(text: &str) -> bool {
         fn_is_a_test(text, "probe")
+    }
+
+    fn proofs(case: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("dacc-proof-{case}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("каталог доказательств");
+        dir
+    }
+
+    #[test]
+    fn a_records_proof_is_taken_by_the_records_tier_only() {
+        let dir = proofs("records");
+        record_records(&dir, "h", "GATE OK (records tier: 1 of 1)", None).unwrap();
+        assert_eq!(
+            accepted(&dir, "h", true).as_deref(),
+            Some("GATE OK (records tier: 1 of 1)")
+        );
+        assert_eq!(accepted(&dir, "h", false), None);
+        // Нет доказательства — нет и принятия ни в одном ярусе.
+        assert_eq!(accepted(&dir, "absent", true), None);
+        assert_eq!(accepted(&dir, "absent", false), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_records_proof_leaves_the_ordinary_file_alone() {
+        // Старая версия читает только `<хэш>` в каталоге доказательств: файла
+        // там яруса записей нет, и существующий обычный не тронут.
+        let dir = proofs("alone");
+        record_records(&dir, "h", "GATE OK (records tier: 1 of 1)", None).unwrap();
+        assert!(!path(&dir, "h").exists());
+        assert!(records_path(&dir, "h").is_file());
+        record(&dir, "g", "GATE OK (16 of 16; attacks 0)", None).unwrap();
+        let before = fs::read_to_string(path(&dir, "g")).unwrap();
+        record_records(&dir, "g", "GATE OK (records tier: 1 of 1)", None).unwrap();
+        assert_eq!(fs::read_to_string(path(&dir, "g")).unwrap(), before);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_ordinary_proof_is_taken_by_every_tier() {
+        let dir = proofs("ordinary");
+        record(
+            &dir,
+            "h",
+            "GATE OK (16 of 16; attacks 0)",
+            Some("{\"ok\":true}"),
+        )
+        .unwrap();
+        for records_tier in [true, false] {
+            assert_eq!(
+                accepted(&dir, "h", records_tier).as_deref(),
+                Some("GATE OK (16 of 16; attacks 0)")
+            );
+        }
+        // Прежнее доказательство из двух строк — тоже обычное.
+        fs::write(path(&dir, "old"), "2026-10-10T10:00:00Z\nGATE OK (проба)\n").unwrap();
+        assert!(accepted(&dir, "old", false).is_some());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_ordinary_proof_wins_when_both_exist() {
+        let dir = proofs("both");
+        record_records(&dir, "h", "GATE OK (records tier: 1 of 1)", None).unwrap();
+        record(&dir, "h", "GATE OK (16 of 16; attacks 0)", None).unwrap();
+        for records_tier in [true, false] {
+            assert_eq!(
+                accepted(&dir, "h", records_tier).as_deref(),
+                Some("GATE OK (16 of 16; attacks 0)")
+            );
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

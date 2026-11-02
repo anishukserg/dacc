@@ -49,6 +49,9 @@ pub struct Verdict {
     pub msrv_attacks: Option<usize>,
     /// Калитка журнала: дерево без журнала уже проверено.
     pub journal_only: bool,
+    /// Ярус записей (ADR-2026-077): пакеты реестра и зависимых, которые он
+    /// проверил. У прочих ярусов поля нет, и их вердикт не меняется.
+    pub records_tier: Option<Vec<String>>,
 }
 
 impl Verdict {
@@ -66,7 +69,12 @@ impl Verdict {
                 self.skipped.len()
             )
         };
-        let mut verdict = if self.journal_only {
+        let mut verdict = if let Some(packages) = &self.records_tier {
+            format!(
+                "GATE OK (records tier: {count}; checked: {}",
+                packages.join(", ")
+            )
+        } else if self.journal_only {
             format!(
                 "GATE OK ({count}; journal only — the tree without the journal is already checked"
             )
@@ -91,13 +99,20 @@ impl Verdict {
 
     /// Машинный вердикт: пройденные и общее число шагов, атаки, тулчейн и
     /// невыполненные шаги полями. `msrv` и `msrv_attacks` есть только у полного
-    /// яруса (решение 33): ярус коммита их не несёт, и поля отсутствуют.
+    /// яруса (решение 33): ярус коммита их не несёт, и поля отсутствуют. Ярус
+    /// записей называет себя полями `tier` и `packages` и не несёт атак.
     pub fn json(&self) -> String {
         let mut verdict = format!(
             "{{\"ok\":true,\"passed\":{},\"total\":{}",
             self.passed, self.total
         );
-        if self.journal_only {
+        if let Some(packages) = &self.records_tier {
+            let names: Vec<String> = packages.iter().map(|name| format::string(name)).collect();
+            verdict.push_str(&format!(
+                ",\"tier\":\"records\",\"packages\":[{}]",
+                names.join(",")
+            ));
+        } else if self.journal_only {
             verdict.push_str(",\"journal_only\":true");
         } else {
             verdict.push_str(&format!(",\"attacks\":{}", self.attacks.unwrap_or(0)));
@@ -160,6 +175,7 @@ mod tests {
             msrv: Some("1.83.0".to_owned()),
             msrv_attacks: Some(20),
             journal_only: false,
+            records_tier: None,
         };
         // Число шагов — длина таблицы: новый шаг не ломает снимок формы.
         assert_eq!(
@@ -184,6 +200,7 @@ mod tests {
             msrv: None,
             msrv_attacks: None,
             journal_only: false,
+            records_tier: None,
         };
         let total = DACC_TOTAL - FULL_TIER_STEPS;
         assert_eq!(
@@ -208,6 +225,7 @@ mod tests {
             msrv: None,
             msrv_attacks: None,
             journal_only: true,
+            records_tier: None,
         };
         assert_eq!(
             verdict.text(),
@@ -218,6 +236,39 @@ mod tests {
             "{\"ok\":true,\"passed\":3,\"total\":4,\"journal_only\":true}"
         );
     }
+    /// Ярус записей называет себя и пакеты, не несёт атак и тулчейна; его
+    /// невыполненные шаги названы так же, как у остальных ярусов.
+    #[test]
+    fn records_tier_verdict_names_the_tier_and_the_packages() {
+        let verdict = Verdict {
+            passed: 13,
+            total: 14,
+            skipped: vec!["external names"],
+            attacks: None,
+            msrv: None,
+            msrv_attacks: None,
+            journal_only: false,
+            records_tier: Some(vec!["app".to_owned(), "reg".to_owned()]),
+        };
+        assert_eq!(
+            verdict.text(),
+            "GATE OK (records tier: 13 of 14, 1 not run; checked: app, reg; not run: external names)"
+        );
+        assert_eq!(
+            verdict.json(),
+            "{\"ok\":true,\"passed\":13,\"total\":14,\"tier\":\"records\",\"packages\":[\"app\",\"reg\"],\"skipped\":[\"external names\"]}"
+        );
+        let whole = Verdict {
+            passed: 14,
+            skipped: vec![],
+            ..verdict
+        };
+        assert_eq!(
+            whole.text(),
+            "GATE OK (records tier: 14 of 14; checked: app, reg)"
+        );
+    }
+
     /// Отказ калитки: шаг и код возврата полями, рядом — стабильный код причины.
     #[test]
     fn fail_renders_step_and_code() {

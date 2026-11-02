@@ -109,7 +109,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
         command(
             "commit",
-            "(-F <message-file> | -m <text>…) [--log <file>] [--timeout <seconds>] [--no-regen] [--format json] [-- <paths…>]",
+            "(-F <message-file> | -m <text>…) [--log <file>] [--timeout <seconds>] [--no-regen] [--commit-tier] [--format json] [-- <paths…>]",
             true,
             Cost::Commit,
             "commit the listed paths (default: changed tracked files; untracked only when named) under the message rules and the hooks",
@@ -254,7 +254,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
         command(
             "gate",
-            "[--repo <directory>] [--journal-only] [--full] [--base <revision>] [--at <revision>] [--format json] [<tree>]",
+            "[--repo <directory>] [--journal-only] [--full] [--records-tier | --commit-tier] [--base <revision>] [--at <revision>] [--format json] [<tree>]",
             false,
             Cost::Gate,
             "run the gate steps on a tree and answer with the structured verdict",

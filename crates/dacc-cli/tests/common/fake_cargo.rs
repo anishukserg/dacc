@@ -32,6 +32,7 @@ fi
   for a in "$@"; do printf 'arg=%s\n' "$a"; done
   printf 'env GIT_DIR=%s\n' "${GIT_DIR-unset}"
   printf 'env GIT_INDEX_FILE=%s\n' "${GIT_INDEX_FILE-unset}"
+  printf 'env DACC_COMMIT_TIER=%s\n' "${DACC_COMMIT_TIER-unset}"
   printf 'env RUSTUP_AUTO_INSTALL=%s\n' "${RUSTUP_AUTO_INSTALL-unset}"
   printf 'env RUSTUP_TOOLCHAIN=%s\n' "${RUSTUP_TOOLCHAIN-unset}"
   printf 'env CARGO_TARGET_DIR=%s\n' "${CARGO_TARGET_DIR-unset}"

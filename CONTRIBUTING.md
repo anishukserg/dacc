@@ -1,7 +1,11 @@
 # Contributing
 
 DACC runs its own work by its own methodology: every commit has a basis in the plan,
-and every commit passes the gate. That is the order of participation.
+and every commit passes the gate. That is the order of participation. The gate has
+tiers: a commit of code passes the commit tier, a commit whose paths are all registry
+records passes the shorter records tier (the same checks of form and freshness, and
+the checks of the registry crate and the crates that depend on it), and landing a work
+and CI pass the full tier.
 
 ## Questions and problems
 
@@ -125,7 +129,8 @@ The rules are decision 8, [doc/adr/adr-2026-008.rs](doc/adr/adr-2026-008.rs):
   trailers all name research (`Inquiry`) works may change only the registry
   directory and `*.md` files, and any other path is refused with `inquiry-lands-code`;
 - a commit goes through `cargo dacc commit -F <message> -- <paths>`: the pre-commit
-  hook runs the gate on the commit tree, commit-msg checks the message;
+  hook runs the gate on the commit tree (the records tier when every path is a registry
+  record, `--commit-tier` asks for the commit tier), commit-msg checks the message;
 - hooks are installed by `cargo run -p dacc-cli -- hooks install`. The same command
   writes the `dacc-journal` merge driver into `.gitattributes` and into this
   repository's local git config. The work journal is append-only, and git's built-in

@@ -23,8 +23,14 @@ pub(crate) fn prose_from_json(json: &str) -> String {
         let text = |key: &str| json_string(json, key).unwrap_or_else(|| "?".to_owned());
         return format!("GATE FAIL: {} [{}]", text("step"), text("code"));
     }
+    // Ярус записей называет себя в вердикте (ADR-2026-077), остальные — нет.
+    let tier = if json.contains("\"tier\":\"records\"") {
+        "records tier: "
+    } else {
+        ""
+    };
     match (number("passed"), number("total")) {
-        (Some(passed), Some(total)) => format!("GATE OK ({passed} of {total})"),
+        (Some(passed), Some(total)) => format!("GATE OK ({tier}{passed} of {total})"),
         _ => "GATE OK".to_owned(),
     }
 }
@@ -41,4 +47,21 @@ fn json_string(json: &str, key: &str) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::prose_from_json;
+
+    #[test]
+    fn the_prose_names_the_records_tier_and_leaves_the_others_as_they_were() {
+        assert_eq!(
+            prose_from_json("{\"ok\":true,\"passed\":14,\"total\":14,\"tier\":\"records\",\"packages\":[\"reg\"]}"),
+            "GATE OK (records tier: 14 of 14)"
+        );
+        assert_eq!(
+            prose_from_json("{\"ok\":true,\"passed\":16,\"total\":16,\"attacks\":20}"),
+            "GATE OK (16 of 16)"
+        );
+    }
 }

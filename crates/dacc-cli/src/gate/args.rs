@@ -20,6 +20,10 @@ pub(super) struct Args {
     pub(super) build: Option<String>,
     pub(super) journal_only: bool,
     pub(super) full: bool,
+    /// `--records-tier`: просьба хука pre-commit о ярусе записей (ADR-2026-077).
+    pub(super) records_tier: bool,
+    /// `--commit-tier`: ярус записей выключен, ярус коммита идёт как есть.
+    pub(super) commit_tier: bool,
     /// Хэш дерева без журнала проверяемого дерева: им сверяются приземления
     /// `self`, внесённые этим деревом (ADR-2026-063).
     pub(super) content_hash: Option<String>,
@@ -35,6 +39,8 @@ impl Args {
             build: None,
             journal_only: false,
             full: false,
+            records_tier: false,
+            commit_tier: false,
             content_hash: None,
         };
         let mut rest = args;
@@ -83,6 +89,14 @@ impl Args {
                     parsed.full = true;
                     rest = tail;
                 }
+                Some("--records-tier") => {
+                    parsed.records_tier = true;
+                    rest = tail;
+                }
+                Some("--commit-tier") => {
+                    parsed.commit_tier = true;
+                    rest = tail;
+                }
                 Some("--format") => {
                     let (value, tail) = tail
                         .split_first()
@@ -107,6 +121,14 @@ impl Args {
         }
         Ok(parsed)
     }
+
+    /// Ярус записей просят и он разрешён: просьбы `--records-tier` мало, если
+    /// названы `--commit-tier`, `--full` или `--journal-only` — сомнение решается
+    /// в сторону длинного яруса (ADR-2026-077): запрет главнее просьбы, а
+    /// приземление и CI идут полным ярусом.
+    pub(super) fn records(&self) -> bool {
+        self.records_tier && !self.commit_tier && !self.full && !self.journal_only
+    }
 }
 
 /// Суффикс каталога сборки: буквы, цифры и дефис, чтобы значение не вывело
@@ -122,4 +144,26 @@ fn build_suffix(value: &OsString) -> Result<String, Fail> {
         })
         .ok_or_else(|| start_fail("--build takes letters, digits and `-` only"))?;
     Ok(text.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(words: &[&str]) -> Args {
+        let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+        Args::parse(&words).unwrap_or_else(|_| panic!("аргументы {words:?} разобраны"))
+    }
+
+    #[test]
+    fn the_records_tier_needs_a_request_and_no_longer_tier_named() {
+        assert!(parse(&["--records-tier"]).records());
+        assert!(!parse(&[]).records());
+        assert!(!parse(&["--commit-tier"]).records());
+        // Запрет и более длинные ярусы главнее просьбы, в любом порядке.
+        assert!(!parse(&["--records-tier", "--commit-tier"]).records());
+        assert!(!parse(&["--commit-tier", "--records-tier"]).records());
+        assert!(!parse(&["--records-tier", "--full"]).records());
+        assert!(!parse(&["--records-tier", "--journal-only"]).records());
+    }
 }

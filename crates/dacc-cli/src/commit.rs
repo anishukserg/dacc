@@ -1,7 +1,7 @@
 //! Коммит по решению 8.
 //!
 //! ```text
-//! cargo dacc commit (-F <message> | -m <text>…) [--log <file>] [--timeout <seconds>] [--no-regen] [--format json|text] [-- <paths…>]
+//! cargo dacc commit (-F <message> | -m <text>…) [--log <file>] [--timeout <seconds>] [--no-regen] [--commit-tier] [--format json|text] [-- <paths…>]
 //! ```
 //!
 //! Сообщение — файл `-F` или повторяемый `-m`, как в git: части склеиваются
@@ -14,6 +14,11 @@
 //! каталогом) — отказ `nested-repository`: git записал бы его как gitlink.
 //! Проверка одна для явных путей и для набора по умолчанию. Параллельный коммит ждёт блокировку, а не отказывает. С `--log` вывод
 //! git и хуков уходит в файл, на терминал — строки отказа и вердикт.
+//!
+//! Ярус калитки выбирает хук pre-commit по путям коммита (ADR-2026-077): коммит
+//! одних записей реестра идёт ярусом записей, остальные — ярусом коммита.
+//! `--commit-tier` просит ярус коммита и для записей: он передаётся хуку
+//! переменной окружения `DACC_COMMIT_TIER`.
 //!
 //! Код возврата: 0 — коммит создан; 1 — git add упал; 2 — неверные аргументы
 //! или окружение; 3 — блокировка не получена; 4 — коммит не создан: отказ
@@ -141,6 +146,9 @@ struct Args {
     paths: Vec<OsString>,
     /// `--no-regen`: порождённое не перепорождается, калитка судит как есть.
     no_regen: bool,
+    /// `--commit-tier`: хук проходит ярус коммита, а не ярус записей
+    /// (ADR-2026-077).
+    commit_tier: bool,
 }
 
 impl Args {
@@ -150,6 +158,7 @@ impl Args {
         let mut log = None;
         let mut timeout = DEFAULT_TIMEOUT;
         let mut no_regen = false;
+        let mut commit_tier = false;
         let mut rest = args;
         loop {
             match rest {
@@ -186,6 +195,10 @@ impl Args {
                 }
                 [flag, tail @ ..] if flag.to_str() == Some(regen::NO_REGEN) => {
                     no_regen = true;
+                    rest = tail;
+                }
+                [flag, tail @ ..] if flag.to_str() == Some("--commit-tier") => {
+                    commit_tier = true;
                     rest = tail;
                 }
                 [separator, tail @ ..] if separator.to_str() == Some("--") => {
@@ -249,6 +262,7 @@ impl Args {
             timeout,
             paths: rest.to_vec(),
             no_regen,
+            commit_tier,
         })
     }
 }
@@ -400,7 +414,8 @@ fn commit(args: &Args) -> Result<(String, Vec<OsString>), Refusal> {
     // Единственный отказ калитки «атак больше точного пола» — ужесточение:
     // пол поднимается в `dacc.toml`, файл входит в коммит, попытка повторяется.
     let mut raised: Option<regen::Raised> = None;
-    while let Err(refusal) = stage::attempt(root, &output, &paths, &message_path) {
+    while let Err(refusal) = stage::attempt(root, &output, &paths, &message_path, args.commit_tier)
+    {
         let found = match raised {
             None if !args.no_regen => regen::raise_floor(&repo, &output.text(), &paths),
             _ => None,

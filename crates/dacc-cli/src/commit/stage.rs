@@ -10,11 +10,13 @@ use std::process::Stdio;
 
 /// Одна попытка: `git add` путей и `git commit --only` по ним. Отказ хука
 /// возвращает индекс к HEAD по этим путям и несёт причину из вывода.
+/// `commit_tier` просит хук об ярусе коммита вместо яруса записей.
 pub(super) fn attempt(
     root: &Path,
     output: &Output,
     paths: &[OsString],
     message: &Path,
+    commit_tier: bool,
 ) -> Result<(), Refusal> {
     // Путь, удалённый через `git rm`, уже убран и из рабочего дерева, и из
     // индекса: git add по нему не находит ничего и отказывает. Его удаление уже
@@ -54,6 +56,9 @@ pub(super) fn attempt(
         .arg(message)
         .arg("--")
         .args(paths);
+    if commit_tier {
+        commit.env(crate::hooks::tier::COMMIT_TIER_ENV, "1");
+    }
     if output.run(&mut commit) {
         return Ok(());
     }

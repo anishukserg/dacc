@@ -27,7 +27,7 @@ pub fn cargo_command(dir: &Path, build: &Path) -> Command {
 /// коммита, ради которого запущен хук. RUSTUP_TOOLCHAIN тоже: rustup передаёт
 /// её всем дочерним процессам `cargo run` хука, и она перекрыла бы
 /// `rust-toolchain.toml` дерева — коммит, меняющий тулчейн, проверялся бы
-/// старым.
+/// старым. И `DACC_COMMIT_TIER`: это просьба хуку, а не калитке.
 pub(crate) fn tree_command(program: &str, dir: &Path) -> Command {
     let mut command = Command::new(program);
     command
@@ -39,6 +39,9 @@ pub(crate) fn tree_command(program: &str, dir: &Path) -> Command {
             command.env_remove(key);
         }
     }
+    // Просьба `--commit-tier` адресована хуку (ADR-2026-077): ниже калитки,
+    // в тестах проекта и во вложенных хуках, она означала бы чужой коммит.
+    command.env_remove(crate::hooks::tier::COMMIT_TIER_ENV);
     command
 }
 
