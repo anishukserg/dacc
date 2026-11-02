@@ -171,6 +171,93 @@ fn ls_lists_the_records_of_every_kind() {
     );
 }
 
+/// Статус в перечне — имя внешнего варианта значения поля `status` одной
+/// строкой (работа w-ls-status-value): `SupersededBy(crate::adr::x)` — это
+/// `SupersededBy`, многострочный `Claimed { … }` — `Claimed`, а
+/// `Enforced(Enforced::Unrepresentable)` — `Enforced`, вложенный вариант не
+/// называется. Текст, JSON и отбор `--status` читают одно и то же имя.
+#[test]
+fn ls_names_the_status_variant_of_adr_and_invariant() {
+    let repo = sample_repo("frozen-ls-status");
+    let adr = [
+        ("adr-2026-001", "Active", "Решение образца"),
+        ("adr-2026-002", "SupersededBy", "Замещённое решение образца"),
+        ("adr-2026-003", "Active", "Ломающее решение образца"),
+        ("adr-2026-004", "Draft", "Черновик решения образца"),
+        ("adr-2026-005", "Deprecated", "Устаревшее решение образца"),
+        (
+            "adr-2026-006",
+            "Active",
+            "Решение образца с секцией необязательных полей",
+        ),
+    ];
+    let invariant = [
+        (
+            "i-frozen-adversarial",
+            "Enforced",
+            "Обход опробован атакующим тестом.",
+        ),
+        ("i-frozen-claimed", "Claimed", "Код и тесты есть."),
+        ("i-frozen-planned", "Planned", "Решено, не построено."),
+        (
+            "i-frozen-unrepresentable",
+            "Enforced",
+            "Нарушение невыразимо типами.",
+        ),
+    ];
+    let text = |rows: &[(&str, &str, &str)]| -> String {
+        rows.iter()
+            .map(|(id, status, title)| format!("{id}  {status}  {title}\n"))
+            .collect()
+    };
+    // Вид в JSON называется по реестру: каталог `adr` — вид `decision`.
+    let json = |kind: &str, rows: &[(&str, &str, &str)]| -> String {
+        let records: Vec<String> = rows
+            .iter()
+            .map(|(id, status, title)| {
+                format!("{{\"id\": \"{id}\", \"status\": \"{status}\", \"title\": \"{title}\"}}")
+            })
+            .collect();
+        format!(
+            "{{\"schema\": \"dacc-ls\", \"kind\": \"{kind}\", \"records\": [{}], \"shown\": {n}, \
+             \"total\": {n}, \"truncated\": false}}\n",
+            records.join(", "),
+            n = rows.len()
+        )
+    };
+    for (kind, json_kind, rows) in [
+        ("adr", "decision", &adr[..]),
+        ("invariant", "invariant", &invariant[..]),
+    ] {
+        let run = repo.tool(&["ls", kind]);
+        assert_eq!(run.code, 0, "ls {kind}: {}", run.output());
+        assert_eq!(run.stdout, text(rows), "ls {kind}");
+        let run = repo.tool(&["ls", kind, "--format", "json"]);
+        assert_eq!(run.code, 0, "ls {kind} json: {}", run.output());
+        assert_eq!(
+            run.stdout.trim_end(),
+            json(json_kind, rows).trim_end(),
+            "ls {kind} --format json"
+        );
+    }
+
+    let select = |kind: &str, status: &str, rows: &[(&str, &str, &str)]| {
+        let run = repo.tool(&["ls", kind, "--status", status]);
+        assert_eq!(run.code, 0, "ls {kind} --status {status}: {}", run.output());
+        assert_eq!(run.stdout, text(rows), "ls {kind} --status {status}");
+    };
+    select("adr", "SupersededBy", &adr[1..2]);
+    select("adr", "supersededby", &adr[1..2]);
+    select("adr", "Active", &[adr[0], adr[2], adr[5]]);
+    select("invariant", "Enforced", &[invariant[0], invariant[3]]);
+    select("invariant", "enforced", &[invariant[0], invariant[3]]);
+    select("invariant", "Claimed", &invariant[1..2]);
+    // Вложенный вариант статусом не служит.
+    let nested = repo.tool(&["ls", "invariant", "--status", "Unrepresentable"]);
+    assert_eq!(nested.code, 0, "{}", nested.output());
+    assert_eq!(nested.stdout, "no records of kind invariant\n");
+}
+
 /// Запись показывается текстом, а связи входят и выходят: решение читают
 /// работа, обязательство, спецификация, заявка и правила.
 #[test]

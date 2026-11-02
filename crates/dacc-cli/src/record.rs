@@ -319,17 +319,12 @@ pub(crate) fn field_text(text: &str, key: &str) -> Option<String> {
     field_value(&record_fields(text), key).map(|value| value.trim().to_owned())
 }
 
-/// Статус документа: `status: DocStatus::X` — `X`; без поля статуса — `None`.
+/// Статус документа — имя внешнего варианта значения поля `status`:
+/// `status: DocStatus::X` — `X`, `DocStatus::SupersededBy(crate::adr::x)` —
+/// `SupersededBy`, `InvariantStatus::Enforced(Enforced::Unrepresentable)` —
+/// `Enforced`; вложенный вариант не называется. Без поля статуса — `None`.
 pub(crate) fn doc_status(text: &str) -> Option<String> {
-    let value = field_text(text, "status")?;
-    Some(
-        value
-            .rsplit("::")
-            .next()
-            .unwrap_or(&value)
-            .trim()
-            .to_owned(),
-    )
+    field_text(text, "status").map(|value| variant_name(&value))
 }
 
 #[cfg(test)]
@@ -411,6 +406,54 @@ mod tests {
             Some("Active".to_owned())
         );
         assert_eq!(doc_status("slice!(\"s-001\",),"), None);
+    }
+
+    /// Статус — имя внешнего варианта, а не хвост значения (работа
+    /// w-ls-status-value): значение с полями, с переносом строки и с полным
+    /// путём даёт то же имя, вложенный вариант не называется.
+    #[test]
+    fn doc_status_names_the_outer_variant_of_a_value_with_fields() {
+        for (text, expected) in [
+            (
+                "adr!(status: DocStatus::SupersededBy(crate::adr::adr_2026_003),)",
+                "SupersededBy",
+            ),
+            (
+                "adr!(status: DocStatus::SupersededBy(\n        crate::adr::adr_2026_003\n    ),\n    x: 1,)",
+                "SupersededBy",
+            ),
+            (
+                "adr!(status: DocStatus::SupersededBy\n    (crate::adr::x),)",
+                "SupersededBy",
+            ),
+            (
+                "invariant!(\"i-x\", status: InvariantStatus::Enforced(Enforced::Unrepresentable),)",
+                "Enforced",
+            ),
+            (
+                "invariant!(\"i-x\", status: InvariantStatus::Enforced(Enforced::Adversarial {\n        bypass: NonEmptyStr::new(\"Обход (опробован), {атакой}.\"),\n        tests: nonempty![crate::anchor::a],\n    }),\n    statement: NonEmptyStr::new(\"s\"),)",
+                "Enforced",
+            ),
+            (
+                "invariant!(\"i-x\", status: InvariantStatus::Claimed {\n        bypass: NonEmptyStr::new(\"Обход не опробован.\"),\n    },\n    statement: NonEmptyStr::new(\"s\"),)",
+                "Claimed",
+            ),
+            (
+                "invariant!(\"i-x\", status: InvariantStatus::Planned, statement: NonEmptyStr::new(\"s\"),)",
+                "Planned",
+            ),
+            (
+                "adr!(status: dacc_knowledge::DocStatus::Deprecated,)",
+                "Deprecated",
+            ),
+            (
+                "adr!(status: ::dacc_knowledge::DocStatus::SupersededBy(crate::adr::x),)",
+                "SupersededBy",
+            ),
+            ("adr!(status: DocStatus::Draft;)", "Draft"),
+        ] {
+            assert_eq!(doc_status(text).as_deref(), Some(expected), "{text}");
+        }
     }
 
     /// Список делится по запятым верхнего уровня: запятая в строке и во
