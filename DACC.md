@@ -130,6 +130,37 @@ cargo dacc board                    # what is in flight right now
 cargo dacc drift                    # annotated code that no document references
 ```
 
+### For a person starting a project
+
+A Rust project in a git repository, with at least one commit and a compiler not older than the `rust-version` of DACC, starts with one command:
+
+```bash
+cargo dacc init [--doc <directory>] [--dry-run] [--format json]
+```
+
+It makes a registry crate — on the facade `dacc` alone, pinned to the exact version of the tool (`=`, so that `cargo update` cannot raise it above the tool), with `chrono` for dates — a member of the workspace of the root `Cargo.toml`, and writes `dacc.toml` (the registry directory, an attack floor of 0 and the boundary of approved grants), `AGENTS.md`, drafts of the first decision, specification, thrust, slice and work, and the admission profile of the owner. The root manifest is edited line by line, without parsing TOML: one line of `members`, a multi-line `members`, a `[workspace]` section without `members`, a package manifest without the section, or no manifest at all (a virtual workspace). A form the edit does not recognize is a refusal that names the line to add by hand. Every refusal comes before the first write and leaves the tree as it was: not a git tree, `dacc.toml`, the registry directory or `AGENTS.md` already there, no `user.name` in git, no commit, a compiler below the minimum (the answer names the version and the file that pins it: `rust-toolchain.toml` or `rust-toolchain`). Running it twice is a refusal. `cargo update --workspace` then enters the registry dependencies in `Cargo.lock`, because the gate builds with `--locked`; if it fails, `init` says so and still succeeds.
+
+```text
+$ cargo dacc init
+.
+├── + AGENTS.md
+├── + Cargo.lock
+├── ~ Cargo.toml
+├── + dacc.toml
+└── doc
+    ├── + Cargo.toml
+    ├── admission/a-owner.rs, adr/adr-2026-001.rs, rfc/rfc-2026-001.rs,
+    │   thrust/t-adopt-dacc.rs, slice/s-adopt-dacc.rs, work/w-adopt-dacc.rs
+    └── + build.rs, lib.rs, taxonomy.rs
+next, land the first work and then install the hooks:
+  DACC_EXECUTOR=a-owner cargo dacc work done w-adopt-dacc -m '[CHORE](core): start the project registry' --trailer 'Dacc-Loosen: …' -- Cargo.toml Cargo.lock dacc.toml AGENTS.md doc
+  cargo dacc hooks install
+```
+
+The first landing reads the rights of its own tree once: the project has no admission records yet, `dacc.toml` introduces the boundary `admission_approved_through`, and the profile `a-owner` (the name from `git config user.name`) holds every right (the bootstrap landing, decision 61). The command carries the trailer `Dacc-Loosen` for that grant. The landing runs the full gate tier, which needs `rust-version` in the root manifest and a `deny.toml`; `init` names what is missing and does not write it. After the landing run `cargo dacc hooks install`; from then on commits go through `cargo dacc commit`, and `git config dacc.executor a-owner` stops the `DACC_EXECUTOR=a-owner` prefix. A work of radius Crate or above needs an independent review by another profile, so the project adds the profiles of its reviewers to `doc/admission` before it plans such work.
+
+A directory of the registry that has no records does not exist in a new project: a missing directory, `adr` apart, is an empty one. A registry without a single decision is refused, as before. The records `init` writes are drafts, and a draft with an empty meaning passes every check; the first of the honest boundaries below names that. A new project keeps its slices open: a slice closes when its specification has an `Enforced` `invariant!` record with a live `enforced_by` anchor and a `tests` anchor, and the draft has none. The registry does not call `dacc::check_crate!()` yet: the call needs `dacc.rules`, which `cargo dacc emit rules` writes once `cargo dacc emit workspace` has run and every member has a `component!` record.
+
 ### For a person adopting the methodology in an existing project
 
 ```bash
@@ -159,7 +190,7 @@ The methodology does not solve the following, and it says so directly rather tha
 
 - **It does not make estimates precise** — it replaces an estimate with a probabilistic forecast from history, which requires accumulated data.
 - **It does not guarantee the value of the outcome** — it checks measurability, not usefulness. Product research is not replaced.
-- **It does not protect against formally correct but empty decisions** — an ADR written for the right to start work passes all checks.
+- **It does not protect against formally correct but empty decisions** — an ADR written for the right to start work passes all checks. The drafts that `cargo dacc init` writes are of this kind: a new project has a decision, a specification, a thrust, a slice and a work that pass every check before anyone has rewritten them.
 - **It does not give real-time state** — the journal in git lags by the time until `git pull`.
 - **It does not prevent degradation through extending exceptions** — the auto-expiry of waivers makes silently disabling gates harder, but systematic extension bypasses the protection legally.
 - **It does not remove the bottleneck on subsystem owners** — it makes it visible and bounds entry, but does not increase the number of people able to review the data format.

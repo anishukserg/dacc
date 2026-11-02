@@ -308,6 +308,21 @@ pub const ALL: &[(&str, &str)] = &[
         HOOK_NOT_WRITTEN,
         "hooks install: a hook file cannot be written",
     ),
+    (INIT_CONFIG_EXISTS, "init: dacc.toml already exists"),
+    (INIT_REGISTRY_EXISTS, "init: the registry directory already exists"),
+    (INIT_AGENTS_EXISTS, "init: AGENTS.md already exists"),
+    (INIT_NO_AUTHOR, "init: git user.name is not set"),
+    (INIT_NO_COMMIT, "init: the repository has no commit"),
+    (
+        INIT_COMPILER_OLD,
+        "init: the compiler of the tree is below the minimum version of DACC",
+    ),
+    (INIT_COMPILER_NOT_RUN, "init: rustc does not run in the tree"),
+    (
+        INIT_MANIFEST_FORM,
+        "init: the form of the root manifest is not recognized",
+    ),
+    (INIT_NOT_WRITTEN, "init: a file cannot be written"),
     (
         SUBJECT_FORM,
         "message: subject is not in the form [TYPE](scope): summary",

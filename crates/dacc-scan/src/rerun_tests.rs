@@ -28,15 +28,24 @@ mod cases {
     }
 
     /// Перезапуск объявляется по путям реестра и исходников относительно
-    /// `registry_dir`, а не голыми именами относительно текущего каталога.
+    /// `registry_dir`, а не голыми именами относительно текущего каталога. Объявлены `adr`
+    /// (обязателен) и те необязательные пути, что есть; отсутствующий не объявлен — Cargo считал
+    /// бы его изменённым при каждой сборке (решение 75).
     #[test]
     fn registry_reruns_are_resolved_against_the_registry_dir() {
         let root = case_dir("registry-paths");
         let src = root.join("product/src");
+        fs::create_dir_all(root.join("thrust")).unwrap();
+        fs::write(root.join("journal.toml"), "").unwrap();
         let paths = registry_rerun_paths(&root, &[src.as_path()]);
         assert!(paths.contains(&root.join("adr")), "{paths:?}");
+        assert!(paths.contains(&root.join("thrust")), "{paths:?}");
         assert!(paths.contains(&root.join("journal.toml")), "{paths:?}");
+        assert!(paths.contains(&root), "{paths:?}");
         assert!(paths.contains(&src), "{paths:?}");
+        for absent in ["rfc", "slice", "work", "journal"] {
+            assert!(!paths.contains(&root.join(absent)), "{absent}: {paths:?}");
+        }
         assert!(
             paths.iter().all(|path| path.is_absolute()),
             "относительный путь указал бы на каталог сборки: {paths:?}"

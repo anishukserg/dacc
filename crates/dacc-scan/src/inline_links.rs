@@ -3,7 +3,7 @@
 
 use std::{collections::HashSet, fs, path::Path};
 
-use crate::ScanError;
+use crate::{Presence, ScanError};
 
 /// Извлекает из прозы ссылки формы `` `[id]` `` (решение 24): обратные кавычки,
 /// квадратные скобки с slug-идентификатором разметки, закрывающие обратные
@@ -53,10 +53,20 @@ pub fn check_inline_links(
     Ok(())
 }
 
-/// Сверяет инлайн-ссылки всех файлов каталога реестра (`adr` или `rfc`).
-pub(crate) fn check_dir(dir: &Path, anchors: &HashSet<&str>) -> Result<(), ScanError> {
-    let entries =
-        fs::read_dir(dir).map_err(|e| ScanError::Io(format!("{}: {e}", dir.display())))?;
+/// Сверяет инлайн-ссылки всех файлов каталога реестра (`adr` или `rfc`). Отсутствующий каталог
+/// — ошибка, если он обязателен (`adr`), и пустой набор файлов, если нет (`rfc`, решение 75).
+pub(crate) fn check_dir(
+    dir: &Path,
+    anchors: &HashSet<&str>,
+    presence: Presence,
+) -> Result<(), ScanError> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if presence == Presence::Optional && e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(())
+        }
+        Err(e) => return Err(ScanError::Io(format!("{}: {e}", dir.display()))),
+    };
     for entry in entries {
         let path = entry.map_err(|e| ScanError::Io(e.to_string()))?.path();
         let is_rs = path.extension().is_some_and(|e| e == "rs");

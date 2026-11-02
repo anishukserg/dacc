@@ -119,6 +119,18 @@ mod tests {
         assert_eq!(tree_version(&root), Some("1.1.1".to_owned()));
     }
 
+    /// Проект сразу после `cargo dacc init`, пока замок не обновлён: `Cargo.lock` есть, но записи
+    /// `dacc-work` в нём нет. Меры нет — сверка версии не отказывает (решение 75).
+    #[test]
+    fn a_lock_without_the_dacc_work_entry_does_not_drift() {
+        let root = repo_with_lock(
+            "no-entry",
+            "version = 4\n\n[[package]]\nname = \"proj\"\nversion = \"0.1.0\"\n",
+        );
+        assert_eq!(tree_version(&root), None);
+        assert!(drift(&root).is_none());
+    }
+
     /// Дерево без lock сверки не проходит: меры нет и отказа нет.
     #[test]
     fn a_tree_without_the_measure_does_not_drift() {

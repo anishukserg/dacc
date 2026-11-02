@@ -3,6 +3,7 @@
 //! число циклов сборки.
 
 use crate::code::{self, Code};
+use crate::work_new_form::Form;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -81,7 +82,7 @@ pub fn work_new(words: &[String]) -> Result<u8, crate::work::Refusal> {
             format!("{} already exists: {}", spec.id, path.display()),
         ));
     }
-    let text = spec.render();
+    let text = spec.render(Form::read(&context.repo.root, &context.repo.config));
     fs::write(&path, text).map_err(|error| {
         usage(
             code::EVENT_NOT_WRITTEN,
@@ -259,12 +260,13 @@ impl WorkSpec {
         })
     }
 
-    fn render(&self) -> String {
+    fn render(&self, form: Form) -> String {
         let slice = ident(&self.slice);
         let origin = self.render_origin();
         format!(
-            "use crate::taxonomy::Subsystem;\n{imports}dacc_work::work!({id:?},\n    title: NonEmptyStr::new({title}),\n    slice: crate::slice::{slice},\n    origin: {origin},\n    taxon: taxon!(Subsystem, {taxon}),\n    radius: BlastRadius::{radius},\n    outcome: NonEmptyStr::new({outcome}),\n);\n",
-            imports = self.render_imports(),
+            "use crate::taxonomy::Subsystem;\n{imports}{work}({id:?},\n    title: NonEmptyStr::new({title}),\n    slice: crate::slice::{slice},\n    origin: {origin},\n    taxon: taxon!(Subsystem, {taxon}),\n    radius: BlastRadius::{radius},\n    outcome: NonEmptyStr::new({outcome}),\n);\n",
+            imports = form.imports(matches!(self.origin, Origin::Inquiry { .. })),
+            work = form.work_macro(),
             id = self.id,
             title = rust_string(&self.title),
             slice = slice,
@@ -273,15 +275,6 @@ impl WorkSpec {
             radius = self.radius,
             outcome = rust_string(&self.outcome),
         )
-    }
-
-    fn render_imports(&self) -> String {
-        match self.origin {
-            Origin::Inquiry { .. } => {
-                "use dacc_core::{taxon, BlastRadius, NonEmptyStr};\nuse dacc_work::{InquiryOutcome, WorkOrigin};\nuse std::num::NonZeroU16;\n\n".to_owned()
-            }
-            _ => "use dacc_core::{taxon, BlastRadius, NonEmptyStr};\nuse dacc_work::WorkOrigin;\n\n".to_owned(),
-        }
     }
 
     fn render_origin(&self) -> String {
@@ -446,7 +439,7 @@ fn normalize_radius(value: &str) -> Result<String, crate::work::Refusal> {
 }
 
 /// Строковый литерал Rust в двойных кавычках, с экранированием.
-fn rust_string(value: &str) -> String {
+pub(crate) fn rust_string(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
     for c in value.chars() {

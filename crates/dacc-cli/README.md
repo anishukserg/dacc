@@ -4,6 +4,7 @@ The `cargo dacc` command of [DACC](https://github.com/anishukserg/dacc). It auto
 three parts of the daily workflow: commit messages, the check gate, and the work log.
 
 ```text
+cargo dacc init [--doc <directory>] [--dry-run] [--format json]
 cargo dacc commit -F <message> [--log <file>] [--timeout <seconds>] [--commit-tier] -- <paths…>
 cargo dacc msg-check [--form-only] <message> | --range <range>
 cargo dacc gate [--repo <directory>] [--journal-only] [--full] [--commit-tier] [<tree>]
@@ -22,6 +23,7 @@ cargo dacc slice close <s-slug>
 cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-slices]
 ```
 
+- **`init`** starts DACC in a git tree: a registry crate on the facade `dacc` as a workspace member, `dacc.toml`, `AGENTS.md`, drafts of the first records and the command that lands the first work. The root manifest is edited line by line, every refusal comes before the first write, and `--dry-run` names the same paths without writing. See "For a person starting a project" in [DACC.md](../../DACC.md).
 - **The gate** checks the committed tree, not your working copy: formatting, clippy,
   tests, adversarial doctests that verify expected compiler errors, documentation, a
   build on the minimum supported Rust version, and the dependency policy. The tests

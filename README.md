@@ -22,12 +22,51 @@ constant, and a dangling reference does not compile.
 
 ## Quick start
 
+To keep a Rust project by DACC you need its git repository with at least one commit, a compiler
+not older than the `rust-version` of DACC, and the tool with the two programs its gate runs:
+
 ```bash
-cargo test --workspace              # tests and doctests
-cargo run -p dacc-cli -- gate       # the commit gate; needs cargo-nextest installed
+cargo install --locked --git https://github.com/anishukserg/dacc dacc-cli
+cargo install --locked cargo-nextest cargo-deny
+cd your-project
+cargo dacc init                     # the registry, dacc.toml, AGENTS.md and the first records
 ```
 
-For details on building, the gate and commits — [CONTRIBUTING.md](CONTRIBUTING.md).
+`init` makes the registry a member of the workspace of your `Cargo.toml` — it adds one line to
+`members`, adds a `[workspace]` section to a package manifest that has none, or writes a virtual
+workspace when there is no manifest — and prints the tree it wrote and the command that lands the
+first work. A refusal writes nothing, and `--dry-run` names the same paths without writing:
+
+```text
+.
+├── + AGENTS.md
+├── + Cargo.lock
+├── ~ Cargo.toml
+├── + dacc.toml
+└── doc
+    ├── + Cargo.toml
+    ├── admission/a-owner.rs, adr/…, rfc/…, thrust/…, slice/…, work/…
+    └── + build.rs, lib.rs, taxonomy.rs
+next, land the first work and then install the hooks:
+  DACC_EXECUTOR=a-owner cargo dacc work done w-adopt-dacc -m '[CHORE](core): start the project registry' --trailer 'Dacc-Loosen: …' -- Cargo.toml Cargo.lock dacc.toml AGENTS.md doc
+  cargo dacc hooks install
+```
+
+Run the printed command as it is, then `cargo dacc hooks install`; from then on a commit goes
+through `cargo dacc commit` and a piece of work lands with `cargo dacc work done`. The records
+`init` writes are drafts in English: rewrite the decision and the specification for your project.
+The landing runs the full gate tier, so the project needs `rust-version` in its `Cargo.toml` and a
+`deny.toml`; `init` names what is missing and does not write them. To work on DACC itself, read
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+The printed command lands under the profile `a-owner`, which names you through git `user.name`, so run it yourself; an agent lands later work under its own profile, an `admission!` record you land with a `Dacc-Loosen` trailer. The first slice stays open until its specification has an `Enforced` `invariant!` record with a live `enforced_by` anchor and a `tests` anchor, and `cargo dacc status` says so. The registry does not call `dacc::check_crate!()` yet: the call needs `dacc.rules`, which `cargo dacc emit rules` writes once `cargo dacc emit workspace` has run and every member has a `component!` record.
+
+If you let an agent land work in Claude Code's auto mode, know that the mode judges every command
+itself and may refuse the landing command. You, the owner of the project, can allow it in your own
+Claude Code settings with the rules `Bash(cargo dacc work done *)` and
+`Bash(DACC_EXECUTOR=* cargo dacc work done *)`. A rule is matched against the whole command, so run
+the landing as one command, without a chain of `&&`, `;` or a pipe. Whether to add the rules, and
+the edit of the settings, are yours: an agent does not change them.
 
 ## Contributing
 

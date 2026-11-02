@@ -15,7 +15,7 @@ fn spec(origin: Origin) -> WorkSpec {
 
 #[test]
 fn renders_a_decision_work_file() {
-    let text = spec(Origin::Decision("adr-2026-005".to_owned())).render();
+    let text = spec(Origin::Decision("adr-2026-005".to_owned())).render(Form::Direct);
     assert!(
         text.contains("dacc_work::work!(\"w-fix-gitignore\","),
         "{text}"
@@ -40,7 +40,7 @@ fn renders_an_inquiry_work_file() {
         produces: "Adr".to_owned(),
         timebox: 5,
     })
-    .render();
+    .render(Form::Direct);
     assert!(
         text.contains("use dacc_work::{InquiryOutcome, WorkOrigin};"),
         "{text}"
@@ -55,7 +55,7 @@ fn renders_an_inquiry_work_file() {
 
 #[test]
 fn renders_an_obligation_work_file() {
-    let text = spec(Origin::Obligation("o-fix-x".to_owned())).render();
+    let text = spec(Origin::Obligation("o-fix-x".to_owned())).render(Form::Direct);
     assert!(
         text.contains("origin: WorkOrigin::Obligation(crate::obligation::o_fix_x),"),
         "{text}"
@@ -64,7 +64,7 @@ fn renders_an_obligation_work_file() {
 
 #[test]
 fn renders_a_request_work_file() {
-    let text = spec(Origin::Request("i-ask".to_owned())).render();
+    let text = spec(Origin::Request("i-ask".to_owned())).render(Form::Direct);
     assert!(
         text.contains("origin: WorkOrigin::Request(crate::intake::i_ask),"),
         "{text}"
@@ -77,7 +77,7 @@ fn renders_a_defect_work_file() {
         rfc: "rfc-2026-002".to_owned(),
         violated: "обещание \"нарушено\"".to_owned(),
     })
-    .render();
+    .render(Form::Direct);
     assert!(
         text.contains("origin: WorkOrigin::Defect { specification: crate::rfc::rfc_2026_002, violated: NonEmptyStr::new(\"обещание \\\"нарушено\\\"\") },"),
         "{text}"

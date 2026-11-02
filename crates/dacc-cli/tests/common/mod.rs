@@ -79,6 +79,19 @@ impl TempRepo {
         let case = Path::new(env!("CARGO_TARGET_TMPDIR"))
             .join("dacc-cli")
             .join(format!("{name}-{}", std::process::id()));
+        TempRepo::in_case(case, parent)
+    }
+
+    /// Репозиторий вне дерева репозитория тестов: в системном каталоге временных файлов. Каталог
+    /// сборки тестов лежит внутри рабочего пространства DACC, и cargo в проекте-пакете без своего
+    /// `[workspace]` нашёл бы его и отказал: пакет, «считающий себя членом чужого пространства».
+    /// Настоящий проект лежит вне него, и сценарий, которому нужен cargo в таком проекте, тоже.
+    pub fn outside_the_workspace(name: &str) -> TempRepo {
+        let case = std::env::temp_dir().join(format!("dacc-cli-{name}-{}", std::process::id()));
+        TempRepo::in_case(case, "")
+    }
+
+    fn in_case(case: PathBuf, parent: &str) -> TempRepo {
         let _ = fs::remove_dir_all(&case);
         let root = case.join(parent).join("repo");
         fs::create_dir_all(&root).expect("каталог сценария не создан");

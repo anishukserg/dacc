@@ -22,21 +22,46 @@ pub enum Status {
     SupersededBy,
 }
 
-/// Сканирует каталог реестра спецификаций (`rfc!`).
+/// Сканирует каталог реестра спецификаций (`rfc!`). Отсутствующий каталог — пустой реестр
+/// спецификаций: git не хранит пустых каталогов (решение 75).
 pub fn scan_specs(dir: &Path) -> Result<Vec<ScannedSlug>, ScanError> {
     scan_slug_dir(dir, "rfc")
 }
 
-/// Сканирует каталог реестра решений (`adr!`).
+/// Сканирует каталог реестра решений (`adr!`). Каталог обязателен: реестр без единого решения
+/// отказывает (решение 75), и отсутствующий каталог — ошибка ввода-вывода, а не пустой реестр.
 pub fn scan_decisions(dir: &Path) -> Result<Vec<ScannedSlug>, ScanError> {
-    scan_slug_dir(dir, "adr")
+    scan_dir(dir, "adr", Presence::Required)
+}
+
+/// Должен ли каталог реестра существовать.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Presence {
+    /// Отсутствующий каталог — ошибка ввода-вывода.
+    Required,
+    /// Отсутствующий каталог — пустой вид записей.
+    Optional,
+}
+
+/// Каталог записей вида; отсутствующий — пустой (решение 75). Все виды, кроме `adr`, необязательны.
+pub(crate) fn scan_slug_dir(dir: &Path, macro_name: &str) -> Result<Vec<ScannedSlug>, ScanError> {
+    scan_dir(dir, macro_name, Presence::Optional)
 }
 
 /// имя его файла (slug), а не число внутри макроса.
-pub(crate) fn scan_slug_dir(dir: &Path, macro_name: &str) -> Result<Vec<ScannedSlug>, ScanError> {
+fn scan_dir(
+    dir: &Path,
+    macro_name: &str,
+    presence: Presence,
+) -> Result<Vec<ScannedSlug>, ScanError> {
     let mut found = Vec::new();
-    let entries =
-        fs::read_dir(dir).map_err(|e| ScanError::Io(format!("{}: {e}", dir.display())))?;
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if presence == Presence::Optional && e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(found)
+        }
+        Err(e) => return Err(ScanError::Io(format!("{}: {e}", dir.display()))),
+    };
 
     for entry in entries {
         let path = entry.map_err(|e| ScanError::Io(e.to_string()))?.path();

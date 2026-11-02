@@ -46,7 +46,7 @@ pub use slug_scan::{
     parse_decision, parse_slug_entry, scan_decisions, scan_specs, ScannedSlug, Status,
 };
 // Сканирование каталога по имени макроса нужно разбору плана.
-pub(crate) use slug_scan::scan_slug_dir;
+pub(crate) use slug_scan::{scan_slug_dir, Presence};
 
 use layers::Layers;
 use output::Output;
@@ -111,8 +111,8 @@ fn emit_with(
     // Разметка кода нужна раньше: по ней сверяются инлайн-ссылки прозы (решение 24).
     let anchors = anchors::scan_anchors(src_dirs)?;
     let anchor_ids: HashSet<&str> = anchors.iter().map(|a| a.id.as_str()).collect();
-    inline_links::check_dir(&registry_dir.join("adr"), &anchor_ids)?;
-    inline_links::check_dir(&registry_dir.join("rfc"), &anchor_ids)?;
+    inline_links::check_dir(&registry_dir.join("adr"), &anchor_ids, Presence::Required)?;
+    inline_links::check_dir(&registry_dir.join("rfc"), &anchor_ids, Presence::Optional)?;
 
     let decisions = scan_decisions(&registry_dir.join("adr"))?;
     let adr_refs = emit_refs(&decisions);

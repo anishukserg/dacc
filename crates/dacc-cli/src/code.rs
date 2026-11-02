@@ -121,6 +121,17 @@ pub const COMMAND_FAILED: Code = "command-failed";
 pub const HOOK_FOREIGN: Code = "hook-not-ours";
 pub const HOOK_NOT_WRITTEN: Code = "hook-not-written";
 
+// Команда init.
+pub const INIT_CONFIG_EXISTS: Code = "init-config-exists";
+pub const INIT_REGISTRY_EXISTS: Code = "init-registry-exists";
+pub const INIT_AGENTS_EXISTS: Code = "init-agents-exists";
+pub const INIT_NO_AUTHOR: Code = "init-no-author";
+pub const INIT_NO_COMMIT: Code = "init-no-commit";
+pub const INIT_COMPILER_OLD: Code = "init-compiler-too-old";
+pub const INIT_COMPILER_NOT_RUN: Code = "init-compiler-not-run";
+pub const INIT_MANIFEST_FORM: Code = "init-manifest-form";
+pub const INIT_NOT_WRITTEN: Code = "init-not-written";
+
 // Команда run.
 pub const RUN_VERB_REFUSED: Code = "run-verb-refused";
 pub const RUN_ARG_REFUSED: Code = "run-arg-refused";

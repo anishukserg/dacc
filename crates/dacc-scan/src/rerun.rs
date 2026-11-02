@@ -19,32 +19,43 @@ pub(crate) fn declare_rerun(path: &Path) {
     println!("cargo::rerun-if-changed={}", path.display());
 }
 
+/// Необязательные каталоги и файл реестра: отсутствующий — пустой вид записей (решение 75), и
+/// объявлять его нельзя. `adr` обязателен и объявляется всегда.
+const OPTIONAL_PATHS: [&str; 14] = [
+    "rfc",
+    "thrust",
+    "slice",
+    "work",
+    "obligation",
+    "limitation",
+    "upgrade",
+    "invariant",
+    "review",
+    "guarantee",
+    "level",
+    "admission",
+    "journal",
+    "journal.toml",
+];
+
 /// От чего зависит порождение реестра: каталоги и журнал реестра (относительно
 /// `registry_dir`, а не текущего каталога), сканируемые исходники и состояние
 /// репозитория, от которого зависит `COMMIT`.
+///
+/// Отсутствующий путь Cargo считает изменённым при каждой сборке, и `build.rs` перезапускался бы
+/// всякий раз. Поэтому отсутствующие каталоги и файл не объявляются, а появление любого из них
+/// ловит наблюдение за каталогом реестра ниже: создание записи в нём меняет время каталога.
 pub(crate) fn registry_rerun_paths(registry_dir: &Path, src_dirs: &[&Path]) -> Vec<PathBuf> {
-    let mut paths: Vec<PathBuf> = [
-        "adr",
-        "rfc",
-        "thrust",
-        "slice",
-        "work",
-        "obligation",
-        "limitation",
-        "upgrade",
-        "invariant",
-        "review",
-        "guarantee",
-        "level",
-        "admission",
-        "journal",
-        "journal.toml",
-    ]
-    .iter()
-    .map(|name| registry_dir.join(name))
-    .collect();
+    let mut paths: Vec<PathBuf> = vec![registry_dir.join("adr")];
+    paths.extend(
+        OPTIONAL_PATHS
+            .iter()
+            .map(|name| registry_dir.join(name))
+            .filter(|path| path.exists()),
+    );
     // Ручные модули реестра читает проверка обхода: правка любого из них,
-    // как и новый файл, перезапускает скан (работа w-registry-bypass).
+    // как и новый файл, перезапускает скан (работа w-registry-bypass). Он же ловит
+    // появление необязательного каталога, которого ещё нет.
     paths.push(registry_dir.to_path_buf());
     // Каталога правил может не быть, а отсутствующий путь Cargo считает всегда
     // изменённым; появление каталога ловит наблюдение за каталогом реестра.

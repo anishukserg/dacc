@@ -409,8 +409,8 @@ fn access_refusals_gain_fix_and_next() {
 
 /// Команды, которые разбирает `main`: справка обязана назвать каждую.
 #[rustfmt::skip]
-const DISPATCHED: [&str; 29] = [
-    "commit", "map", "where", "emit", "ls", "show", "refs", "find", "brief", "state", "status",
+const DISPATCHED: [&str; 30] = [
+    "init", "commit", "map", "where", "emit", "ls", "show", "refs", "find", "brief", "state", "status",
     "board", "drift", "conformance", "survey", "msg-check", "gate", "hook", "hooks", "work",
     "slice", "review", "journal", "metrics", "upgrade", "rules", "digest", "run", "help",
 ];
@@ -459,7 +459,9 @@ fn help_lists_every_dispatched_command_from_the_same_table() {
         .filter(|(_, entry)| entry.get("mutates").flag())
         .map(|(name, _)| name.as_str())
         .collect();
-    for name in ["commit", "work", "slice", "journal", "emit", "hooks"] {
+    for name in [
+        "init", "commit", "work", "slice", "journal", "emit", "hooks",
+    ] {
         assert!(mutating.contains(&name), "{name} mutates");
     }
     for name in ["map", "status", "gate", "run", "msg-check", "metrics"] {

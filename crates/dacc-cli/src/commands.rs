@@ -5,7 +5,7 @@
 //! отсутствовать в другом.
 
 use crate::{
-    access, format, gate, hooks, journal, message, metrics, outcome, review_snapshot, work,
+    access, format, gate, hooks, init, journal, message, metrics, outcome, review_snapshot, work,
 };
 use std::ffi::OsString;
 
@@ -327,6 +327,17 @@ pub(crate) const COMMANDS: &[Command] = &[
             work::run_work,
         ),
         &["start", "new", "next", "land", "done", "drop", "state"],
+    ),
+    outcome_of(
+        command(
+            "init",
+            "[--doc <directory>] [--dry-run] [--format json]",
+            true,
+            Cost::Registry,
+            "start DACC in a git tree: a registry crate on the facade as a workspace member, dacc.toml, AGENTS.md, the first records and the command that lands the first work; --dry-run names the same paths and writes nothing",
+            init::run,
+        ),
+        &[],
     ),
     outcome_of(
         command(

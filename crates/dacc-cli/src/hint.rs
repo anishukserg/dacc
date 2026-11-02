@@ -146,6 +146,16 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::COMMAND_FAILED, No("the command named no cause; read its stderr")),
     (code::HOOK_FOREIGN, Fix("cargo dacc hooks install --force, or call `cargo dacc hook <name>` from the existing hook")),
     (code::HOOK_NOT_WRITTEN, No("the file system refused the write; the reason names the hook")),
+    // Команда init.
+    (code::INIT_CONFIG_EXISTS, No("the project already has dacc.toml; init starts a project and adds nothing to a started one")),
+    (code::INIT_REGISTRY_EXISTS, Fix("cargo dacc init --doc <another directory>, or move the existing directory")),
+    (code::INIT_AGENTS_EXISTS, Fix("move the text of AGENTS.md to another file (CLAUDE.md), remove AGENTS.md and run cargo dacc init again")),
+    (code::INIT_NO_AUTHOR, Fix("git config user.name \"<name>\"")),
+    (code::INIT_NO_COMMIT, Fix("git add -A && git commit -m \"initial commit\"")),
+    (code::INIT_COMPILER_OLD, No("the reason names the version and the file that pins the compiler of the tree")),
+    (code::INIT_COMPILER_NOT_RUN, No("the reason names why rustc does not run; install the toolchain the tree pins")),
+    (code::INIT_MANIFEST_FORM, No("the reason names the line to add to the members of the workspace by hand; run init again after")),
+    (code::INIT_NOT_WRITTEN, No("the file system refused the write and nothing is left in the tree; the reason names the path")),
     // Проверка сообщения.
     (code::SUBJECT_FORM, Fix("write the subject as [TYPE](scope): summary")),
     (code::TYPE_NOT_IN_SET, Fix("use a TYPE from the set of the commit rules (see AGENTS.md)")),
