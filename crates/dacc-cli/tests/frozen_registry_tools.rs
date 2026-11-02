@@ -10,15 +10,8 @@
 
 mod common;
 
-use common::frozen::copy_sample;
+use common::frozen::{listed, REGISTRY};
 use common::TempRepo;
-
-/// Корень рабочего пространства временного репозитория: единственный член —
-/// образец, как в рабочем пространстве DACC, но без его крейтов.
-const ROOT_MANIFEST: &str = "[workspace]\nresolver = \"2\"\nmembers = [\"examples/frozen-registry\"]\n\n\
-[workspace.package]\nversion = \"1.0.0\"\nedition = \"2021\"\nrust-version = \"1.99.1\"\nlicense = \"Apache-2.0\"\n\n\
-[workspace.dependencies]\ndacc-core = \"1.0.0\"\ndacc-derive = \"1.0.0\"\ndacc-knowledge = \"1.0.0\"\n\
-dacc-rules = \"1.0.0\"\ndacc-rules-macro = \"1.0.0\"\ndacc-scan = \"1.0.0\"\ndacc-work = \"1.0.0\"\nchrono = \"0.4.32\"\n";
 
 /// Что `ls <вид>` обязан перечислить: идентификаторы записей образца.
 const KINDS: [(&str, &[&str]); 16] = [
@@ -89,24 +82,8 @@ const KINDS: [(&str, &[&str]); 16] = [
     ("rule", &["r-frozen-lines", "r-frozen-no-part-files"]),
 ];
 
-/// Репозиторий с образцом как реестром проекта: корень, настройка `doc`, снимок
-/// и проекции, порождённые самим инструментом, и один коммит.
 fn sample_repo(name: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    copy_sample(&repo.path("examples/frozen-registry"));
-    repo.write("Cargo.toml", ROOT_MANIFEST);
-    repo.write("dacc.toml", "doc = \"examples/frozen-registry\"\n");
-    for command in [["emit", "workspace"], ["emit", "rules"]] {
-        let run = repo.tool(&command);
-        assert_eq!(run.code, 0, "{command:?}: {}", run.output());
-    }
-    repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "-m", "[CHORE](cli): образец реестра"]);
-    repo
-}
-
-fn listed(stdout: &str, id: &str) -> bool {
-    stdout.lines().any(|line| line.starts_with(id))
+    REGISTRY.repo(name)
 }
 
 /// Положение одним вызовом: работа в полёте названа, устаревшего нет, правила

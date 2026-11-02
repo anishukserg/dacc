@@ -15,9 +15,11 @@ workspace = true
 
 [dependencies]
 dacc-core = { workspace = true }
+dacc-derive = { workspace = true }
 dacc-journal = { workspace = true }
 dacc-knowledge = { workspace = true }
 dacc-work = { workspace = true }
+dacc-rules = { workspace = true }
 dacc-scan = { workspace = true }
 dacc-access = { workspace = true }
 dacc-rules-macro = { workspace = true }

@@ -23,8 +23,10 @@ version = "1.0.0"
 dependencies = [
  "dacc-access",
  "dacc-core",
+ "dacc-derive",
  "dacc-journal",
  "dacc-knowledge",
+ "dacc-rules",
  "dacc-rules-macro",
  "dacc-scan",
  "dacc-work",
@@ -150,6 +152,14 @@ version = "1.0.0"
 dependencies = [
  "dacc-derive",
  "dacc-rules-macro",
+]
+
+[[package]]
+name = "frozen-facade"
+version = "1.0.0"
+dependencies = [
+ "chrono",
+ "dacc",
 ]
 
 [[package]]

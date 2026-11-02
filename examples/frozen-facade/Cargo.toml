@@ -1,0 +1,47 @@
+[package]
+name = "frozen-facade"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Замороженный образец реестра на одном фасаде dacc: форма подключения и записи всех видов, которые каждый выпуск 1.x собирает без правок"
+# Образец собирается в каждом прогоне калитки и не публикуется (решение 76).
+publish = false
+
+# Раскладка реестра, как у проекта: документы в корне крейта, без каталога src.
+[lib]
+path = "lib.rs"
+
+# Строгий профиль lints продукта (решение 16) на момент заморозки: тот же, что
+# в examples/frozen-registry/Cargo.toml. Образец не меняется ради профиля: он
+# показывает, что порождённый код собирается проектом с таким профилем.
+[lints.rust]
+unsafe_code = "forbid"
+unstable_features = "forbid"
+missing_docs = "forbid"
+missing_debug_implementations = "forbid"
+unreachable_pub = "forbid"
+elided_lifetimes_in_paths = "forbid"
+trivial_casts = "forbid"
+trivial_numeric_casts = "forbid"
+unused_qualifications = "forbid"
+unused_lifetimes = "forbid"
+single_use_lifetimes = "forbid"
+
+[lints.clippy]
+pedantic = { level = "forbid", priority = -1 }
+
+[lints.rustdoc]
+broken_intra_doc_links = "forbid"
+private_intra_doc_links = "forbid"
+unescaped_backticks = "forbid"
+
+# Единственная зависимость реестра от DACC — фасад dacc (ADR-2026-076): ни одного
+# крейта слоёв. chrono нужен макросу date!, который раскрывается в
+# ::chrono::NaiveDate.
+[dependencies]
+dacc = { workspace = true }
+chrono = { workspace = true }
+
+[build-dependencies]
+dacc = { workspace = true }

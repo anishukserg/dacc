@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::output::Output;
 use crate::{rerun, Position, ScanError};
 
 /// Имя файла настройки продукта.
@@ -24,9 +25,9 @@ struct Entry {
     open: bool,
 }
 
-/// Порождает `debt.rs` в `out_dir` и объявляет перезапуск при правке
+/// Порождает `debt.rs` в каталоге выхода и объявляет перезапуск при правке
 /// `dacc.toml` и файла идентификаторов.
-pub(crate) fn emit(registry_dir: &Path, out_dir: &Path) -> Result<(), ScanError> {
+pub(crate) fn emit(registry_dir: &Path, out: &mut Output<'_>) -> Result<(), ScanError> {
     let entries = match find_config(registry_dir) {
         Some(config) => {
             rerun::declare_rerun(&config);
@@ -40,9 +41,7 @@ pub(crate) fn emit(registry_dir: &Path, out_dir: &Path) -> Result<(), ScanError>
         }
         None => Vec::new(),
     };
-    let path = out_dir.join("debt.rs");
-    fs::write(&path, render(&entries))
-        .map_err(|error| ScanError::Io(format!("{}: {error}", path.display())))
+    out.write("debt.rs", &render(&entries))
 }
 
 /// Ближайший `dacc.toml` от каталога реестра вверх, включая сам каталог.

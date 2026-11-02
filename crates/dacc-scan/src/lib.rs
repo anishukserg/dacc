@@ -27,6 +27,8 @@ mod error;
 mod graph;
 mod inline_links;
 pub mod journal;
+mod layers;
+mod output;
 pub mod plan;
 mod refs;
 mod rerun;
@@ -37,6 +39,8 @@ pub use anchors::{emit_anchor_refs, emit_anchors, scan_anchors, AnchorMode, Scan
 pub use derived::emit_derived;
 pub use error::{Position, ScanError};
 pub use inline_links::{check_inline_links, extract_inline_links};
+#[doc(hidden)]
+pub use layers::LAYER_CRATES;
 pub use refs::{emit_refs, emit_spec_refs};
 pub use slug_scan::{
     parse_decision, parse_slug_entry, scan_decisions, scan_specs, ScannedSlug, Status,
@@ -44,7 +48,9 @@ pub use slug_scan::{
 // Сканирование каталога по имени макроса нужно разбору плана.
 pub(crate) use slug_scan::scan_slug_dir;
 
-use std::{collections::HashSet, fs, path::Path};
+use layers::Layers;
+use output::Output;
+use std::{collections::HashSet, path::Path};
 
 /// Anti-vacuity: скан-паттерн, у которого ноль сырых совпадений, неотличим от
 /// чистого дерева. Положительный контроль держит паттерн живым: конструктор,
@@ -66,11 +72,41 @@ fn check_bypass_patterns_live(generated: &str) -> Result<(), ScanError> {
 /// спецификаций, плана и журнала, порождение и запись всех файлов в `out_dir`.
 /// build.rs потребителя сводится к одному вызову; каталоги реестра ожидаются в
 /// корне `registry_dir` — он же корень крейта документов.
+///
+/// Сверх файлов модулей пишет `dacc-registry.rs`: `include!` каждого порождённого файла, так что
+/// `lib.rs` реестра подключает всё одной строкой и не меняется, когда скан порождает новый файл.
+/// Файлы разметки `anchors.rs` и `governed.rs` пишет `emit_markup`; если файла нет, скан пишет
+/// умолчание — пустые модули с меткой, — и `dacc-registry.rs` собирается при одном `emit_registry`.
+/// Файл без метки — разметка `emit_markup` или файл проекта — скан не трогает.
+/// Порождённый код называет слои своими крейтами (`dacc_core`, `dacc_work`, `dacc_knowledge`):
+/// реестру с единственной зависимостью от `dacc` нужен `dacc::emit_registry`.
 pub fn emit_registry(
     registry_dir: &Path,
     src_dirs: &[&Path],
     out_dir: &Path,
 ) -> Result<(), ScanError> {
+    emit_with(Layers::Direct, registry_dir, src_dirs, out_dir)
+}
+
+/// Точка входа раскладки для реестра на одном фасаде `dacc`: то же порождение, но порождённый
+/// текст называет слои через `::dacc::__layers::…`. Зовёт её `dacc::emit_registry`; прямой
+/// `emit_registry` остаётся прямым.
+#[doc(hidden)]
+pub fn emit_registry_facade(
+    registry_dir: &Path,
+    src_dirs: &[&Path],
+    out_dir: &Path,
+) -> Result<(), ScanError> {
+    emit_with(Layers::Facade, registry_dir, src_dirs, out_dir)
+}
+
+fn emit_with(
+    layers: Layers,
+    registry_dir: &Path,
+    src_dirs: &[&Path],
+    out_dir: &Path,
+) -> Result<(), ScanError> {
+    let mut out = Output::new(out_dir, layers);
     bypass::check_registry_modules(registry_dir)?;
     // Разметка кода нужна раньше: по ней сверяются инлайн-ссылки прозы (решение 24).
     let anchors = anchors::scan_anchors(src_dirs)?;
@@ -81,13 +117,13 @@ pub fn emit_registry(
     let decisions = scan_decisions(&registry_dir.join("adr"))?;
     let adr_refs = emit_refs(&decisions);
     check_bypass_patterns_live(&adr_refs)?;
-    write_file(out_dir, "adr.rs", &adr_refs)?;
+    out.write("adr.rs", &adr_refs)?;
 
     let specs = scan_specs(&registry_dir.join("rfc"))?;
-    write_file(out_dir, "rfc.rs", &emit_spec_refs(&specs))?;
+    out.write("rfc.rs", &emit_spec_refs(&specs))?;
 
     // Выводимое порождается, а не пишется руками (работа w-derived-prose).
-    write_file(out_dir, "derived.rs", &emit_derived(&decisions, &specs))?;
+    out.write("derived.rs", &emit_derived(&decisions, &specs))?;
 
     let thrusts = plan::scan_plan(&registry_dir.join("thrust"), &plan::THRUSTS)?;
     let slices = plan::scan_plan(&registry_dir.join("slice"), &plan::SLICES)?;
@@ -125,19 +161,22 @@ pub fn emit_registry(
         !work.is_empty() || !obligations.is_empty(),
     ));
     code.push_str(&rules::emit(registry_dir)?);
-    write_file(out_dir, "plan.rs", &code)?;
+    out.write("plan.rs", &code)?;
 
     let journal = journal::scan_journal(
         &registry_dir.join("journal.toml"),
         &registry_dir.join("journal"),
         &work,
     )?;
-    write_file(out_dir, "journal.rs", &journal)?;
+    out.write("journal.rs", &journal)?;
 
-    write_file(out_dir, "commit.rs", &rerun::commit_constant(registry_dir))?;
-    write_file(out_dir, "workspace.rs", &workspace::emit(registry_dir)?)?;
+    out.write("commit.rs", &rerun::commit_constant(registry_dir))?;
+    out.write("workspace.rs", &workspace::emit(registry_dir)?)?;
     // Долг продукта (решение 62); объявлено должно быть всё, от чего зависит порождение (см. `rerun`).
-    debt::emit(registry_dir, out_dir)?;
+    debt::emit(registry_dir, &mut out)?;
+    // Разметка кода — работа `emit_markup`; здесь только умолчание, чтобы `dacc-registry.rs` собирался и без него.
+    anchors::write_markup_defaults(registry_dir, &mut out)?;
+    out.write_registry_file()?;
     for path in rerun::registry_rerun_paths(registry_dir, src_dirs) {
         rerun::declare_rerun(&path);
     }
@@ -146,7 +185,3 @@ pub fn emit_registry(
 
 #[cfg(test)]
 mod tests;
-
-fn write_file(out_dir: &Path, name: &str, text: &str) -> Result<(), ScanError> {
-    fs::write(out_dir.join(name), text).map_err(|error| ScanError::Io(format!("{name}: {error}")))
-}

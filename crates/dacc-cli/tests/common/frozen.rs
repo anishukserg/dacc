@@ -1,5 +1,6 @@
-//! Замороженный образец реестра (ADR-2026-076, работа w-records-frozen-form):
-//! каталог `examples/frozen-registry`, обход его файлов и хэш их содержимого.
+//! Замороженные образцы реестра (ADR-2026-076, работы w-records-frozen-form и
+//! w-registry-one-include): каталоги `examples/frozen-registry` и
+//! `examples/frozen-facade`, обход их файлов и хэш их содержимого.
 //!
 //! Хэш — свой FNV-1a на 64 бита: `DefaultHasher` из стандартной библиотеки
 //! между версиями Rust не стабилен, а заморозка обязана держаться на любом
@@ -7,12 +8,110 @@
 //! путей, поэтому добавленный, удалённый и переименованный файл меняют его так
 //! же, как правка содержимого.
 
+use super::TempRepo;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Каталог образца в дереве DACC.
-pub fn sample_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/frozen-registry")
+/// Замороженный образец: каталог в `examples/` и имя константы, где записан его хэш.
+#[derive(Clone, Copy)]
+pub struct Sample {
+    /// Каталог образца в `examples/`.
+    pub name: &'static str,
+    /// Константа с хэшем в `tests/frozen_registry.rs`: её называет отказ сверки.
+    pub constant: &'static str,
+}
+
+/// Образец прежней формы: прямые зависимости от крейтов слоёв и список include.
+pub const REGISTRY: Sample = Sample {
+    name: "frozen-registry",
+    constant: "FROZEN_HASH",
+};
+
+/// Образец формы на одном фасаде: одна зависимость `dacc` и одна строка include.
+pub const FACADE: Sample = Sample {
+    name: "frozen-facade",
+    constant: "FACADE_HASH",
+};
+
+impl Sample {
+    /// Каталог образца в дереве DACC.
+    pub fn dir(self) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples")
+            .join(self.name)
+    }
+
+    /// Корень рабочего пространства временного репозитория: единственный член — образец, как в
+    /// рабочем пространстве DACC, но без его крейтов. Зависимости образца названы в
+    /// `[workspace.dependencies]`: у прежней формы — крейты слоёв, у фасада — `dacc`.
+    pub fn root_manifest(self) -> String {
+        let dependencies = if self.name == FACADE.name {
+            "dacc = \"1.0.0\"\nchrono = \"0.4.32\"\n"
+        } else {
+            "dacc-core = \"1.0.0\"\ndacc-derive = \"1.0.0\"\ndacc-knowledge = \"1.0.0\"\n\
+             dacc-rules = \"1.0.0\"\ndacc-rules-macro = \"1.0.0\"\ndacc-scan = \"1.0.0\"\n\
+             dacc-work = \"1.0.0\"\nchrono = \"0.4.32\"\n"
+        };
+        format!(
+            "[workspace]\nresolver = \"2\"\nmembers = [\"examples/{name}\"]\n\n\
+             [workspace.package]\nversion = \"1.0.0\"\nedition = \"2021\"\n\
+             rust-version = \"1.99.1\"\nlicense = \"Apache-2.0\"\n\n\
+             [workspace.dependencies]\n{dependencies}",
+            name = self.name
+        )
+    }
+
+    /// Репозиторий с образцом как реестром проекта: корень, настройка `doc`, снимок и проекции,
+    /// порождённые самим инструментом, и один коммит.
+    pub fn repo(self, name: &str) -> TempRepo {
+        let repo = TempRepo::new(name);
+        let dir = format!("examples/{}", self.name);
+        self.copy(&repo.path(&dir));
+        repo.write("Cargo.toml", &self.root_manifest());
+        repo.write("dacc.toml", &format!("doc = \"{dir}\"\n"));
+        for command in [["emit", "workspace"], ["emit", "rules"]] {
+            let run = repo.tool(&command);
+            assert_eq!(run.code, 0, "{command:?}: {}", run.output());
+        }
+        repo.git(&["add", "-A"]);
+        repo.git(&["commit", "-q", "-m", "[CHORE](cli): образец реестра"]);
+        repo
+    }
+
+    /// Копия образца в `to`: каталоги создаются, файлы переписываются байтами.
+    pub fn copy(self, to: &Path) {
+        let from = self.dir();
+        for path in files(&from) {
+            let target = to.join(&path);
+            fs::create_dir_all(target.parent().expect("у файла есть каталог"))
+                .expect("каталог копии");
+            fs::copy(from.join(&path), target).expect("файл образца скопирован");
+        }
+    }
+
+    /// Сверка каталога с записанным хэшем: `Ok`, если совпал, иначе текст отказа с текущим
+    /// хэшем и правилом. Сверка вынесена из теста, чтобы её самоё можно было проверить на
+    /// испорченной копии: сверка, которая всегда отвечает `Ok`, иначе держала бы заморозку
+    /// одним видом.
+    pub fn verify(self, dir: &Path, expected: u64) -> Result<(), String> {
+        let hash = directory_hash(dir);
+        if hash == expected {
+            return Ok(());
+        }
+        Err(format!(
+            "образец реестра {} изменён: текущий хэш {hash:#018x}, записан {expected:#018x}, \
+             файлов {}. Образец держит записи в форме 1.1 и меняется только решением со сменой \
+             major; до выпуска 1.1.0 его можно обновлять отдельным коммитом, в сообщении \
+             которого названа причина. Новый файл для нового вида записи допустим и меняет хэш \
+             осознанно: запишите новую константу {} в crates/dacc-cli/tests/frozen_registry.rs \
+             тем же коммитом. Правка образца ради того, чтобы он снова собрался после \
+             изменения DACC, — нарушение обещания: запись в форме 1.1 обязана собираться без \
+             правок.",
+            dir.display(),
+            files(dir).len(),
+            self.constant
+        ))
+    }
 }
 
 /// Файлы каталога: пути от каталога, по порядку путей. Каталог сборки `target`
@@ -76,34 +175,7 @@ pub fn directory_hash(dir: &Path) -> u64 {
         })
 }
 
-/// Сверка каталога с записанным хэшем: `Ok`, если совпал, иначе текст отказа с
-/// текущим хэшем и правилом. Сверка вынесена из теста, чтобы её самоё можно было
-/// проверить на испорченной копии: сверка, которая всегда отвечает `Ok`, иначе
-/// держала бы заморозку одним видом.
-pub fn verify(dir: &Path, expected: u64) -> Result<(), String> {
-    let hash = directory_hash(dir);
-    if hash == expected {
-        return Ok(());
-    }
-    Err(format!(
-        "образец реестра {} изменён: текущий хэш {hash:#018x}, записан {expected:#018x}, файлов \
-         {}. Образец держит записи в форме 1.1 и меняется только решением со сменой major; до \
-         выпуска 1.1.0 его можно обновлять отдельным коммитом, в сообщении которого названа \
-         причина. Новый файл для нового вида записи допустим и меняет хэш осознанно: запишите \
-         новую константу FROZEN_HASH в crates/dacc-cli/tests/frozen_registry.rs тем же коммитом. \
-         Правка образца ради того, чтобы он снова собрался после изменения DACC, — нарушение \
-         обещания: запись в форме 1.1 обязана собираться без правок.",
-        dir.display(),
-        files(dir).len()
-    ))
-}
-
-/// Копия образца в `to`: каталоги создаются, файлы переписываются байтами.
-pub fn copy_sample(to: &Path) {
-    let from = sample_dir();
-    for path in files(&from) {
-        let target = to.join(&path);
-        fs::create_dir_all(target.parent().expect("у файла есть каталог")).expect("каталог копии");
-        fs::copy(from.join(&path), target).expect("файл образца скопирован");
-    }
+/// Строка перечня `ls`, начинающаяся с идентификатора записи.
+pub fn listed(stdout: &str, id: &str) -> bool {
+    stdout.lines().any(|line| line.starts_with(id))
 }

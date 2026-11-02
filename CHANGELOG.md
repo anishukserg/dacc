@@ -1263,6 +1263,17 @@ around the block is yours.
   its macro gets `optional: <Name>Optional::NONE` (Thrust, Slice, WorkItem,
   Obligation, Limitation, Upgrade, Conformance, AdmissionProfile, Component,
   ArchitectureDecision, DomainSpecification, Invariant, Review)
+- `a registry can depend on the facade dacc alone and include everything the
+  scan generates with one line, while the old form with the layer crates and the
+  list of includes builds as before`: optional: the registry builds as before
+  with the layer crates as dependencies and the list of include! lines. To take
+  the new form: keep only dacc and chrono under dependencies and dacc under
+  build-dependencies; in build.rs call dacc::emit_registry, then
+  dacc::emit_markup, in place of the dacc_scan ones; in lib.rs replace the
+  include! list with include!(concat!(env!("OUT_DIR"), "/dacc-registry.rs")); in
+  the records write dacc::work! and use dacc::{...} in place of dacc_work::work!
+  and use dacc_core::{...}. The facade also exports doc_anchor, governed_by,
+  Measure and KnowledgeRef. Sample: examples/frozen-facade
 - `a rule! record can require an inner attribute in the crate root:
   dacc_rules::Measure has a new variant RequiredAttr { attr }, judged by
   check_crate!() on the root file of the crate (the file that holds the

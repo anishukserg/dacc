@@ -23,6 +23,7 @@ pub(crate) fn assert_no_swallowed_checks(name: &str, code: &str) {
 
 mod cases {
     use super::super::*;
+    use std::fs;
 
     const SAMPLE: &str = r#"
         use dacc_knowledge::DocStatus;

@@ -105,6 +105,20 @@ mod tests {
         assert!(drift(&root).is_some());
     }
 
+    /// Проект на одном фасаде: `Cargo.lock` из реестра крейтов, `dacc-work` — зависимость
+    /// фасада, а не прямая. Версия читается из записи `dacc-work`, не из записи `dacc`.
+    #[test]
+    fn a_facade_only_lock_is_read_by_the_dacc_work_entry() {
+        let root = repo_with_lock(
+            "facade",
+            "version = 4\n\n[[package]]\nname = \"chrono\"\nversion = \"0.4.38\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n\
+             [[package]]\nname = \"dacc\"\nversion = \"1.1.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\ndependencies = [\n \"dacc-work\",\n]\n\n\
+             [[package]]\nname = \"dacc-work\"\nversion = \"1.1.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n\
+             [[package]]\nname = \"registry\"\nversion = \"0.1.0\"\ndependencies = [\n \"chrono\",\n \"dacc\",\n]\n",
+        );
+        assert_eq!(tree_version(&root), Some("1.1.1".to_owned()));
+    }
+
     /// Дерево без lock сверки не проходит: меры нет и отказа нет.
     #[test]
     fn a_tree_without_the_measure_does_not_drift() {

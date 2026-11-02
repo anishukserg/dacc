@@ -30,19 +30,11 @@ dacc_rules_macro::check_crate!();
 
 pub mod taxonomy;
 
-// Порождаются build.rs: модули документов, константы ссылок, списки,
-// константные проверки классификации, выводимые номера и статусы и свёртка
-// журнала.
-include!(concat!(env!("OUT_DIR"), "/adr.rs"));
-include!(concat!(env!("OUT_DIR"), "/anchors.rs"));
-include!(concat!(env!("OUT_DIR"), "/governed.rs"));
-include!(concat!(env!("OUT_DIR"), "/rfc.rs"));
-include!(concat!(env!("OUT_DIR"), "/derived.rs"));
-include!(concat!(env!("OUT_DIR"), "/plan.rs"));
-include!(concat!(env!("OUT_DIR"), "/journal.rs"));
-include!(concat!(env!("OUT_DIR"), "/commit.rs"));
-include!(concat!(env!("OUT_DIR"), "/debt.rs"));
-include!(concat!(env!("OUT_DIR"), "/workspace.rs"));
+// Порождается build.rs: один файл подключает всё порождённое — модули документов, константы
+// ссылок, списки, константные проверки классификации, выводимые номера и статусы, свёртку
+// журнала, разметку кода и снимок рабочего пространства. Новый порождаемый файл этой строки не
+// меняет (решение 76).
+include!(concat!(env!("OUT_DIR"), "/dacc-registry.rs"));
 
 #[cfg(test)]
 mod tests {

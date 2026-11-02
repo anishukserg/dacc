@@ -151,3 +151,108 @@ mod optional_section {
 fn facade_macros_accept_the_optional_section() {
     assert_eq!(optional_section::id(), "l-section");
 }
+
+/// Скрытый модуль `__layers` держит ровно те слои, что называет порождённый код: таблица скана и
+/// модуль фасада не расходятся. Слой, добавленный в таблицу и не добавленный в модуль (или
+/// наоборот), — красный тест или ошибка компиляции здесь.
+#[test]
+fn the_hidden_layers_module_holds_the_layers_the_generated_code_names() {
+    macro_rules! held {
+        ($($layer:ident),*) => {{
+            $( #[allow(unused_imports)] use dacc::__layers::$layer; )*
+            [$(stringify!($layer)),*]
+        }};
+    }
+    let held = held![dacc_core, dacc_knowledge, dacc_work];
+    assert_eq!(held, dacc_scan::LAYER_CRATES);
+    // Слои достижимы по тому пути, на который переписывается порождённый текст.
+    let _ = dacc::__layers::dacc_core::NonEmptyStr::new("x");
+    let _ = dacc::__layers::dacc_work::WorkState::Planned;
+    let _ = dacc::__layers::dacc_knowledge::DocStatus::Active;
+}
+
+/// То, чем пользуется реестр на одном фасаде кроме записей: разметка кода, меры правил и ссылка
+/// на знание в ответе заявки.
+#[test]
+fn facade_names_what_a_facade_only_registry_uses() {
+    #[dacc::doc_anchor(id = "facade-anchor")]
+    #[dacc::governed_by("adr-2026-001")]
+    struct Marked;
+    let _ = Marked;
+    let measure: dacc::Measure = dacc::Measure::FileLines {
+        limit: 500,
+        test_limit: 500,
+    };
+    let _: dacc::MeasureOf<dacc::Static> = measure;
+    let _: Option<dacc::MeasureBuf> = None;
+    let by = dacc::KnowledgeRef::Adr(dacc::AdrRef::__from_scan("adr-2026-001"));
+    assert!(matches!(by, dacc::KnowledgeRef::Adr(_)));
+}
+
+/// Точки входа фасада выбирают режим имён: `dacc::emit_registry` и `dacc::emit_markup` пишут слои
+/// через `::dacc::__layers::`, а прямые `dacc_scan::emit_registry` и `anchors::emit_markup` —
+/// прежними именами. Различие между ними и есть выбор режима точкой входа.
+#[test]
+fn the_facade_entry_points_choose_the_facade_mode() {
+    let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("dacc-facade-entry-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let registry = base.join("registry");
+    for dir in [
+        "adr",
+        "rfc",
+        "thrust",
+        "slice",
+        "work",
+        "obligation",
+        "limitation",
+        "upgrade",
+        "invariant",
+        "review",
+        "guarantee",
+        "level",
+        "admission",
+        "journal",
+    ] {
+        std::fs::create_dir_all(registry.join(dir)).expect("каталог создан");
+    }
+    std::fs::write(
+        registry.join("adr/adr-x.rs"),
+        "dacc::adr!(status: DocStatus::Active,);",
+    )
+    .expect("решение записано");
+    let src = base.join("src");
+    std::fs::create_dir_all(&src).expect("исходники");
+    let read = |out: &std::path::Path, name: &str| {
+        std::fs::read_to_string(out.join(name)).unwrap_or_else(|error| panic!("{name}: {error}"))
+    };
+
+    let facade_out = base.join("facade-out");
+    std::fs::create_dir_all(&facade_out).expect("выход");
+    dacc::emit_registry(&registry, &[src.as_path()], &facade_out).expect("скан фасада");
+    dacc::emit_markup(&registry, &[src.as_path()], &facade_out).expect("разметка фасада");
+    let direct_out = base.join("direct-out");
+    std::fs::create_dir_all(&direct_out).expect("выход");
+    dacc_scan::emit_registry(&registry, &[src.as_path()], &direct_out).expect("скан");
+    dacc_scan::anchors::emit_markup(&registry, &[src.as_path()], &direct_out).expect("разметка");
+
+    for name in [
+        "adr.rs",
+        "plan.rs",
+        "anchors.rs",
+        "governed.rs",
+        "workspace.rs",
+    ] {
+        let facade = read(&facade_out, name);
+        let direct = read(&direct_out, name);
+        assert!(
+            facade.contains("::dacc::__layers::dacc_"),
+            "{name} фасада: {facade}"
+        );
+        assert!(!direct.contains("__layers"), "{name} прямого: {direct}");
+        assert!(
+            direct.contains("dacc_core::") || direct.contains("dacc_work::"),
+            "{name}: {direct}"
+        );
+    }
+}

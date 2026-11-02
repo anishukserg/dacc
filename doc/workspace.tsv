@@ -2,7 +2,7 @@
 # поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>
 # deps= — зависимости от членов этого же пространства через запятую, каждая <имя>:<вид>; вид — normal, build или dev
 # зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev; сторонние крейты в снимок не входят
-dacc	crates/dacc	src/lib.rs	lints=workspace	build=no	deps=dacc-access:normal,dacc-core:normal,dacc-journal:normal,dacc-knowledge:normal,dacc-rules-macro:normal,dacc-scan:normal,dacc-work:normal
+dacc	crates/dacc	src/lib.rs	lints=workspace	build=no	deps=dacc-access:normal,dacc-core:normal,dacc-derive:normal,dacc-journal:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:normal,dacc-work:normal
 dacc-access	crates/dacc-access	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-knowledge:normal,dacc-rules-macro:normal,dacc-work:normal
 dacc-cli	crates/dacc-cli	src/main.rs	lints=workspace	build=no	deps=dacc-derive:normal,dacc-journal:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:normal
 dacc-core	crates/dacc-core	src/lib.rs	lints=workspace	build=no	deps=
@@ -16,4 +16,5 @@ dacc-work	crates/dacc-work	src/lib.rs	lints=workspace	build=no	deps=dacc-core:no
 dacc-doc	doc	lib.rs	lints=own	build=yes	deps=dacc-access:normal,dacc-core:normal,dacc-derive:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:build,dacc-work:normal
 demo-doc	examples/demo-doc	lib.rs	lints=own	build=yes	deps=dacc-core:normal,dacc-knowledge:normal,dacc-rules-macro:normal,dacc-scan:build
 demo-product	examples/demo-product	src/lib.rs	lints=workspace	build=no	deps=dacc-derive:normal,dacc-rules-macro:normal
+frozen-facade	examples/frozen-facade	lib.rs	lints=own	build=yes	deps=dacc:normal,dacc:build
 frozen-registry	examples/frozen-registry	lib.rs	lints=own	build=yes	deps=dacc-core:normal,dacc-derive:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:build,dacc-work:normal

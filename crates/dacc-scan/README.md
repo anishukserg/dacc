@@ -4,6 +4,15 @@ The registry scan of [DACC](https://github.com/anishukserg/dacc) for the documen
 crate's `build.rs`: it reads the document files and writes to `OUT_DIR` the code that
 the crate includes with `include!`.
 
+`emit_registry` writes `dacc-registry.rs` beside the modules: one `include!` for every
+generated file, so the crate's `lib.rs` includes everything with one line,
+`include!(concat!(env!("OUT_DIR"), "/dacc-registry.rs"));`, and a file the scan adds later
+does not change it. The older list of `include!` lines keeps working. The generated code
+names the layer crates directly; a registry that depends only on the
+[dacc](https://github.com/anishukserg/dacc/tree/master/crates/dacc) facade calls
+`dacc::emit_registry` and `dacc::emit_markup`, which choose a mode that names them through
+the facade.
+
 - **Decisions and specifications** — `scan_decisions`, `scan_specs`, `emit_refs`,
   `emit_spec_refs`: the reference-constant modules, the document lists, and the
   constant checks that compare the scan against the compiler.

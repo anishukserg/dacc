@@ -10,6 +10,8 @@
 //! форму не повторяет: слаг не формы решения не найдётся в реестре и будет
 //! отвергнут как несуществующее решение.
 
+use crate::layers::Layers;
+use crate::output::Output;
 use crate::{ScanError, ScannedSlug, Status};
 use dacc_core::anchor_rules::slug_ident;
 use proc_macro2::TokenTree;
@@ -56,12 +58,41 @@ pub(super) fn governed_attrs(
     Ok(found)
 }
 
+/// Файлы разметки, которые пишет `emit_markup`: якоря и таблица маркеров. `emit_registry` пишет
+/// им умолчание, поэтому имена заданы один раз.
+pub(crate) const ANCHORS_FILE: &str = "anchors.rs";
+pub(crate) const GOVERNED_FILE: &str = "governed.rs";
+
 /// Точка входа разметки кода с сверкой маркеров (решение 56): один проход по
 /// исходникам даёт и константы якорей (`anchors.rs`), и таблицу маркеров
 /// (`governed.rs`). Маркер, называющий несуществующее, замещённое или не
 /// действующее решение, — ошибка. Перезапуск build.rs объявляется по каждому
 /// сканируемому каталогу и по каталогу решений.
+///
+/// Файлы перекрывают умолчание, которое пишет `emit_registry`, в любом порядке вызовов.
+/// Порождённый код называет слои своими крейтами; реестру с единственной зависимостью от
+/// `dacc` нужен `dacc::emit_markup`.
 pub fn emit_markup(
+    registry_dir: &Path,
+    src_dirs: &[&Path],
+    out_dir: &Path,
+) -> Result<(), ScanError> {
+    emit_markup_with(Layers::Direct, registry_dir, src_dirs, out_dir)
+}
+
+/// `emit_markup` для реестра на одном фасаде: порождённый текст называет слои через
+/// `::dacc::__layers::…`. Зовёт её `dacc::emit_markup`.
+#[doc(hidden)]
+pub fn emit_markup_facade(
+    registry_dir: &Path,
+    src_dirs: &[&Path],
+    out_dir: &Path,
+) -> Result<(), ScanError> {
+    emit_markup_with(Layers::Facade, registry_dir, src_dirs, out_dir)
+}
+
+fn emit_markup_with(
+    layers: Layers,
     registry_dir: &Path,
     src_dirs: &[&Path],
     out_dir: &Path,
@@ -69,16 +100,25 @@ pub fn emit_markup(
     let markup = super::scan_markup(src_dirs)?;
     let decisions = crate::scan_decisions(&registry_dir.join("adr"))?;
     check_against(&markup.governed, &decisions)?;
-    let write = |name: &str, text: String| {
-        fs::write(out_dir.join(name), text).map_err(|e| ScanError::Io(format!("{name}: {e}")))
-    };
-    write("anchors.rs", super::emit_anchor_refs(&markup.anchors))?;
-    write("governed.rs", emit_table(&markup.governed, registry_dir))?;
+    let mut out = Output::new(out_dir, layers);
+    out.write(ANCHORS_FILE, &super::emit_anchor_refs(&markup.anchors))?;
+    out.write(GOVERNED_FILE, &emit_table(&markup.governed, registry_dir))?;
     for dir in src_dirs {
         crate::rerun::declare_rerun(dir);
     }
     crate::rerun::declare_rerun(&registry_dir.join("adr"));
     Ok(())
+}
+
+/// Умолчание файлов разметки для `emit_registry`: пустые модули с меткой. Файл без метки
+/// (`emit_markup`, `emit_anchors`, файл проекта) умолчание не трогает, а `emit_markup` после
+/// `emit_registry` умолчание перезаписывает.
+pub(crate) fn write_markup_defaults(
+    registry_dir: &Path,
+    out: &mut Output<'_>,
+) -> Result<(), ScanError> {
+    out.write_markup_default(ANCHORS_FILE, &super::emit_anchor_refs(&[]))?;
+    out.write_markup_default(GOVERNED_FILE, &emit_table(&[], registry_dir))
 }
 
 /// Сверка маркеров с реестром решений: действующее решение — единственное,

@@ -3,6 +3,8 @@
 //! Cargo.lock дерева — отказ мутирующих команд и калитки с кодом
 //! tool-version-drift, называющим обе версии и шаг исправления; дерево без
 //! Cargo.lock сверки не проходит, read-only команды слоя доступа не отказывают.
+//! Реестр на одном фасаде (работа w-registry-one-include) зависит только от `dacc`, и
+//! `dacc-work` стоит в его `Cargo.lock` как зависимость фасада: мера та же.
 
 mod common;
 
@@ -11,6 +13,16 @@ use common::TempRepo;
 /// Репозиторий с записью плана и Cargo.lock, закрепляющим dacc-work: локальный
 /// крейт dacc-work подключён зависимостью, и lock сводит их одним коммитом.
 fn locked_repo(name: &str, dacc_work: &str) -> TempRepo {
+    locked_repo_via(name, dacc_work, None)
+}
+
+/// То же для проекта на одном фасаде: проба зависит только от `dacc` версии `facade`, а
+/// `dacc-work` приходит транзитивно через фасад, как у реестра с зависимостью `dacc`.
+fn locked_facade_repo(name: &str, facade: &str, dacc_work: &str) -> TempRepo {
+    locked_repo_via(name, dacc_work, Some(facade))
+}
+
+fn locked_repo_via(name: &str, dacc_work: &str, facade: Option<&str>) -> TempRepo {
     let repo = TempRepo::new(name);
     repo.write(
         "doc/taxonomy.rs",
@@ -33,9 +45,19 @@ fn locked_repo(name: &str, dacc_work: &str) -> TempRepo {
         &format!("[package]\nname = \"dacc-work\"\nversion = \"{dacc_work}\"\nedition = \"2021\"\n\n[lib]\npath = \"src/lib.rs\"\n"),
     );
     repo.write("vendor/dacc-work/src/lib.rs", "//! Vendored dacc-work.\n");
+    let dependency = if let Some(facade) = facade {
+        repo.write(
+            "vendor/dacc/Cargo.toml",
+            &format!("[package]\nname = \"dacc\"\nversion = \"{facade}\"\nedition = \"2021\"\n\n[lib]\npath = \"src/lib.rs\"\n\n[dependencies]\ndacc-work = {{ path = \"../dacc-work\" }}\n"),
+        );
+        repo.write("vendor/dacc/src/lib.rs", "//! Vendored facade.\n");
+        "dacc = { path = \"vendor/dacc\" }"
+    } else {
+        "dacc-work = { path = \"vendor/dacc-work\" }"
+    };
     repo.write(
         "Cargo.toml",
-        "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\nrust-version = \"1.83\"\nlicense = \"MIT\"\n\n[lib]\npath = \"src/lib.rs\"\n\n[dependencies]\ndacc-work = { path = \"vendor/dacc-work\" }\n\n[workspace]\n",
+        &format!("[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\nrust-version = \"1.83\"\nlicense = \"MIT\"\n\n[lib]\npath = \"src/lib.rs\"\n\n[dependencies]\n{dependency}\n\n[workspace]\n"),
     );
     // Lock обязан быть полным: калитка идёт с --locked.
     let output = common::clean("cargo")
@@ -103,5 +125,29 @@ fn absent_or_matching_lock_does_not_refuse() {
 
     std::fs::remove_file(repo.path("Cargo.lock")).unwrap();
     let run = repo.tool(&["work", "drop", "w-001", "--reason", "снята"]);
+    assert_eq!(run.code, 0, "{}", run.output());
+}
+
+/// Проект на одном фасаде: в `Cargo.lock` нет прямой зависимости от `dacc-work`, но запись
+/// есть, и мера та же. Версия фасада мерой не служит: расхождение `dacc-work` отказывает,
+/// даже когда `dacc` совпал с инструментом, а совпадение пропускает калитку.
+#[test]
+fn a_tree_that_depends_on_the_facade_alone_is_checked_by_dacc_work() {
+    let tool = env!("CARGO_PKG_VERSION");
+    let repo = locked_facade_repo("version-facade-drift", tool, "0.0.1");
+    let lock = std::fs::read_to_string(repo.path("Cargo.lock")).expect("lock");
+    assert!(lock.contains("name = \"dacc\""), "{lock}");
+    assert!(lock.contains("name = \"dacc-work\""), "{lock}");
+    let run = repo.tool(&["work", "drop", "w-001", "--reason", "снята"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.verdict().contains("tool-version-drift"),
+        "{}",
+        run.output()
+    );
+    assert!(run.output().contains("dacc-work 0.0.1"), "{}", run.output());
+
+    let repo = locked_facade_repo("version-facade-match", "0.0.1", tool);
+    let run = repo.tool(&["gate"]);
     assert_eq!(run.code, 0, "{}", run.output());
 }

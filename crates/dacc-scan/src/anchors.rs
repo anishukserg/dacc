@@ -20,7 +20,8 @@ use std::{fs, path::Path};
 use syn::{spanned::Spanned, visit::Visit};
 
 mod governed;
-pub use governed::{emit_markup, scan_governed, ScannedGoverned};
+pub(crate) use governed::write_markup_defaults;
+pub use governed::{emit_markup, emit_markup_facade, scan_governed, ScannedGoverned};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScannedAnchor {
@@ -403,8 +404,11 @@ pub fn emit_anchor_refs(anchors: &[ScannedAnchor]) -> String {
 #[dacc_derive::doc_anchor(id = "anchor-rerun-declared")]
 pub fn emit_anchors(src_dirs: &[&Path], out_dir: &Path) -> Result<(), super::ScanError> {
     let anchors = scan_anchors(src_dirs)?;
-    fs::write(out_dir.join("anchors.rs"), emit_anchor_refs(&anchors))
-        .map_err(|error| super::ScanError::Io(format!("anchors.rs: {error}")))?;
+    fs::write(
+        out_dir.join(governed::ANCHORS_FILE),
+        emit_anchor_refs(&anchors),
+    )
+    .map_err(|error| super::ScanError::Io(format!("anchors.rs: {error}")))?;
     for dir in src_dirs {
         crate::rerun::declare_rerun(dir);
     }

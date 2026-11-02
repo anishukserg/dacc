@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "doc", "examples/demo-doc", "examples/demo-product", "examples/frozen-registry"]
+members = ["crates/*", "doc", "examples/demo-doc", "examples/demo-product", "examples/frozen-facade", "examples/frozen-registry"]
 
 [workspace.package]
 version = "1.0.0"
@@ -29,6 +29,7 @@ dacc-work = { path = "crates/dacc-work", version = "1.0.0" }
 dacc-scan = { path = "crates/dacc-scan", version = "1.0.0" }
 dacc-journal = { path = "crates/dacc-journal", version = "1.0.0" }
 dacc-access = { path = "crates/dacc-access", version = "1.0.0" }
+dacc = { path = "crates/dacc", version = "1.0.0" }
 syn = { version = "2", features = ["full", "extra-traits", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 chrono = { version = "0.4.32", default-features = false, features = ["std"] }
