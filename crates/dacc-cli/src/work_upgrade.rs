@@ -1,54 +1,57 @@
-//! Команда `upgrade`: шаги повышения версии из реестра upgrade! (решение 44).
+//! Записи инструкций повышения версии из реестра upgrade! (решение 44): чтение,
+//! действие записи (решение 76) и выбор по диапазону выпусков. Показывает их
+//! `cargo dacc upgrade` (`access::upgrade`) и `cargo dacc ls upgrade`.
 
 use crate::code;
-use crate::record::field_string;
-use crate::work::{finish, usage, words, Context, Refusal};
-use std::ffi::OsString;
+use crate::record::{field_value, record_fields, string_literal, variant_name};
+use crate::work::{usage, Refusal};
 use std::fs;
 use std::path::Path;
 
-/// `cargo dacc upgrade [<from>] <to>` (решение 44): шаги повышения версии из
-/// реестра upgrade!, сгруппированные по версии. Без аргументов — все шаги.
-pub fn run_upgrade(args: &[OsString]) -> u8 {
-    finish(words(args).and_then(|(words, _)| {
-        let (from, to) = match words.as_slice() {
-            [] => (None, None),
-            [to] => (None, Some(to.as_str())),
-            [from, to] => (Some(from.as_str()), Some(to.as_str())),
-            _ => return Err(usage(code::USAGE, "upgrade [<from>] <to>")),
-        };
-        upgrade(from, to)
-    }))
+/// Требует ли запись действия от проекта: значение поля `action` записи
+/// (`dacc_work::UpgradeAction`), прочитанное из текста.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Action {
+    /// Проект обязан что-то сделать.
+    Required,
+    /// Проекту делать нечего.
+    None,
+    /// Запись старой формы, действие не названо; про неё нельзя сказать, что
+    /// делать нечего, поэтому её показывают как обязательную.
+    Unmarked,
 }
 
-/// Читает реестр upgrade! и печатает шаги subject + how по версиям.
-fn upgrade(from: Option<&str>, to: Option<&str>) -> Result<u8, Refusal> {
-    let context = Context::open()?;
-    let dir = context.repo.root.join(context.repo.config.upgrade_dir());
-    let records = read_upgrades(&dir)?;
-    let selected: Vec<&UpgradeRecord> = records
-        .iter()
-        .filter(|record| in_range(record, from, to))
-        .collect();
-    if selected.is_empty() {
-        let target = to.map_or("the registry".to_owned(), str::to_string);
-        println!("no upgrade steps for {target}");
-        return Ok(0);
-    }
-    let mut current = None;
-    for step in selected {
-        if current != Some(step.to.as_str()) {
-            println!("Upgrade to {}:", step.to);
-            current = Some(step.to.as_str());
+impl Action {
+    /// Действие по значению поля `action`: имя варианта в конце пути. Нет поля —
+    /// запись старой формы — и нечитаемое значение дают `Unmarked`: запись с
+    /// неизвестным значением реестр не собрал бы, а читателю нельзя сказать, что
+    /// делать нечего.
+    pub(crate) fn of(value: Option<&str>) -> Action {
+        match value.map(variant_name).as_deref() {
+            Some("Required") => Action::Required,
+            Some("None") => Action::None,
+            _ => Action::Unmarked,
         }
-        println!("  {}: {}", step.subject, step.how);
     }
-    Ok(0)
+
+    /// Имя варианта, как оно записано в реестре.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Action::Required => "Required",
+            Action::None => "None",
+            Action::Unmarked => "Unmarked",
+        }
+    }
+
+    /// Запись надо прочесть с текстом how: всё, кроме `None`.
+    pub(crate) fn is_required(self) -> bool {
+        self != Action::None
+    }
 }
 
 /// Шаг записи лежит в диапазоне выпусков (from, to]. Без `from` берётся
 /// точное совпадение с `to`, без `to` — весь реестр.
-fn in_range(record: &UpgradeRecord, from: Option<&str>, to: Option<&str>) -> bool {
+pub(crate) fn in_range(record: &UpgradeRecord, from: Option<&str>, to: Option<&str>) -> bool {
     let step = version_key(&record.to);
     match (from, to) {
         (Some(from), Some(to)) => step > version_key(from) && step <= version_key(to),
@@ -75,18 +78,27 @@ pub(crate) struct UpgradeRecord {
     pub(crate) to: String,
     pub(crate) subject: String,
     pub(crate) how: String,
-    /// Имя файла записи: порядок записей внутри выпуска.
+    pub(crate) action: Action,
+    /// Имя файла записи: порядок записей внутри выпуска и идентификатор.
     file: String,
 }
 
 impl UpgradeRecord {
     pub(crate) fn parse(text: &str, file: &str) -> Option<UpgradeRecord> {
+        let fields = record_fields(text);
+        let string = |key: &str| field_value(&fields, key).and_then(string_literal);
         Some(UpgradeRecord {
-            to: field_string(text, "to")?,
-            subject: field_string(text, "subject")?,
-            how: field_string(text, "how")?,
+            to: string("to")?,
+            subject: string("subject")?,
+            how: string("how")?,
+            action: Action::of(field_value(&fields, "action")),
             file: file.to_owned(),
         })
+    }
+
+    /// Идентификатор записи: имя файла без расширения.
+    pub(crate) fn id(&self) -> &str {
+        self.file.strip_suffix(".rs").unwrap_or(&self.file)
     }
 }
 
@@ -123,7 +135,8 @@ pub(crate) fn read_upgrades(dir: &Path) -> Result<Vec<UpgradeRecord>, Refusal> {
 mod tests {
     use super::*;
 
-    /// Запись upgrade! читает from/to/subject/how из текста файла.
+    /// Запись upgrade! читает to/subject/how из текста файла; без секции после
+    /// `;` её действие — `Unmarked`.
     #[test]
     fn upgrade_record_parses_fields() {
         let record = UpgradeRecord::parse(
@@ -134,5 +147,50 @@ mod tests {
         assert_eq!(record.to, "0.4.0");
         assert_eq!(record.subject, "s");
         assert_eq!(record.how, "h");
+        assert_eq!(record.action, Action::Unmarked);
+        assert_eq!(record.id(), "u-x");
+    }
+
+    fn action_of(section: &str) -> Action {
+        let text = format!(
+            "dacc_work::upgrade!(\"u-x\",\n    from: NonEmptyStr::new(\"1.0.0\"),\n    to: NonEmptyStr::new(\"1.1.0\"),\n    subject: NonEmptyStr::new(\"s\"),\n    how: NonEmptyStr::new(\"h\"){section}\n);"
+        );
+        UpgradeRecord::parse(&text, "u-x.rs").unwrap().action
+    }
+
+    /// Секция после `;` читается как обычные поля записи: действие берётся по
+    /// имени варианта, как бы ни был записан путь, а комментарий и строка с тем же
+    /// словом его не подменяют.
+    #[test]
+    fn the_action_is_read_from_the_section_after_the_semicolon() {
+        assert_eq!(action_of("; action: UpgradeAction::None"), Action::None);
+        assert_eq!(
+            action_of(";\n    action: dacc_work::UpgradeAction::Required,"),
+            Action::Required
+        );
+        assert_eq!(
+            action_of("; action: dacc::UpgradeAction::Unmarked"),
+            Action::Unmarked
+        );
+        assert_eq!(action_of(""), Action::Unmarked);
+        assert_eq!(action_of(";"), Action::Unmarked);
+        assert_eq!(
+            action_of("; // action: UpgradeAction::None\n"),
+            Action::Unmarked
+        );
+        // Неизвестное значение: запись не собралась бы, читатель не скажет «нечего».
+        assert_eq!(
+            action_of("; action: UpgradeAction::Maybe"),
+            Action::Unmarked
+        );
+    }
+
+    /// Запись без `None` надо читать с how; `None` — единственное «делать нечего».
+    #[test]
+    fn only_none_means_nothing_to_do() {
+        assert!(Action::Required.is_required());
+        assert!(Action::Unmarked.is_required());
+        assert!(!Action::None.is_required());
+        assert_eq!(Action::of(None), Action::Unmarked);
     }
 }

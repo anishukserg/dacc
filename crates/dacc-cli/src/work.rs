@@ -32,7 +32,6 @@ pub(crate) use crate::work_context::Record;
 pub(crate) use crate::work_journal::{
     ensure_no_drift, record_and_commit, record_and_commit_tailed, record_and_commit_under_lock,
 };
-pub use crate::work_upgrade::run_upgrade;
 
 use crate::work_close::close;
 use crate::work_land::land;

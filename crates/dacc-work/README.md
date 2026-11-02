@@ -38,6 +38,22 @@ hold records of every kind in the 1.1 form, and every 1.x release must build bot
 unchanged. `rule!`, `intake!` and `guarantee!` have no `;` section: their field order
 is fixed.
 
+**Upgrade records.** `upgrade!` is the first record with a live optional field: `action`,
+written in the section after `;`, says whether the record needs something from the project:
+
+```text
+dacc_work::upgrade!("u-1-2-0-x", from: …, to: …, subject: …, how: …; action: UpgradeAction::None);
+```
+
+`UpgradeAction::Required` means the project must do something or its build, gate or ritual
+breaks; `UpgradeAction::None` means there is nothing to do, an optional update included;
+`UpgradeAction::Unmarked` is the default of a record without the section and is read as
+required, because nothing can be said of it. The enum is `#[non_exhaustive]` and is
+exported by the `dacc` facade too. `cargo dacc upgrade [<from>] <to>` shows the required
+records first with their `how` text and the others one line each, and
+`cargo dacc ls upgrade --status required` lists them. A value that is not a variant, a
+text in place of a value and a repeated field do not build.
+
 DACC's own plan, written with this layer —
 [doc](https://github.com/anishukserg/dacc/tree/master/doc).
 

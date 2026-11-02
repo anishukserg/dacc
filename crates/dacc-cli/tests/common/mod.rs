@@ -20,6 +20,7 @@ pub mod gate_probe;
 pub mod json;
 pub mod records;
 pub mod tier;
+pub mod upgrade;
 
 use std::fs;
 use std::io::Write;

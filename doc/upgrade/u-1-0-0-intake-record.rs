@@ -1,4 +1,5 @@
 use dacc_core::NonEmptyStr;
+use dacc_work::UpgradeAction;
 
 dacc_work::upgrade!("u-1-0-0-intake-record",
     from: NonEmptyStr::new("0.6.0"),
@@ -6,5 +7,6 @@ dacc_work::upgrade!("u-1-0-0-intake-record",
     subject: NonEmptyStr::new("dacc_work::WorkOrigin has a new variant Request(IntakeRef): a work grown from an incoming request recorded with intake!; dacc_work gains the intake! record (kind, source, owner, opened, due, outcome, optional text), dacc_core gains IntakeRef, the scan reads doc/intake and generates the intake module and ALL_INTAKES, and dacc_core::date gains the const-comparable CalendarDate used for the intake dates"),
     how: NonEmptyStr::new(
         "add a wildcard or a Request arm to every exhaustive match on dacc_work::WorkOrigin; to track incoming requests, questions, observations and proposals, add intake! records under doc/intake (file i-<slug>.rs; owner is an admission profile; a Proposal needs text: include_str!(...); the due date is not before the opened date) and create the work from one with cargo dacc work new <w-slug> --origin request --intake <i-slug> instead of the Toil default; the intake outcome must be Open or BecameWork of that work while the work has the Request origin, and an intake with outcome BecameWork(w) requires w to have the Request origin on it, otherwise the registry does not compile; a Request work lands with an ordinary proof; migrating a hand-kept table: one file per row, doc/intake/i-<slug>.rs: dacc_work::intake!(\"i-w-001\", title: NonEmptyStr::new(\"...\"), kind: IntakeKind::Observation, source: NonEmptyStr::new(\"where it came from\"), owner: crate::admission::a_maintainer, opened: dacc_core::date!(2026, 9, 10), due: dacc_core::date!(2026, 12, 31), outcome: IntakeOutcome::Open, text: include_str!(\"i-w-001.md\")), with `use dacc_work::{IntakeKind, IntakeOutcome};`; the owner is the admission profile record, the due date is mandatory even for an observation that promises nothing, and since 1.0.0 the gate step intake refuses an Open intake past its due date (intake-expired), so choose dates you mean; closed items map to IntakeOutcome::DecidedBy(crate::adr::adr_...) or IntakeOutcome::Rejected { reason }, there is no outcome for answered by an invariant or resolved otherwise, and Question/Observation text is optional; a hand-written registry type for proposals (a local proposal! macro with #[path] modules) must go: #[path] in the registry crate is refused; cargo dacc ls and show do not list intakes yet, read doc/intake with ripgrep"
-    ),
+    );
+    action: UpgradeAction::Required,
 );

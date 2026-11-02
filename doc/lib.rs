@@ -115,6 +115,112 @@ mod tests {
         assert!(xml.contains("<decision id=\"adr-2026-021\""), "{xml}");
     }
 
+    /// Предел текста how записи upgrade в байтах (решение 76): проект при
+    /// обновлении читает только то, что от него требуется.
+    const HOW_LIMIT: usize = 900;
+
+    /// Версия `major.minor.patch` числами; нечитаемая — `None`.
+    fn version(text: &str) -> Option<(u64, u64, u64)> {
+        let mut parts = text.split('.').map(|part| part.parse::<u64>().ok());
+        let found = (parts.next()??, parts.next()??, parts.next()??);
+        parts.next().is_none().then_some(found)
+    }
+
+    /// Нарушения предела записей upgrade: как идентификатор, версия, текст how и
+    /// действие. У записи с `to` не ниже 1.1 how не длиннее предела; запись 1.0 и
+    /// новее размечена, то есть не `Unmarked`. Записи 0.x не судятся: они старше
+    /// решения, и их текст не меняется.
+    fn upgrade_faults(records: &[(&str, &str, &str, dacc_work::UpgradeAction)]) -> Vec<String> {
+        let mut faults = Vec::new();
+        for (id, to, how, action) in records {
+            let Some(at) = version(to) else {
+                faults.push(format!("{id}: to = {to} is not major.minor.patch"));
+                continue;
+            };
+            if at >= (1, 1, 0) && how.len() > HOW_LIMIT {
+                faults.push(format!(
+                    "{id}: how is {} bytes, the limit is {HOW_LIMIT}",
+                    how.len()
+                ));
+            }
+            if at >= (1, 0, 0) && *action == dacc_work::UpgradeAction::Unmarked {
+                faults.push(format!("{id}: no action, mark it Required or None"));
+            }
+        }
+        faults
+    }
+
+    /// Реестр держит предел: как у каждой записи 1.1 и новее не длиннее 900 байт,
+    /// и каждая запись 1.0 и новее размечена. Для чужих проектов это не отказ
+    /// калитки: их записи upgrade — их дело (решение 76).
+    #[test]
+    fn upgrade_records_keep_the_limit_and_are_marked() {
+        let records: Vec<_> = ALL_UPGRADES
+            .iter()
+            .map(|record| {
+                (
+                    record.id,
+                    record.to.as_str(),
+                    record.how.as_str(),
+                    record.optional.action,
+                )
+            })
+            .collect();
+        assert!(
+            records.iter().any(|record| record.1 == "1.1.0"),
+            "в реестре нет записей 1.1: проверка пуста"
+        );
+        let faults = upgrade_faults(&records);
+        assert_eq!(faults.len(), 0, "{}", faults.join("\n"));
+    }
+
+    /// Предел точный и считается в байтах: 900 проходит, 901 нет, кириллица
+    /// считается по два байта.
+    #[test]
+    fn the_limit_is_exact_and_counts_bytes() {
+        use dacc_work::UpgradeAction::None as Quiet;
+        let ok = "a".repeat(900);
+        let over = "a".repeat(901);
+        assert_eq!(upgrade_faults(&[("u-ok", "1.1.0", &ok, Quiet)]).len(), 0);
+        let faults = upgrade_faults(&[("u-over", "1.1.0", &over, Quiet)]);
+        assert_eq!(faults.len(), 1, "{faults:?}");
+        assert!(faults[0].contains("901 bytes"), "{faults:?}");
+        let cyrillic_ok = "я".repeat(450);
+        let cyrillic_over = "я".repeat(451);
+        assert_eq!(
+            upgrade_faults(&[("u-ok", "1.1.0", &cyrillic_ok, Quiet)]).len(),
+            0
+        );
+        assert_eq!(
+            upgrade_faults(&[("u-over", "1.1.0", &cyrillic_over, Quiet)]).len(),
+            1
+        );
+    }
+
+    /// Запись 1.1 и новее без пометки действия — нарушение; версии сравниваются
+    /// числами (1.10 позже 1.1); записи 1.0 длинный how разрешён, 0.x не судятся.
+    #[test]
+    fn an_unmarked_or_too_long_record_is_a_fault_from_the_decided_version() {
+        use dacc_work::UpgradeAction::{Required, Unmarked};
+        let long = "a".repeat(5000);
+        assert_eq!(upgrade_faults(&[("u-a", "1.1.0", "h", Unmarked)]).len(), 1);
+        assert_eq!(upgrade_faults(&[("u-b", "1.0.0", "h", Unmarked)]).len(), 1);
+        assert_eq!(upgrade_faults(&[("u-c", "0.6.0", "h", Unmarked)]).len(), 0);
+        assert_eq!(
+            upgrade_faults(&[("u-d", "1.0.0", &long, Required)]).len(),
+            0
+        );
+        assert_eq!(
+            upgrade_faults(&[("u-e", "0.9.0", &long, Unmarked)]).len(),
+            0
+        );
+        assert_eq!(
+            upgrade_faults(&[("u-f", "1.10.0", &long, Required)]).len(),
+            1
+        );
+        assert_eq!(upgrade_faults(&[("u-g", "v1", "h", Required)]).len(), 1);
+    }
+
     /// Сайт (решение 21) не расходится с реестром: порождённый из констант
     /// Markdown совпадает с закоммиченным site/src/.
     #[test]

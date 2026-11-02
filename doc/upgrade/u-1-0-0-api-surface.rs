@@ -1,4 +1,5 @@
 use dacc_core::NonEmptyStr;
+use dacc_work::UpgradeAction;
 
 dacc_work::upgrade!("u-1-0-0-api-surface",
     from: NonEmptyStr::new("0.6.0"),
@@ -8,5 +9,6 @@ dacc_work::upgrade!("u-1-0-0-api-surface",
     ),
     how: NonEmptyStr::new(
         "replace BreakingRef and GateRef with the reference of the record kind you mean (AdrRef, SupersededRef, ...); add a wildcard arm to every match on ScanError and read ScanError::Parse { file, position, detail } with the new field (or `..`); ScanError now implements std::error::Error, so `?` into Box<dyn Error> works"
-    ),
+    );
+    action: UpgradeAction::Required,
 );

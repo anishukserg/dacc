@@ -91,3 +91,70 @@ forms!(admission, admission, ADMISSION, AdmissionProfileOptional, "a-form",
 forms!(component, component, COMPONENT, ComponentOptional, "c-form",
     [member: MemberRef::__from_scan("dacc-core"), subsystem: dacc_core::taxon!(Subsystem, Core),
      owner: dacc_core::taxon!(Team, Core), rules: RulesEntry::Macro]);
+
+/// Поле `action` записи upgrade! (работа w-upgrade-action): секция после `;`
+/// впервые несёт живое поле. Запись без секции — `Unmarked`, с секцией — названное
+/// значение, и оно доходит до записи.
+mod upgrade_action {
+    use dacc_core::NonEmptyStr;
+    use dacc_work::UpgradeAction;
+
+    mod without_section {
+        use super::*;
+        dacc_work::upgrade!("u-act-none-section",
+            from: NonEmptyStr::new("1.0.0"), to: NonEmptyStr::new("1.1.0"),
+            subject: NonEmptyStr::new("что изменилось"), how: NonEmptyStr::new("что сделать"));
+    }
+    mod none {
+        use super::*;
+        dacc_work::upgrade!("u-act-none",
+            from: NonEmptyStr::new("1.0.0"), to: NonEmptyStr::new("1.1.0"),
+            subject: NonEmptyStr::new("что изменилось"), how: NonEmptyStr::new("что сделать");
+            action: UpgradeAction::None);
+    }
+    mod required {
+        use super::*;
+        dacc_work::upgrade!("u-act-required",
+            from: NonEmptyStr::new("1.0.0"), to: NonEmptyStr::new("1.1.0"),
+            subject: NonEmptyStr::new("что изменилось"), how: NonEmptyStr::new("что сделать");
+            action: UpgradeAction::Required,);
+    }
+    mod unmarked {
+        use super::*;
+        dacc_work::upgrade!("u-act-unmarked",
+            from: NonEmptyStr::new("1.0.0"), to: NonEmptyStr::new("1.1.0"),
+            subject: NonEmptyStr::new("что изменилось"), how: NonEmptyStr::new("что сделать");
+            action: UpgradeAction::Unmarked);
+    }
+
+    #[test]
+    fn the_value_reaches_the_record_and_a_record_without_it_is_unmarked() {
+        assert_eq!(
+            without_section::UPGRADE.optional.action,
+            UpgradeAction::Unmarked
+        );
+        assert_eq!(none::UPGRADE.optional.action, UpgradeAction::None);
+        assert_eq!(required::UPGRADE.optional.action, UpgradeAction::Required);
+        assert_eq!(unmarked::UPGRADE.optional.action, UpgradeAction::Unmarked);
+        assert_eq!(
+            dacc_work::UpgradeOptional::NONE.action,
+            UpgradeAction::Unmarked
+        );
+    }
+
+    /// Три значения различимы: запись, где делать нечего, не равна ни обязательной,
+    /// ни незамеченной.
+    #[test]
+    fn the_three_values_differ() {
+        let all = [
+            UpgradeAction::Required,
+            UpgradeAction::None,
+            UpgradeAction::Unmarked,
+        ];
+        for (i, a) in all.iter().enumerate() {
+            for (j, b) in all.iter().enumerate() {
+                assert_eq!(i == j, a == b, "{a:?} {b:?}");
+            }
+        }
+    }
+}

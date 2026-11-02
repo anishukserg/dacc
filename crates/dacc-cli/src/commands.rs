@@ -386,11 +386,11 @@ pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
         command(
             "upgrade",
-            "[<from>] <to> [--format json]",
+            "[<from>] <to> [--full] [--format json]",
             false,
             Cost::Registry,
-            "the upgrade steps of the registry between versions",
-            work::run_upgrade,
+            "the upgrade steps of the registry between versions: the records that need an action first, with their how text, then the rest one line each; the answer stays within 8 KB, the cut is named, --full lifts it",
+            access::run_upgrade,
         ),
         &[],
     ),

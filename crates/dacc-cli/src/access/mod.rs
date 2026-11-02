@@ -39,6 +39,7 @@ mod run_log;
 mod run_report;
 mod status;
 mod summary;
+mod upgrade;
 
 use crate::code;
 use crate::format::{self, Format};
@@ -115,6 +116,13 @@ pub fn run_status(args: &[OsString]) -> u8 {
 /// w-rules-command). Вердикт — `RULES OK` либо `RULES REFUSED`.
 pub fn run_rules(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), rules::run(args))
+}
+
+/// `cargo dacc upgrade [<from>] <to> [--full] [--format json]` — шаги повышения
+/// версии: обязательные записи с текстом how, остальные по строке, потолок 8 КБ
+/// (решение 76, работа w-upgrade-action).
+pub fn run_upgrade(args: &[OsString]) -> u8 {
+    finish_json(peek_format(args), upgrade::run(args))
 }
 
 /// `cargo dacc digest <file|directory> [--format json]` — ридер журналов

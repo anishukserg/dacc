@@ -68,6 +68,26 @@ fn facade_names_every_schema_type_and_macro() {
     assert!(admission.rights.authorship);
 }
 
+/// Действие записи upgrade (работа w-upgrade-action): перечисление названо на
+/// фасаде, и секция после `;` пишется через фасадный макрос.
+#[test]
+fn facade_names_the_upgrade_action() {
+    use dacc::{NonEmptyStr, UpgradeAction};
+
+    mod marked {
+        use dacc::{NonEmptyStr, UpgradeAction};
+        dacc::upgrade!("u-marked",
+            from: NonEmptyStr::new("1.0.0"),
+            to: NonEmptyStr::new("1.1.0"),
+            subject: NonEmptyStr::new("что изменилось"),
+            how: NonEmptyStr::new("что сделать");
+            action: UpgradeAction::None);
+    }
+    assert_eq!(marked::UPGRADE.optional.action, UpgradeAction::None);
+    assert_eq!(dacc::UpgradeOptional::NONE.action, UpgradeAction::Unmarked);
+    assert_eq!(NonEmptyStr::new("x").as_str(), "x");
+}
+
 /// Остальные имена слоя работы, которых не было на фасаде.
 #[test]
 fn facade_names_remaining_work_items() {

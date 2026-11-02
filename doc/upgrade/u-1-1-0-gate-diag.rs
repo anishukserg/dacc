@@ -1,10 +1,12 @@
 use dacc_core::NonEmptyStr;
+use dacc_work::UpgradeAction;
 
 dacc_work::upgrade!("u-1-1-0-gate-diag",
     from: NonEmptyStr::new("1.0.0"),
     to: NonEmptyStr::new("1.1.0"),
     subject: NonEmptyStr::new("a gate step refusal shows the digest of decision 71 instead of a window of lines, and the gate steps that run rustc write structured logs"),
     how: NonEmptyStr::new(
-        "nothing to change in a project that only reads the gate's verdict; the gate now passes --message-format=json to cargo clippy, cargo test, cargo doc, the minimum-version check and the journal check, so their logs in target/gate (clippy.log, test.log, doc.log, msrv-check.log, journal-check.log) are JSON lines mixed with libtest text instead of rustc's rendered text; a script that greps those logs for error lines reads cargo dacc digest <log> instead, which prints each distinct error once with its code, primary span and head, failed tests by name with the panic place, the exact suppressed count and the path of the full log; the gate prints the same digest when such a step fails, so the root cause is no longer pushed out of a 40-line window by the cascade; an error that has no span is followed by what the digest cannot carry: the full rendered text of the compiler message (a linker failure keeps its note naming the missing library) and the last lines of the log outside the structured messages (a build script panic or a test binary killed by a signal keeps its plain-text cause); the attack logs (attacks.log, msrv-attacks.log) and the error-code probe stay text because the gate counts their lines and needs the Some expected error codes line, and cargo fmt --check, cargo deny and a project command (gate_command) are unchanged: their refusal keeps the old window of error lines and tail, which never prints a raw JSON message of a structured step and prints a project command's own lines untouched; the commit refusal summary picks the digest lines (error[CODE] file:line head, failed name) as evidence, the first of them rather than the last, so the root cause stays in it when there are many errors"
-    ),
+        "nothing to change in a project that only reads the gate's verdict. The gate now passes --message-format=json to clippy, test, doc, the minimum-version check and the journal check, so their logs in target/gate (clippy.log, test.log, doc.log, msrv-check.log, journal-check.log) are JSON lines mixed with libtest text: a script or CI step that greps them for error lines reads cargo dacc digest <log> instead (each distinct error once with its code, span and head, failed tests with the panic place, the exact suppressed count). The gate prints the same digest when such a step fails. attacks.log, msrv-attacks.log, cargo fmt --check, cargo deny and gate_command are unchanged; see adr-2026-071"
+    );
+    action: UpgradeAction::None,
 );

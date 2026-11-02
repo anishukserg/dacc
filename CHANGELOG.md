@@ -69,44 +69,15 @@ around the block is yours.
   says skipped 0; the JSON fields passed, ignored (the skipped tests are in it)
   and the rest do not change. The invariant i-access-budget and its two tests
   (access-budget-enforced, digest-budget-enforced) hold the ceiling.`: nothing
-  to change in a project that does not read these answers; run cargo dacc emit
-  all to refresh AGENTS.md. A program that read the whole output of show, refs,
-  find, brief or where now gets a cut answer when it is over 8192 bytes (12 of
-  the 806 records of this registry are: the reviews, 8 to 35 KB; no refs answer
-  is): it sees truncated true in JSON or the line shown X of Y, and asks again
-  with --full to get everything, or with a narrower query (find); it does not
-  change the exit code (0) and does not break the JSON. A program that read
-  every error of a digest with its place, one entry per place, finds one entry
-  per code and text: its count is the sum of the repeats, errors and warnings of
-  the dacc-digest object stay the totals, the file, line and column of the entry
-  are the place of the first one, and the other places are in the text (three of
-  them), in the JSON of --full (one record per place, the form of before) or in
-  the log (the source line names it); a program that counted the lines error[ of
-  the text to get the number of errors reads the verdict (DIGEST FAILED: N
-  errors), the field errors of the JSON, or the ×N of the entry; the old text
-  line of a repeated message, error[E0308] src/lib.rs:5 mismatched types ×2, is
-  now error[E0308] mismatched types (×2, at src/lib.rs:5:18), and a program that
-  parsed it reads the new form; a program that read the line warning before
-  failed finds it after; a program that read ignored N in the counts line of a
-  nextest log reads skipped N, and in the JSON nothing moved. Measured on the
-  200 saved cargo logs of AngaraBase (median, p90, maximum of the answer in
-  bytes): text 548, 51023, 106276 before and 548, 8094, 8167 after; JSON 897,
-  67359, 137724 before and 935, 8064, 8187 after (the median grows by the three
-  fields of the cut); no log changed its exit code (114 with errors or failed
-  tests exit 1, 86 exit 0), the errors, failed_tests, warnings and suppressed of
-  the JSON are the same on all of them, 52 are cut in JSON and 51 in text, and
-  the line of every cut names the exact numbers; with --full, which names every
-  place, the answer is 548, 27485, 49370 in text and 935, 67401, 137766 in JSON
-  (the JSON records of before, one per place, 583 for the log of 583 errors).
-  The boundaries are named: the ceiling is one for every format, so a Cyrillic
-  answer holds fewer items than an ASCII one; the fixed part of an answer (the
-  header of a record, the verdict, the source path) is not cut, so a path or a
-  title of thousands of bytes can still take the answer over the ceiling (a
-  title is cut at 300 bytes; a head, a test name and a panic detail of a digest
-  at 300 bytes without --full); an item is never split, so a single line of a
-  record longer than the ceiling is dropped whole; and the cut keeps the order
-  of the answer, so in where of a place with hundreds of documents the works
-  come last and may be dropped (--full shows them)
+  to change in a project that does not read these answers by program. A program
+  that read the whole output of show, refs, find, brief or where now gets at
+  most 8192 bytes (bytes, not characters; 12 of the 806 records of DACC's own
+  registry are over, the reviews): the text ends with the line `shown X of Y`
+  naming the way to the rest, the JSON gains truncated, shown and total, the
+  exit code stays 0. Ask again with --full (show, refs, brief, where) or with a
+  narrower query (find). map, ls and state keep their own ceilings and refuse
+  --full as an unknown argument. cargo dacc emit all refreshes AGENTS.md; see
+  adr-2026-073
 - `cargo dacc ls, show, refs and find know the records intake!, component! and
   rule!: ls takes the kinds intake, component and rule, with the status of an
   intake equal to its outcome (Open, BecameWork, DecidedBy, Answered, Noted,
@@ -125,22 +96,16 @@ around the block is yours.
   "rules-entry" in JSON and (via rules entry) in text; the kind values that
   find, where and survey print widen by intake, component and rule, drift counts
   anchors named by these records as referenced, and AGENTS.md gains a line
-  naming ls, show, refs and find with the kinds of ls`: nothing to change in a
-  project that does not parse these answers; read doc/intake, doc/component and
-  doc/rule through the tool instead of the tree: `cargo dacc ls intake --status
-  Open` lists the open intakes, `cargo dacc show i-<slug>` prints the kind,
-  source, owner, dates and outcome of one, `cargo dacc show c-<slug>` the
-  member, subsystem, owner and rules entry of a component, `cargo dacc show
-  r-<slug>` the origin decision, the measure with its parameters and the known
-  debt of a rule, and `cargo dacc refs <id>` tells which works, decisions and
-  components point at a record and which it points at (the 1.0.0 notes that say
-  to read these directories with ripgrep are superseded); a script that matches
-  on the kind of a record in dacc-ls, dacc-show, dacc-refs or dacc-find output
-  adds intake, component and rule (a wildcard arm is enough), and one that reads
-  the entries of dacc-refs ignores or reads the new optional key via; AGENTS.md
-  is stale until `cargo dacc emit all` writes the new navigation line (cargo
-  dacc commit and work done regenerate it themselves, and until then the gate
-  step directives and cargo dacc status name the file as stale with that fix)
+  naming ls, show, refs and find with the kinds of ls`: nothing to do: new kinds
+  and keys only. ls takes the kinds intake, component and rule (the status is
+  the outcome of an intake, the rules entry of a component, clean or debt of a
+  rule) and --status filters them; show gives them a JSON field fields; refs
+  links them. A script that matches on the kind of a record in dacc-ls,
+  dacc-show, dacc-refs or dacc-find output adds intake, component and rule (a
+  wildcard arm is enough) and ignores the optional key via in dacc-refs entries.
+  Read these records with cargo dacc ls, show and refs, not with ripgrep over
+  doc/intake, doc/component and doc/rule; cargo dacc emit all refreshes
+  AGENTS.md
 - `a rule! record can require that the dependency graph of the workspace members
   has no cycle: dacc_rules::Measure has a new variant Acyclic { kinds }, a graph
   measure (dacc_rules::MeasureOf::is_graph is true for it) judged by the scan of
@@ -179,28 +144,15 @@ around the block is yours.
   never reports rule-scope-empty for it`: to require an acyclic member graph
   create doc/rule/r-<name>.rs: dacc_work::rule!("r-members-acyclic", origin:
   crate::adr::adr_..., measure: dacc_rules::Measure::Acyclic { kinds:
-  &["normal", "build"] }, known: &[]) and run cargo dacc emit rules; kinds is
-  written (kinds: &[] checks all three kinds, kinds: &["normal", "build"] leaves
-  dev-dependencies out, which is the usual choice because tests of a crate may
-  need a member that depends on the crate), the strings are literals, and the
-  record is refused with the file and the parameter when a kind is not normal,
-  build or dev or is listed twice; the rule needs doc/workspace.tsv (run cargo
-  dacc emit workspace first, cargo dacc commit and work done do it themselves);
-  the snapshot lists only dependencies on members of the same workspace, so a
-  dependency on an external crate is not an edge; the build of the registry
-  crate names a cycle (the rule r-members-acyclic: the member graph over the
-  normal, build dependencies has a cycle dacc-core -> dacc-work -> dacc-core),
-  and the fix is to remove one of its dependencies from a manifest and
-  regenerate the snapshot, or to narrow the kinds, which needs a Dacc-Loosen
-  trailer; the cycle named is the first that a depth-first walk finds in the
-  order of the snapshot, a graph may have more of them and the next one is named
-  after the first is removed; a cycle is not a debt of one member, so there is
-  no known debt for this rule; the assertion carries
-  #[allow(long_running_const_eval)], because the walk over the graph of hundreds
-  of members takes the compiler more steps than its default limit for a loop
-  that may not end, and this loop ends (a registry of 300 members and 600 edges
-  is judged in a few seconds); Rust API: add an Acyclic arm (or a wildcard) to
-  every exhaustive match on dacc_rules::MeasureOf
+  &["normal", "build"] }, known: &[]) and run cargo dacc emit rules; the rule
+  needs doc/workspace.tsv (cargo dacc emit workspace first). kinds is written:
+  &[] checks all three kinds, &["normal", "build"] leaves dev out (the usual
+  choice); a kind other than normal, build or dev, or listed twice, is refused.
+  A cycle breaks the build of the registry crate with E0080 naming the rule, the
+  kinds and the cycle; fix it by removing a dependency from a manifest and
+  regenerating the snapshot, or narrow the kinds (Dacc-Loosen trailer). The
+  measure has no known debt; an older tool refuses a dacc.rules that has it; see
+  adr-2026-068
 - `a rule! record can ban a dependency edge between two members of the workspace
   snapshot: dacc_rules::Measure has a new variant BannedEdges { from, to, kinds,
   reason }, a graph measure (dacc_rules::MeasureOf::is_graph is true for it, as
@@ -241,26 +193,16 @@ around the block is yours.
   to ban an edge create doc/rule/r-<name>.rs:
   dacc_work::rule!("r-core-below-cli", origin: crate::adr::adr_..., measure:
   dacc_rules::Measure::BannedEdges { from: "dacc-core", to: "dacc-cli", kinds:
-  &[], reason: "the core is the lowest layer and must not know the tool" },
-  known: &[]) and run cargo dacc emit rules; all four parameters are written
-  (kinds: &[] means every kind, kinds: &["dev"] bans only the dev-dependency),
-  the strings are literals, and the record is refused with the file and the
-  parameter when a name is not a package name, from equals to, a kind is not
-  normal, build or dev or is listed twice, or the reason is empty; the rule
-  needs doc/workspace.tsv (run cargo dacc emit workspace first, cargo dacc
-  commit and work done do it themselves) and both members in it; the snapshot
-  lists only dependencies on members of the same workspace, so a dependency on
-  an external crate is not an edge; the build of the registry crate names the
-  edge (the rule r-core-below-cli bans the normal dependency dacc-core ->
-  dacc-cli: the core is the lowest layer and must not know the tool), and the
-  fix is to remove the dependency from the manifest of the member from and
-  regenerate the snapshot, or to narrow or remove the rule, which needs a
-  Dacc-Loosen trailer; a ban has no known debt, so an edge that exists today
-  cannot be fenced off with it: remove the edge first; a rule of this measure is
-  one pair, write one record per banned pair; Rust API: add a BannedEdges arm
-  (or a wildcard) to every exhaustive match on dacc_rules::MeasureOf, and a rule
-  that the scan sees with this measure needs dacc-work with
-  dacc_work::edge_not_banned in the registry crate
+  &[], reason: "the core is the lowest layer" }, known: &[]) and run cargo dacc
+  emit rules (cargo dacc emit workspace first: the rule needs doc/workspace.tsv
+  and both members in it). All four parameters are written, kinds: &[] bans
+  every kind, the edge is directed, one record per pair; a name that is not a
+  package name, from equal to to, a bad kind or an empty reason is refused. A
+  banned edge breaks the build of the registry crate with E0080; remove the
+  dependency from the manifest of from and regenerate the snapshot, or narrow or
+  remove the rule (Dacc-Loosen trailer). No known debt: remove an existing edge
+  first. The registry crate needs dacc-work (dacc_work::edge_not_banned); see
+  adr-2026-068
 - `a rule! record can allow a build script only to named members of the
   workspace snapshot: dacc_rules::Measure has a new variant BuildScripts {
   allowed }, a graph measure (dacc_rules::MeasureOf::is_graph is true for it)
@@ -300,23 +242,14 @@ around the block is yours.
   reports rule-scope-empty for it`: to keep build scripts to a few members
   create doc/rule/r-<name>.rs: dacc_work::rule!("r-build-scripts", origin:
   crate::adr::adr_..., measure: dacc_rules::Measure::BuildScripts { allowed:
-  &["dacc-doc", "demo-doc"] }, known: &[]) and run cargo dacc emit rules;
-  allowed is written and the names are string literals (allowed: &[] allows no
-  build script at all), and the record is refused with the file and the
-  parameter when a name is not a package name or is listed twice; the rule needs
-  doc/workspace.tsv (run cargo dacc emit workspace first, cargo dacc commit and
-  work done do it themselves), reads the field build= of the snapshot (yes when
-  the member has a build script, no otherwise) and not the file build.rs, so a
-  manifest or a build.rs edit is seen after the snapshot is regenerated; the
-  build of the registry crate names the member (the rule r-build-scripts: the
-  member dacc-cli has a build script (build=yes) and is not named in allowed),
-  and the fix is to remove the build script, or to add the member to allowed,
-  which needs a Dacc-Loosen trailer; a member that loses its build script must
-  be removed from allowed in the same commit, because the stale permission
-  breaks the build (the rule r-build-scripts allows a build script for the
-  member dacc-doc, which has none); a build-scripts rule is one list, write one
-  record per project; Rust API: add a BuildScripts arm (or a wildcard) to every
-  exhaustive match on dacc_rules::MeasureOf
+  &["dacc-doc", "demo-doc"] }, known: &[]) and run cargo dacc emit rules (cargo
+  dacc emit workspace first: the rule reads build= of doc/workspace.tsv, not
+  build.rs). allowed: &[] allows no build script; names are package names,
+  distinct, in any order. A member with build=yes that is not named breaks the
+  build of the registry crate with E0080; fix it by removing the build script or
+  adding the member to allowed (Dacc-Loosen trailer). A name whose member has no
+  build script breaks the build too: remove it in the same commit. No known
+  debt; one record per project; see adr-2026-068
 - `cargo dacc digest reads the two forms in which the main consumer project
   writes its logs, and cargo dacc run gets a verb for the second one (decisions
   71 and 73, work w-digest-nextest). First, the short message format: a log made
@@ -360,24 +293,16 @@ around the block is yours.
   data.tests_ran work for nextest as for test, where a run with everything
   skipped is a run in which no test ran; the invariant i-run-closed-verbs and
   its test hold the sixth word and the second command word run; the directives
-  of agents (AGENTS.md) name the new verb and forms`: nothing to change in a
-  project that does not use the digest or the runner; run cargo dacc emit all to
-  refresh AGENTS.md; a project that tests with nextest calls cargo dacc run
-  nextest [args] (install it first: cargo install --locked cargo-nextest) and
-  reads the digest instead of filtering the output, and cargo dacc digest <log>
-  now reads a log of cargo nextest run, the quiet profile included; a program
-  that read passed 0, ignored 0 from the digest of a log without tests, or
-  DIGEST OK (no errors; 0 passed) from a clean build log, finds no such text now
-  — the counts line appears only when the log names a test, and
-  data.digest.passed and data.digest.ignored keep their places with 0; the
-  boundaries are named, not hidden: with --no-capture nextest prints a panic
-  before the status line of the test, so the test is named without a place; with
-  --no-output-indent the output of a test in the final summary has no indent,
-  and an error: or warning: line inside it looks like a line of nextest; the
-  environment variable NEXTEST_MESSAGE_FORMAT is not cleared by the runner; and
-  a log of a human-format cargo build that stops in the middle of compiling,
-  with neither Finished nor an error, still reads as a log with no error — only
-  the exit code of the runner tells that apart
+  of agents (AGENTS.md) name the new verb and forms`: nothing to do: digest and
+  run are new commands. A project that tests with nextest calls cargo dacc run
+  nextest [args] (cargo install --locked cargo-nextest first; without it the run
+  is refused with run-nextest-missing, exit 2) and reads the digest instead of
+  filtering the output. cargo dacc digest <log> reads a log of cargo nextest run
+  (the quiet profile included) and of --message-format=short: a failed test is
+  named once as binary and test, a TIMEOUT or a signal by its cause. The counts
+  line appears only when the log names a test; data.digest.passed and ignored
+  keep their places with 0. cargo dacc emit all refreshes AGENTS.md; see
+  adr-2026-071, adr-2026-073
 - `a new command, cargo dacc digest <file|directory> [--format json], reads an
   existing cargo log — a saved --message-format=json run, a gate step log, a CI
   log — and runs nothing (decision 71, the reader half; the gate integration is
@@ -424,17 +349,16 @@ around the block is yours.
   with { counts as a cargo message only when it parses as a JSON object with a
   reason field — a test printing JSON to its stdout is indistinguishable, the
   boundary is named in the module documentation; AGENTS.md gains a line naming
-  the command`: nothing to change in a project that does not read logs; an agent
-  or a CI that wants the essence of a cargo log calls cargo dacc digest on the
-  saved log instead of reading it whole: the first distinct errors with their
-  spans, the failed tests with the panic places, the exact suppressed count and
-  the source path; the full log stays where it was, and the digest never claims
-  to replace it; a caller that wants the machine form reads data.digest of the
-  last line; a caller that only wants the verdict reads the exit code; scripts
-  that grep error lines in raw logs keep working — the log is unchanged, the
-  reader adds a view, it does not rewrite anything; the module documentation
-  names the boundary of the JSON heuristic so a test printing JSON is not
-  mistaken for a compiler message
+  the command`: nothing to do: a new read-only command. cargo dacc digest
+  <file|directory> [--format json] reads a saved cargo log
+  (--message-format=json lines, the plain text of a gate or CI log) and runs
+  nothing: each distinct error once with its code and span, failed tests by name
+  with the panic place, passed and ignored counts, the exact suppressed count
+  and the source path. Exit 0 when the log names no error and no failed test, 1
+  when it does (digest-failed), 2 for bad usage or a file with no recognized
+  structure. With --format json the last line is a dacc-outcome whose
+  data.digest is the dacc-digest object. Scripts that grep raw logs keep
+  working. cargo dacc emit all refreshes AGENTS.md; see adr-2026-071
 - `the binding of a review to the reviewed tree no longer counts a raised exact
   doctest_floor as a divergence: when dacc.toml of the landing commit equals
   dacc.toml of the reviewed commit in every parsed value except doctest_floor,
@@ -465,184 +389,38 @@ around the block is yours.
   "std::env::var", scope: &["src/**", "!src/settings/**"], production_only: true
   }, known: &[dacc_work::Known { path: "crates/x/src/a.rs", measure: 211,
   discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_a) }]) and
-  run cargo dacc emit rules; the pattern is a sequence of identifiers and signs
-  lexed like Rust (std::env::var, Rc, .unwrap(), unsafe fn): whitespace does not
-  matter, `env::var` also matches inside std::env::var, `Rcx` is not `Rc`,
-  matches do not overlap, there are no wildcards, and a comment, literal, number
-  or lifetime in a pattern is refused; comments and string literals of the
-  checked files hold no tokens and never match; the check is lexical, it knows
-  neither types nor name resolution, so renaming an import (use std::env::var as
-  v) bypasses it: forbid the import path as well, or require the lint of the
-  compiler where one exists; one record forbids one pattern, write one record
-  per pattern; the scope is path globs relative to the crate directory of each
-  member, and the rule applies in every member that calls check_crate!(), so a
-  glob that only one crate has narrows the rule to that crate: * stays inside a
-  segment, ? is one character, a ** segment is zero or more segments, a leading
-  ! excludes, at least one include glob is required, and the characters \ [ ] {
-  } ! are reserved; production_only skips test code as production_lines defines
-  it (items under #[cfg(test)], files in tests/, tests.rs, *_tests.rs and files
-  that start with #![cfg(test)]), and a #[test] function outside such an item is
-  production; known is the number of occurrences per file: more occurrences than
-  recorded is an error, fewer is a stale entry and also an error (lower the
-  entry to the number the message names), and an entry for a file the rule does
-  not scan (outside the scope, or a test file under production_only) is refused;
-  a message names the file, the lines, the rule and the pattern; narrowing the
-  scope (a removed include glob or an added exclusion is the knob scope
-  narrowed, a rewritten glob or a narrowing together with a widening is the knob
-  scope changed), changing a pattern to one that is not a contiguous part of the
-  old one, turning production_only from false to true, and raising a count in
-  dacc.allow are loosenings and need a Dacc-Loosen trailer, while widening the
-  scope (add a glob and keep the old ones), shortening the pattern, turning
-  production_only off and lowering a count are free; the projection keeps its
-  header: a dacc.rules that uses no new measure is byte for byte what the 1.0.0
-  tool wrote, and a 1.0.0 tool refuses a dacc.rules with the new measure as an
-  unknown measure; Rust API: add a ForbiddenPattern arm (or a wildcard) to every
-  exhaustive match on dacc_rules::Measure; build a dacc_rules::Rule from a
-  registry measure with measure.to_buf()? or from a MeasureBuf variant; replace
-  Measure::parse(kind, params) by MeasureBuf::parse(kind, params); a scope that
-  matches no file the rule scans in any member (a typo, a directory that does
-  not exist, only test files under production_only) is refused by the gate step
-  rules and listed by cargo dacc status as rule-scope-empty: correct the scope
-  or remove the rule, the build of one crate does not judge it because a scope
-  may legitimately select nothing in one crate; code that builds a
-  dacc_rules::Verdict by hand adds the field scope_files; dacc_scan now depends
-  on dacc-rules and validates the pattern and the scope of a rule! record when
-  it scans the registry, so a bad pattern stops the registry build with the file
-  name and the parameter
+  run cargo dacc emit rules. The pattern is lexed like Rust (no wildcards);
+  known counts occurrences per file, more or fewer is an error. The scope is
+  path globs from each member's crate directory (one include at least, a leading
+  ! excludes); a scope that matches no file in any member is refused by the gate
+  (rule-scope-empty). Narrowing the scope, a pattern that is not a part of the
+  old one, production_only on and a raised count need a Dacc-Loosen trailer.
+  Rust API: u-1-1-0-rules-api; adr-2026-068
 - `a gate step refusal shows the digest of decision 71 instead of a window of
   lines, and the gate steps that run rustc write structured logs`: nothing to
-  change in a project that only reads the gate's verdict; the gate now passes
-  --message-format=json to cargo clippy, cargo test, cargo doc, the
-  minimum-version check and the journal check, so their logs in target/gate
-  (clippy.log, test.log, doc.log, msrv-check.log, journal-check.log) are JSON
-  lines mixed with libtest text instead of rustc's rendered text; a script that
-  greps those logs for error lines reads cargo dacc digest <log> instead, which
-  prints each distinct error once with its code, primary span and head, failed
-  tests by name with the panic place, the exact suppressed count and the path of
-  the full log; the gate prints the same digest when such a step fails, so the
-  root cause is no longer pushed out of a 40-line window by the cascade; an
-  error that has no span is followed by what the digest cannot carry: the full
-  rendered text of the compiler message (a linker failure keeps its note naming
-  the missing library) and the last lines of the log outside the structured
-  messages (a build script panic or a test binary killed by a signal keeps its
-  plain-text cause); the attack logs (attacks.log, msrv-attacks.log) and the
-  error-code probe stay text because the gate counts their lines and needs the
-  Some expected error codes line, and cargo fmt --check, cargo deny and a
-  project command (gate_command) are unchanged: their refusal keeps the old
-  window of error lines and tail, which never prints a raw JSON message of a
-  structured step and prints a project command's own lines untouched; the commit
-  refusal summary picks the digest lines (error[CODE] file:line head, failed
-  name) as evidence, the first of them rather than the last, so the root cause
-  stays in it when there are many errors
+  change in a project that only reads the gate's verdict. The gate now passes
+  --message-format=json to clippy, test, doc, the minimum-version check and the
+  journal check, so their logs in target/gate (clippy.log, test.log, doc.log,
+  msrv-check.log, journal-check.log) are JSON lines mixed with libtest text: a
+  script or CI step that greps them for error lines reads cargo dacc digest
+  <log> instead (each distinct error once with its code, span and head, failed
+  tests with the panic place, the exact suppressed count). The gate prints the
+  same digest when such a step fails. attacks.log, msrv-attacks.log, cargo fmt
+  --check, cargo deny and gate_command are unchanged; see adr-2026-071
 - `the test step of the gate runs cargo nextest run instead of cargo test, and
   the gate refuses when cargo-nextest is not installed (decision 74, work
-  w-gate-nextest)`: the step runs the same targets (--workspace --all-targets),
-  with no stop at the first failure, --locked, and the step is labelled cargo
-  nextest run --all-targets in the verdict; the gate refuses when cargo-nextest
-  is not installed, with the code start-error and exit 2, before its first cargo
-  step (before fmt and clippy, so the refusal does not wait for a long step),
-  and there is no fallback to cargo test, so that one tree gives one verdict; a
-  project with its own gate_command does not need cargo-nextest, because the
-  command replaces the cargo steps; the doctest attacks, the error-code probe,
-  the minimum-version build and the proof --red-before keep running cargo test,
-  and nextest runs no doctests; a product without gate_command installs
-  cargo-nextest before the first gate run, cargo install --locked cargo-nextest
-  or the release archive of its CI (the CI of DACC pins version 0.9.137 and the
-  sha256 of the musl archive in two env lines, checks them with sha256sum
-  --check --strict and installs the file into $HOME/.cargo/bin before every step
-  that runs tests, because the tests of a crate may run a nested gate); a
-  machine without it gets GATE FAIL: cargo-nextest is not installed — cargo
-  install --locked cargo-nextest [start-error]; the log of the step, test.log in
-  the build directory, is now cargo's JSON build messages mixed with the human
-  output of nextest (stdout and stderr in one file) instead of libtest text, so
-  a script that greps it for test result: lines or for FAILED reads cargo dacc
-  digest <log> instead, which names a failed test as binary and name with the
-  panic place, a timeout as TIMEOUT, and the passed and skipped counts from the
-  Summary line; the first gate run after the update builds the test binaries
-  once more through nextest. The .config/nextest.toml of the project's tree is
-  read and applies — test groups, time limits (slow-timeout with terminate-after
-  kills a test, and the digest names it TIMEOUT), thread counts and the default
-  profile — but it cannot change the verdict, because one tree gives one
-  verdict. The step pins what would: --retries=0 (a retries setting of the
-  profile or of one test through overrides would turn a failing test into FLAKY
-  and a pass; checked on a test that fails on the first attempt),
-  --ignore-default-filter (the default-filter of a profile would silently drop
-  failing tests and the step would be green), --no-tests=pass (nextest fails a
-  tree with no tests with code 4, cargo test passes it, and a project without
-  tests must not be refused), --no-fail-fast (a fail-fast setting of the profile
-  would leave later failures unnamed), --status-level=fail and
-  --failure-output=immediate (with status-level = "none" or failure-output =
-  "never" in the profile a failed test is named without its panic place or
-  cause, and the log is the contract of the gate with the digest),
-  --cargo-message-format=json (for nextest the flag --message-format is the
-  format of test results). The profile and everything else that nextest takes
-  from the environment are pinned by clearing the environment of the step: every
-  variable named NEXTEST* or __NEXTEST* is removed, so NEXTEST_PROFILE=ci from
-  the caller, and the profile that nextest passes to the processes of its own
-  tests (a gate run inside a test under nextest), do not reach the step, which
-  always runs the profile default; the user config ~/.config/nextest/config.toml
-  holds only interface settings (a status-level key there is ignored by nextest
-  0.9.137) and is left alone. Two settings of the tree act and cannot be pinned
-  by a flag, and they are the project's own policy: on-timeout = "pass" in
-  slow-timeout turns a timeout into a pass, and nextest-version = { required = …
-  } newer than the installed nextest refuses the step loudly (code 92, named by
-  the digest). A test that shares a resource with another test binary (a fixed
-  port, a fixed directory) can be exposed by nextest, which runs binaries in
-  parallel with a process per test: give such tests a test group with
-  max-threads = 1 in .config/nextest.toml (a group is a setting of time and
-  order, not of the verdict), and do not use retries. Targets with harness =
-  false (their own main, such as a criterion [[bench]]) are listed by nextest
-  through --list --format terse before anything runs, and what a target answers
-  decides: a target that speaks that protocol (criterion 0.5 — checked on the
-  wal_append_bench of the engine-wal crate of AngaraBase, one test listed, run
-  in test mode in 0.23 s, exit 0; a harness that implements --list the libtest
-  way, such as libtest-mimic, is expected to behave the same and was not run
-  here) runs as a test; a main that prints any line not ending with : test or :
-  benchmark when listed refuses the whole step loudly with nextest code 104,
-  even if the target would pass, and the digest names it (error creating test
-  list failed: for `package::target`, line … did not end with the string :
-  test); a main that exits with a code when listed refuses the step loudly the
-  same way, with the code and the first line of stderr in the digest; a main
-  that prints nothing and exits 0 when listed gives a green step with 0 tests
-  from that target (it ran once while listed, and its side effects happen then);
-  and a main that returns quietly on --list but fails when run as a test gives a
-  green step and is not run at all — a false green, recorded as the limitation
-  l-nextest-harness-silent. A product with such targets sets gate_command or
-  makes the targets speak the --list protocol. Evidence that the tests ran:
-  after the command of the step exits with 0 the gate requires the summary line
-  of nextest in the step log, Summary [ … ] N tests run (a run of 0 tests, a
-  tree without tests, counts), and without that line the step is refused with
-  exit 1 and the text cargo nextest run --all-targets (the log has no nextest
-  summary, so the tests did not run; an alias nextest in .cargo/config.toml of
-  the tree can replace the subcommand); the exit code alone is not the evidence,
-  because an alias nextest = ["version", "--help"] in the .cargo/config.toml of
-  the tree replaces the external subcommand and exits with 0 without running a
-  test (a built-in command such as test is not replaced by an alias, so the old
-  step gave code 101 on the same tree and without this check the new step gives
-  GATE OK on a tree whose test fails); the check is a count read from the log by
-  the parser of cargo dacc digest, as the attack count is, not a second search
-  of the line; it catches a replacement by accident and does not catch a tree
-  that prints a summary from a program of its own. Settings of
-  .cargo/config.toml of the tree can replace more than that, and this is the
-  limitation l-cargo-config-substitutes, not new with this update:
-  [target.'cfg(all())'] runner = "true" gives a green test step with 0 tests
-  under cargo test and under cargo nextest run alike, and an alias fmt, clippy
-  or deny (external subcommands, probed on 2026-11-02 with an unformatted file,
-  an unneeded return and a GPL license) turns the step green on a tree where it
-  refused; the direction is a floor of passed tests in the settings of the tree,
-  named in the verdict (the work w-gate-tests-floor). Versions: the step was run
-  with nextest 0.9.137, and the CI of DACC pins it; by the changelog of nextest
-  the flags of the step entered it at --no-tests 0.9.75 (2024-08-23),
-  --ignore-default-filter 0.9.77 (2024-08-28, before it as --bound=all in
-  0.9.76) and --cargo-message-format 0.9.123 (2026-01-23), the newest, so
-  0.9.123 is the lowest version the step can run on by that text; for --retries,
-  --status-level, --failure-output, --no-fail-fast and --locked the text names
-  no addition, they are older options; versions between 0.9.75 and 0.9.137 were
-  not run. A nextest older than that refuses loudly on the flag it does not
-  know, with the error of clap error: unexpected argument
-  '--cargo-message-format' found, exit 2, and the step shows it through the
-  digest as the name of the unknown flag (a test runs the gate against that
-  text).
+  w-gate-nextest)`: a project without its own gate_command (the command replaces
+  the cargo steps) installs cargo-nextest 0.9.123 or newer before the first gate
+  run (older ones refuse on --cargo-message-format): cargo install --locked
+  cargo-nextest. Without it the gate refuses with start-error, exit 2, before
+  fmt and clippy, and does not fall back to cargo test. The test step is cargo
+  nextest run --all-targets; .config/nextest.toml applies, but the step pins
+  retries 0, profile default and no fail-fast. Doctests, the error-code probe,
+  the minimum-version build and --red-before keep cargo test. test.log is now
+  cargo's JSON mixed with nextest output: read it with cargo dacc digest <log>.
+  Tests that share a port or a directory need a test group with max-threads = 1,
+  not retries. A harness = false target must answer --list (criterion does) or
+  the project sets gate_command; adr-2026-074
 - `the pre-commit hook gives a commit whose paths are all registry records (the
   adr, rfc, thrust, slice, work, review, limitation, obligation, upgrade, intake
   and invariant records, the journal, CHANGELOG.md, AGENTS.md and the
@@ -684,25 +462,18 @@ around the block is yours.
   red test that existed only in the working tree (a false refusal; the case of
   2026-11-02 was twenty tests that expected the text of the new code and ran
   against an old binary until cargo clean -p cleared the directory)`: nothing to
-  change in a project that only reads the gate's verdict; the first gate run on
-  the working tree after the update builds in the new directory from scratch,
-  because the previous cache of the working tree stayed in target/gate, where
-  the hook tree builds now, and the new directory takes disk space of its own
-  (its size is that of target/gate, with the step directories
-  target/gate-tree-attacks and, in the full tier, target/gate-tree-msrv,
-  -msrv-probe and -msrv-attacks); target/ is ignored by git, so nothing is added
-  to .gitignore, and rm -rf target/gate-tree target/gate-tree-* removes the
-  cache when the space is needed; a script or a CI step that reads the step logs
-  of a working-tree run (fmt.log, clippy.log, test.log, doc.log, attacks.log,
-  probe.log, project.log, msrv-check.log, journal-check.log) reads them in
-  target/gate-tree instead of target/gate, while the logs of the hook run stay
-  in target/gate and the cargo dacc run logs in <target dir>/dacc-run are
-  unchanged; a gate run on the working tree and the hook of a commit may now
-  build at the same time, each in its own directory with its own gate.lock, so
-  the machine carries two builds and a cargo cache dirtied by a stale binary of
-  the other tree no longer exists; a stale target/gate that an earlier version
-  dirtied is not repaired by the update, cargo clean -p <package> in that
-  directory or rm -rf target/gate drops it
+  change in a project that only reads the gate's verdict. A gate run on the
+  working tree (cargo dacc gate without a tree argument) now builds in
+  target/gate-tree (and target/gate-tree-attacks; the full tier adds -msrv,
+  -msrv-probe, -msrv-attacks), while the pre-commit hook keeps target/gate and
+  work land target/gate-land; --build <suffix> still wins. A script or CI step
+  that reads the step logs of a working-tree run (fmt.log, clippy.log, test.log,
+  doc.log, attacks.log, probe.log, project.log, msrv-check.log,
+  journal-check.log) reads them in target/gate-tree; the logs of the hook run
+  stay in target/gate, cargo dacc run logs in <target dir>/dacc-run. The first
+  run builds from scratch and takes disk of its own: rm -rf target/gate-tree
+  target/gate-tree-* frees it, and rm -rf target/gate drops a cache an earlier
+  version dirtied. Nothing is added to .gitignore
 - `the gate step journal judges a new landed event with evidence = "history":
   until now such an event, written into the journal by hand, passed the whole
   gate without a right of landing, an independent review or any proof, because
@@ -710,68 +481,33 @@ around the block is yours.
   new one only in the form cargo dacc journal import writes it and otherwise
   refuses with the code history-evidence-invalid, naming the journal entry and
   the reason, and a fix line`: nothing to change in a project that restores its
-  past with cargo dacc journal import before it works through the journal: an
-  honest import passes, both --land <work> (the latest commit with the trailer
-  Dacc-Work or the former Slipway-Work) and --land <work>=<commit> (history
-  before the trailers, a commit that carries no work trailer); a new restoration
-  is accepted when (1) its commit is a commit of the journal alone, not a merge,
-  and changes only journal.toml, the former journal directory and the
-  derived_paths of the base, which is how the import commits it (the commit
-  command adds the files that regen_command rewrote, and a project declares them
-  in derived_paths); (2) the work has no other event in the journal, voided ones
-  included, which is the only stage the import restores and the only one the
-  fold accepts for a history landing; (3) the named commit exists, lies strictly
-  before the commit that records it in the history of the base, and carries
-  either no work trailer or the trailer of this very work; (4) the named commit
-  and every commit of the history that carries the trailer of the work lie
-  strictly before the first commit of the history whose journal holds an event,
-  judged by the graph of the history and not by the dates of commits, which an
-  author writes; a work done or merged after the journal began is not landed
-  from history: start it with cargo dacc work next and land it with work done,
-  or, for a commit already made, with cargo dacc work land <w-slug> --commit
-  <revision>, so that the landing right, the independence of the review by the
-  radius and the proof of the gate judge it; a work whose commits straddle the
-  beginning of the journal is landed the same way, not restored; the gate
-  refuses a restoration written by hand together with other files, for a work
-  that already has events, for a commit outside the history, for a commit of
-  another work, or for a commit that does not predate the journal, with the code
-  history-evidence-invalid and the fix line restore from history only a work
-  landed before the journal began; remove the hand-written landed event and land
-  the work with work land or work done; the rule has no retroactive force: an
-  event already in the base is not judged, a commit of a range (CI, pre-push,
-  --at) whose Cargo.lock pins dacc-work below version::NEXT_RELEASE is not
-  judged, and the pre-commit hook judges the commit being made always; what the
-  gate does not attest stays: a journal-only entry written by hand for a work
-  done before the journal, naming a commit of that period that no other work
-  owns, is the same as an import, and a commit without a trailer is accepted on
-  the word of the person who names it; a script that reads the gate verdict or
-  the outcome of commit may see the new code history-evidence-invalid next to
-  the existing ones
+  past with cargo dacc journal import before it works through the journal: both
+  --land <work> and --land <work>=<commit> pass. The gate step journal now
+  refuses a NEW landed event with evidence = "history" written by hand
+  (history-evidence-invalid). A restoration is accepted only in the form the
+  import writes: (1) a commit of the journal alone (journal.toml, the former
+  journal directory, derived_paths), not a merge; (2) the work has no other
+  event; (3) the named commit exists, lies before the commit that records it,
+  and carries no work trailer or this work's; (4) it and every commit with the
+  work's trailer predate the first commit whose journal holds an event. A work
+  done after the journal began is landed with work next and work done, or work
+  land <w-slug> --commit <revision>. Events already in the base are not judged
 - `dacc_work::IntakeOutcome has two new variants, Answered { by: KnowledgeRef }
   and Noted { reason }, and dacc_work gains KnowledgeRef (Adr(AdrRef) |
   Rfc(RfcRef) | Invariant(InvariantRef)): an intake is answered by a decision, a
   specification or an invariant, and an observation that needs no action is
-  noted; both are closed outcomes`: add a wildcard or an Answered and a Noted
-  arm to every exhaustive match on dacc_work::IntakeOutcome (it is deliberately
-  not #[non_exhaustive]); replace "Rejected used for answered questions" with
-  Answered: an intake that a record of knowledge answers, which 1.0.0 could only
-  write as IntakeOutcome::Rejected { reason } with the answer in the text,
-  becomes IntakeOutcome::Answered { by: KnowledgeRef::Adr(crate::adr::adr_...)
-  }, KnowledgeRef::Rfc(crate::rfc::rfc_...) or
-  KnowledgeRef::Invariant(crate::invariant::i_...) with `use
-  dacc_work::KnowledgeRef;`, so the answer is a path the compiler resolves and a
-  deleted or mistyped record no longer builds (E0425);
-  IntakeOutcome::DecidedBy(adr) stays valid and is the special case for
-  decisions; keep Rejected for what was actually refused; an observation that
-  promises nothing and needs no action closes as IntakeOutcome::Noted { reason:
-  NonEmptyStr::new("...") }, and only for IntakeKind::Observation: Noted on a
-  Request, a Question or a Proposal does not compile (E0080); the due date stays
-  mandatory for every kind and the gate step intake still refuses an Open intake
-  past its due date (intake-expired), but Answered and Noted are closed outcomes
-  like Rejected and DecidedBy, so the gate, `status` and the loosening knob
-  "removed while open" treat them as not open, and neither outcome reconciles
-  with a Request work (an intake that became work stays BecameWork); close an
-  observation by Noted rather than by letting it expire or by a placeholder work
+  noted; both are closed outcomes`: no action beyond the `_` arm that
+  u-1-1-0-record-form asks for every match on IntakeOutcome: it gains Answered {
+  by: KnowledgeRef } and Noted { reason }, and dacc_work gains KnowledgeRef (Adr
+  | Rfc | Invariant). To use them: an intake that a decision, a specification or
+  an invariant answers closes as IntakeOutcome::Answered { by:
+  KnowledgeRef::Adr(crate::adr::adr_...) } (with use dacc_work::KnowledgeRef;
+  Rfc and Invariant likewise) instead of Rejected with the answer in the text;
+  DecidedBy stays; keep Rejected for what was refused. An observation that needs
+  no action closes as IntakeOutcome::Noted { reason: NonEmptyStr::new("...") },
+  only for IntakeKind::Observation (any other kind does not compile, E0080).
+  Both are closed outcomes: the gate, status and the loosening knob treat them
+  as not open; the due date stays mandatory (intake-expired); see adr-2026-069
 - `a rule! record can require every member of the workspace snapshot to inherit
   the workspace lints: dacc_rules::Measure has a new variant LintsInherited, a
   graph measure with no parameters and no scope (the measure in dacc.rules is
@@ -813,30 +549,16 @@ around the block is yours.
   and a value of build= other than yes, no are refused as well`: to require the
   workspace lints create doc/rule/r-<name>.rs:
   dacc_work::rule!("r-lints-inherited", origin: crate::adr::adr_..., measure:
-  dacc_rules::Measure::LintsInherited, known: &[dacc_work::Known { path:
-  "crates/x/Cargo.toml", measure: 1, discharge:
-  dacc_work::DebtDischarge::ByWork(crate::work::w_inherit_lints_x) }]) and run
-  cargo dacc emit rules; the rule needs doc/workspace.tsv, so run cargo dacc
-  emit workspace first; the rule says that [lints] workspace = true stands in
-  the manifest of every member, the workspace table [workspace.lints] sets the
-  levels once, and a member with its own table or with none is the violation;
-  the rule reads the field lints= of the snapshot (workspace, own, none), not
-  the manifest, so a manifest edit is seen after cargo dacc emit workspace,
-  which cargo dacc commit and work done run themselves; the build of the
-  registry crate names the member (the rule r-lints-inherited: the member
-  dacc-doc has lints=own, not lints=workspace), fix it by setting
-  lints.workspace = true in the manifest and regenerating the snapshot, or
-  record the manifest as known debt of the rule with the measure 1, a member
-  that is fixed later loses its entry in the same commit (the build refuses a
-  stale entry); the debt of a graph rule stands in the dacc.allow of the member
-  as <rule> Cargo.toml 1 <work>; a snapshot of the 1.0.0 format (dependencies
-  without a kind) is refused by the build of the registry crate, run cargo dacc
-  emit workspace and commit doc/workspace.tsv; Rust API: add a LintsInherited
-  arm (or a wildcard) to every exhaustive match on dacc_rules::MeasureOf, and a
-  StaleSnapshot arm to a match on dacc_scan::ScanError that has no wildcard (the
-  enum is non_exhaustive, so a match outside the crate already has one); a code
-  that calls dacc_rules::check_crate with a graph rule gets no verdict for it,
-  the graph is judged by the scan
+  dacc_rules::Measure::LintsInherited, known: &[]) and run cargo dacc emit
+  rules; the rule needs doc/workspace.tsv (cargo dacc emit workspace first). It
+  reads lints= of the snapshot (workspace, own, none), not the manifest: a
+  member whose lints= is not workspace and whose manifest is not known debt
+  breaks the build of the registry crate with E0080; fix it with [lints]
+  workspace = true and a regenerated snapshot, or record the manifest as known
+  debt (dacc_work::Known { path: "crates/x/Cargo.toml", measure: 1, discharge:
+  ... }; the entry goes in the commit that fixes the member: a stale entry
+  breaks the build). A snapshot of the 1.0.0 format is refused by the build: see
+  u-1-1-0-snapshot-dep-kinds; adr-2026-068
 - `a rule! record can require a marker comment near a token pattern:
   dacc_rules::Measure has a new variant MarkerNear { pattern, marker, window,
   scope, production_only }, judged by check_crate!() in the files of a path-glob
@@ -854,55 +576,18 @@ around the block is yours.
   production_only enabled that MarkerNear shares with ForbiddenPattern; the gate
   step rules refuses a MarkerNear rule whose scope matches no file in any member
   with rule-scope-empty, like a ForbiddenPattern rule`: to require a marker
-  create doc/rule/r-<name>.rs: dacc_work::rule!("r-unsafe-safety", origin:
-  crate::adr::adr_..., measure: dacc_rules::Measure::MarkerNear { pattern:
-  "unsafe {", marker: "SAFETY:", window: 2, scope: &["src/**"], production_only:
-  true }, known: &[dacc_work::Known { path: "crates/x/src/a.rs", measure: 4,
-  discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_justify_a) }]) and
-  run cargo dacc emit rules; the pattern, the scope and production_only are
-  those of ForbiddenPattern (a lexical token pattern such as unsafe {, panic!(
-  or #[allow(clippy, whitespace does not matter, a comment, literal, number or
-  lifetime in it is refused; path globs from the crate directory of each member
-  with * ? ** and a leading ! to exclude; test code as production_lines defines
-  it); a comment is any comment the lexer skips: a line comment //, the doc
-  comments /// and //!, a block comment /* */ (a nested one belongs to the
-  enclosing comment) and the doc block comments /** */ and /*! */, while a
-  string, a raw string and a #[doc = "..."] attribute are not comments and a
-  marker inside them does not count; the marker is a substring of the comment
-  text without its delimiters, compared exactly with case and spaces (the / ! *
-  that makes a comment a doc comment stays in the text), so write SAFETY:, not
-  // SAFETY:, and a marker that starts with // or /* or ends with */, is empty
-  or blank or holds a control character is refused; nearness is judged by the
-  line of the marker itself (inside a block comment it is the line inside it,
-  not the line where the comment starts): an occurrence takes the lines from its
-  first token to its last, and a marker is near when its line lies from the
-  first line minus window to the last line plus window inclusive, so window 0
-  means the lines of the occurrence only (a trailing comment included), the
-  window is counted in lines of the file, not in the structure of the code,
-  items under #[cfg(test)] are not subtracted from it, the meaning of the marker
-  is not read, and one comment covers every occurrence within its window; known
-  is the number of occurrences without a marker per file: more than recorded is
-  an error, fewer is a stale entry and also an error (lower the entry to the
-  number the message names), an entry for a file the rule does not scan is
-  refused, and a message names the file, the lines, the rule, the pattern, the
-  marker and the window (pattern `unsafe{` without marker `SAFETY:` within 2
-  lines at line 3); widening the window, changing a marker to one that does not
-  contain the old marker as a substring (a longer marker that contains the old
-  one is provably stricter, because a comment holding the new marker holds the
-  old one on the same line), changing the pattern to one that is not a
-  contiguous part of the old one, narrowing the scope (a removed include glob or
-  an added exclusion is the knob scope narrowed, a rewritten glob or a narrowing
-  together with a widening is the knob scope changed), turning production_only
-  from false to true and raising a count in dacc.allow are loosenings and need a
-  Dacc-Loosen trailer, while narrowing the window, widening the scope (add a
-  glob and keep the old ones), extending the marker, shortening the pattern,
-  turning production_only off and lowering a count are free; a scope that
-  matches no file the rule scans in any member is refused by the gate step rules
-  (rule-scope-empty); Rust API: add a MarkerNear arm (or a wildcard) to every
-  exhaustive match on dacc_rules::MeasureOf and a Count arm (or a wildcard) to
-  every exhaustive match on dacc_rules::Ty; the scan accepts window: 0 in a
-  rule! record because the parameter is a Count, while a zero limit stays
-  refused
+  comment near a pattern create doc/rule/r-<name>.rs:
+  dacc_work::rule!("r-unsafe-safety", origin: crate::adr::adr_..., measure:
+  dacc_rules::Measure::MarkerNear { pattern: "unsafe {", marker: "SAFETY:",
+  window: 2, scope: &["src/**"], production_only: true }, known: &[]) and run
+  cargo dacc emit rules. Pattern, scope, production_only and known are those of
+  ForbiddenPattern; known counts the unmarked occurrences per file. The marker
+  is a substring of the comment text without its delimiters, compared exactly:
+  write SAFETY:, not // SAFETY:. A marker within window lines of the occurrence
+  counts (window 0 is the lines of the occurrence). Widening the window, a
+  marker that does not contain the old one, narrowing the scope, a pattern that
+  is not a part of the old one, production_only on and a raised count need a
+  Dacc-Loosen trailer. Rust API: u-1-1-0-rules-api; adr-2026-068
 - `the members of a rule are name patterns, * for any substring, ? for one
   character and a leading ! for an exclusion, and every element must select a
   member of the workspace snapshot or the registry scan refuses the rule`: write
@@ -928,46 +613,25 @@ around the block is yours.
   the usage line of metrics gains [--since <revision|YYYY-MM-DD>], and the code
   since-invalid is new (a --since value that is neither a commit in the history
   of HEAD nor a calendar date; exit code 2)`: nothing to change in a consumer
-  that reads data.flow by key name and the text output by line prefix; a
-  consumer with a closed schema of data.flow adds the key window, and one that
-  takes the first line of the text output for the commits line skips the line
-  that starts with window:; to see whether a change of the process moved the
-  service-commit share, compare cargo dacc metrics with cargo dacc metrics
-  --since <the commit that made the change>; --since <revision> counts the
-  commits after the revision (the revision itself is outside; it must be a
-  commit in the history of HEAD); --since YYYY-MM-DD counts the commits whose
-  committer date is that day or later, read as the day in the timezone recorded
-  in the commit, which is the day the intake gate judges a deadline by, not the
-  day in UTC and not the day of the machine; a value of the exact form
-  YYYY-MM-DD is a date and any other value is a revision; the window restricts
+  that reads data.flow by key name and the text output by line prefix. A
+  consumer with a closed schema of data.flow adds the key window (an object with
+  mode, since, commit, day, commits, applies_to), and one that takes the first
+  line of the text output for the commits line skips the line that starts with
+  window:. New: cargo dacc metrics --since <revision|YYYY-MM-DD> restricts
   landings by executor, commits per work, the service-commit share and cycle
-  time, and does not restrict the commits line, work states, radii, journal,
-  drift (the whole registry), claims in flight, known debt and intake age (a
-  point in time at HEAD), which the second output line says; a work is in the
-  window when the commit that holds the journal entry of its landing is in it:
-  commits per work counts all commits with the trailer of such works, also those
-  before the window, cycle time runs from the commit of the started entry, also
-  one before the window, and a landing that no commit holds (an old per-event
-  journal file) is outside every bounded window and inside the whole history;
-  the service share is the service commits among the commits of the window; a
-  bad --since is refused with the code since-invalid and a fix line, --since
-  without a value with flag-needs-value; without --since the numbers are those
-  of before
+  time to the commits after the revision (itself outside; a commit in the
+  history of HEAD) or on and after the committer day, read in the timezone of
+  the commit; any other value is a revision; a bad one is refused with
+  since-invalid, exit 2. Without --since the numbers are those of before
 - `the minimum supported Rust version is 1.99.1`: build with Rust 1.99.1 or
-  newer: rust-version of the DACC crates is raised from 1.99 to the patch
-  release 1.99.1 as a project decision, the code itself uses nothing that 1.99.1
-  added; cargo refuses to build a crate whose rust-version is above the active
-  rustc, so a consumer on 1.99.0 installs 1.99.1 (rustup toolchain install
-  1.99.1) or builds at their own risk with --ignore-rust-version; inside the
-  DACC repository rust-toolchain.toml pins the same 1.99.1 (with the rustfmt and
-  clippy components), and because the gate's minimum-version tier reads
-  rust-version, one toolchain now serves development, the minimum tier and the
-  probe project of the full-gate tests, so running the suite needs no older
-  toolchain than the one the project pins; a project that uses DACC sets
-  rust-version = "1.99.1" in its workspace Cargo.toml, because the gate's
-  minimum-version tier checks the project on its own rust-version and refuses it
-  on 1.99.0 once a DACC crate requires 1.99.1, and sets channel = "1.99.1" in
-  its rust-toolchain.toml and in the toolchain of its CI job
+  newer: the DACC crates declare rust-version = 1.99.1, and cargo refuses to
+  build a crate whose rust-version is above the active rustc (a consumer on
+  1.99.0 runs rustup toolchain install 1.99.1, or builds at their own risk with
+  --ignore-rust-version). A project that uses DACC sets rust-version = "1.99.1"
+  in its workspace Cargo.toml, because the gate's minimum-version tier checks
+  the project on its own rust-version and refuses it on 1.99.0 once a DACC crate
+  requires 1.99.1, and sets channel = "1.99.1" in its rust-toolchain.toml and in
+  the toolchain of its CI job
 - `a rule! record can forbid numbered part files: dacc_rules::Measure has a new
   variant NoNumberedParts with no parameters (the measure in dacc.rules is
   no-numbered-parts, with an empty parameter field), judged by check_crate!()
@@ -991,99 +655,32 @@ around the block is yours.
   exclusion), a rewritten glob is scope changed, a change of the measure kind is
   measure changed, and a removed rule is rule removed; dacc_rules::MeasureOf
   gains the variant NoNumberedParts, so an exhaustive match on it needs an arm`:
-  to forbid numbered parts create doc/rule/r-<name>.rs:
-  dacc_work::rule!("r-no-numbered-parts", origin: crate::adr::adr_..., measure:
-  dacc_rules::Measure::NoNumberedParts, known: &[]) and run cargo dacc emit
-  rules; keep the rule r-no-part-files (dacc_rules::Measure::NoPartFiles) beside
-  it, because the new measure does not look at part_<letter>.rs; to allow
-  numbered parts in one family of directories add a scope as the last field of
-  the record: dacc_work::rule!("r-no-numbered-parts", origin:
+  to forbid numbered part files (part_01.rs, part_7.rs) create
+  doc/rule/r-<name>.rs: dacc_work::rule!("r-no-numbered-parts", origin:
   crate::adr::adr_..., measure: dacc_rules::Measure::NoNumberedParts, known:
-  &[], scope: &["**", "!**/*_mutation_hardening_tests/**"]) and run cargo dacc
-  emit rules; the scope says every file except those under a directory whose
-  name ends in _mutation_hardening_tests, so
-  src/tx_overlay/engine/stats_mutation_hardening_tests/part_01.rs is legal and
-  src/query/part_02.rs is a violation (an include glob is required, which is why
-  ** comes first), while a part_a.rs in the same directory is still a violation
-  of r-no-part-files, because the exclusion stands only in the rule of numbered
-  parts; the dacc.rules line is r-no-numbered-parts, no-numbered-parts,
-  scope=**;!**/*_mutation_hardening_tests/** (tab-separated), and the same scope
-  can be written in the record of a project that had a shell guard with the
-  pattern part_[0-9]+.rs outside one directory family; the allowed directory is
-  where the rule applies and does not, so adding one more exclusion narrows the
-  rule and is the knob scope narrowed, which needs a Dacc-Loosen trailer, while
-  removing an exclusion is free; known debt of a file that already breaks the
-  rule is a Known entry with measure 1, and it cannot name a file under an
-  excluded directory; Rust API: add a NoNumberedParts arm (or a wildcard) to
-  every exhaustive match on dacc_rules::MeasureOf
+  &[]) and run cargo dacc emit rules; keep r-no-part-files beside it, because
+  NoPartFiles judges part_<letter>.rs only. To allow numbered parts in one
+  family of directories add scope as the last field: scope: &["**",
+  "!**/*_mutation_hardening_tests/**"] (an include glob is required, hence **);
+  the exclusion stands in this rule only. The measure takes the reach keys
+  members and scope. known is 1 per file and never names a file under an
+  excluded directory. Adding an exclusion narrows the rule (scope narrowed) and
+  needs a Dacc-Loosen trailer; removing one is free. Rust API: see
+  u-1-1-0-rules-api; see adr-2026-068
 - `a pattern of ForbiddenPattern, MarkerNear and PatternInventory takes
   alternatives separated by |, and the code sign | is written \|`: to forbid
-  several spellings with one rule write the alternatives in the pattern:
-  pattern: ".unwrap( | .expect(" or pattern: "angarabase::SysCatalog |
-  angarabase::TableDef | angarabase::ColumnDef" instead of one rule per
-  spelling; there are no groups, so a bare | always separates alternatives of
-  the whole pattern, brackets included (.unwrap( | .expect( is two alternatives,
-  each with its own open bracket), and angarabase::SysCatalog|TableDef is not a
-  group but two alternatives, the second without the path: write the path in
-  every alternative; a match is an occurrence of any alternative, in one
-  position the longest alternative wins (with production_only the longest one
-  that lies wholly outside test code, so a shorter alternative counts when the
-  longest touches a test item), the scan moves on by the length of the winner,
-  occurrences never overlap and the result does not depend on the order of the
-  alternatives (a b | b c on a b c is one occurrence, a b); known debt and
-  inventory pins count occurrences by this rule; the code sign | is written \|:
-  in a rule! record use a raw string, pattern: r"a \|\| b", or an ordinary
-  string with the backslash doubled, "a \\|\\| b" (a bare \| in an ordinary Rust
-  string is not an escape, the file does not parse, and the scan error says so
-  and shows both spellings), and in the generated dacc.rules the same text is a
-  \\|\\| b (a backslash in a projection value is doubled like any other);
-  whitespace between the backslash and the | does not matter, as between any two
-  tokens; a message shows the pattern in its canonical text, alternatives joined
-  by ' | ' and the code sign as \|, and parsing that text gives the same
-  pattern; refused with the reason named: an empty alternative (a || b, |x|, a
-  |, | a), the text of the refusal hints at \|; the same alternative twice (a |
-  a, a b | a b), because a repeated alternative is almost certainly a typo and
-  is not silently merged; a backslash followed by anything but | or at the end
-  of the pattern; the attribute of RequiredAttr takes no alternatives, a bare |
-  there is refused (\| is still the code sign); the registry scan checks the
-  pattern of a rule! record with the same parser, so a bad pattern stops the
-  registry build with the file and the parameter; the ratchet charges for two
-  things: a dropped alternative that no remaining alternative covers (for every
-  old alternative there must be a new alternative that is a contiguous part of
-  it, the existing test of a shorter pattern applied alternative by
-  alternative), and a variant of the new pattern that can take the position of a
-  variant of the old one: because the longest alternative wins and occurrences
-  do not overlap, a new variant that strictly contains an old one (unsafe { and
-  ; unsafe {, a and a a) or shares a proper end and start with it in either
-  direction (the last k tokens of one equal the first k tokens of the other,
-  with k shorter than both: a b and b c, a b and z a, a a b and a a) takes
-  occurrences from it, so the number of occurrences falls, an occurrence moves,
-  and for MarkerNear the window of the marker moves with it and a marker near
-  the other end of the longer occurrence now counts; every pair of a variant of
-  the new pattern and a variant of the old one is checked, except a pair whose
-  two variants are both in the old and in the new pattern, because those two
-  stood side by side before; both are the knob pattern changed, which therefore
-  also covers a variant that stays but loses a neighbour (c c | a c -> c | c c)
-  and a narrowing that overlaps the old pattern even when both patterns have a
-  single variant (a a b -> a a, a b a -> b a), and whose detail names the
-  uncovered old alternatives (`a | b` -> `a`; not caught by the new pattern:
-  `b`) and the pairs (`unsafe{` -> `unsafe{ | ;unsafe{`; alternative `;unsafe{`
-  can take the position of `unsafe{`); free are an added alternative that
-  neither contains an old one nor overlaps it (.unwrap( and .expect(, a new
-  module of a layering rule), a reordering, and an ordinary narrowing to a part
-  of the old pattern that shares no end with it (std::env::var -> env::var,
-  .unwrap() -> .unwrap(, unsafe { -> unsafe); the boundary of that rule is
-  established by a search, not derived: a deterministic generator builds 25,000
-  pairs of patterns of up to three alternatives of one to three words over the
-  words a b c and over a b, with eight texts per pair, and no pair that the
-  ratchet lets through has fewer occurrences in the new pattern than in the old
-  one or an old occurrence without a new occurrence inside it
-  (pattern_ratchet_property_tests.rs, which also checks that the search catches
-  the two earlier forms of the rule, coverage alone and added alternatives
-  alone); the same generator has since grown to cover the whole pattern
-  language, words, string atoms, gaps and test code, within the sizes it tries;
-  Rust API: nothing changes in signatures, the text of the pattern parameter is
-  the only thing that reads differently
+  several spellings with one rule write alternatives separated by | in the
+  pattern of ForbiddenPattern, MarkerNear or PatternInventory: pattern:
+  ".unwrap( | .expect(". There are no groups: a bare | always separates
+  alternatives of the whole pattern, so write the path in every alternative
+  (angarabase::A | angarabase::B). At one position the longest alternative wins,
+  matches never overlap, the order is free. The code sign | is written \| (a raw
+  string r"a \|\| b" in a rule! record, or "a \\|\\| b"). Refused: an empty
+  alternative, the same alternative twice, a backslash followed by anything but
+  |. The ratchet (Dacc-Loosen trailer) charges for a dropped alternative that no
+  remaining one covers and for a new alternative that contains an old one or
+  overlaps it at an end; any other added alternative, a reorder and an ordinary
+  narrowing are free; adr-2026-070
 - `a pattern of ForbiddenPattern, MarkerNear and PatternInventory takes a
   bounded gap ..N between two parts: from 0 to N tokens of any kind in one
   statement, N from 1 to 64`: to find a call and a later token in the same
@@ -1128,128 +725,32 @@ around the block is yours.
   the existing dacc.allow knobs, which already name a raised pin and a new
   pinned file, and the existing knobs of a pattern scope: a narrower scope (the
   knobs scope narrowed and scope changed), a pattern that catches less,
-  production_only turned on`: to pin the occurrences create
+  production_only turned on`: to pin the occurrences of a pattern create
   doc/rule/r-<name>.rs: dacc_work::rule!("r-unsafe-inventory", origin:
   crate::adr::adr_..., measure: dacc_rules::Measure::PatternInventory { pattern:
   "unsafe {", scope: &["src/**"], production_only: true, mode: "exact" }, known:
-  &[], inventory: &[("crates/x/src/ffi.rs", 3), ("crates/y/src/raw.rs", 1)]) and
-  run cargo dacc emit rules; inventory is written last, after origin, measure
-  and known in that order (the scan refuses another order before the compiler
-  does), and a record without it compiles as before; each pin is a path from the
-  workspace root and a positive count, a path is not repeated, a zero count is
-  refused because a file without a pin already expects zero; pattern, scope and
-  production_only are those of ForbiddenPattern (a lexical token pattern,
-  whitespace does not matter, a comment, literal, number or lifetime in it is
-  refused; path globs from the crate directory of each member with * ? ** and a
-  leading ! to exclude; test code as production_lines defines it); mode is the
-  text exact or ratchet-down, any other spelling (Exact, ratchet_down, an empty
-  text) is refused when the record is scanned and the error names the file and
-  the parameter mode; pick exact when every site must be a reviewed decision
-  (every unsafe block, the write paths of a mutation): the inventory must equal
-  the sites in both directions, so adding a site fails the build until the pin
-  is raised, which is a loosening, and removing a site fails the build until the
-  pin is lowered; pick ratchet-down when sites may only disappear (unwrap and
-  expect to be removed over time): fewer than pinned passes, more fails; the
-  honest price of ratchet-down is headroom: a file that lost sites allows a
-  return to the old count until its pin is lowered, so lower the pin when a
-  reduction is reached, which is free; cargo dacc emit rules never lowers a pin
-  by itself, because it reads the records and not the sources, so a decrease is
-  recorded by editing the inventory field and emitting again; a message names
-  the file, the rule, the pattern, the expected and the found count and the
-  lines (src/ffi.rs: r-unsafe-inventory: pattern `unsafe{`: the inventory
-  expects 3 occurrences, found 4 at lines 10, 40, 80, 120 — remove the new
-  occurrence or record it in the inventory; ratchet-down says allows at most
-  instead of expects; a shortfall in exact says lower the inventory entry to N,
-  remove the inventory entry, or that the file is not among the files the rule
-  scans); the pin is the count of a file, not the places: a site moved inside a
-  file does not change it, and the pattern is lexical, so renaming an import
-  bypasses it; pins are not known debt: they are not in debt_capacity and a
-  pinned site needs no discharge; a scope that matches no file the rule scans in
-  any member is refused by the gate step rules (rule-scope-empty), also with
-  pins; raising a pin, pinning a new file, relaxing exact to ratchet-down,
-  narrowing the scope (a removed include glob or an added exclusion is the knob
-  scope narrowed, a rewritten glob or a narrowing together with a widening is
-  the knob scope changed), changing the pattern to one that is not a contiguous
-  part of the old one, turning production_only on and removing the rule are
-  loosenings and need a Dacc-Loosen trailer (introducing a rule with its pins is
-  the same as introducing a rule with known debt), while lowering or removing a
-  pin, tightening ratchet-down to exact, widening the scope (add a glob and keep
-  the old ones), shortening the pattern and turning production_only off are
-  free; Rust API: add a PatternInventory arm (or a wildcard) to every exhaustive
-  match on dacc_rules::MeasureOf, add inventory: &[] to every struct literal
-  dacc_work::Rule { .. } and inventory: Vec::new() to every
-  dacc_scan::rules::ScannedRule { .. } (dacc_scan::rules::ScannedPin is the new
-  element), and note that dacc_rules::check_crate treats the dacc.allow entries
-  of a PatternInventory rule as pins and not as known debt
+  &[], inventory: &[("crates/x/src/ffi.rs", 3)]) and run cargo dacc emit rules.
+  inventory is written last, after origin, measure and known; a pin is a path
+  from the workspace root and a positive count; pins are not known debt (known
+  stays empty). Mode "exact" fails on more or fewer occurrences and on a file
+  without a pin; "ratchet-down" only on growth. Pattern, scope and
+  production_only are those of ForbiddenPattern. A raised or new pin, exact to
+  ratchet-down, narrowing the scope and a pattern that is not a part of the old
+  one need a Dacc-Loosen trailer. Rust API: u-1-1-0-rules-api; adr-2026-070
 - `a pattern of ForbiddenPattern, MarkerNear and PatternInventory takes a string
   in quotes as an atom that matches the value of a string literal: exact,
   "text"* by its start, i"text" without regard to ASCII case`: to match the
-  value of a string literal write the string in quotes inside the pattern of
-  ForbiddenPattern, MarkerNear or PatternInventory, as one element of a variant
-  beside identifiers and signs: "text" is the exact value, "text"* a value that
-  starts with the text (the star right after the closing quote), i"text" ignores
-  the case of ASCII letters (the i right before the opening quote), i"text"*
-  both; r"text" and r#"text"# are the same atom with the same value; a space
-  changes the meaning, "a" * is an atom and the code sign *, i "a" an identifier
-  i and an atom; | inside an atom is part of the value, "a|b" is one atom and
-  "a" | "b" two alternatives; the value is the expanded one, as the compiler
-  sees it (\n \r \t \\ \0 \" \' \xNN up to 7F, \u{...}, and the line
-  continuation: a backslash and a line end skip the blanks after it), on both
-  sides, so "a\tb" equals a file string with a real tab and r"a\tb" does not,
-  and a file string with a wrong escape matches nothing and does not stop the
-  scan of the file; case is folded for ASCII letters only, so i"é" does not
-  match "É"; byte strings and C strings (b"a", br"a", c"a"), characters, numbers
-  and lifetimes have no value in the file and are still refused in a pattern, a
-  literal outside an atom still matches nothing (foo ( ) does not find foo("x"),
-  foo ( "x" ) does); refused with the reason named: another identifier right
-  before a quote (x"a", ir"a": only i may stand there, a raw atom takes the star
-  suffix and nothing else), a wrong escape in an atom, the empty prefix ""* (it
-  catches every string) and i"" and i""* (no different from ""; the exact "" is
-  allowed), and a repeated alternative written two ways ("a" | r"a"); a comment
-  in a pattern is now found by the lexer and not by the substring // or /*, so
-  "http://x" is an atom and a // b is still refused; an attribute of
-  RequiredAttr takes no atoms, a string there is refused with the old text; in a
-  rule! record write the quotes in a raw string, pattern: r#"( "ANGARABASE_"* |
-  , "ANGARABASE_"*"#, which finds a call argument that is a literal starting
-  with ANGARABASE_ (or an ordinary string, "( \"ANGARABASE_\"* | ,
-  \"ANGARABASE_\"*") (an inner quote that is not escaped ends the Rust string,
-  the record does not parse, and the scan error says so and shows both
-  spellings), the generated dacc.rules carries the same pattern as it is with a
-  backslash doubled and a comma, a semicolon, a tab and a line end escaped like
-  any value (pattern=( "ANGARABASE_"* | \, "ANGARABASE_"*); a message shows an
-  atom in its canonical text with the escapes (\" \\ \n \r \t \0 \u{..}) and a
-  space between an identifier and an atom and between an atom and the sign *,
-  and parsing that text gives the same pattern; the ratchet compares atoms by
-  what they catch: a new atom is not looser than the old one when every literal
-  the old one catches is caught by the new one, that is a prefix in place of the
-  exact value of which it is the start, and a case-insensitive atom in place of
-  a case-sensitive one (the values equal for ASCII, or the start under the
-  fold), while an old i needs a new i and the exact value in place of a prefix
-  is never free, every other change is the knob pattern changed and its detail
-  names the old and the new pattern; two different atoms can catch one literal
-  ("a"* and "ab", i"A" and "a"), so the check of an added alternative that
-  contains an old one or overlaps it with its end and start asks whether the two
-  atoms can match one literal and not whether they are equal; the boundary of
-  the ratchet is established by a search, not derived: the deterministic
-  generator that checked the alternatives now also builds the atoms "x", "xy",
-  "x"*, i"X", i"X"* and the texts of the literals "x", "xy", "X", "y", and no
-  pair that the ratchet lets through loses an occurrence or moves one, and the
-  search catches an ordinary equality check of atoms and a coverage by
-  coincidence; production_only is no longer outside the search: the same pairs
-  are also tried on texts with a test item in the middle (#[cfg(test)] use ...
-  ;) over words that include ; and # and over atoms, so that an alternative lies
-  across the border of test code, is not counted and a shorter one wins, and
-  there too no pair without a knob loses or moves an occurrence, while the
-  choice of the occurrence next to test code is checked against the stated rule
-  by an independent reference; the boundary of the atom: it compares with the
-  whole value of a literal or with its start, and there is no search inside a
-  string and no form "contains", so pg_catalog. in the middle of an SQL string
-  is not found by "pg_catalog."* (a string that starts with it is), the check of
-  pg_catalog. inside a string in the pg_leak_deny gate stays a script, and a key
-  assembled by format!("ANGARABASE_{}", n) is the literal "ANGARABASE_{}", not
-  the key; there is nothing to migrate, a pattern with a string was refused
-  before; Rust API: nothing changes in signatures, the text of the pattern
-  parameter is the only thing that reads differently
+  value of a string literal write the string in quotes as one element of a
+  pattern of ForbiddenPattern, MarkerNear or PatternInventory: "text" is the
+  exact value, "text"* a value that starts with the text (the star right after
+  the closing quote), i"text" ignores ASCII case, i"text"* both; r"text" is the
+  same atom. A space changes the meaning ("a" * is an atom and the sign *). The
+  value is the expanded one, as the compiler sees it. In a rule! record write
+  the quotes in a raw string: pattern: r#"( "ANGARABASE_"* | , "ANGARABASE_"*"#
+  finds a call argument that starts with ANGARABASE_. There is no search inside
+  a string and no form "contains". Refused with the reason named: byte and C
+  strings, characters and numbers, another identifier before a quote, a wrong
+  escape, the empty prefix ""* , i"" and a repeated alternative. adr-2026-070
 - `a new command, cargo dacc init [--doc <directory>] [--dry-run] [--format
   json] (decision 75), starts DACC in a git tree: a registry crate on the facade
   dacc as a workspace member, dacc.toml, AGENTS.md, drafts of the first records,
@@ -1267,15 +768,15 @@ around the block is yours.
 - `the form of the records is frozen from 1.1: the required fields of a record
   macro stay the same within 1.x, a new field arrives as an optional one in a
   section after a semicolon, and the frozen sample examples/frozen-registry,
-  built in every gate run, holds records of every kind in this form`: nothing to
-  change in your records: they build as before. Rust code outside the registry
-  needs two edits: a match on an enum of a record gets a `_` arm (Level,
-  Identity, Discharge, InquiryOutcome, DebtDischarge, RulesEntry, IntakeKind,
-  IntakeOutcome, KnowledgeRef, Breaking, InvariantStatus, Enforced, Reviewer,
-  Reviewed, FindingState, BlastRadius, dacc_rules::Measure; WorkOrigin and
-  DocStatus stay exhaustive), and a record built by a struct literal instead of
-  its macro gets `optional: <Name>Optional::NONE` (Thrust, Slice, WorkItem,
-  Obligation, Limitation, Upgrade, Conformance, AdmissionProfile, Component,
+  built in every gate run, holds records of every kind in this form`: only Rust
+  code outside the registry needs edits, your records build as before: a match
+  on an enum of a record gets a `_` arm (Level, Identity, Discharge,
+  InquiryOutcome, DebtDischarge, RulesEntry, IntakeKind, IntakeOutcome,
+  KnowledgeRef, Breaking, InvariantStatus, Enforced, Reviewer, Reviewed,
+  FindingState, BlastRadius, dacc_rules::Measure; WorkOrigin and DocStatus stay
+  exhaustive), and a record built by a struct literal instead of its macro gets
+  `optional: <Name>Optional::NONE` (Thrust, Slice, WorkItem, Obligation,
+  Limitation, Upgrade, Conformance, AdmissionProfile, Component,
   ArchitectureDecision, DomainSpecification, Invariant, Review)
 - `a registry can depend on the facade dacc alone and include everything the
   scan generates with one line, while the old form with the layer crates and the
@@ -1315,42 +816,13 @@ around the block is yours.
   "#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]" },
   known: &[dacc_work::Known { path: "crates/x/src/lib.rs", measure: 1,
   discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_deny_unwrap_x) }])
-  and run cargo dacc emit rules; where the compiler or clippy has a lint DACC
-  does not reimplement the check, it requires the lint to be switched on and the
-  compiler judges; attr is one whole inner attribute written #![...] (an outer
-  #[...], a part of an attribute, two attributes in a row, a comment, a literal
-  such as a string in cfg(feature = ...) and a lifetime are refused when the
-  record is scanned, and the error names the file and the parameter attr), and
-  write one record per attribute: the requirements add up, there is no way to
-  accept one of several spellings; the match is token for token on the lexer
-  tokens of the root file, so spaces, line breaks and comments inside the
-  attribute do not matter and a comment or a string that contains the attribute
-  does not count; only an attribute at the top level of the root file counts, an
-  inner attribute of a nested module, a function, a macro body or a macro call
-  belongs to something else, and so does an attribute of any other file of the
-  crate, tests included; there is no subsumption in either direction, by
-  decision: #![deny(clippy::unwrap_used)] does not satisfy
-  #![cfg_attr(not(test), deny(clippy::unwrap_used))] and the other way round,
-  forbid is not deny, another order of the lints, a trailing comma and a longer
-  or shorter list of lints are other attributes, because deciding it would need
-  cfg predicates and the lattice of lint levels and an allow on a module
-  overrides any attribute of the root anyway; a root that spells the attribute
-  differently is fixed or recorded as known debt; known is 1 per root file with
-  a path from the workspace root (crates/x/src/lib.rs, or doc/lib.rs for a root
-  outside src), more or fewer is an error that the message names (lower or
-  remove the entry); a message names the file, the rule and the attribute in
-  canonical form without spaces (src/lib.rs: r-unwrap-deny: required inner
-  attribute
-  `#![cfg_attr(not(test),deny(clippy::unwrap_used,clippy::expect_used))]` is
-  missing from the crate root); the rule sees the attributes of the root file
-  only, not the lint levels of [lints] in the manifest, RUSTFLAGS or attributes
-  on modules; changing attr to other tokens, removing the rule and adding a
-  known entry are loosenings and need a Dacc-Loosen trailer, while adding a
-  RequiredAttr rule and removing a known entry are free; Rust API: add a
-  RequiredAttr arm (or a wildcard) to every exhaustive match on
-  dacc_rules::MeasureOf; code that calls dacc_rules::check_crate with a root
-  file that does not exist now gets an error for each RequiredAttr rule, and one
-  that sums Verdict::scope_files finds no entry for a RequiredAttr rule
+  and run cargo dacc emit rules. attr is one whole inner attribute #![...];
+  write one record per attribute. The match is token for token on the top level
+  of the root file (spaces, line breaks and comments do not matter); there is no
+  subsumption: deny is not forbid, another order of lints is another attribute.
+  known is 1 per root file (a path from the workspace root). Changing attr,
+  removing the rule and adding a known entry need a Dacc-Loosen trailer. Rust
+  API: see u-1-1-0-rules-api; see adr-2026-068
 - `a new command, cargo dacc review snapshot <w-slug> [--format json], pins the
   working tree for the reviewer: it builds the tree of the working tree (tracked
   changes and deletions, plus untracked files, respecting .gitignore) in a
@@ -1370,20 +842,18 @@ around the block is yours.
   section review snapshots (the JSON key review_snapshots in the answer and in
   more) that lists the works whose snapshot is pending and counts them in the
   items of the verdict; AGENTS.md gains a line naming the command`: nothing to
-  change in a project that does not use the command; to bind a review to the
+  do in a project that does not use the command. To bind a review to the
   unlanded work of an author, the author runs cargo dacc review snapshot
-  <w-slug> instead of git add -A && git stash create && git reset -q, the
-  reviewer reads git show <sha> and commits a review! with reviewed:
-  Reviewed::Commit(CommitSha::new("<sha>")) in a commit before the landing one,
-  and the landing compares trees as before; the ref is shared by the linked
-  worktrees of a repository (it lives in the common git directory), and a
-  snapshot of a work that finished some other way, for example by a journal
-  import, is not removed by the tool and is not listed by status: delete it with
-  git update-ref -d refs/dacc/reviewed/<w-slug>; a script that reads dacc-status
-  adds the key review_snapshots (the other keys are unchanged), and AGENTS.md is
-  stale until cargo dacc emit all writes the new line (cargo dacc commit and
-  work done regenerate it themselves, and until then the gate step directives
-  and cargo dacc status name the file as stale with that fix)
+  <w-slug> [--format json] instead of git add -A && git stash create && git
+  reset -q: it commits the working tree on top of HEAD without touching the
+  index and keeps the commit under refs/dacc/reviewed/<w-slug>, which garbage
+  collection does not remove; the reviewer reads git show <sha> and commits a
+  review! with reviewed: Reviewed::Commit(CommitSha::new("<sha>")) before the
+  landing commit. The ref is shared by the linked worktrees; work land, work
+  done and work drop delete it, but a work finished otherwise (a journal import)
+  leaves it: git update-ref -d refs/dacc/reviewed/<w-slug>. A script that reads
+  dacc-status adds the key review_snapshots; cargo dacc emit all refreshes
+  AGENTS.md
 - `a rule gains a reach and the file measures gain a size in bytes:
   dacc_work::Rule has two new fields members and scope, dacc_rules::Rule has the
   same two fields (it is now #[non_exhaustive]: build it with Rule::new(id,
@@ -1417,73 +887,18 @@ around the block is yours.
   members and scope together in rule-scope-empty, and
   dacc_rules::Verdict::scope_files now holds every rule that has a scope or
   members, with 0 in a member where the rule does not apply`: to limit a rule to
-  one crate add members as the last field of the record:
+  some crates add members as the last field of the record:
   dacc_work::rule!("r-no-pg", origin: crate::adr::adr_..., measure:
   dacc_rules::Measure::ForbiddenPattern { pattern: "PgPool", scope: &["src/**"],
   production_only: true }, known: &[], members: &["angara-core"]) and run cargo
-  dacc emit rules; the names are package names of the workspace snapshot (cargo
-  dacc emit workspace), a name that is not there stops the registry build with
-  the file and the member, and the rule applies only in the crates it names; an
-  empty list is refused, leave the field out to mean every member; to give a
-  measure without a scope a different reach write scope after members: measure:
-  dacc_rules::Measure::FileLines { limit: 800, test_limit: 800 }, known: &[],
-  scope: &["src/query/**"]; the scope is path globs relative to the crate
-  directory of each member with the same language as the scope of
-  ForbiddenPattern (* stays inside a segment, ? is one character, a ** segment
-  is zero or more segments, a leading ! excludes, at least one include glob is
-  required), so every file except a directory is written ["**",
-  "!src/query/**"]; the optional fields of a record are written in the order
-  origin, measure, known, inventory, members, scope and the optional ones may be
-  left out (the scan refuses another order before the compiler does, and a
-  record in any other order of the three required fields without optional ones
-  compiles as before); scope is refused on a measure that has a scope of its own
-  (ForbiddenPattern, MarkerNear, PatternInventory: write it in the measure) and
-  on PubModCount and RequiredAttr, which judge only the crate root and take
-  members alone; every rule judges independently, so a file that lies under two
-  rules must satisfy both and the limit of one never softens the other, which is
-  why a directory with a higher limit is two rules with disjoint scopes: r-size
-  with ["**", "!src/query/**"] at 500 and r-size-query with ["src/query/**"] at
-  800, and known debt lies on the pair of a rule and a file, so an allow entry
-  for a file outside the scope of its rule, or in a member where the rule does
-  not apply, is refused like an entry for a file the rule does not scan; the
-  size in bytes is a separate measure and not a parameter of FileLines because a
-  file has one measure per rule and a debt in lines and in bytes are different
-  numbers: dacc_rules::Measure::FileBytes { limit: 40_000 } counts the whole
-  file as it lies on disk, with comments, test code and test files, and counts
-  bytes and not characters (a Cyrillic letter is two); the test files of a crate
-  get another limit through the scope of a second rule; the known debt of a
-  FileBytes rule is the size of the file in bytes under the same two-way
-  ratchet, which is brittle (any edit of a file in debt changes the number, so
-  lower the entry to the size the message names or pay the debt off); the
-  dacc.rules line is r-core-bytes, file-bytes,
-  limit=40000,members=angara-core,scope=**;!src/generated/** (tab-separated),
-  the keys members and scope come after the parameters of the measure, an empty
-  value is refused, and a measure that is not judged per crate takes neither
-  key; a rule whose members and scope together match no file in any member is
-  refused by the gate step rules (rule-scope-empty) also when it names members
-  only, the refusal names the members and the scope, and the build of one crate
-  does not judge it because a rule legitimately selects nothing in a crate it
-  does not name; a check that does not know the member name fails closed:
-  check_member(None, ...) and check_crate report a rule limited to members with
-  the message that the name of this crate is unknown, and check_crate! reports
-  that it cannot read CARGO_PKG_NAME; a reach is where the rule applies, so
-  narrowing it is the loosening: removing a member or going from every member to
-  a list is the knob members narrowed, a removed include glob or an added
-  exclusion or going from every file to a scope is the knob scope narrowed, a
-  rewritten glob is the knob scope changed, and raising the limit of FileBytes
-  is limit raised, and each needs a Dacc-Loosen trailer, while widening the
-  reach (adding a member or a glob and keeping the old ones, removing an
-  exclusion, emptying members or scope to mean all) and lowering a limit are
-  free; narrowing the general rule to give a directory its own limit in a second
-  rule is therefore a loosening and needs the trailer; Rust API: build
-  dacc_rules::Rule with Rule::new(id, measure) (the fields members and scope are
-  public and Rule::validate checks the reach like the projection does), add
-  members: &[] and scope: &[] to every struct literal dacc_work::Rule { .. },
-  add members: Vec::new() and scope: Vec::new() to every
-  dacc_scan::rules::ScannedRule { .. }, add a FileBytes arm (or a wildcard) to
-  every exhaustive match on dacc_rules::MeasureOf, and use
-  dacc_rules::Rule::loosened_by (measure, members and scope together) instead of
-  MeasureBuf::loosened_by where the reach matters
+  dacc emit rules; a name that is not a package of doc/workspace.tsv stops the
+  registry build, an empty list is refused. A measure without a scope of its own
+  (FileLines, FileBytes, NoModRs, NoPartFiles, TestLocality) takes scope after
+  members: scope: &["**", "!src/query/**"] (path globs, one include at least).
+  Order of the optional fields: origin, measure, known, inventory, members,
+  scope. New measure FileBytes { limit } counts the bytes of the file; known
+  debt is its size. Narrowing members or scope and raising a FileBytes limit
+  need a Dacc-Loosen trailer. Rust API: u-1-1-0-rules-api
 - `a rule gains test paths, the patterns of the files it counts as tests besides
   the built-in ones: dacc_work::Rule and dacc_rules::Rule have a new field tests
   (dacc_rules::Rule is built with Rule::new(id, measure) and the new builder
@@ -1516,49 +931,36 @@ around the block is yours.
   removal together with an addition; one knob), because more test files mean
   less production code judged and so a looser rule, the compare is the one of
   the scopes (glob::scope_change) read from the other side, and removing a glob
-  or emptying the field is free`: if the files of your project that hold tests
-  are named differently from tests.rs and *_tests.rs or live outside a tests
-  directory (tests_*.rs, test_*.rs, directories *_tests/ as in AngaraBase:
-  crates/engine-mvcc/src/tx_overlay/engine/stats_mutation_hardening_tests/part_01.rs),
-  FileLines judges them by the production limit and production_only measures
-  scan them; tell the rule which files are tests by adding tests as the last
-  field of the record: dacc_work::rule!("r-file-size", origin:
-  crate::adr::adr_..., measure: dacc_rules::Measure::FileLines { limit: 500,
-  test_limit: 1000 }, known: &[], tests: &["**/tests_*.rs", "**/test_*.rs",
-  "**/*_tests/**"]) and run cargo dacc emit rules; the globs are paths relative
-  to the crate directory of each member (* stays inside a segment, ? is one
-  character, a ** segment is zero or more segments, no ! and no character from
-  the reserved set), the built-in classification stays, and the dacc.rules line
-  is r-file-size, file-lines,
-  limit=500,test_limit=1000,tests=**/tests_*.rs;**/test_*.rs;**/*_tests/**
-  (tab-separated), the key tests coming after the parameters of the measure,
-  members and scope; the optional fields of a record are written in the order
-  origin, measure, known, inventory, members, scope, tests and the optional ones
-  may be left out (the scan refuses another order before the compiler does); an
-  empty list is refused, leave the field out to add no test paths; the field
-  belongs to the rule and each rule classifies on its own, so to give one
-  directory another notion of tests write a second rule; FileLines judges a file
-  the rule counts as a test by test_limit and TestLocality lets it hold an
-  inline test module, ForbiddenPattern, MarkerNear and PatternInventory with
-  production_only=true skip it, and these measures are the only ones that take
-  the field: FileBytes, NoModRs, NoPartFiles, NoNumberedParts, PubModCount,
-  RequiredAttr, the graph measures and a pattern measure with
-  production_only=false refuse it (set production_only=true or leave tests out);
-  a file that the globs turned into a test file leaves the files a
-  production_only rule scans, so a dacc.allow entry for it is refused as an
-  entry for a file the rule does not scan (remove the entry), and a rule whose
-  scope and globs together leave no file to scan is refused by the gate step
-  rules (rule-scope-empty); more test files mean less production code judged, so
-  adding a glob (or going from no field to a list) is the loosening: the knob
-  tests widened, one per added glob, and a rewritten glob is the knob tests
-  changed, and each needs a Dacc-Loosen trailer, while removing a glob or the
-  whole field is free; Rust API: build dacc_rules::Rule with Rule::new(id,
-  measure) and with_tests (the field tests is public and Rule::validate checks
-  it like the projection does), add tests: &[] to every struct literal
-  dacc_work::Rule { .. }, add tests: Vec::new() to every
-  dacc_scan::rules::ScannedRule { .. }, and call dacc_rules::Rule::loosened_by
-  (measure, members, scope and tests together) where the reach or the test paths
-  matter
+  or emptying the field is free`: if your test files are named other than
+  tests.rs and *_tests.rs or live outside a tests directory (tests_*.rs,
+  test_*.rs, *_tests/), FileLines judges them by the production limit and
+  production_only measures scan them; name them with tests as the last field:
+  dacc_work::rule!("r-file-size", origin: crate::adr::adr_..., measure:
+  dacc_rules::Measure::FileLines { limit: 500, test_limit: 1000 }, known: &[],
+  tests: &["**/tests_*.rs", "**/test_*.rs", "**/*_tests/**"]) and run cargo dacc
+  emit rules. Globs are relative to each member's crate directory, include only;
+  the built-in ones stay. Order of the optional fields: origin, measure, known,
+  inventory, members, scope, tests; Only FileLines, TestLocality and the pattern
+  measures with production_only: true take the field. Adding or rewriting a glob
+  needs a Dacc-Loosen trailer. Rust API: u-1-1-0-rules-api
+- `the Rust API of the rules changed: dacc_rules::Measure has new variants and
+  is the registry form of the generic MeasureOf, dacc_rules::Rule and Verdict
+  are #[non_exhaustive] and Rule::measure is a MeasureBuf, check_crate refuses a
+  rule limited to members (check_member takes the member name), dacc_work::Rule
+  and dacc_scan::rules::ScannedRule have new fields, and dacc_scan::ScanError
+  has the variant StaleSnapshot`: only Rust code that uses dacc_rules,
+  dacc_work::Rule or dacc_scan::rules directly needs these edits; records need
+  none. (1) A match on dacc_rules::Measure, MeasureOf or Ty needs `_`. (2)
+  dacc_rules::Rule and Verdict are #[non_exhaustive]: build a Rule with
+  Rule::new(id, measure) and with_members, with_scope, with_tests; read a
+  Verdict by field or `..`. Rule::measure is a MeasureBuf: replace
+  Measure::parse(kind, params) by MeasureBuf::parse, turn a registry measure
+  into one with measure.to_buf()?, and Rule::loosened_by replaces
+  MeasureBuf::loosened_by. (3) check_crate refuses a rule with members: call
+  check_member(member, crate_dir, root_file, rules, allow). (4) Add members:
+  &[], scope: &[], tests: &[], inventory: &[] to every dacc_work::Rule literal
+  and the same with Vec::new() to every dacc_scan::rules::ScannedRule literal.
+  (5) A match on dacc_scan::ScanError needs `_` or StaleSnapshot
 - `a new command, cargo dacc rules [--format json], judges the shape rules of
   every workspace member for a CI, without the nineteen steps of the gate (fmt,
   clippy, the tests of the product) and without a build: it runs the same
@@ -1590,26 +992,19 @@ around the block is yours.
   carries a note line saying so and graph_rules counts the rules of that kind,
   so that a CI does not take the graph for checked; the command is read-only
   (cost class registry), and its line in help --format json has the answer
-  outcome; AGENTS.md gains a line naming the command`: nothing to change in a
-  project that does not use the command; a CI that wants the rules without the
-  whole gate calls cargo dacc rules and reads the exit code (0 holds, 1 refused,
-  2 usage or version drift) instead of a script around cargo dacc status
-  --format json, which cuts the list of violations after two lines per member
-  ("and N more") and exits with 0 by design, because status only informs; the
-  script is deleted, nothing replaces its parsing: the text of the command is
-  the full list, and with --format json the same list is in
-  data.rules.members[].lines of the last line; a script that wants the number
-  reads data.rules.violations, one that wants the reason of a refusal reads code
-  and reason of the outcome; the command runs no compile, so the rules of the
-  graph measures stay with the build of the registry crate (cargo build, the
-  gate step tests): a CI that must also hold the graph rules keeps a build of
-  the registry in its pipeline, and the key graph_rules of the answer tells
-  whether the projection declares any; the projections and the workspace
-  snapshot must be fresh (cargo dacc emit workspace, cargo dacc emit rules), as
-  in the gate, and the command says so with the same codes when they are not;
-  AGENTS.md is stale until cargo dacc emit all writes the new line (cargo dacc
-  commit and work done regenerate it themselves, and until then the gate step
-  directives and cargo dacc status name the file as stale with that fix)
+  outcome; AGENTS.md gains a line naming the command`: nothing to do in a
+  project that does not use the command. A CI that wants the rules without the
+  whole gate calls cargo dacc rules [--format json] and reads the exit code (0
+  holds, 1 refused, 2 bad usage or tool-version-drift) instead of a script
+  around cargo dacc status --format json, which cuts the list after two lines
+  per member and exits 0 by design; that script can go. The text is the full
+  list by member with the verdict RULES OK (N members checked) or RULES REFUSED;
+  with --format json read data.rules (violations, members[].lines, graph_rules).
+  It runs no compile, so the graph measures (BannedEdges, LintsInherited,
+  Acyclic, BuildScripts) stay with the build of the registry crate: a CI that
+  must hold them keeps that build. doc/workspace.tsv and dacc.rules must be
+  fresh (cargo dacc emit workspace, emit rules) or it refuses with the gate's
+  codes; cargo dacc emit all refreshes AGENTS.md
 - `a new command, cargo dacc run <test|clippy|check|build|doc> [cargo args]
   [--format json] (decision 73), starts cargo in one call: without a shell, as
   separate words, with --message-format=json inserted right after the verb —
@@ -1661,50 +1056,32 @@ around the block is yours.
   stop at the first --, since what follows is not a flag of any command; the
   invariant i-run-closed-verbs holds the closed list and the full log by anchors
   and a test; AGENTS.md gains a line naming the command instead of cargo run
-  through filters`: nothing to change in a project that does not use the runner;
-  an agent that ran cargo test, clippy or check through tail and grep calls
-  cargo dacc run <verb> [cargo args] instead and reads the digest and the log
-  path it prints; the full log stays in <target dir>/dacc-run/ and can be
-  re-read instead of a second run; a caller that wants the machine form passes
-  --format json and reads data.digest of the last line, and a caller that wants
-  only the verdict reads the exit code; the boundary is named, not hidden:
-  permission granted by the prefix cargo dacc run is no stronger than permission
-  for cargo test — a run executes the code of the tree, which the agent may be
-  editing, and the closed list of verbs and the refused arguments do not change
-  that; a custom command table of the project is a separate decision, because it
-  widens rights; inside the DACC tree itself the cargo alias builds the tool
-  before it runs, so a compile error in dacc-cli or its dependencies is answered
-  by that build — raw rustc output, code 101, no log and no digest — while a
-  project with the tool installed has no such boundary; a program that passed
-  --format json after -- to a test binary through the first -- and relied on the
-  tool printing an outcome no longer gets it, since the flags of a command end
-  at the first --
+  through filters`: nothing to do in a project that does not use the runner. An
+  agent that ran cargo test, clippy or check through tail and grep calls cargo
+  dacc run <test|clippy|check|build|doc|nextest> [cargo args] [--format json]
+  instead: cargo starts without a shell with --message-format=json, the full log
+  stays in <target dir>/dacc-run/ (twenty logs), the first line log: <path> is
+  printed before cargo starts, and the answer is the digest and the log path;
+  the exit code is cargo's (0, 1 for a failure or a signal, 2 for a refusal).
+  --config, -Z, --message-format, --fix and --open are refused before the first
+  -- (run-arg-refused), another verb with run-verb-refused. A run is no proof
+  for a landing and does not replace the gate. The flags of every command now
+  end at the first --: a program that passed --format json after -- to a test
+  binary no longer gets the outcome. See adr-2026-073
 - `the gate refuses a rule whose scope pattern, exclusion or test path selects
-  no file in any member, and names the pattern`: a rule with several scope
-  patterns used to pass while one of them selected nothing, as long as another
-  selected something, so a renamed directory or a vanished pinned file silently
-  narrowed the check; now each include pattern of the scope (the scope of the
-  measure or of the rule), each exclusion (!pattern) and each test path (tests)
-  must select at least one file, summed over the members, or the step rules
-  refuses with rule-scope-empty and names the pattern and the rule: an include
-  pattern counts the files the rule really scans (production_only drops test
-  files, an exclusion removes files), an exclusion counts the files the include
-  patterns of the scope select and it removes (other exclusions do not count, so
-  an exclusion nested in a wider one stays live), a test path counts the files
-  it names, whether or not the scope reaches them; a pattern written twice is
-  named once; correct the pattern or remove it, and note the price: removing a
-  dead exclusion or a dead test path makes the rule stricter and costs nothing,
-  but removing or rewriting a dead include pattern narrows or changes the scope
-  although no scanned file changes, so that commit needs a Dacc-Loosen trailer
-  (scope narrowed, scope changed); a scope that is dead as a whole is still one
-  line, not one line per pattern; a project whose rules carry a dead pattern
-  fails the gate after this upgrade, run cargo dacc rules to see them all;
-  dacc_rules::Verdict, the result of check_crate and check_member, gains the
-  field pattern_files (rule, then pattern as scope:<glob>, scope:!<glob> or
-  tests:<glob>, then files) and becomes #[non_exhaustive], as Rule did in this
-  release: only the two functions build a Verdict, and code outside the crate
-  reads its fields, so a struct literal or a pattern without .. no longer
-  compiles, and the next field will not break anyone again
+  no file in any member, and names the pattern`: nothing to do for a project
+  that has not adopted the scope of a rule (the measures ForbiddenPattern,
+  MarkerNear and PatternInventory, and the fields scope, members and tests of
+  1.1): the gate step rules now refuses with rule-scope-empty, naming the rule
+  and the pattern, a rule in which any include pattern of the scope, any
+  exclusion (!pattern) or any test path selects no file in any member, where one
+  live pattern used to hide the dead ones. Correct the pattern or remove it; run
+  cargo dacc rules to see them all. An include pattern counts the files the rule
+  really scans, an exclusion the files of the include patterns it removes, a
+  test path the files it names. Removing a dead exclusion or test path makes the
+  rule stricter and is free; removing or rewriting a dead include pattern needs
+  a Dacc-Loosen trailer (scope narrowed, scope changed). Rust API: see
+  u-1-1-0-rules-api
 - `doc/workspace.tsv names the kind of every dependency: the deps= field lists
   the dependencies on members of the same workspace as <name>:<kind>, kind is
   normal, build or dev (for example deps=dacc-core:normal,dacc-journal:dev); a
@@ -1712,12 +1089,34 @@ around the block is yours.
   ordered by name and then normal, build, dev; external crates are not in the
   snapshot; the header of the file describes the format; the snapshot of 1.0.0
   (names without kinds, a one-line header) is stale`: run cargo dacc emit
-  workspace and commit doc/workspace.tsv (cargo dacc commit regenerates the file
-  itself); until then the gate step workspace and cargo dacc status report the
-  old snapshot as stale with this fix, and the scan still reads the old form, so
-  the registry builds before the regeneration; a script of the project that
-  reads deps= splits an entry at the colon: the name before it, the kind after
-  it; nothing else in the project changes
+  workspace and commit doc/workspace.tsv (cargo dacc commit regenerates it
+  itself). The snapshot of 1.0.0 (names without kinds, a one-line header) is
+  stale: until it is regenerated the build of the registry crate is refused with
+  ScanError::StaleSnapshot, and the gate step workspace and cargo dacc status
+  report it stale with this fix. In the new snapshot deps= lists the
+  dependencies on members of the same workspace as <name>:<kind>, kind normal,
+  build or dev (deps=dacc-core:normal,dacc-journal:dev), one entry per kind,
+  ordered by name, then normal, build, dev; external crates are not in it. A
+  script of the project that reads deps= splits an entry at the colon. Nothing
+  else in the project changes
+- `an upgrade! record says whether the project must act: the optional field
+  action (UpgradeAction::Required, UpgradeAction::None, or Unmarked for a record
+  of the old form) is written in the section after a semicolon, and cargo dacc
+  upgrade shows the required records first with their how text and the others
+  one line each, within the ceiling of the reading commands; the how text of a
+  record of DACC itself is at most 900 bytes`: nothing to change in your
+  records: a record without the section builds as before and reads as Unmarked,
+  which cargo dacc upgrade shows as required. To say that a record of yours
+  needs no action add a section after the semicolon: how: ...; action:
+  UpgradeAction::None (use dacc_work::UpgradeAction, or dacc::UpgradeAction
+  through the facade; Required is the other value, Unmarked the default). cargo
+  dacc upgrade [<from>] <to> [--full] [--format json] now prints the required
+  records first with their how (for all of them, or for none when they do not
+  fit 8 KB: then one line each and the way to the how, cargo dacc show <id> or
+  --full), then the others one line each with the cut named (shown X of Y); in
+  JSON every record has the field action and how_shown says whether the how is
+  there; cargo dacc ls upgrade --status required lists them. The enum is
+  #[non_exhaustive]; see adr-2026-076
 - `the Upgrade notes of CHANGELOG.md are generated from the upgrade! records:
   cargo dacc emit changelog [--check] writes the lines between the markers <!--
   dacc:upgrade-notes <version> --> and <!-- /dacc:upgrade-notes --> (each alone
@@ -1726,41 +1125,19 @@ around the block is yours.
   a two-space continuation indent; cargo dacc commit and work done regenerate
   the file and include it, the gate gains the step changelog (19 steps, and help
   --format json lists them in a new order), cargo dacc status lists a stale
-  file, and the codes changelog-stale and changelog-block are new`: to have the
-  notes of a release generated, put the line `<!-- dacc:upgrade-notes 1.2.0 -->`
-  under the paragraph that introduces the list and the line `<!--
-  /dacc:upgrade-notes -->` after it (the version is the to of the records), run
-  cargo dacc emit changelog and commit CHANGELOG.md: the generator rewrites only
-  the lines between the two markers, so the heading, the date and the prose of
-  the release stay yours; wrapping is fixed (words are joined by one space, a
-  line has at most 80 characters, a word longer than that stays whole), so a
-  list that was wrapped by hand differs once and then stays equal; a release you
-  have not marked needs no work, and releases older than the oldest marked block
-  are hand-written history that is never judged, so you do not convert it; a
-  release newer than the oldest marked block must have its block before its
-  records are committed: the gate step changelog refuses a record whose to has
-  no marked block as changelog-block, naming the version, and its fix is to add
-  the section of that release with both marker lines and run cargo dacc emit
-  changelog (the generator never creates a section, the heading and the date are
-  prose); a stale block is refused as changelog-stale with the fix cargo dacc
-  emit changelog, and cargo dacc commit and work done run it for you and print
-  regenerated: CHANGELOG.md (--no-regen keeps the refusal); markers that cannot
-  be read (a block never closed, a closing line with no opening one, a block
-  inside a block, two blocks for one version, a marker with no version) are
-  refused as changelog-block with the line number; a project without a
-  CHANGELOG.md or without any marker is not judged and the gate lists the step
-  as not run; removing a marked block (deleting its markers, changing a marker
-  so that it is no longer one, renaming its version, deleting the file) is a
-  loosening named changelog block removed (<version>), because a block that is
-  gone narrows what the step judges: the commit needs a Dacc-Loosen trailer,
-  while adding a block or editing the prose is free; the binding of a review to
-  the reviewed tree ignores the content of the marked blocks (it is a function
-  of the records, and the records are compared themselves) but not the prose
-  around them nor the markers, so a regeneration after the review does not make
-  it review-stale, and a rewritten sentence or a removed marker does; the gate
-  has one more step, so a script that reads gate_steps of cargo dacc help
-  --format json by number must read it by name: the new step is changelog, after
-  rules
+  file, and the codes changelog-stale and changelog-block are new`: nothing to
+  do for a release you have not marked: a project without a CHANGELOG.md or
+  without any marker is not judged, and releases older than the oldest marked
+  block are hand-written history that is never judged. To have the notes of a
+  release generated put the line `<!-- dacc:upgrade-notes 1.2.0 -->` (the
+  version is the to of the records) under the paragraph that introduces the list
+  and the line `<!-- /dacc:upgrade-notes -->` after it, run cargo dacc emit
+  changelog [--check] and commit CHANGELOG.md; only the lines between the
+  markers are rewritten. A release newer than the oldest marked block must have
+  its block before its records are committed (changelog-block); a stale block is
+  refused as changelog-stale; commit and work done regenerate it. Removing a
+  marked block needs a Dacc-Loosen trailer. The gate gains the step changelog
+  after rules: read gate_steps of help --format json by name
 - `the rules now see the other cargo targets of a member: besides the directory
   of the crate root file (src/, or the whole crate directory for a root such as
   lib.rs) and tests/, dacc_rules::check_crate and check_member, the macro
@@ -1794,47 +1171,19 @@ around the block is yours.
   these files as dependencies of the build (the library does not compile them),
   so an edit only there is found by the gate, which walks the same files; the
   dacc.rules projection, the dacc.allow format and the Rust API (the signatures
-  of check_crate and check_member, Rule, Measure) are unchanged`: run cargo dacc
-  gate (or cargo dacc status) after the tool is updated: the step rules now
-  lists violations that were there and were not seen, as member: benches/x.rs:
-  r-rule: ... lines with the paths from the crate directory, and a build of a
-  member that calls check_crate!() fails with the same lines; 1.0 had FileLines,
-  NoModRs, NoPartFiles and TestLocality, and 1.1 adds ForbiddenPattern,
-  MarkerNear, PatternInventory and the others, so a project that was green on
-  1.0 can have new violations in benches/, examples/ and build.rs and nothing
-  else changes for it; for each one choose: (1) fix it, which is what the rule
-  asks for; (2) record it as known debt: add a dacc_work::Known { path:
+  of check_crate and check_member, Rule, Measure) are unchanged`: only a project
+  with rules is affected: run cargo dacc gate (or cargo dacc rules) after the
+  tool is updated. The rules now also see the directories benches/ and examples/
+  under the crate directory and the file build.rs, so a rule that passed on 1.0
+  can list violations there, as member: benches/x.rs: r-rule: ..., and the build
+  of a member that calls check_crate!() fails with the same lines. For each
+  choose: (1) fix it; (2) record known debt: dacc_work::Known { path:
   "crates/x/benches/b.rs", measure: 612, discharge:
-  dacc_work::DebtDischarge::ByWork(crate::work::w_split_b) } to the known list
-  of the rule (the path from the workspace root, the measure of the rule: lines
-  for FileLines, the number of occurrences for ForbiddenPattern, 1 for NoModRs
-  and the naming measures) and run cargo dacc emit rules, which writes the
-  dacc.allow of the member; the ratchet holds it both ways like any debt, and a
-  new dacc.allow line is a loosening that needs a Dacc-Loosen trailer and counts
-  against debt_capacity if the project sets it; (3) narrow the scope of the rule
-  so that it keeps out of the targets, for a rule whose scope is ** or not set
-  write scope: &["src/**", "tests/**"] (for ForbiddenPattern, MarkerNear and
-  PatternInventory the scope is a parameter of the measure, for FileLines,
-  FileBytes, NoModRs, NoPartFiles, NoNumberedParts and TestLocality it is the
-  field scope of the record) or exclude only the target, scope: &["**",
-  "!benches/**", "!build.rs"], and run cargo dacc emit rules: narrowing is the
-  knob scope narrowed and needs a Dacc-Loosen trailer, and it is a decision that
-  the rule does not judge those targets, which a rule against a facade or a
-  forbidden pattern should rarely make; if benches or examples are test-like for
-  a rule, say so instead of narrowing: tests: &["benches/**"] makes them test
-  files of that rule (the test limit of FileLines, skipped by production_only)
-  and is the knob tests widened, which needs a Dacc-Loosen trailer as well; a
-  rule that counts occurrences in files (PatternInventory) must pin the new
-  files in its inventory list or the scope must leave them out, the gate names
-  the file and the numbers; a rule whose scope named only benches/**,
-  examples/** or build.rs and was refused with rule-scope-empty because no file
-  was seen now has files to judge, and the refusal goes away; the macro
-  check_crate!() needs no change in the crate root: the call stays in src/lib.rs
-  or in a root file of the crate directory; Rust API: none to change; code that
-  sums Verdict::files or Verdict::scope_files over members gets larger numbers
-  for a member with such targets, and an allow list kept by hand for check_crate
-  may hold entries for files of these directories that were refused as not
-  scanned before
+  dacc_work::DebtDischarge::ByWork(crate::work::w_split_b) } in the known list
+  of the rule, then cargo dacc emit rules (a new dacc.allow line needs a
+  Dacc-Loosen trailer and counts against debt_capacity); (3) narrow the scope of
+  the rule, scope: &["src/**", "tests/**"], or declare these files tests with
+  tests: &["benches/**"] (Dacc-Loosen trailer)
 <!-- /dacc:upgrade-notes -->
 
 ## 1.0.0 — 2026-10-18

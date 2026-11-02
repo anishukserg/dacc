@@ -7,6 +7,10 @@
 //! Статус заявки — вариант исхода (`Open`, `BecameWork`, `DecidedBy`,
 //! `Answered`, `Noted`, `Rejected`), компонента — вход в правила (`macro`,
 //! `exempt`), правила — `debt`, когда известный долг не пуст, и `clean`.
+//!
+//! Запись `upgrade!` (работа w-upgrade-action) называет статусом действие
+//! (`Required`, `None`, `Unmarked`), а заголовком — начало subject; полей у неё
+//! для `show` нет.
 
 use super::form::json_string;
 use super::locate;
@@ -16,6 +20,7 @@ use crate::record::{
     self, crate_refs, field_value, flat, last_ident, list_items, record_fields, slug_of,
     string_literal, variant_fields, variant_name,
 };
+use crate::work_upgrade::Action;
 use std::fmt;
 use std::path::Path;
 
@@ -167,6 +172,7 @@ pub(super) fn read(kind: &str, text: &str, tree: &Path, config: &Config) -> Opti
         "intake" => Some(intake(text)),
         "component" => Some(component(text, tree, config)),
         "rule" => Some(rule(text)),
+        "upgrade" => Some(upgrade(text)),
         _ => None,
     }
 }
@@ -307,6 +313,19 @@ fn debt(item: &str) -> Field {
         pair("discharge", text_or_null(Some(variant_name(discharge)))),
         pair("ref", text_or_null(first_ref(discharge))),
     ])
+}
+
+/// Запись upgrade: статус — действие, заголовок — начало subject.
+fn upgrade(text: &str) -> Reading {
+    let fields = record_fields(text);
+    let subject = field_value(&fields, "subject")
+        .and_then(string_literal)
+        .unwrap_or_default();
+    Reading {
+        status: Action::of(field_value(&fields, "action")).name().to_owned(),
+        title: super::upgrade::subject_head(&subject),
+        fields: None,
+    }
 }
 
 fn rule(text: &str) -> Reading {
