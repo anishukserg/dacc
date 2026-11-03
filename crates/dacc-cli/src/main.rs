@@ -70,6 +70,7 @@ mod render;
 mod review_binding;
 mod review_snapshot;
 mod rules_emit;
+mod upgrade_steps;
 mod version;
 mod work;
 mod work_args;

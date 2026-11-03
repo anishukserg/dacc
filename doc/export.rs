@@ -1,8 +1,10 @@
 //! Экспорт реестра (решение 21): JSON всего графа, XML среза по вопросу или
 //! Markdown-сайт для mdBook, порождённые из скомпилированного реестра, а не из
-//! повторного разбора.
+//! повторного разбора. Вместе с сайтом пишется файл шагов повышения версии, которые
+//! поставляются с инструментом (`dacc_doc::upgrade_steps`).
 
 use dacc_doc::taxonomy::channel;
+use dacc_doc::upgrade_steps;
 use dacc_doc::{
     ALL, ALL_SLICES, ALL_SPECS, ALL_THRUSTS, ALL_WORK, CLOSED_SLICES, COMMIT, WORK_STATES,
 };
@@ -44,9 +46,13 @@ fn main() {
                 eprintln!("markdown: {error}");
                 std::process::exit(1);
             }
+            if let Err(error) = write_upgrade_steps() {
+                eprintln!("upgrade steps: {error}");
+                std::process::exit(1);
+            }
         }
         _ => {
-            eprintln!("usage: export json | export xml <question> | export markdown [<dir>]");
+            eprintln!("usage: export json | export xml <question> | export markdown [<dir>] (the site and the shipped upgrade steps)");
             std::process::exit(2);
         }
     }
@@ -62,6 +68,19 @@ fn published() -> dacc_access::ChannelDocuments<'static> {
             std::process::exit(1);
         }
     }
+}
+
+/// Записывает файл поставки шагов повышения версии из `doc/upgrade` (от корня репозитория,
+/// как и `site/src`). Неизменённый файл не переписывается.
+fn write_upgrade_steps() -> Result<(), String> {
+    let records = upgrade_steps::read_records(Path::new(upgrade_steps::RECORDS_DIR))
+        .map_err(|error| format!("{} not read: {error}", upgrade_steps::RECORDS_DIR))?;
+    let text = upgrade_steps::render(&records)?;
+    let path = Path::new(upgrade_steps::SHIPPED_PATH);
+    if fs::read_to_string(path).is_ok_and(|current| current == text) {
+        return Ok(());
+    }
+    fs::write(path, text).map_err(|error| format!("{} not written: {error}", path.display()))
 }
 
 /// Записывает оглавление и страницы сайта в `dir`.

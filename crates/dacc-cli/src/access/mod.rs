@@ -41,6 +41,7 @@ mod run_report;
 mod status;
 mod summary;
 mod upgrade;
+mod upgrade_source;
 
 use crate::code;
 use crate::format::{self, Format};
@@ -121,9 +122,10 @@ pub fn run_rules(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), rules::run(args))
 }
 
-/// `cargo dacc upgrade [<from>] <to> [--full] [--format json]` — шаги повышения
-/// версии: обязательные записи с текстом how, остальные по строке, потолок 8 КБ
-/// (решение 76, работа w-upgrade-action).
+/// `cargo dacc upgrade [[<from>] <to>] [--registry] [--full] [--format json]` — шаги
+/// повышения версии: обязательные записи с текстом how, остальные по строке, потолок 8 КБ
+/// (решение 76, работа w-upgrade-action). Записи поставляются с инструментом, `--registry`
+/// читает записи дерева (работа w-upgrade-steps-shipped).
 pub fn run_upgrade(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), upgrade::run(args))
 }

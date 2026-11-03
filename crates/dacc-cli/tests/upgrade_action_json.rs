@@ -14,7 +14,14 @@ use common::upgrade::{crowd, data_of, mixed, outcome_of, LIMIT};
 #[test]
 fn json_gives_every_record_its_action() {
     let repo = mixed("upgrade-action-json");
-    let run = repo.tool(&["upgrade", "0.0.1", "0.8.0", "--format", "json"]);
+    let run = repo.tool(&[
+        "upgrade",
+        "--registry",
+        "0.0.1",
+        "0.8.0",
+        "--format",
+        "json",
+    ]);
     let outcome = outcome_of(&run);
     assert_eq!(
         outcome.keys(),
@@ -60,7 +67,14 @@ fn json_gives_every_record_its_action() {
 #[test]
 fn the_json_answer_keeps_the_ceiling_and_names_the_cut() {
     let repo = crowd("upgrade-action-json-cut", 4, 1000, 120);
-    let run = repo.tool(&["upgrade", "0.0.1", "0.6.0", "--format", "json"]);
+    let run = repo.tool(&[
+        "upgrade",
+        "--registry",
+        "0.0.1",
+        "0.6.0",
+        "--format",
+        "json",
+    ]);
     assert!(run.stdout.len() <= LIMIT, "{}", run.stdout.len());
     let outcome = outcome_of(&run);
     let data = data_of(&outcome);
@@ -76,7 +90,15 @@ fn the_json_answer_keeps_the_ceiling_and_names_the_cut() {
     for step in &data.get("steps").list()[..4] {
         assert!(step.get("how").text().starts_with("REQ"), "{step:?}");
     }
-    let full = repo.tool(&["upgrade", "0.0.1", "0.6.0", "--format", "json", "--full"]);
+    let full = repo.tool(&[
+        "upgrade",
+        "--registry",
+        "0.0.1",
+        "0.6.0",
+        "--format",
+        "json",
+        "--full",
+    ]);
     let everything = outcome_of(&full);
     let all = data_of(&everything);
     assert_eq!(all.get("steps").list().len(), 124);
@@ -89,7 +111,14 @@ fn the_json_answer_keeps_the_ceiling_and_names_the_cut() {
 #[test]
 fn the_compact_json_answer_says_that_how_is_not_shown() {
     let repo = crowd("upgrade-action-json-compact", 12, 1500, 3);
-    let run = repo.tool(&["upgrade", "0.0.1", "0.6.0", "--format", "json"]);
+    let run = repo.tool(&[
+        "upgrade",
+        "--registry",
+        "0.0.1",
+        "0.6.0",
+        "--format",
+        "json",
+    ]);
     assert!(run.stdout.len() <= LIMIT, "{}", run.stdout.len());
     let outcome = outcome_of(&run);
     let data = data_of(&outcome);
@@ -102,7 +131,15 @@ fn the_compact_json_answer_says_that_how_is_not_shown() {
         assert_eq!(step.get("how"), &Json::Null, "{step:?}");
     }
     assert_eq!(data.get("steps").column("action")[..12], ["Required"; 12]);
-    let full = repo.tool(&["upgrade", "0.0.1", "0.6.0", "--format", "json", "--full"]);
+    let full = repo.tool(&[
+        "upgrade",
+        "--registry",
+        "0.0.1",
+        "0.6.0",
+        "--format",
+        "json",
+        "--full",
+    ]);
     let everything = outcome_of(&full);
     let all = data_of(&everything);
     assert_eq!(all.get("how_shown"), &Json::Bool(true));
@@ -118,7 +155,14 @@ fn the_compact_json_answer_says_that_how_is_not_shown() {
 #[test]
 fn the_compact_json_answer_cuts_required_lines_when_they_do_not_fit() {
     let repo = crowd("upgrade-action-json-lines-cut", 200, 100, 5);
-    let run = repo.tool(&["upgrade", "0.0.1", "0.6.0", "--format", "json"]);
+    let run = repo.tool(&[
+        "upgrade",
+        "--registry",
+        "0.0.1",
+        "0.6.0",
+        "--format",
+        "json",
+    ]);
     assert!(run.stdout.len() <= LIMIT, "{}", run.stdout.len());
     let outcome = outcome_of(&run);
     let data = data_of(&outcome);

@@ -1,6 +1,11 @@
-//! `cargo dacc upgrade [<from>] <to> [--full] [--format json]` — шаги повышения версии
-//! из реестра upgrade! (решение 44) с признаком действия (решение 76, работа
+//! `cargo dacc upgrade [[<from>] <to>] [--registry] [--full] [--format json]` — шаги повышения
+//! версии из записей upgrade! (решение 44) с признаком действия (решение 76, работа
 //! w-upgrade-action): проект при обновлении читает только то, что от него требуется.
+//!
+//! Записи берутся из тех, что поставляются с инструментом (работа w-upgrade-steps-shipped,
+//! `access::upgrade_source`): им не нужен реестр, и команда работает в любом дереве и вне
+//! репозитория. `--registry` читает `<doc>/upgrade` дерева: свои записи проекта. Без слов
+//! диапазон идёт от закрепления дерева до инструмента. Пустой выбор называет причину.
 //!
 //! Сначала обязательные записи (`Required` и `Unmarked`: про запись старой формы
 //! нельзя сказать, что делать нечего), затем остальные — по строке на запись:
@@ -14,12 +19,14 @@
 //! у одной. Строка усечения `shown X of Y` касается остальных; обязательные режутся,
 //! только если одних их строк больше потолка, и тогда она называет их число. В
 //! машинном формате ответ — объект `dacc-upgrade` в `data.upgrade` исхода: у каждой
-//! записи есть `action`, а `how_shown` говорит, показан ли текст how.
+//! записи есть `action`, `how_shown` говорит, показан ли текст how, `source` называет
+//! источник, а `note` — причину пустого ответа.
 
 use super::form::{clip, fit, json_string, limit, Cut, ACCESS_LIMIT};
+use super::upgrade_source::{choose, Chosen};
 use crate::format::{self, Format};
-use crate::work::{usage, usage_of, Context, Refusal};
-use crate::work_upgrade::{in_range, read_upgrades, UpgradeRecord};
+use crate::work::{usage, usage_of, Refusal};
+use crate::work_upgrade::UpgradeRecord;
 use crate::{code, outcome};
 use std::ffi::OsString;
 
@@ -34,10 +41,12 @@ pub(super) fn subject_head(subject: &str) -> String {
     clip(&flat, SUBJECT_HEAD)
 }
 
-/// Аргументы команды: диапазон выпусков, снятие потолка и формат.
+/// Аргументы команды: диапазон выпусков, источник записей, снятие потолка и формат.
 struct Args {
     from: Option<String>,
     to: Option<String>,
+    /// `--registry`: записи `<doc>/upgrade` дерева вместо поставляемых с инструментом.
+    registry: bool,
     full: bool,
     format: Format,
 }
@@ -45,10 +54,12 @@ struct Args {
 impl Args {
     fn parse(args: &[OsString]) -> Result<Args, Refusal> {
         let (mut words, mut full, mut format) = (Vec::new(), false, Format::Text);
+        let mut registry = false;
         let mut rest = args.iter().map(|arg| arg.to_string_lossy().into_owned());
         while let Some(word) = rest.next() {
             match word.as_str() {
                 "--full" => full = true,
+                "--registry" => registry = true,
                 "--format" => {
                     let value = rest.next().ok_or_else(|| {
                         usage(code::FORMAT_CHOICE, "--format needs `json` or `text`")
@@ -78,6 +89,7 @@ impl Args {
         Ok(Args {
             from,
             to,
+            registry,
             full,
             format,
         })
@@ -91,15 +103,6 @@ impl Args {
             .collect::<Vec<_>>()
             .join(" ")
     }
-
-    /// Название выбора в первой строке и в отказе: `0.6.0 -> 1.1.0`, `to 1.1.0`.
-    fn label(&self) -> String {
-        match (&self.from, &self.to) {
-            (Some(from), Some(to)) => format!("upgrade {from} -> {to}"),
-            (None, Some(to)) => format!("upgrade to {to}"),
-            _ => "upgrade (all steps)".to_owned(),
-        }
-    }
 }
 
 pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
@@ -110,30 +113,31 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
             "xml is supported by map and where",
         ));
     }
-    let context = Context::open()?;
-    let dir = context.repo.root.join(context.repo.config.upgrade_dir());
-    let records = read_upgrades(&dir)?;
-    let selected: Vec<&UpgradeRecord> = records
-        .iter()
-        .filter(|record| in_range(record, args.from.as_deref(), args.to.as_deref()))
-        .collect();
+    let chosen = choose(
+        args.from.as_deref(),
+        args.to.as_deref(),
+        args.registry,
+        &args.words(),
+    )?;
     // Обязательные раньше остальных, порядок внутри каждой группы прежний: по
     // версии выпуска, затем по имени файла.
-    let (mut steps, other): (Vec<&UpgradeRecord>, Vec<&UpgradeRecord>) = selected
-        .into_iter()
+    let (mut steps, other): (Vec<&UpgradeRecord>, Vec<&UpgradeRecord>) = chosen
+        .records
+        .iter()
         .partition(|record| record.action.is_required());
     let required = steps.len();
     steps.extend(other);
     let answer = Answer {
         args: &args,
+        chosen: &chosen,
         steps: &steps,
         required,
     };
     match args.format {
         Format::Json => outcome::data("upgrade", answer.json()),
         _ if steps.is_empty() => {
-            let target = args.to.as_deref().unwrap_or("the registry");
-            println!("no upgrade steps for {target}");
+            let fallback = format!("no upgrade steps for {}", chosen.range.label());
+            println!("{}", chosen.note.as_deref().unwrap_or(&fallback));
         }
         _ => print!("{}", answer.text()),
     }
@@ -143,6 +147,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
 /// Выбранные записи: обязательные первыми, и их число.
 struct Answer<'a> {
     args: &'a Args,
+    chosen: &'a Chosen,
     steps: &'a [&'a UpgradeRecord],
     required: usize,
 }
@@ -181,7 +186,7 @@ impl Answer<'_> {
     fn render_text(&self, shape: Shape, cut: Cut) -> String {
         let mut out = format!(
             "{}: {} required, {} other\n",
-            self.args.label(),
+            self.chosen.range.label(),
             self.required,
             self.steps.len() - self.required
         );
@@ -224,13 +229,19 @@ impl Answer<'_> {
         out
     }
 
-    /// Слова диапазона с пробелом после них, либо пусто: перед `--full` в команде.
+    /// Флаг источника и слова диапазона, как их набрали, каждое с пробелом после, либо пусто:
+    /// перед `--full` в команде, которую ответ предлагает повторить.
     fn words_prefix(&self) -> String {
+        let flag = if self.args.registry {
+            "--registry "
+        } else {
+            ""
+        };
         let words = self.args.words();
         if words.is_empty() {
-            String::new()
+            flag.to_owned()
         } else {
-            format!("{words} ")
+            format!("{flag}{words} ")
         }
     }
 
@@ -293,16 +304,18 @@ impl Answer<'_> {
             })
             .collect();
         format!(
-            "{{\"schema\": \"dacc-upgrade\", \"from\": {}, \"to\": {}, \"required\": {}, \"other\": {}, \"steps\": [{}], \"how_shown\": {}, \"shown\": {}, \"total\": {}, \"truncated\": {}}}",
-            outcome::optional(self.args.from.as_deref()),
-            outcome::optional(self.args.to.as_deref()),
+            "{{\"schema\": \"dacc-upgrade\", \"source\": {}, \"from\": {}, \"to\": {}, \"required\": {}, \"other\": {}, \"steps\": [{}], \"how_shown\": {}, \"shown\": {}, \"total\": {}, \"truncated\": {}, \"note\": {}}}",
+            json_string(self.chosen.source.name()),
+            outcome::optional(self.chosen.range.from.as_deref()),
+            outcome::optional(self.chosen.range.to.as_deref()),
             self.required,
             self.steps.len() - self.required,
             steps.join(", "),
             shape == Shape::How,
             cut.shown,
             cut.total,
-            cut.truncated() || shape == Shape::Lines
+            cut.truncated() || shape == Shape::Lines,
+            outcome::optional(self.chosen.note.as_deref())
         )
     }
 }

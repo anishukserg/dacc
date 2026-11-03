@@ -135,7 +135,7 @@ pub(crate) fn older_tree(root: &Path) -> Option<Pinned> {
 }
 
 /// Версия dacc-work из Cargo.lock дерева; `None` — меры нет.
-fn tree_version(root: &Path) -> Option<String> {
+pub(crate) fn tree_version(root: &Path) -> Option<String> {
     lock_version(&fs::read_to_string(root.join("Cargo.lock")).ok()?)
 }
 

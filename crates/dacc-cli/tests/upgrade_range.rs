@@ -37,7 +37,7 @@ fn repo_with_steps(name: &str) -> TempRepo {
 #[test]
 fn upgrade_prints_every_step_in_the_release_range() {
     let repo = repo_with_steps("upgrade-range");
-    let run = repo.tool(&["upgrade", "0.5.2", "0.7.0"]);
+    let run = repo.tool(&["upgrade", "--registry", "0.5.2", "0.7.0"]);
     assert_eq!(run.code, 0, "{}", run.output());
     let out = run.stdout;
     assert!(!out.contains("no upgrade steps"), "{out}");
@@ -55,7 +55,7 @@ fn upgrade_prints_every_step_in_the_release_range() {
 #[test]
 fn upgrade_range_orders_versions_numerically() {
     let repo = repo_with_steps("upgrade-range-numeric");
-    let run = repo.tool(&["upgrade", "0.6.0", "0.10.0"]);
+    let run = repo.tool(&["upgrade", "--registry", "0.6.0", "0.10.0"]);
     assert_eq!(run.code, 0, "{}", run.output());
     let out = run.stdout;
     let seven = out.find("step-0-7-0-a").expect("шаг 0.7.0");

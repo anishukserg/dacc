@@ -29,6 +29,7 @@
 dacc_rules_macro::check_crate!();
 
 pub mod taxonomy;
+pub mod upgrade_steps;
 
 // Порождается build.rs: один файл подключает всё порождённое — модули документов, константы
 // ссылок, списки, константные проверки классификации, выводимые номера и статусы, свёртку
@@ -219,6 +220,35 @@ mod tests {
             1
         );
         assert_eq!(upgrade_faults(&[("u-g", "v1", "h", Required)]).len(), 1);
+    }
+
+    /// Шаги повышения версии, поставляемые с инструментом, не расходятся с `doc/upgrade`:
+    /// файл `crates/dacc-cli/upgrade-steps.txt` — те же записи подряд. Его порождает бинарь
+    /// `export` вместе с сайтом (`regen_command`); запись, изменённая без перепорождения,
+    /// краснит этот тест, и сообщение называет запись и команду, которая исправляет файл.
+    /// Файл не в `derived_paths` (он входит в бинарь), поэтому тест идёт на ярусе коммита.
+    #[test]
+    fn shipped_upgrade_steps_are_fresh() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("корень репозитория");
+        let records = upgrade_steps::read_records(&root.join(upgrade_steps::RECORDS_DIR))
+            .expect("записи doc/upgrade читаются");
+        assert_eq!(
+            records.len(),
+            ALL_UPGRADES.len(),
+            "файлы doc/upgrade и записи upgrade! реестра разошлись по числу"
+        );
+        let shipped =
+            fs::read_to_string(root.join(upgrade_steps::SHIPPED_PATH)).unwrap_or_else(|error| {
+                panic!(
+                    "{} не прочитан: {error}; файл порождается: cargo dacc emit all",
+                    upgrade_steps::SHIPPED_PATH
+                )
+            });
+        if let Some(problem) = upgrade_steps::stale(&shipped, &records) {
+            panic!("{problem}");
+        }
     }
 
     /// Сайт (решение 21) не расходится с реестром: порождённый из констант

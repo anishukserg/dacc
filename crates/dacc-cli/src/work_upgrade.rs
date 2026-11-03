@@ -1,6 +1,7 @@
 //! Записи инструкций повышения версии из реестра upgrade! (решение 44): чтение,
 //! действие записи (решение 76) и выбор по диапазону выпусков. Показывает их
-//! `cargo dacc upgrade` (`access::upgrade`) и `cargo dacc ls upgrade`.
+//! `cargo dacc upgrade --registry` (`access::upgrade`) и `cargo dacc ls upgrade`; записи DACC,
+//! поставляемые с инструментом, читает `upgrade_steps` тем же разбором.
 
 use crate::code;
 use crate::record::{field_value, record_fields, string_literal, variant_name};
@@ -125,10 +126,16 @@ pub(crate) fn read_upgrades(dir: &Path) -> Result<Vec<UpgradeRecord>, Refusal> {
             records.push(record);
         }
     }
+    Ok(ordered(records))
+}
+
+/// Записи в порядке ответа: по версии выпуска, внутри выпуска — по имени файла. Тот же порядок
+/// у записей реестра дерева и у поставляемых с инструментом (`upgrade_steps`).
+pub(crate) fn ordered(mut records: Vec<UpgradeRecord>) -> Vec<UpgradeRecord> {
     // Порядок записей — по имени файла; сортировка по версии устойчива.
     records.sort_by(|a, b| a.file.cmp(&b.file));
     records.sort_by_key(|record| version_key(&record.to));
-    Ok(records)
+    records
 }
 
 #[cfg(test)]

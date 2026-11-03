@@ -386,10 +386,10 @@ pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
         command(
             "upgrade",
-            "[<from>] <to> [--full] [--format json]",
+            "[[<from>] <to>] [--registry] [--full] [--format json]",
             false,
             Cost::Registry,
-            "the upgrade steps of the registry between versions: the records that need an action first, with their how text, then the rest one line each; the answer stays within 8 KB, the cut is named, --full lifts it",
+            "the upgrade steps of DACC between versions, shipped with the tool, so no registry is needed and it works in any directory: the records that need an action first, with their how text, then the rest one line each; without words from the dacc-work pin of the tree to the tool; --registry reads the project's own doc/upgrade records instead; the answer stays within 8 KB, the cut is named, --full lifts it",
             access::run_upgrade,
         ),
         &[],

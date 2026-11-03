@@ -2,7 +2,9 @@
 //! w-upgrade-action): `cargo dacc upgrade` показывает сначала обязательные записи
 //! с текстом how, затем остальные по строке, и ответ укладывается в потолок
 //! читающих команд; `ls upgrade` называет действие статусом. Настоящая команда
-//! на временном репозитории, а не вызов функций.
+//! на временном репозитории, а не вызов функций. Записи в этих репозиториях — собственные
+//! записи проекта, поэтому `upgrade` читает их с флагом `--registry`: без него команда
+//! отвечает записями DACC, поставляемыми с инструментом (`upgrade_shipped`).
 
 mod common;
 
@@ -13,7 +15,7 @@ use common::upgrade::{at, crowd, mixed, repo_with, stdout, LIMIT};
 #[test]
 fn the_first_line_counts_required_and_other() {
     let repo = mixed("upgrade-action-count");
-    let out = stdout(&repo, &["upgrade", "0.0.1", "0.8.0"]);
+    let out = stdout(&repo, &["upgrade", "--registry", "0.0.1", "0.8.0"]);
     assert_eq!(
         out.lines().next(),
         Some("upgrade 0.0.1 -> 0.8.0: 2 required, 2 other"),
@@ -26,7 +28,7 @@ fn the_first_line_counts_required_and_other() {
 #[test]
 fn required_come_first_with_how_and_the_rest_in_one_line() {
     let repo = mixed("upgrade-action-order");
-    let out = stdout(&repo, &["upgrade", "0.0.1", "0.8.0"]);
+    let out = stdout(&repo, &["upgrade", "--registry", "0.0.1", "0.8.0"]);
     for shown in ["HOW-OLD do this", "HOW-MUST do that"] {
         assert!(out.contains(shown), "{shown}: {out}");
     }
@@ -58,17 +60,20 @@ fn required_come_first_with_how_and_the_rest_in_one_line() {
 #[test]
 fn the_range_is_the_one_of_before() {
     let repo = mixed("upgrade-action-range");
-    let out = stdout(&repo, &["upgrade", "0.7.0", "0.8.0"]);
+    let out = stdout(&repo, &["upgrade", "--registry", "0.7.0", "0.8.0"]);
     assert!(
         out.starts_with("upgrade 0.7.0 -> 0.8.0: 1 required, 1 other\n"),
         "{out}"
     );
     assert!(!out.contains("u-0-7-0"), "{out}");
-    let exact = stdout(&repo, &["upgrade", "0.7.0"]);
+    let exact = stdout(&repo, &["upgrade", "--registry", "0.7.0"]);
     assert!(exact.contains("u-0-7-0-old"), "{exact}");
     assert!(!exact.contains("u-0-8-0"), "{exact}");
-    let empty = stdout(&repo, &["upgrade", "0.8.0", "0.9.0"]);
-    assert_eq!(empty, "no upgrade steps for 0.9.0\n");
+    let empty = stdout(&repo, &["upgrade", "--registry", "0.8.0", "0.9.0"]);
+    assert_eq!(
+        empty,
+        "no upgrade steps in doc/upgrade for 0.8.0 -> 0.9.0\n"
+    );
 }
 
 /// `ls upgrade` называет статусом действие, а заголовком — начало subject;
@@ -113,7 +118,7 @@ fn ls_clips_a_long_subject() {
 #[test]
 fn the_cut_takes_the_quiet_tail_first() {
     let repo = crowd("upgrade-action-cut", 4, 1000, 120);
-    let out = stdout(&repo, &["upgrade", "0.0.1", "0.6.0"]);
+    let out = stdout(&repo, &["upgrade", "--registry", "0.0.1", "0.6.0"]);
     assert!(out.len() <= LIMIT, "{}", out.len());
     for index in 0..4 {
         assert!(out.contains(&format!("REQ{index:03}-")), "{index}: {out}");
@@ -124,7 +129,7 @@ fn the_cut_takes_the_quiet_tail_first() {
     assert!(last.starts_with("shown "), "{last}");
     assert!(last.contains(" of 124 steps"), "{last}");
     assert!(
-        last.ends_with("cargo dacc upgrade 0.0.1 0.6.0 --full"),
+        last.ends_with("cargo dacc upgrade --registry 0.0.1 0.6.0 --full"),
         "{last}"
     );
     assert!(
@@ -138,7 +143,10 @@ fn the_cut_takes_the_quiet_tail_first() {
 #[test]
 fn full_lifts_the_ceiling_and_loses_nothing() {
     let repo = crowd("upgrade-action-full", 4, 1000, 120);
-    let out = stdout(&repo, &["upgrade", "0.0.1", "0.6.0", "--full"]);
+    let out = stdout(
+        &repo,
+        &["upgrade", "--registry", "0.0.1", "0.6.0", "--full"],
+    );
     assert!(out.len() > LIMIT, "{}", out.len());
     for index in 0..4 {
         assert!(out.contains(&format!("REQ{index:03}-")), "{index}");
@@ -157,7 +165,7 @@ fn full_lifts_the_ceiling_and_loses_nothing() {
 #[test]
 fn required_that_do_not_fit_with_how_are_named_one_line_each() {
     let repo = crowd("upgrade-action-compact", 12, 1500, 3);
-    let out = stdout(&repo, &["upgrade", "0.0.1", "0.6.0"]);
+    let out = stdout(&repo, &["upgrade", "--registry", "0.0.1", "0.6.0"]);
     assert!(out.len() <= LIMIT, "{}", out.len());
     assert_eq!(
         out.lines().next(),
@@ -169,7 +177,7 @@ fn required_that_do_not_fit_with_how_are_named_one_line_each() {
         assert_eq!(out.matches(&line).count(), 1, "{line}: {out}");
     }
     assert!(!out.contains("REQ"), "how не показан: {out}");
-    let hint = "the how of a step: cargo dacc show <id>; all of them: cargo dacc upgrade 0.0.1 0.6.0 --full\n";
+    let hint = "the how of a step: cargo dacc show <id>; all of them: cargo dacc upgrade --registry 0.0.1 0.6.0 --full\n";
     assert_eq!(out.matches(hint).count(), 1, "{out}");
     assert!(at(&out, "u-0-5-0-req-011") < at(&out, hint), "{out}");
     assert!(at(&out, hint) < at(&out, "u-0-6-0-quiet-000"), "{out}");
@@ -178,7 +186,10 @@ fn required_that_do_not_fit_with_how_are_named_one_line_each() {
         assert!(out.contains(&format!("u-0-6-0-quiet-{index:03}")), "{out}");
     }
     assert!(!out.contains("shown "), "{out}");
-    let full = stdout(&repo, &["upgrade", "0.0.1", "0.6.0", "--full"]);
+    let full = stdout(
+        &repo,
+        &["upgrade", "--registry", "0.0.1", "0.6.0", "--full"],
+    );
     assert!(full.contains("REQ011-"), "{full}");
     assert!(!full.contains("the how of a step"), "{full}");
 }
@@ -188,12 +199,12 @@ fn required_that_do_not_fit_with_how_are_named_one_line_each() {
 fn how_is_shown_for_all_the_required_or_for_none() {
     let fits = stdout(
         &crowd("upgrade-action-all", 6, 1000, 2),
-        &["upgrade", "0.0.1", "0.6.0"],
+        &["upgrade", "--registry", "0.0.1", "0.6.0"],
     );
     assert_eq!(fits.matches("REQ").count(), 6, "{fits}");
     let over = stdout(
         &crowd("upgrade-action-none", 9, 1000, 2),
-        &["upgrade", "0.0.1", "0.6.0"],
+        &["upgrade", "--registry", "0.0.1", "0.6.0"],
     );
     assert_eq!(over.matches("REQ").count(), 0, "{over}");
     for index in 0..9 {
@@ -209,7 +220,7 @@ fn how_is_shown_for_all_the_required_or_for_none() {
 #[test]
 fn required_lines_over_the_ceiling_are_cut_and_the_cut_says_so() {
     let repo = crowd("upgrade-action-lines-cut", 200, 100, 5);
-    let out = stdout(&repo, &["upgrade", "0.0.1", "0.6.0"]);
+    let out = stdout(&repo, &["upgrade", "--registry", "0.0.1", "0.6.0"]);
     assert!(out.len() <= LIMIT, "{}", out.len());
     assert!(out.contains("u-0-5-0-req-000 [Required"), "{out}");
     assert!(!out.contains("u-0-5-0-req-199"), "{out}");
@@ -223,7 +234,7 @@ fn required_lines_over_the_ceiling_are_cut_and_the_cut_says_so() {
     assert!(last.contains(" of 205 steps"), "{last}");
     assert!(last.contains("required not shown"), "{last}");
     assert!(
-        last.ends_with("cargo dacc upgrade 0.0.1 0.6.0 --full"),
+        last.ends_with("cargo dacc upgrade --registry 0.0.1 0.6.0 --full"),
         "{last}"
     );
 }
@@ -233,7 +244,7 @@ fn required_lines_over_the_ceiling_are_cut_and_the_cut_says_so() {
 #[test]
 fn the_cut_of_a_compact_answer_touches_only_the_quiet() {
     let repo = crowd("upgrade-action-compact-cut", 12, 1500, 400);
-    let out = stdout(&repo, &["upgrade", "0.0.1", "0.6.0"]);
+    let out = stdout(&repo, &["upgrade", "--registry", "0.0.1", "0.6.0"]);
     assert!(out.len() <= LIMIT, "{}", out.len());
     for index in 0..12 {
         assert!(
@@ -255,8 +266,8 @@ fn flags_are_taken_where_the_form_names_them() {
     let repo = mixed("upgrade-action-flags");
     let ls = repo.tool(&["ls", "upgrade", "--full"]);
     assert_eq!(ls.code, 2, "{}", ls.output());
-    let wrong = repo.tool(&["upgrade", "0.0.1", "0.8.0", "extra"]);
+    let wrong = repo.tool(&["upgrade", "--registry", "0.0.1", "0.8.0", "extra"]);
     assert_eq!(wrong.code, 2, "{}", wrong.output());
-    let unknown = repo.tool(&["upgrade", "0.8.0", "--wide"]);
+    let unknown = repo.tool(&["upgrade", "--registry", "0.8.0", "--wide"]);
     assert_eq!(unknown.code, 2, "{}", unknown.output());
 }

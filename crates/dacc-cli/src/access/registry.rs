@@ -5,10 +5,10 @@ use super::facts::{self, Edge, Reading};
 use super::form::{cap_text, json_string, MAP_LIMIT};
 use super::governed;
 use super::registry_view::{Found, Refs, Show};
-use super::{all_records, record_not_found, records, scan_args};
+use super::{all_records, record_not_found, records, scan_args, Scan};
 use crate::format::Format;
 use crate::work::{refused, stage_text, usage, Context, Refusal};
-use crate::{code, record};
+use crate::{code, record, upgrade_steps};
 use std::ffi::OsString;
 
 /// Статус, заголовок и поля записи: у видов с полями (заявка, компонент,
@@ -119,13 +119,18 @@ fn ls_text(kind_name: &str, records: &[(String, String, String)]) -> String {
 pub(super) fn show(args: &[OsString]) -> Result<u8, Refusal> {
     const FORM: &str = "show <id> [--full] [--format json]";
     let scan = scan_args(args, FORM)?;
-    let id = scan.position.ok_or_else(|| {
+    let id = scan.position.clone().ok_or_else(|| {
         usage(
             code::USAGE,
             "show <id> [--full] [--format json] is required",
         )
     })?;
-    let context = Context::open()?;
+    // Вне репозитория (или при журнале, который не читается) реестра дерева нет: поставляемая
+    // запись всё равно показывается, а прочее остаётся прежним отказом.
+    let context = match Context::open() {
+        Ok(context) => context,
+        Err(refusal) => return shipped_or(&scan, &id, refusal),
+    };
     for (kind_name, dir) in super::KINDS {
         for (record_id, text) in records(
             &context
@@ -149,21 +154,50 @@ pub(super) fn show(args: &[OsString]) -> Result<u8, Refusal> {
                 title: &title,
                 fields: fields.as_deref(),
                 text: &text,
+                source: None,
             };
-            match scan.format {
-                Format::Xml => {
-                    return Err(usage(
-                        code::FORMAT_CHOICE,
-                        "xml is supported by map and where",
-                    ))
-                }
-                Format::Json => println!("{}", record.json(scan.full)),
-                Format::Text => print!("{}", record.text(scan.full)),
-            }
-            return Ok(0);
+            return print_show(&scan, &record);
         }
     }
-    Err(record_not_found(&id))
+    shipped_or(&scan, &id, record_not_found(&id))
+}
+
+/// Ответ `show` в формате запроса.
+fn print_show(scan: &Scan, record: &Show<'_>) -> Result<u8, Refusal> {
+    match scan.format {
+        Format::Xml => {
+            return Err(usage(
+                code::FORMAT_CHOICE,
+                "xml is supported by map and where",
+            ))
+        }
+        Format::Json => println!("{}", record.json(scan.full)),
+        Format::Text => print!("{}", record.text(scan.full)),
+    }
+    Ok(0)
+}
+
+/// Запись, которой нет в реестре дерева, но которую поставляет инструмент (шаг DACC): её
+/// показ называет источник. Иначе — `refusal`, отказ, с которым `show` пришёл сюда.
+fn shipped_or(scan: &Scan, id: &str, refusal: Refusal) -> Result<u8, Refusal> {
+    let Some(text) = upgrade_steps::text_of(id) else {
+        return Err(refusal);
+    };
+    let Reading { status, title, .. } = facts::upgrade(&text);
+    let source = format!(
+        "shipped with cargo-dacc {}, not a record of this tree",
+        crate::version::tool_version()
+    );
+    let record = Show {
+        kind: "upgrade",
+        id,
+        status: &status,
+        title: &title,
+        fields: None,
+        text: &text,
+        source: Some(&source),
+    };
+    print_show(scan, &record)
 }
 
 pub(super) fn refs(args: &[OsString]) -> Result<u8, Refusal> {

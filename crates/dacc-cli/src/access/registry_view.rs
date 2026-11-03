@@ -18,6 +18,9 @@ pub(super) struct Show<'a> {
     pub(super) title: &'a str,
     pub(super) fields: Option<&'a [(String, Field)]>,
     pub(super) text: &'a str,
+    /// Откуда запись, если не из реестра дерева: поставляемая с инструментом названа здесь
+    /// строкой `source:` в тексте и полем `source` в JSON. У записи реестра — `None`.
+    pub(super) source: Option<&'a str>,
 }
 
 /// Наибольшая длина заголовка в шапке: шапка не режется по элементам, и без
@@ -45,6 +48,9 @@ impl Show<'_> {
         let title = self.title(full);
         fit(lines.len(), limit(full), |cut| {
             let mut out = format!("{} {} [{}] {title}\n", self.kind, self.id, self.status);
+            if let Some(source) = self.source {
+                out.push_str(&format!("source: {source}\n"));
+            }
             if let Some(fields) = self.fields {
                 out.push_str(&facts::lines(fields));
                 out.push('\n');
@@ -71,9 +77,12 @@ impl Show<'_> {
     pub(super) fn json(&self, full: bool) -> String {
         let lines = self.lines();
         let title = self.title(full);
-        let fields = self.fields.map_or_else(String::new, |fields| {
+        let mut fields = self.fields.map_or_else(String::new, |fields| {
             format!(", \"fields\": {}", facts::pairs_json(fields))
         });
+        if let Some(source) = self.source {
+            fields.push_str(&format!(", \"source\": {}", json_string(source)));
+        }
         fit(lines.len(), limit(full), |cut| {
             format!(
                 "{{\"schema\": \"dacc-show\", \"kind\": {}, \"id\": {}, \"status\": {}, \"title\": {}, \"text\": {}{fields}, {}}}",

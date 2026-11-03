@@ -97,6 +97,28 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   line instead of calling them stale, and `emit` refuses with `generated-by-pin` (`emit
   --check` answers that it does not judge, with exit code 0). Raise the pin to hand them to the
   tool again.
+- **The upgrade steps come with the tool**: `cargo dacc upgrade [[<from>] <to>]` answers
+  with the steps of DACC between two releases (`from` exclusive, `to` inclusive; one word
+  is the exact release) from records compiled into the tool, so it needs no registry, no
+  `dacc.toml`, no journal and no matching version, and works in a project tree without any
+  DACC registry and in a directory outside any repository. The records that need an
+  action come first with their `how` text, the rest one line each, within the 8 KB ceiling
+  (`--full` lifts it); `cargo dacc show <id>` reads any of them, with a `source:` line that
+  says it was shipped with the tool (a record of the tree's own registry with the same id
+  wins). Without words the range runs from the `dacc-work` pin of the tree's `Cargo.lock`
+  to the version of the tool; with no pin, a pin equal to the tool or a pin newer than it
+  the answer has no steps and says which versions it compared (exit code 0), and an empty
+  selection of an explicit range names the range and the tool, for instance when the
+  requested release is newer than the tool. `--registry` reads `<doc>/upgrade` of the
+  tree instead, the project's own `upgrade!` records for its consumers (all of them without
+  words); an empty directory says so and points to the command without the flag. In JSON
+  `data.upgrade` names the `source` (`shipped` or `registry`) and the `note` of an empty
+  answer. The shipped file `crates/dacc-cli/upgrade-steps.txt` is generated from
+  `doc/upgrade` by the `export` binary of the registry crate together with the site (the
+  `regen_command` of the tree rewrites it and `commit` takes it into the commit without it
+  being named), and a test of that crate fails when a record changed and the file did not.
+  The file is not among the `derived_paths`, since it goes into the binary, so a commit that
+  changes an upgrade record and the file takes the commit tier, not the records tier.
 - **The ceiling of an answer**: `show`, `refs`, `find`, `brief`, `where`, `digest` and
   `run` answer with at most 8192 bytes (bytes, not characters: Cyrillic costs two), in text
   and in JSON — for `digest` and `run` the whole outcome, the `log:` line and the verdict

@@ -323,7 +323,7 @@ fn debt(item: &str) -> Field {
 }
 
 /// Запись upgrade: статус — действие, заголовок — начало subject.
-fn upgrade(text: &str) -> Reading {
+pub(super) fn upgrade(text: &str) -> Reading {
     let fields = record_fields(text);
     let subject = field_value(&fields, "subject")
         .and_then(string_literal)

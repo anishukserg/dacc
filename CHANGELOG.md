@@ -1161,15 +1161,15 @@ around the block is yours.
   one line each, within the ceiling of the reading commands; the how text of a
   record of DACC itself is at most 900 bytes`: nothing to change in your
   records: a record without the section builds as before and reads as Unmarked,
-  which cargo dacc upgrade shows as required. To say that a record of yours
-  needs no action add a section after the semicolon: how: ...; action:
-  UpgradeAction::None (use dacc_work::UpgradeAction, or dacc::UpgradeAction
-  through the facade; Required is the other value, Unmarked the default). cargo
-  dacc upgrade [<from>] <to> [--full] [--format json] now prints the required
-  records first with their how (for all of them, or for none when they do not
-  fit 8 KB: then one line each and the way to the how, cargo dacc show <id> or
-  --full), then the others one line each with the cut named (shown X of Y); in
-  JSON every record has the field action and how_shown says whether the how is
+  shown as required. To say that a record of yours needs no action add a section
+  after the semicolon: how: ...; action: UpgradeAction::None (use
+  dacc_work::UpgradeAction or dacc::UpgradeAction; Required is the other value).
+  cargo dacc upgrade --registry [<from>] <to> [--full] [--format json] reads
+  your own doc/upgrade records (without the flag: the steps of DACC, shipped
+  with the tool) and prints the required first with their how (all of them or
+  none, within 8 KB: then one line each and the way to the how, cargo dacc show
+  <id> or --full), then the others one line each with the cut named (shown X of
+  Y); in JSON every record has action and how_shown says whether the how is
   there; cargo dacc ls upgrade --status required lists them. The enum is
   #[non_exhaustive]; see adr-2026-076
 - `the Upgrade notes of CHANGELOG.md are generated from the upgrade! records:
