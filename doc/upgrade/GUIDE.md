@@ -1,304 +1,554 @@
-# Moving a project from DACC 0.5.2 to 1.0.0
+# Moving a project from DACC 0.6.0 to 1.1.0
 
-Rehearsed twice on clones of the nerpa pilot, with the DACC tree standing in for
-1.0.0: first at 3d55075 from the commit where nerpa stood on 0.5.2 (602389b),
-then, after the defects of that run were fixed, at cb54f4b from its real 0.6.0
-state (53f90ab), following only what `cargo dacc upgrade 0.5.2 1.0.0` prints and
-this page. The second run ended with nerpa's own gate green, the bootstrap
-landing done, and two works landed with `work done` after it. The AngaraERP
-pilot was read, not migrated: the "before" of the lint script, the obligations
-list and the instruction mirrors comes from it, and says so.
+Rehearsed twice on clones of the nerpa pilot, from the commit where it stood on
+0.6.0 (75f6e9b), with the DACC tree standing in for the unpublished 1.1.0 (a
+`[patch.crates-io]` over the DACC crates, one line of scaffolding that is not
+part of the move). The first run found what the tool did not say: the steps of
+the move were not shipped with it, the norm of the Toil radius asked for 48
+landed works to be rewritten, a work could be declared in a closed slice and
+broke the build unseen, and several refusals named the wrong next step. DACC
+fixed those (646b36c). The second run, at that commit, followed only what
+`cargo dacc upgrade` prints and the draft of this page. It ended with nerpa's
+own gate green in both tiers, the bootstrap landing done and the move landed
+with `work done`, in six commits (section 9).
 
 The command output is the source of truth, this page is the route through it.
-The records behind it are `doc/upgrade/u-*.rs`; when a step here disagrees with
+The records behind it ship with the tool (`cargo dacc show <id>`); the project
+needs no `doc/upgrade/` of its own for them. When a step here disagrees with
 `cargo dacc upgrade`, the output wins and this page is wrong.
 
-## 0. Get the steps
+## 0. Before anything
+
+1. Install the tool at the version the tree will pin:
+   `cargo install --locked dacc-cli --version 1.1.0` (the binary is
+   `cargo-dacc`, called as `cargo dacc`). Keep it first in `PATH`: an older
+   `cargo-dacc` ahead of it answers `unknown command` to the new commands.
+2. `cargo dacc --version` prints two lines, the tool and, in a tree that pins
+   `dacc-work`, the pin and how it relates to the tool. On a tree still on
+   0.6.0 the second line says `refused: ... the major versions differ`, and the
+   exit code is 0. That is the expected state. The reading commands (`status`,
+   `map`, `show`, `upgrade`) work; the ones that write or judge refuse with
+   `tool-version-drift` and the advice to raise the pin (`emit`, `rules` and
+   `gate` were tried; `commit` and `work done` do the same by their record)
+   until the pin moves (section 2, step 2).
+3. Disk. A gate run builds in `target/gate-tree*` of the repository besides the
+   project's own target directory; nerpa took about 8 GB for the two. A full
+   disk during a gate run fails it in ways that look like test failures.
+
+## 1. Get the steps
 
 ```
-cargo dacc upgrade 0.5.2 1.0.0
+cargo dacc upgrade
 ```
 
-prints every step between the releases, grouped by release (records for the
-coming release are labelled 1.0.0). Work through the lines in the order below,
-not in the order printed.
+Run it in the tree before the pin moves. Without words it takes the pin of the
+tree as the start and the tool as the end: `upgrade 0.6.0 -> 1.1.0: 26
+required, 42 other`. The required steps come first with their `how`, cut to a
+line; `cargo dacc show <id>` is the whole record (shipped ones too), `--full`
+lifts the ceiling of 8 KB. After the pin has moved the same command says
+`no upgrade steps`; ask for the range, `cargo dacc upgrade 0.6.0 1.1.0`.
+`--registry` reads the project's own `doc/upgrade/` instead.
 
-## 1. Order of work
+The 26 are 19 of 1.0.0 and 7 of 1.1.0. What each did to nerpa, so that a
+project can tell which of them is its own:
 
-1. Toolchain. `rust-toolchain.toml` channel and the workspace `rust-version` to
-   1.99.0. The newer clippy brings its own findings under `pedantic`; nerpa met
-   `assert_is_empty` in six places (`assert!(x.is_empty())` becomes
-   `assert_eq!(x, Vec::<String>::new())`, `assert!(!x.is_empty())` becomes
-   `assert_ne!(x.len(), 0)`).
-2. Pin the six `dacc-*` crates to the new version in one place of the
-   workspace manifest, with `dacc-rules` and `dacc-rules-macro` if rules are
-   used. The tool is installed at the same version (`tool-version-drift`).
-3. Records of the registry: `tests: nonempty![..]` inside
-   `Enforced::Adversarial` (66 files in nerpa, one regular expression);
-   `loosen:` in every `admission!` (false for now); `introduces_norm: false`
-   in every `adr!` and `rfc!` when the project is still on 0.5.2; for every
-   `review!` the work and the reader, and the findings as `Finding` values
-   (13 files; the old text does not say which work a reading belongs to, who
-   held the profile or whether a finding is open, so these are judgements:
-   nerpa mapped the twelve old readings to the work that introduced the review
-   type, the thirteenth to its own work, readers to `Reviewer::Outside`, and
-   old findings to `Resolved` with a note that the state was not tracked), and
-   `reviewed: Reviewed::Unbound` for each of them: an old reading names no
-   commit, so it counts for no new landing (a new review names the commit it
-   read, `reviewed: Reviewed::Commit(CommitSha::new("<sha>"))`).
-4. `doc/build.rs` becomes `emit_registry` plus `emit_markup`, and `doc/lib.rs`
-   includes the generated files; this is where the registry meets the norms a
-   hand-made build script could skip (section 4).
-5. Replacements of the pilots' own machinery (section 2).
-6. `cargo dacc emit workspace`, `emit rules`, `emit all`; commit what they
-   write, including the `dacc.allow` of every member (nerpa forgot the one of
-   `xtask/`; the commit tier passed, the full tier answered `rules-stale`).
-7. `dacc.toml`: `wip_limit` is now `verification_capacity` (the tool refuses to
-   start otherwise, and the refusal names the new key), an explicit
-   `doctest_floor` is an exact count, `admission_approved_through`
-   (section 3).
-8. The ritual of section 3, then the gate: `cargo dacc gate --full` and the
-   project's own command.
+* edits in the registry: `nonempty-enforcement` (66 invariants),
+  `review-links` and `review-binds-tree` (14 reviews), `loosen-right` (2
+  admission records), `emit-registry-entry` (`build.rs`, `lib.rs` and what the
+  scan refuses, section 3), `msrv-1-99` and `msrv-1-99-1` (the toolchain);
+* the ritual: `admission-approved-through` and `landing-executor` (section 4),
+  `agents-md` (`cargo dacc emit all`);
+* nothing, because the project has none of the thing: `api-surface`,
+  `baseline-macro-removed`, `typed-discharge`, `rules-api`, `walk-all-targets`
+  (no Rust against the dacc APIs, no rules), `snapshot-dep-kinds` (no
+  `doc/workspace.tsv`), `gate-nextest` (the project sets `gate_command`),
+  `history-evidence` (no `journal import`), `verification-capacity` (no
+  `wip_limit` in `dacc.toml`), `attack-floor-exact` (`doctest_floor = "0"` is
+  already exact), `record-form` (no `match` on a record enum);
+* to know: `claim-time` (upgrade the tool in every worktree together),
+  `inquiry-no-code`, `intake-record`, `defect-origin`, `land-independence`
+  (a work above Local needs an independent review before it lands; the works
+  below are Local).
 
-## 2. The replacements
+`workspace-components` is a step of 1.0.0 that no longer asks for anything: the
+snapshot `doc/workspace.tsv`, the `component!` records and the rule
+projections belong to a project that keeps shape rules, and a project without
+them keeps none (section 2, step 6).
 
-### xtask lint → `rule!` (AngaraERP, read; mechanism checked in the nerpa clone)
+## 2. Order of work
 
-Before, `xtask/src/main.rs` of AngaraERP, run by `gate_command = "cargo xtask lint"`:
+1. Toolchain. `channel = "1.99.1"` in `rust-toolchain.toml` and
+   `rust-version = "1.99.1"` in the workspace manifest. CI follows
+   `rust-toolchain.toml`. The gate's minimum-version tier runs on the
+   workspace `rust-version`, so install that toolchain.
+2. Pins. In the workspace manifest the `dacc-*` crates `"0.6.0"` become
+   `"1.1.0"` (core, knowledge, work, scan, derive, journal; rules and
+   rules-macro too, if used), then
+   `cargo update -p dacc-core -p dacc-knowledge -p dacc-work -p dacc-scan -p dacc-derive -p dacc-journal`.
+   `Cargo.lock` gains `dacc-rules` and `dacc-rules-macro`, which `dacc-work`
+   now depends on. From here the tool commits and judges.
+3. Records, by script. Three mechanical edits; the two scripts can be run again,
+   the `sed` cannot.
+   * `tests: &[..]` inside `Enforced::Adversarial { bypass, tests }` becomes
+     `tests: nonempty![..]`, with `nonempty` added to the `use dacc_core::{..}`
+     of the record. Only that `tests:`; the `tests:` of `invariant!` itself
+     keeps `&[..]`.
+   * `loosen: false,` after `irreversible:` in every `admission!` record (the
+     right is granted in section 4, not here):
+     `sed -i -E 's/^(\s+)irreversible: (true|false),$/&\n\1loosen: false,/' doc/admission/*.rs`
+   * every `review!`: `work:`, `reviewer:`, `reviewed:` and the findings as
+     `Finding` values. This is judgement, because the old text does not say
+     which work a reading belongs to, who held the profile or whether a finding
+     is still open. nerpa mapped the ten oldest readings to the work that
+     introduced the review type and the other four to their own works, the
+     reader to `Reviewer::Outside { name }` with the first author, every
+     finding to `Resolved` with the note that its state was not tracked, and
+     every review to `reviewed: Reviewed::Unbound` (an old reading names no
+     commit, so it counts for no new landing).
 
-```rust
-const MAX_LINES: usize = 500;
-...
-    if name == "mod.rs" {
-        problems.push(format!("{}: модуль через mod.rs запрещён (foo.rs + foo/)", path.display()));
-    }
-    let lines = text.lines().count();
-    if lines > MAX_LINES { problems.push(format!("{}: {lines} строк — больше предела {MAX_LINES}", path.display())); }
+   The two scripts of nerpa are in section 8; they produce the same files on a
+   second run unchanged.
+4. `doc/build.rs` and `doc/lib.rs`. The scan is two calls, `emit_registry` and
+   `emit_markup`; the rest of the script is what nerpa needs around them. This is
+   nerpa's file as it was landed, less one comment that 1.1 made false (the
+   strict lint profile of the registry crate is why the `allow` is there):
+
+   ```rust
+   //! Scans the registry through one call and writes the reference modules to `OUT_DIR`.
+   //!
+   //! The scan is `dacc_scan::emit_registry` (the entry of dacc 1.0.0): decisions,
+   //! specifications, the plan and the journal fold. The markup of the code is
+   //! `emit_markup`.
+   //!
+   //! A build script has one job and no fallback: if it cannot read the registry or
+   //! write `OUT_DIR` it must stop loudly, so `unwrap` is the right tool here and a
+   //! `cargo::` line is the only channel to cargo.
+   //!
+   //! The pilot's promises are held here as well (adr-2026-068): the reference
+   //! constants, the journal fold and the radius ceiling are the sites the
+   //! invariant records name, so the site marks carry their anchors.
+
+   #![allow(
+       clippy::unwrap_used,
+       clippy::print_stdout,
+       reason = "a build script reports and stops"
+   )]
+
+   use dacc_scan::ScanError;
+   use std::{
+       env,
+       path::{Path, PathBuf},
+   };
+
+   /// The reference constants of the registry: a record that names a document
+   /// that no longer exists does not compile (INV-PILOT-001).
+   #[dacc_derive::doc_anchor(id = "a-reference-is-a-path-to-a-generated-constant")]
+   fn decision_references(manifest: &Path, src_dirs: &[&Path], out: &Path) -> Result<(), ScanError> {
+       dacc_scan::emit_registry(manifest, src_dirs, out)
+   }
+
+   /// The journal fold: a landing is refused without the gate proof recorded on
+   /// the same tree (INV-PILOT-002). The fold is written by the scan; this holds
+   /// that it was.
+   #[dacc_derive::doc_anchor(id = "the-journal-fold-refuses-a-landing-without-its-gate")]
+   fn journal_fold_written(out: &Path) {
+       assert!(
+           out.join("journal.rs").is_file(),
+           "the scan wrote no journal fold"
+       );
+   }
+
+   /// The radius ceiling, asserted over every work item (INV-PILOT-005). The
+   /// assertion is written into the plan by the scan; this holds that it was.
+   #[dacc_derive::doc_anchor(id = "the-radius-ceiling-is-asserted-over-every-work-item")]
+   fn radius_ceiling_written(out: &Path) {
+       let plan = std::fs::read_to_string(out.join("plan.rs")).unwrap();
+       assert!(
+           plan.contains("radius_within_slice"),
+           "the scan wrote no radius ceiling into the plan"
+       );
+   }
+
+   fn main() {
+       let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+       let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+       let root = manifest.parent().unwrap();
+       let (crates, xtask) = (root.join("crates"), root.join("xtask"));
+       let src_dirs = [crates.as_path(), xtask.as_path(), manifest.as_path()];
+
+       unwrap_scan(decision_references(&manifest, &src_dirs, &out));
+       unwrap_scan(dacc_scan::anchors::emit_markup(&manifest, &src_dirs, &out));
+       journal_fold_written(&out);
+       radius_ceiling_written(&out);
+
+       println!("cargo::rerun-if-changed=journal.toml");
+       println!("cargo::rerun-if-changed=lib.rs");
+       println!("cargo::rerun-if-changed=build.rs");
+   }
+
+   fn unwrap_scan<T>(r: Result<T, ScanError>) -> T {
+       match r {
+           Ok(v) => v,
+           Err(e) => {
+               println!("cargo::error=dacc: {e}");
+               std::process::exit(1);
+           }
+       }
+   }
+   ```
+
+   `emit_registry` declares the paths it reads for cargo itself. The third
+   argument of both calls is the directories the markup is read from: `crates`,
+   `xtask` and the registry crate. One `#[doc_anchor]` marks one item, so the three
+   anchored functions of the old script (the reference constants, the journal
+   fold, the radius ceiling: sites that invariant records name) stayed as three
+   small functions, the call and two assertions that the scan wrote its files.
+   `doc/lib.rs` replaces its five `include!` lines by the ten the scan writes:
+
+   ```rust
+   include!(concat!(env!("OUT_DIR"), "/adr.rs"));
+   include!(concat!(env!("OUT_DIR"), "/anchors.rs"));    // was anchor.rs; crate::anchor is unchanged
+   include!(concat!(env!("OUT_DIR"), "/governed.rs"));
+   include!(concat!(env!("OUT_DIR"), "/rfc.rs"));
+   include!(concat!(env!("OUT_DIR"), "/derived.rs"));
+   include!(concat!(env!("OUT_DIR"), "/plan.rs"));
+   include!(concat!(env!("OUT_DIR"), "/journal.rs"));
+   include!(concat!(env!("OUT_DIR"), "/commit.rs"));
+   include!(concat!(env!("OUT_DIR"), "/debt.rs"));
+   include!(concat!(env!("OUT_DIR"), "/workspace.rs"));
+   ```
+
+5. The build loop. `cargo dacc run check -p <registry crate>`, then when it
+   refuses `cargo dacc digest <log> --full`: the `run` answer cuts a long line,
+   and the cut can fall inside the advice. nerpa needed four turns; what the
+   scan refuses, in the order it met it, is section 3. The scan stops at its
+   first error (`#[path]`, then a prose link, one at a time); the contiguity of
+   the decisions and the type errors of the records then come together, in one
+   build.
+6. Generated files. `cargo dacc emit all` writes `AGENTS.md` and says what it
+   did not create: `doc/workspace.tsv` and `dacc.rules` ("the project has
+   none"), `CHANGELOG.md` blocks ("no marked upgrade-notes block"). Leave them.
+   Do not run `cargo dacc emit workspace` for the sake of
+   `workspace-components`: once the
+   snapshot exists, every member needs a `component!` record, or the registry
+   does not build (`member nerpa has no component! record`). The gate then
+   marks the steps `workspace`, `rules projections`, `rules` and `changelog` as
+   not run, which is right for a project without rules.
+7. The gate. `cargo dacc gate --commit-tier`, then `cargo dacc gate --full`.
+   nerpa's came out `GATE OK (6 of 13, 7 not run; attacks 0)` and `GATE OK (7 of
+   14, 7 not run)` with the project's own `gate_command = "cargo xtask ci"` in
+   the middle of both. A project without a `gate_command` installs
+   `cargo install --locked cargo-nextest` first; without it the gate refuses
+   with `start-error` before `fmt` (from the step; nerpa sets one).
+8. Plan the move. Executor first: `git config dacc.executor <profile>` (the
+   profile is a record in `doc/admission/`). The slice is written by hand
+   (`doc/slice/s-<slug>.rs`, a thrust of the project, `max_radius`); the work is
+   not: all flags at once,
+
+   ```
+   cargo dacc work new w-dacc-110 --slice s-dacc-110 --origin toil \
+     --justification "<why>" --taxon Pilot --radius local \
+     --title "<title>" --outcome "<outcome>"
+   ```
+
+   `--taxon` is a subsystem of the project's `taxonomy.rs`; `--radius` is read
+   in any case. Missing flags, origin flags included, come back as one list. The
+   command writes `doc/work/<w-slug>.rs` and appends `doc/work-new.tsv`. Then
+   the content and the plan in one `cargo dacc commit -F <file> -- <paths>`, the
+   message ending in `Dacc-Work: w-dacc-110`. Name directories and files, never
+   `target`; an untracked file is committed only if named (a directory names
+   its untracked files). The commit runs no gate unless hooks are installed
+   (section 5); in the rehearsal it took 1.6 s for 93 files.
+9. The bootstrap landing and the landing of the move (section 4).
+
+## 3. What the scan and the build refuse
+
+In the order nerpa met them. The text is the tool's; the fix is what nerpa did.
+
+* ``doc/proposal/mod.rs: `#[path]` imports code into the registry crate outside
+  the scan``. The tool: remove the construct; where the file name equals the
+  default path of the module, removing the attribute is enough, "but such a
+  module stays outside the scan, and the tool does not see it". nerpa removed
+  the four attributes. The proposals remain a local type of the project, outside
+  the scan; whether they become `intake!` records of kind `Proposal` is a decision
+  of the project, not of the move.
+* ``inline link: prose link `[grants]` references an anchor that is not marked
+  with #[doc_anchor]``. The tool: if it is not a link (a TOML table name in a
+  code span, for example), write the word without the brackets. nerpa had two,
+  `[grants]` and `[approval]` in `adr-2026-072`; look for the rest with
+  `rg '\[[a-z_-]+\]' doc/adr doc/rfc`.
+* ``dacc-scan: the adr-2026 series of ordinal numbers is not contiguous``
+  (E0080; it names the series, not the number). nerpa went from 0048 to 050. A
+  record with status `Deprecated` fills the gap, and a project check of its own
+  may ask the record to name a cost, as nerpa's `xtask docs` does: give it a
+  `trade_offs` entry.
+* ``mismatched types`` (E0308, 80 places): `tests: nonempty![..]`.
+  `` missing fields `reviewed`, `reviewer` and `work` in initializer of `Review` ``
+  (E0063, 14): the review script. `` missing field `loosen` in initializer of
+  `Rights` `` (E0063, 2): the admission edit.
+
+What the build did not refuse; the text of the step
+`u-1-0-0-emit-registry-entry` as 1.1.0 prints it says the same
+(`u-1-1-0-toil-landed-radius` and decision 75):
+
+* A Toil work above Local that is landed no longer fails the build. nerpa has
+  48; none was touched. Do not lower the radius of landed works and do not give
+  them another origin. A new Toil work above Local is refused, by `work new`
+  before it writes (`toil-above-local`) and by the build.
+* A missing registry directory is an empty kind, not an error (decision 75;
+  `adr` alone is required). `obligation`, `upgrade`, `guarantee` and `level`
+  need no `.keep` file.
+
+## 4. The ritual and the bootstrap landing
+
+`work done` replaces `commit` + `work land`: one commit, one run of the full
+gate, the journal in the same commit. The executor comes from
+`git config dacc.executor <profile>` (`DACC_EXECUTOR` overrides it). The rights
+of the profile are read from the tree of the PARENT of the landed commit.
+
+Since 1.0.0 a grant of rights counts only when a profile holding `loosen` has
+landed it, and a project that never set `admission_approved_through` has no such
+profile. nerpa's history holds an old grant (`authorship` of `a-maintainer`,
+commit 4a77530 of `w-dacc-060`) that nobody landed, so a landing is refused with
+`unlanded-grant` until the boundary exists (observed with `work land`). After the plan commit, with the
+executor set, `cargo dacc commit` prints the way out as its `next:` line
+(`cargo dacc show u-1-0-0-admission-approved-through  # no boundary ... land
+<w-slug> by the initial landing, which sets it`). Without the executor `next:`
+still says `work land`, and that refuses with `landing-denied` and the line
+`git config dacc.executor <profile>`: set it before the first commit.
+
+The order that worked:
+
+1. The content of the move and the plan, in plain `cargo dacc commit`s, with
+   `loosen: false` in the admission records. The tree compiles on 1.1.0 and the
+   gate is green on it (section 2).
+2. A plan commit for the bootstrap: `cargo dacc work new w-admission-bootstrap
+   --slice <the slice of the move> --origin toil ...`, committed with
+   `Dacc-Work: w-admission-bootstrap`. Its `next:` names the initial landing.
+3. The bootstrap, by the owner. In `dacc.toml`
+   `admission_approved_through = "<git rev-parse HEAD>"`; in the record of the
+   maintainer profile `loosen: true`. Then, one command:
+
+   ```
+   DACC_EXECUTOR=<maintainer> cargo dacc work done w-admission-bootstrap \
+     -m "[CHORE](pilot): initial approval of admission rights" \
+     --trailer "Dacc-Loosen: initial approval of rights at the upgrade" \
+     -- dacc.toml doc/admission/<maintainer>.rs
+   ```
+
+   The result: `work w-admission-bootstrap is landed by this commit (commit =
+   self)`, and the `gate` and `landed` events in `doc/journal.toml` carry
+   `executor` and `bootstrap = "true"`; it is the only landing with that mark.
+   The candidate tree of this landing is the parent plus those two paths, so the
+   rest must already be committed. Possible only if no commit of the history ever
+   had the key in `dacc.toml`; once it exists, removing it reopens nothing.
+   Only the owner does this: the commit states who approves. The rehearsal ran it
+   on a clone under the profile of the human maintainer.
+4. The move itself, landed with `work done` and a content change of its own. The
+   commit of step 1 precedes the bootstrap, and `cargo dacc work land <w> --commit
+   <it>` reads the rights from the parent of that commit, where the boundary does
+   not exist: `unlanded-grant`, whose printed advice still says to do the initial
+   landing, which is done. Ignore it. Give the work one more commit, the one it
+   owes anyway (nerpa: the changelog entry), and land that:
+   `cargo dacc work done w-dacc-110 -F <message> -- CHANGELOG.md`. The slice
+   closes when its last work lands (`slice s-dacc-110 is closed by this commit`).
+5. `work done` without paths and without changed tracked files refuses with
+   `no-paths-listed`, and now says what to do: list the paths after `--`, or, for
+   a work whose commits are already made, `work land <w> --commit <sha>`.
+
+A new work in a closed slice is refused before anything is written
+(`work-in-closed-slice`: add a new slice record next to the closed one). `work
+new` does not check that the slice it names has a record; a work against a
+missing slice fails the build of the registry.
+
+After this the rules are the usual ones: a boundary moved forward is a loosening
+landed by a profile holding `loosen`; a boundary that names no commit is
+`approved-through-unresolved`; a grant after the boundary that no holder landed is
+`unlanded-grant`.
+
+## 5. Hooks
+
+At 0.6.0 nerpa has one hand-written hook, `.githooks/commit-msg`, which calls
+`cargo dacc hook commit-msg "$1"`. No gate runs on a commit, and `cargo dacc
+commit` took 1.6 s.
+
+`cargo dacc hooks install` writes `commit-msg`, `pre-commit` and `pre-push` to
+`.githooks/`, points `core.hooksPath` there, and writes the merge driver of the
+journal (a line in `.gitattributes`, two keys in the local git config: every
+clone repeats the command). On nerpa:
+
+* without a flag it refuses, exit 1: `.githooks/commit-msg is not written by
+  dacc — nothing is installed`. It is all or nothing and recognises its own file
+  by a marker line, so a hand-written file is foreign even when it makes the same
+  call. Nothing is damaged.
+* with `--force` it replaces `commit-msg` by the standard text (the same call,
+  without nerpa's comment), writes `pre-commit` and `pre-push` and
+  `.gitattributes`. Commit the four files.
+* to keep the hand-written file, add `.githooks/pre-commit` with
+  `exec cargo dacc hook pre-commit` and `.githooks/pre-push` with
+  `exec cargo dacc hook pre-push "$@"` yourself.
+
+The cost is the point of the decision. With `pre-commit` every commit, `git commit`
+too, runs the commit tier of the gate before it exists: nerpa sets
+`gate_command`, so the tier is `cargo xtask ci` (the records tier is for projects
+without one). 112 s in the rehearsal with a warm build. `--no-verify` skips it;
+`pre-push` re-checks the landings in the journal of the pushed commits and runs
+the dependency policy (read, not run in the rehearsal). Without the hook the gate
+runs at landing and in CI only, which is where nerpa stands today.
+
+## 6. CI
+
+nerpa's job installs the tool from the pin: `sed -n 's/^dacc-core = "\([0-9.]*\)".*/\1/p'
+Cargo.toml`, then `cargo install --locked dacc-cli --version "$DACC_VERSION"`. After
+the move it reads `1.1.0` unchanged. In the second stage (section 7) the line
+changes to `^dacc = `. `cargo dacc msg-check --range <base>..<tip>` over the
+six commits of the move passed (`MSG-CHECK OK (6)`). The job names no toolchain,
+so `rust-toolchain.toml` decides it.
+
+## 7. The facade (optional second stage)
+
+`u-1-1-0-registry-one-include`: the registry depends on `dacc` alone and the
+`include!` list is one line. The old form builds as before; this is a choice. It
+is a work of its own, in a new slice (the slice of the move is closed), and it
+touched 405 files in nerpa, 400 of them records.
+
+* `Cargo.toml`: `dacc = "1.1.0"` replaces core, knowledge, work, scan and journal;
+  `dacc-derive` stays, product crates use it. `doc/Cargo.toml`: `dacc` and `chrono`
+  under `dependencies` (`date!` expands to `chrono`), `dacc` under
+  `build-dependencies`, no dev-dependency on `dacc-journal`.
+* `doc/build.rs`: `dacc::emit_registry`, `dacc::emit_markup`, `dacc::ScanError`,
+  `dacc::doc_anchor`. `doc/lib.rs`: the ten `include!`s become
+  `include!(concat!(env!("OUT_DIR"), "/dacc-registry.rs"));`
+* the records and `lib.rs`:
+  `find doc -name '*.rs' -print0 | xargs -0 sed -i -E 's/\bdacc_(core|work|knowledge|derive|journal)::/dacc::/g; s/\bdacc_scan::anchors::emit_markup/dacc::emit_markup/g; s/\bdacc_scan::/dacc::/g'`
+* `.github/workflows/ci.yml`: the pattern of the `sed` line that reads the pin
+  changes from `^dacc-core = ` to `^dacc = `.
+* `Cargo.lock` is rewritten by the next build; `cargo update -p dacc` before it
+  has the package says `did not match any packages`.
+
+Then `work new` in the new slice, the plan commit, the edits, and
+`cargo dacc work done <w> -F <message> -- Cargo.toml Cargo.lock doc .github`.
+The gate was green in 51 s.
+
+Decisions that stay with the project: `doc/proposal` (section 3), the hooks
+(section 5) and whether to take this stage at all.
+
+## 8. The scripts of nerpa
+
+```python
+#!/usr/bin/env python3
+# invariants.py <repo>: tests: &[..] -> tests: nonempty![..] inside Enforced::Adversarial
+import pathlib, re, sys
+TESTS = re.compile(r'(Enforced::Adversarial\b(?:(?!\btests:).)*?\btests:\s*)&\[', re.S)
+USE = re.compile(r'use dacc_core::\{([^}]*)\};')
+for path in sorted(pathlib.Path(sys.argv[1]).glob('doc/invariant/*.rs')):
+    text = path.read_text()
+    new = TESTS.sub(r'\1nonempty![', text, count=1)
+    if new == text:
+        continue
+    if 'use dacc_core::NonEmptyStr;' in new:
+        new = new.replace('use dacc_core::NonEmptyStr;', 'use dacc_core::{NonEmptyStr, nonempty};', 1)
+    elif USE.search(new):
+        new = USE.sub(lambda m: 'use dacc_core::{%s, nonempty};' % m.group(1).strip().rstrip(','), new, count=1)
+    else:
+        new = 'use dacc_core::nonempty;\n' + new
+    path.write_text(new)
 ```
 
-After: two records, a component per member, a macro call per crate root.
-
-```rust
-// doc/rule/r-file-size.rs
-dacc_work::rule!("r-file-size",
-    origin: crate::adr::adr_2026_018,
-    measure: dacc_rules::Measure::FileLines { limit: 500, test_limit: 500 },
-    known: &[],
-);
-// doc/rule/r-no-mod-rs.rs: measure: dacc_rules::Measure::NoModRs
-// crates/x/src/lib.rs, after the //! block:
-dacc_rules_macro::check_crate!();
-// doc/component/c-x.rs:  rules: RulesEntry::Macro,
+```python
+#!/usr/bin/env python3
+# reviews.py <repo> <default-work> [v0011=w_other ...]: review! of 0.6.0 -> 1.0.0
+import pathlib, re, sys
+root, default, *pairs = sys.argv[1:]
+override = dict(p.split('=', 1) for p in pairs)
+NOTE = 'the state of findings was not tracked when this reading was written'
+FINDINGS = re.compile(r'    findings: nonempty_str!\[\n(.*?)\n    \],\n', re.S)
+for path in sorted(pathlib.Path(root).glob('doc/review/*.rs')):
+    text = path.read_text()
+    m = FINDINGS.search(text)
+    if not m:
+        continue
+    items = [l.strip() for l in m.group(1).splitlines() if l.strip()]
+    assert all(i.startswith('"') and i.endswith('",') for i in items), path   # one string per line
+    reader = re.search(r'authors: nonempty_str!\[\s*"([^"]*)"', text).group(1)
+    out = ['    findings: &[']
+    for i in items:
+        out += ['        Finding {', f'            text: NonEmptyStr::new({i[:-1]}),',
+                '            state: FindingState::Resolved {', f'                note: NonEmptyStr::new("{NOTE}"),',
+                '            },', '        },']
+    out += ['    ],', f'    work: crate::work::{override.get(path.stem, default)},',
+            '    reviewer: Reviewer::Outside {', f'        name: NonEmptyStr::new("{reader}"),', '    },',
+            '    reviewed: Reviewed::Unbound,']
+    text = text[:m.start()] + '\n'.join(out) + '\n' + text[m.end():]
+    text = text.replace('use dacc_core::{NonEmptyStr, nonempty_str};\n',
+        'use dacc_core::{NonEmptyStr, nonempty_str};\nuse dacc_knowledge::{Finding, FindingState, Reviewed, Reviewer};\n', 1)
+    path.write_text(text)
 ```
 
-Checked in a nerpa clone with `r-no-mod-rs` (a throwaway branch, not part of the
-migration): the `cargo dacc emit rules` output is a line
-`r-no-mod-rs	no-mod-rs` in `dacc.rules`; a stray
-`crates/nerpa-proto/src/zz/mod.rs` turns `cargo dacc status` into
-`nerpa-proto: 1 violation` and the build of the crate into
-`r-no-mod-rs: mod.rs file — fix the violation or record known debt`.
-The crate needs `dacc-rules-macro`, the registry crate needs `dacc-rules`.
-Then the script loses the two checks, and `gate_command` goes when nothing is
-left in it.
+For nerpa: `reviews.py . w_review_type v0011=w_pilot_measured v0012=w_pilot_verdict
+v0013=w_independent_review_0013 v0014=w_invariants_second_read`. A new review
+after the move names the commit it read:
+`reviewed: Reviewed::Commit(CommitSha::new("<sha>"))`, and
+`cargo dacc review snapshot <w-slug>` pins that tree for the reader. The move
+itself is a Toil work of radius Local and needs no review. A branch that adds a
+record in the 0.6.0 form while the move is under way is converted by the same
+scripts after the merge; do the move on a quiet tree, the journal merges with the
+driver of section 5.
 
-What `rule!` does not replace: nerpa's `xtask/src/lint.rs` has six rules
-(an unwinding panic profile, impersonal module prose, missing module docs,
-bare `unwrap`, `unwrap_or_default`, a changelog entry beside a corpus change).
-None is a tree-shape measure, so none moved; every nerpa member is
-`RulesEntry::Exempt` with that reason. The measures are `FileLines`,
-`NoModRs`, `NoPartFiles`, `TestLocality`, `PubModCount`. The unit is lines,
-the limit one number for all members; AngaraERP's `declare_baseline!` over the
-bytes of registry documents (6000) has no exact equivalent.
+## 9. Result of the rehearsal
 
-### instruction mirrors → `emit all` (AngaraERP, read; nerpa, run)
+On the clone, from 75f6e9b: six commits. Four for the move (the content and the
+plan, the plan of the bootstrap, the bootstrap, the landing of the move) and two
+for the facade (the plan and the landing). 97 files for the move (773 lines added,
+325 removed), 405 for the facade, 409 in all. The gate, in the order it ran:
+`--commit-tier` green on the first run (cold build, 8 min 49 s), `--full` green
+(168 s), the bootstrap landing (236 s), the landing of the move (51 s), the
+landing of the facade (51 s); every one `GATE OK`, 7 steps run and 7 not run
+(external names, workspace, rules projections, rules, changelog, intake, levels:
+nothing in the project asks for them). Not counted: the two full-gate runs that a
+full shared disk killed, and the 112 s of the hooks experiment. The first
+rehearsal needed 6 commits, 441 files, 39 minutes and 11 gate runs, because the
+tool then asked for the workspace snapshot, thirteen component records and a
+rewrite of 48 landed works, and about eight of its minutes went on refusals that
+named the wrong step. This one took 44 minutes of wall time, about 15 of them
+lost to the disk.
 
-Before: `.cursor/rules/ops-dacc.mdc` (70 lines) is a hand copy of the command
-table, the ritual and the pinned install line; `AGENT.md` (78), `CLAUDE.md`
-(77) and `QWEN.md` (8) import or index it. After: one generated file.
+## 10. A project that comes from 1.0.0
 
-```
-cargo dacc emit all        # writes AGENTS.md only
-cargo dacc emit all --check
-```
+`cargo dacc upgrade` in the tree prints `upgrade 1.0.0 -> 1.1.0: 7 required, 37
+other` (not rehearsed; read from the tool). The seven: `gate-nextest` (install
+`cargo-nextest` unless the project sets `gate_command`), `history-evidence`
+(nothing unless `journal import` is used), `msrv-1-99-1` (toolchain and
+`rust-version` 1.99.1), `record-form` (a `_` arm in every `match` on a record enum
+in code), `rules-api` and `walk-all-targets` (only a project with rules: run
+`cargo dacc gate` or `cargo dacc rules` after the update, because benches,
+examples and `build.rs` are now seen), `snapshot-dep-kinds` (only a project that
+keeps `doc/workspace.tsv`: `cargo dacc emit workspace` and commit it, until then
+the registry does not build with `StaleSnapshot`). Raise the pins and `cargo
+update`; a tree pinned below 1.1 is refused by the tool. The records, the build
+script and the ritual are already in the 1.0 form. A project that never landed
+the bootstrap can still do it (section 4), as long as no commit of its history
+has had `admission_approved_through` in `dacc.toml`. The facade of section 7 is
+open to it as well.
 
-nerpa's `AGENTS.md` regenerated across the move gained the lines about
-`cargo dacc status`, the Defect origin, `--origin request --intake`, and
-`--red-before` for Defect. That is the drift a hand copy would have missed.
-Delete the copied table, keep the project's own rules in the project's files,
-and leave a one-line file for a tool that reads only its own name. `emit all`
-does not write `CLAUDE.md`, `QWEN.md` or `AGENT.md`.
+## 11. Known gaps
 
-### proposal and tables → `intake!` (nerpa)
+What the tool of 1.1.0 says that can mislead on this move; each is a defect
+of the tool, not of the page, and drops out of it when fixed.
 
-Before: a local `proposal!` type with `#[path]` modules, and two Markdown
-tables, `docs/WATCHLIST.md` (32 rows) and `docs/OPEN_QUESTIONS.md` (5):
-
-```
-| W-001 | One-shot commands — `ansible all -a uptime` — are marked not scheduled | The roadmap already concedes ... | 2026-09-05 |
-```
-
-```rust
-crate::proposal!(title: ..., status: ProposalStatus::Accepted, body: include_str!("../../docs/rfcs/0001-....md"),
-    decided: &[crate::adr::adr_2026_0006, ...], specification: crate::rfc::rfc_2026_003, ...);
-```
-
-After: one file per item, 40 records and 27 text files in `doc/intake`.
-
-```rust
-dacc_work::intake!("i-w-001",
-    title: NonEmptyStr::new("One-shot commands — `ansible all -a uptime` — are marked not scheduled"),
-    kind: IntakeKind::Observation,
-    source: NonEmptyStr::new("docs/WATCHLIST.md, W-001"),
-    owner: crate::admission::a_maintainer,
-    opened: dacc_core::date!(2026, 9, 5),
-    due: dacc_core::date!(2026, 12, 31),
-    outcome: IntakeOutcome::Open,
-    text: include_str!("i-w-001.md"),   // the "why it might matter" column
-);
-```
-
-A proposal is `kind: IntakeKind::Proposal` with `text: include_str!` on the
-long-form file; an accepted one is `IntakeOutcome::DecidedBy(crate::adr::...)`.
-The due date is mandatory, and an Open intake past it is refused by the gate
-(`intake-expired`): an observation that "commits the project to nothing" now
-commits it to a date.
-
-### hand-kept obligations → `obligation!` (nerpa MAP.md; AngaraERP list, read)
-
-Before, nerpa `docs/MAP.md`, the column "Held by" with a dash, and the
-sentence "the dashes ... are the list of gates worth building next":
-
-```
-| A stage's exit criterion is met | `ROADMAP.md`, `CHANGELOG.md` | — |
-```
-
-AngaraERP's `docs/obligations.md` states the same thing as a temporary form
-("the mechanism does not replace the list: a norm without an executor has no
-landed work by definition") and keeps O-1 ... O-13 as a table
-(`| O-4 | adr-2026-014 | the differential oracle ... | no code, no work | first plan in IR |`).
-
-After: a record and a planned work. Since 0.6.0 a *planned* work discharges an
-obligation; only a dropped one stops counting. So the norm without an executor
-is exactly the pair (the registry does not compile with an obligation and no
-work):
-
-```rust
-dacc_work::obligation!("o-exit-criterion-moves-roadmap",
-    title: NonEmptyStr::new("A stage's exit criterion is met: ROADMAP.md and CHANGELOG.md change in the same commit"),
-    discharge: Discharge::ByObligation,
-    criteria: nonempty![NonEmptyStr::new("The gate refuses a commit that closes a stage and leaves ROADMAP.md or CHANGELOG.md out.")],
-);
-dacc_work::work!("w-gate-exit-criterion-moves-roadmap",
-    slice: crate::slice::s_held_by_nobody,
-    origin: WorkOrigin::Obligation(crate::obligation::o_exit_criterion_moves_roadmap),
-    taxon: taxon!(Subsystem, Gate), radius: BlastRadius::Crate, ...);
-```
-
-The map's "Held by" cell names the obligation; the directory `doc/obligation`
-is the list. Two obligations and one slice replaced the two dashes; AngaraERP's
-thirteen rows were not converted (each needs a work and a slice it has not
-planned).
-
-### a second subject checker → commit rules (nerpa)
-
-Before: `xtask/src/commit.rs`, 562 lines, a closed list of eight types, a
-typo table, a 72/90 length pair, the shape `[TYPE] scope: subject`. dacc's
-shape is `[TYPE](scope): summary`; the two did not even agree. After:
-
-```toml
-# dacc.toml, already there at 0.5.2
-commit_types = "FEAT FIX PERF CHANGE DOCS TEST CI CHORE ADR PLAN"
-subject_limit = "90"
-commit_rules = "docs/COMMITS.md"
-```
-
-and `.githooks/commit-msg` is `exec cargo dacc hook commit-msg "$1"`. The
-checker shrank to 121 lines, because `INV-PILOT-003` names the basis check and
-its tests as its anchors and says the rule runs twice on purpose; an anchor
-that lives in a duplicate must be moved or the invariant revised before the
-duplicate is deleted. dacc has one length limit, not a comfortable and a hard
-one.
-
-## 3. The ritual and the bootstrap landing
-
-`work done` replaces `commit` + `work land` (one commit, one run of the full
-gate, journal in the same commit). Set the executor with
-`git config dacc.executor <profile>` (`DACC_EXECUTOR` overrides it); the profile
-is a record in `doc/admission/`, and its rights are read from the tree of the
-PARENT of the landed commit. Declare the slice (by hand) and the works
-(`cargo dacc work new <w> --slice <s> --origin toil --justification <text>
---taxon <subsystem of the project> --radius local --title <text> --outcome
-<text>`) in a commit of their own first.
-
-Order that worked on nerpa (0.6.0 state, one admission profile with landing and
-no loosen, its journal naming a later commit than the grant as the landing):
-
-1. A plan commit: the slice and three works (the move, the bootstrap, and the
-   removal of the second commit checker).
-2. The content of the move in plain `cargo dacc commit`s, with `loosen: false`
-   in the admission record. The tree must already compile on 0.7 when the
-   bootstrap is landed, because its candidate tree is the parent plus its two
-   paths.
-3. The bootstrap landing, exactly as the `admission_approved_through` step
-   prints it: `admission_approved_through = "<start commit>"` in `dacc.toml`,
-   `loosen: true` in the maintainer record, and
-   `DACC_EXECUTOR=a-maintainer cargo dacc work done <w> -m "<subject in the
-   form of commit_types: initial approval of admission rights>" --trailer
-   "Dacc-Loosen: initial approval of rights at the upgrade" -- dacc.toml
-   doc/admission/a-maintainer.rs`.
-   The result: `work <w> is landed by this commit (commit = self)`, and in
-   `doc/journal.toml` the `gate` and the `landed` events of that work carry
-   `executor = "a-maintainer"` and `bootstrap = "true"`. It is the only landing
-   with the mark; the landings after it have none.
-4. Real works with `work done` after it. A work whose own commits were made
-   before the bootstrap cannot be landed later by `work land` of those
-   commits (`unlanded-grant`: the rights are read from the parent of the landed
-   commit, which does not hold the boundary yet): give it a last commit and land
-   that with `work done`. nerpa landed the removal of the checker that way, and
-   the move itself with a changelog entry.
-
-## 4. What the scan now refuses
-
-Costs of moving a hand-made `build.rs` to `emit_registry`, all met by nerpa:
-
-* the series of decision numbers must be contiguous (0048 then 050: a deprecated
-  record 049 holds the number);
-* a Toil work declares a radius no higher than Local (sixteen old works lowered,
-  seventeen on the 0.6.0 tree);
-* `#[path]` in the registry crate is refused;
-* one `#[doc_anchor]` per item (three anchored functions of the old build script
-  became three small functions);
-* every registry directory must exist (`obligation`, `upgrade`, `guarantee`,
-  `level`, `admission`), a placeholder file keeps an empty one in the tree.
-
-## 5. Result of the rehearsal
-
-On the clone: `cargo xtask ci` green (fmt, clippy, tests with and without
-contracts, 72 invariants enforced, docs, deny, `emit all --check`), and
-`cargo dacc gate --full` green; the step not run is `external names`, which
-the pilot does not configure. About 1100 lines added and 1000 removed, most of
-it the two mechanical edits of the 72 and 66 records.
-
-## 6. Known gaps
-
-Open in the tool, to be worked around until fixed:
-
-* `cargo dacc ls`, `show` and `refs` do not know intakes, components or rules;
-  read `doc/intake`, `doc/component` and `doc/rule` with ripgrep.
-* Closed in 1.1 (decision 69, `u-1-1-0-intake-outcomes`): `IntakeOutcome` had
-  `Open`, `BecameWork`, `DecidedBy` and `Rejected`; there was no outcome for
-  "answered by an invariant" or "resolved otherwise", so answered questions and
-  closed observations became `Rejected { reason }` with the old text. 1.1 adds
-  `Answered { by: KnowledgeRef }` (a decision, a specification or an invariant,
-  as a typed reference): replace such a `Rejected` with `Answered`. A proposal
-  that settled eleven decisions still names one, because `by` is a single
-  reference.
-* Closed in 1.1 (decision 69): an observation has to carry a due date, and an
-  Open one expires; a watchlist entry that promises nothing had no honest way
-  to end. 1.1 adds `Noted { reason }`, valid only for an Observation (any other
-  kind does not compile): it closes the observation without a placeholder work.
-  The due date stays mandatory for every kind, and an Open intake past it is
-  still refused by the gate; `Answered` and `Noted` are closed outcomes and
-  never expire.
-* `rule!` measures lines and has one limit for every member; a per-directory
-  limit or a size in bytes cannot be expressed.
+* The advice of `unlanded-grant` for a commit made before the bootstrap names the
+  initial landing after it has been done (section 4).
+* `next:` after a commit names `work land` when no executor is set; the refusal
+  that follows names `git config dacc.executor` (section 4).
+* The contiguity error does not name the missing number.
+* The refusal for a missing `check_crate!()` names `dacc::check_crate!()` and
+  `RulesEntry::Exempt` as the other way; a project on the layer crates writes
+  `dacc_rules_macro::check_crate!()` and needs `dacc-rules-macro` in the member.
+* `work new` does not check that the slice has a record.
+* Optional replacements of a project's own machinery (a lint script as a `rule!`,
+  tables as `intake!` records, the hand-kept obligations, a second commit
+  checker) were rehearsed on the move from 0.5.2 and not in this run; 1.1 closes
+  what blocked them there (`cargo dacc ls`, `show` and `refs` read intakes,
+  components and rules; `IntakeOutcome` has `Answered` and `Noted`; more measures,
+  `u-1-1-0-rule-scope`). Read `cargo dacc upgrade --full` for them before
+  starting any.
