@@ -333,6 +333,28 @@ pub fn emit_toil_checks(work: &[ScannedSlug]) -> String {
     out
 }
 
+/// Утверждения «работа Toil, которая ещё не посажена, не выше Local», по одному на каждую единицу
+/// работы: сообщение называет её, и в реестре на сотни работ нарушителя не искать поиском. Норма
+/// появилась позже, чем были посажены работы, и прошлого не меняет (дефект, работа
+/// w-toil-landed-radius): утверждение читает `WORK_STATES`, которое порождает скан журнала, и
+/// посаженная, посаженная из истории и снятая работа его не нарушает. Зовёт эту функцию только
+/// `emit_registry`. `build.rs`, собранный из отдельных функций, может не порождать `WORK_STATES`
+/// там, где зовёт [`emit_toil_checks`], и новое имя не должно его ломать, поэтому такой `build.rs`
+/// остаётся на прежнем порождателе, который состояний не знает.
+pub fn emit_unsettled_toil_checks(work: &[ScannedSlug]) -> String {
+    let mut out = String::from(
+        "// A Toil work item that is not landed yet cannot declare a radius above Local — the compiler evaluates it.\n",
+    );
+    for w in work {
+        let ident = slug_ident(&w.slug);
+        let _ = writeln!(
+            out,
+            "const _: () = assert!(dacc_work::toil_radius_settled(&{ident}::WORK, WORK_STATES), \"dacc: the Toil work {ident} declares a radius above Local\");",
+        );
+    }
+    out
+}
+
 /// Утверждение «каждое обязательство погашено приземлённой работой с
 /// происхождением `WorkOrigin::Obligation`» (решение 35).
 /// Порождается, когда в реестре есть обязательства: правило связывает
@@ -439,7 +461,11 @@ mod tests {
         }];
         let code = emit_plan(&entries, &WORK);
         crate::tests::assert_no_swallowed_checks("plan", &code);
-        for checks in [emit_work_checks(&entries), emit_toil_checks(&entries)] {
+        for checks in [
+            emit_work_checks(&entries),
+            emit_toil_checks(&entries),
+            emit_unsettled_toil_checks(&entries),
+        ] {
             crate::tests::assert_no_swallowed_checks("plan checks", &checks);
         }
         assert!(
@@ -508,6 +534,59 @@ mod tests {
             emit_toil_checks(&entries).contains("toil_within_local_radius(&w_001::WORK)"),
             "{}",
             emit_toil_checks(&entries)
+        );
+    }
+
+    /// Утверждение о радиусе Toil, читающее состояние работы (дефект, работа
+    /// w-toil-landed-radius): по одному на работу, с прежним текстом, называющим работу, и без
+    /// прежней сверки, которая состояний не знает.
+    #[test]
+    fn emits_unsettled_toil_checks_that_read_the_work_state() {
+        let entries: Vec<ScannedSlug> = ["w-001", "w-002"]
+            .iter()
+            .map(|slug| ScannedSlug {
+                slug: (*slug).into(),
+                status: Status::Draft,
+                file: format!("/x/{slug}.rs"),
+            })
+            .collect();
+        let checks = emit_unsettled_toil_checks(&entries);
+        crate::tests::assert_no_swallowed_checks("unsettled toil checks", &checks);
+        for ident in ["w_001", "w_002"] {
+            let line = format!(
+                "const _: () = assert!(dacc_work::toil_radius_settled(&{ident}::WORK, WORK_STATES), \"dacc: the Toil work {ident} declares a radius above Local\");"
+            );
+            assert!(checks.contains(&line), "{line}\n{checks}");
+        }
+        assert_eq!(
+            checks.matches("const _: () = assert!").count(),
+            2,
+            "{checks}"
+        );
+        assert!(!checks.contains("toil_within_local_radius"), "{checks}");
+        assert_eq!(
+            emit_unsettled_toil_checks(&[]).matches("assert!").count(),
+            0,
+            "реестр без работ не получает утверждений"
+        );
+    }
+
+    /// Прежний порождатель остаётся как был: его может звать `build.rs`, собранный из отдельных
+    /// функций, у которого нет `WORK_STATES` там, где он зовёт этот.
+    #[test]
+    fn the_stateless_toil_checks_stay_as_they_were() {
+        let entries = vec![ScannedSlug {
+            slug: "w-001".into(),
+            status: Status::Draft,
+            file: "/x/w-001.rs".into(),
+        }];
+        let checks = emit_toil_checks(&entries);
+        assert!(!checks.contains("WORK_STATES"), "{checks}");
+        assert!(
+            checks.contains(
+                "const _: () = assert!(dacc_work::toil_within_local_radius(&w_001::WORK), \"dacc: the Toil work w_001 declares a radius above Local\");"
+            ),
+            "{checks}"
         );
     }
 }

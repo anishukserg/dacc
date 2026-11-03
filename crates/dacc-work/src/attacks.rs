@@ -163,6 +163,82 @@
 //! const _: () = assert!(dacc_work::toil_within_local_radius(&WORK));
 //! ```
 //!
+//! ## Рутина выше Local, которая ещё не посажена
+//!
+//! Норма о радиусе Toil появилась позже, чем были посажены работы, и прошлого она не меняет
+//! (дефект, работа w-toil-landed-radius): судит её сверка с состоянием работы, и нарушает норму
+//! только работа, у которой события ещё впереди — запланированная или начатая. Скан порождает
+//! это утверждение вместо прежнего, а ошибка вычисления константы остаётся ошибкой вычисления.
+//!
+//! Начатая работа Toil с радиусом Crate:
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::{BlastRadius, NonEmptyStr, SliceRef, WorkRef};
+//! use dacc_work::{WorkItem, WorkItemOptional, WorkOrigin, WorkState};
+//! dacc_core::declare_taxonomy! { Subsystem => [Core] }
+//! static WORK: WorkItem = WorkItem {
+//!     id: "w-001", title: NonEmptyStr::new("работа"), slice: SliceRef::__from_scan("s-001"),
+//!     origin: WorkOrigin::Toil { justification: NonEmptyStr::new("рутина") },
+//!     taxon: Subsystem::Core, radius: BlastRadius::Crate,
+//!     outcome: NonEmptyStr::new("готово"),
+//!     optional: WorkItemOptional::NONE,
+//! };
+//! const STATES: &[(WorkRef, WorkState)] = &[(WorkRef::__from_scan("w-001"), WorkState::Started)];
+//! const _: () = assert!(dacc_work::toil_radius_settled(&WORK, STATES));
+//! ```
+//!
+//! Запланированная — та же запись, событий в журнале нет:
+//!
+//! ```compile_fail,E0080
+//! use dacc_core::{BlastRadius, NonEmptyStr, SliceRef, WorkRef};
+//! use dacc_work::{WorkItem, WorkItemOptional, WorkOrigin, WorkState};
+//! dacc_core::declare_taxonomy! { Subsystem => [Core] }
+//! static WORK: WorkItem = WorkItem {
+//!     id: "w-001", title: NonEmptyStr::new("работа"), slice: SliceRef::__from_scan("s-001"),
+//!     origin: WorkOrigin::Toil { justification: NonEmptyStr::new("рутина") },
+//!     taxon: Subsystem::Core, radius: BlastRadius::Crate,
+//!     outcome: NonEmptyStr::new("готово"),
+//!     optional: WorkItemOptional::NONE,
+//! };
+//! const STATES: &[(WorkRef, WorkState)] = &[(WorkRef::__from_scan("w-001"), WorkState::Planned)];
+//! const _: () = assert!(dacc_work::toil_radius_settled(&WORK, STATES));
+//! ```
+//!
+//! Контроль — те же записи: посаженная, посаженная из истории и снятая работа Toil с радиусом
+//! Crate собираются, как и работа Toil с радиусом Local в любом состоянии:
+//!
+//! ```
+//! use dacc_core::{BlastRadius, NonEmptyStr, SliceRef, WorkRef};
+//! use dacc_work::{WorkItem, WorkItemOptional, WorkOrigin, WorkState};
+//! dacc_core::declare_taxonomy! { Subsystem => [Core] }
+//! static ABOVE: WorkItem = WorkItem {
+//!     id: "w-001", title: NonEmptyStr::new("работа"), slice: SliceRef::__from_scan("s-001"),
+//!     origin: WorkOrigin::Toil { justification: NonEmptyStr::new("рутина") },
+//!     taxon: Subsystem::Core, radius: BlastRadius::Crate,
+//!     outcome: NonEmptyStr::new("готово"),
+//!     optional: WorkItemOptional::NONE,
+//! };
+//! static LOCAL: WorkItem = WorkItem {
+//!     id: "w-002", title: NonEmptyStr::new("работа"), slice: SliceRef::__from_scan("s-001"),
+//!     origin: WorkOrigin::Toil { justification: NonEmptyStr::new("рутина") },
+//!     taxon: Subsystem::Core, radius: BlastRadius::Local,
+//!     outcome: NonEmptyStr::new("готово"),
+//!     optional: WorkItemOptional::NONE,
+//! };
+//! const LANDED: &[(WorkRef, WorkState)] = &[(WorkRef::__from_scan("w-001"), WorkState::Landed)];
+//! const HISTORY: &[(WorkRef, WorkState)] =
+//!     &[(WorkRef::__from_scan("w-001"), WorkState::LandedFromHistory)];
+//! const ABANDONED: &[(WorkRef, WorkState)] =
+//!     &[(WorkRef::__from_scan("w-001"), WorkState::Abandoned)];
+//! const PLANNED: &[(WorkRef, WorkState)] = &[(WorkRef::__from_scan("w-002"), WorkState::Planned)];
+//! const STARTED: &[(WorkRef, WorkState)] = &[(WorkRef::__from_scan("w-002"), WorkState::Started)];
+//! const _: () = assert!(dacc_work::toil_radius_settled(&ABOVE, LANDED));
+//! const _: () = assert!(dacc_work::toil_radius_settled(&ABOVE, HISTORY));
+//! const _: () = assert!(dacc_work::toil_radius_settled(&ABOVE, ABANDONED));
+//! const _: () = assert!(dacc_work::toil_radius_settled(&LOCAL, PLANNED));
+//! const _: () = assert!(dacc_work::toil_radius_settled(&LOCAL, STARTED));
+//! ```
+//!
 //! ## Обязательство без критериев решения
 //!
 //! ```compile_fail,E0063

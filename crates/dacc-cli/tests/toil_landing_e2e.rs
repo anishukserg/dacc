@@ -1,0 +1,288 @@
+//! Норма о радиусе Toil на настоящем проекте, который завёл `cargo dacc init` (дефект, работа
+//! w-toil-landed-radius). Норма судит работу Toil с радиусом выше Local, пока та не посажена, и
+//! прошлого не меняет: калитка проходит на дереве, где такая работа уже посажена, а новая работа
+//! выше Local не садится — `work done` отказывает, и отказ называет работу. Самая сильная защита
+//! нормы — это отказ посадки: калитка собирает реестр на дереве будущего коммита, где событий
+//! приземления самой работы ещё нет.
+//!
+//! Сценарий: `init` и его приземление; работа Toil с радиусом Local садится вместе с профилями;
+//! её запись правится на Crate после посадки — калитка чиста; новая работа Toil с радиусом Crate:
+//! `commit` её записи отказывает, `work done` без проверки отказывает независимостью (радиус Crate
+//! её требует), а с независимой проверкой в дереве родителя — реестром. Запись и проверка
+//! попадают в дерево в обход калитки коммита обычным `git commit`: в проекте без установленных
+//! хуков это возможно, и посадка не должна на него полагаться.
+//!
+//! Чего тест не доказывает: старых посадок. Работа Toil с радиусом Crate, посаженная прежним
+//! инструментом, воспроизведена правкой записи посаженной работы — дерево то же, а прежнего
+//! инструмента в тесте нет.
+
+mod common;
+mod init_support;
+
+use common::TempRepo;
+use init_support::*;
+use std::fs;
+
+/// Проект до `init`: пакет с минимальной версией и лицензией, закрепление компилятора, политика
+/// зависимостей DACC и `Cargo.lock`, который cargo написал до реестра.
+fn new_project(name: &str) -> (TempRepo, String) {
+    let repo = TempRepo::outside_the_workspace(name);
+    repo.write(
+        "Cargo.toml",
+        "[package]\nname = \"proj\"\nversion = \"0.1.0\"\nedition = \"2021\"\nrust-version = \"1.99.1\"\nlicense = \"Apache-2.0\"\n",
+    );
+    repo.write("src/lib.rs", "/// One.\npub fn one() -> u32 {\n    1\n}\n");
+    repo.write(".gitignore", "/target\n");
+    fs::copy(
+        repo_root().join("rust-toolchain.toml"),
+        repo.path("rust-toolchain.toml"),
+    )
+    .expect("закрепление компилятора");
+    fs::copy(repo_root().join("deny.toml"), repo.path("deny.toml")).expect("политика зависимостей");
+    let path = path_with_tool(&repo);
+    let lock = shell(&repo, "cargo generate-lockfile --offline", &path);
+    assert_eq!(lock.code, 0, "{}", lock.output());
+    // Замена путей объявлена после lock: проект выбрал её, а lock ещё не знает.
+    let manifest = fs::read_to_string(repo.path("Cargo.toml")).expect("манифест");
+    repo.write("Cargo.toml", &format!("{manifest}{}", patch_table()));
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "initial commit"]);
+    (repo, path)
+}
+
+fn ok(run: &common::Run, what: &str) {
+    assert_eq!(run.code, 0, "{what}:\n{}", run.output());
+}
+
+/// Запись формы фасада: профиль допуска человека с правами приземлять.
+fn admission(slug: &str, name: &str) -> String {
+    format!(
+        "use dacc::{{Identity, NonEmptyStr, Rights}};\n\n\
+         dacc::admission!(\"{slug}\",\n\
+         \x20   identity: Identity::Human {{\n\
+         \x20       name: NonEmptyStr::new(\"{name}\"),\n\
+         \x20   }},\n\
+         \x20   rights: Rights {{\n\
+         \x20       authorship: true,\n\
+         \x20       landing: true,\n\
+         \x20       irreversible: false,\n\
+         \x20       loosen: false,\n\
+         \x20   }};\n\
+         );\n"
+    )
+}
+
+/// Срез формы фасада, куда помещаются работы: потолок радиуса — Crate.
+fn slice(slug: &str, rfc: &str) -> String {
+    format!(
+        "use dacc::{{BlastRadius, NonEmptyStr}};\n\n\
+         dacc::slice!(\"{slug}\",\n\
+         \x20   title: NonEmptyStr::new(\"Slice {slug}\"),\n\
+         \x20   thrust: crate::thrust::t_adopt_dacc,\n\
+         \x20   outcome: NonEmptyStr::new(\"The slice lands its work.\"),\n\
+         \x20   specification: crate::rfc::{rfc},\n\
+         \x20   max_radius: BlastRadius::Crate;\n\
+         );\n"
+    )
+}
+
+/// Запись проверки формы фасада: читает снимок `sha` работы `work`, проверяющий — профиль, находок
+/// нет открытых.
+fn review(work: &str, reviewer: &str, sha: &str, date: (i64, i64, i64)) -> String {
+    format!(
+        "use dacc::{{nonempty_str, CommitSha, Finding, FindingState, NonEmptyStr, Reviewed, Reviewer}};\n\n\
+         dacc::review!(\"v-{work}\",\n\
+         \x20   title: NonEmptyStr::new(\"Review of {work}\"),\n\
+         \x20   angle: NonEmptyStr::new(\"Read the snapshot of the work and the registry records it adds.\"),\n\
+         \x20   work: crate::work::{ident},\n\
+         \x20   reviewer: Reviewer::Profile(crate::admission::{reviewer}),\n\
+         \x20   reviewed: Reviewed::Commit(CommitSha::new(\"{sha}\")),\n\
+         \x20   findings: &[Finding {{\n\
+         \x20       text: NonEmptyStr::new(\"The radius of a Toil work is above Local.\"),\n\
+         \x20       state: FindingState::Resolved {{\n\
+         \x20           note: NonEmptyStr::new(\"Left to the registry, which judges it.\"),\n\
+         \x20       }},\n\
+         \x20   }}],\n\
+         \x20   authors: nonempty_str![\"Reviewer Person\"],\n\
+         \x20   decided_at: dacc::date!({}, {}, {});\n\
+         );\n",
+        date.0,
+        date.1,
+        date.2,
+        ident = work.replace('-', "_"),
+        reviewer = reviewer.replace('-', "_"),
+    )
+}
+
+const NORM: &str = "declares a radius above Local";
+
+#[test]
+fn a_toil_work_above_local_is_judged_until_it_is_landed() {
+    let (repo, path) = new_project("toil-landing");
+    let (year, month, day) = today();
+    let rfc = format!("rfc_{year}_001");
+
+    // 1. init и его приземление: проект на фасаде, реестр собирается.
+    let init = shell(&repo, "cargo dacc init", &path);
+    ok(&init, "cargo dacc init");
+    let land = printed(&init, "DACC_EXECUTOR=");
+    ok(&shell(&repo, &land, &path), &land);
+    // Хуки стоят, как у проекта, который завёл их сразу: коммит записи идёт через калитку.
+    let hooks = printed(&init, "cargo dacc hooks install");
+    ok(&shell(&repo, &hooks, &path), &hooks);
+    let hooked = shell(
+        &repo,
+        "cargo dacc commit -m '[CHORE](core): the hooks of the project' -m 'Dacc-Work: w-adopt-dacc' -- .githooks .gitattributes",
+        &path,
+    );
+    ok(&hooked, "commit of the hooks");
+
+    // 2. Работа Toil с радиусом Local садится вместе со срезом и профилями автора и проверяющего.
+    repo.write("doc/slice/s-routine.rs", &slice("s-routine", &rfc));
+    repo.write(
+        "doc/admission/a-author.rs",
+        &admission("a-author", "Author Person"),
+    );
+    repo.write(
+        "doc/admission/a-reviewer.rs",
+        &admission("a-reviewer", "Reviewer Person"),
+    );
+    let new = |slug: &str, radius: &str| {
+        shell(
+            &repo,
+            &format!("cargo dacc work new {slug} --slice s-routine --title 'Routine {slug}' --outcome 'The routine edit is done.' --taxon core --radius {radius} --origin toil --justification 'A routine edit.'"),
+            &path,
+        )
+    };
+    ok(&new("w-routine", "local"), "work new w-routine");
+    let local = shell(
+        &repo,
+        "DACC_EXECUTOR=a-owner cargo dacc work done w-routine -m '[CHORE](core): a routine edit and the profiles' --trailer 'Dacc-Loosen: two profiles are granted' -- doc/slice/s-routine.rs doc/work/w-routine.rs doc/work-new.tsv doc/admission/a-author.rs doc/admission/a-reviewer.rs",
+        &path,
+    );
+    ok(&local, "work done w-routine (Local)");
+    assert!(
+        local.verdict().starts_with("COMMIT OK "),
+        "{}",
+        local.output()
+    );
+
+    // 3. Прошлое: запись посаженной работы Toil показывает радиус Crate, как у проекта, который
+    // сажал её до нормы. Калитка чиста: реестр собирается, переписывать запись не нужно.
+    let record = read(&repo, "doc/work/w-routine.rs");
+    assert!(record.contains("BlastRadius::Local"), "{record}");
+    repo.write(
+        "doc/work/w-routine.rs",
+        &record.replace("BlastRadius::Local", "BlastRadius::Crate"),
+    );
+    let past = shell(&repo, "cargo dacc gate", &path);
+    ok(
+        &past,
+        "cargo dacc gate with a landed Toil work of radius Crate",
+    );
+    assert!(past.verdict().starts_with("GATE OK ("), "{}", past.output());
+    repo.git(&["checkout", "--", "doc/work/w-routine.rs"]);
+
+    // 4. Будущее: новая работа Toil с радиусом Crate. Коммит её записи отказывает.
+    ok(&new("w-wide", "crate"), "work new w-wide (Crate)");
+    let commit = shell(
+        &repo,
+        "cargo dacc commit -m '[CHORE](core): a wide routine edit' -m 'Dacc-Work: w-wide' -- doc/work/w-wide.rs doc/work-new.tsv",
+        &path,
+    );
+    assert_ne!(commit.code, 0, "{}", commit.output());
+    assert!(
+        commit.output().contains("COMMIT REFUSED"),
+        "{}",
+        commit.output()
+    );
+    assert!(
+        commit
+            .output()
+            .contains(&format!("the Toil work w_wide {NORM}")),
+        "{}",
+        commit.output()
+    );
+
+    // Посадка без независимой проверки отказывает независимостью: радиус Crate её требует.
+    repo.write(
+        "src/lib.rs",
+        "/// One.\npub fn one() -> u32 {\n    1\n}\n\n/// Two.\npub fn two() -> u32 {\n    2\n}\n",
+    );
+    let land_wide = |executor: &str| {
+        shell(
+            &repo,
+            &format!("DACC_EXECUTOR={executor} cargo dacc work done w-wide -m '[CHORE](core): a wide routine edit' -- src/lib.rs"),
+            &path,
+        )
+    };
+    let journal = read(&repo, "doc/journal.toml");
+    let unreviewed = land_wide("a-author");
+    assert_eq!(unreviewed.code, 1, "{}", unreviewed.output());
+    assert!(
+        unreviewed.verdict().ends_with("[review-missing]"),
+        "{}",
+        unreviewed.output()
+    );
+
+    // С независимой проверкой в дереве родителя — запись и проверка попали туда в обход калитки
+    // коммита — отказывает уже реестр, и отказ называет работу.
+    let snapshot = shell(
+        &repo,
+        "DACC_EXECUTOR=a-author cargo dacc review snapshot w-wide",
+        &path,
+    );
+    ok(&snapshot, "review snapshot");
+    let sha = snapshot
+        .verdict()
+        .strip_prefix("SNAPSHOT OK ")
+        .expect("sha снимка")
+        .to_owned();
+    repo.write(
+        "doc/review/v-w-wide.rs",
+        &review("w-wide", "a-reviewer", &sha, (year, month, day)),
+    );
+    repo.git(&[
+        "add",
+        "doc/work/w-wide.rs",
+        "doc/work-new.tsv",
+        "doc/review",
+    ]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        "the record and the review of a wide routine edit, without the commit gate",
+    ]);
+    let committed = repo.git(&["rev-parse", "HEAD"]);
+    let refused = land_wide("a-author");
+    assert_eq!(refused.code, 1, "{}", refused.output());
+    assert!(
+        refused.verdict().starts_with("WORK REFUSED")
+            && refused.verdict().ends_with("[full-tier-failed]"),
+        "{}",
+        refused.output()
+    );
+    assert!(
+        refused
+            .output()
+            .contains(&format!("the Toil work w_wide {NORM}")),
+        "{}",
+        refused.output()
+    );
+    // Отказ не оставляет следов: коммита нет, журнал прежний.
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]),
+        committed,
+        "коммит отказом создан"
+    );
+    assert_eq!(read(&repo, "doc/journal.toml"), journal);
+    assert!(
+        repo.git(&["status", "--porcelain", "--", "doc/journal.toml"])
+            .is_empty(),
+        "журнал изменён отказом"
+    );
+    let state = shell(&repo, "cargo dacc work state w-wide", &path);
+    assert!(!state.stdout.contains("landed"), "{}", state.output());
+}

@@ -37,7 +37,7 @@ mod schema;
 pub use component::{Component, RulesEntry};
 pub use consistency::{
     accepted_limitation_unclaimed, limitations_declared, norms_reconciled, obligations_redeemed,
-    radius_within_slice, toil_within_local_radius,
+    radius_within_slice, toil_radius_settled, toil_within_local_radius,
 };
 #[doc(hidden)]
 pub use dacc_core::__optional_section;

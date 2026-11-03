@@ -97,13 +97,13 @@ pub use dacc_scan::{
 pub use dacc_work::{
     accepted_limitation_unclaimed, admission, component, debt_is_open, intake, intakes_reconciled,
     level, limitation, limitations_declared, norms_reconciled, obligation, obligations_redeemed,
-    radius_within_slice, rule, rule_discharges_live, slice, thrust, toil_within_local_radius,
-    upgrade, work, AdmissionProfile, AdmissionProfileOptional, Component, ComponentOptional,
-    Conformance, ConformanceOptional, DebtDischarge, Discharge, Identity, InquiryOutcome, Intake,
-    IntakeKind, IntakeOutcome, KnowledgeRef, Known, Level, Limitation, LimitationOptional,
-    Obligation, ObligationOptional, Rights, Rule, RulesEntry, Slice, SliceOptional, Thrust,
-    ThrustOptional, Upgrade, UpgradeAction, UpgradeOptional, WorkItem, WorkItemOptional,
-    WorkOrigin, WorkState,
+    radius_within_slice, rule, rule_discharges_live, slice, thrust, toil_radius_settled,
+    toil_within_local_radius, upgrade, work, AdmissionProfile, AdmissionProfileOptional, Component,
+    ComponentOptional, Conformance, ConformanceOptional, DebtDischarge, Discharge, Identity,
+    InquiryOutcome, Intake, IntakeKind, IntakeOutcome, KnowledgeRef, Known, Level, Limitation,
+    LimitationOptional, Obligation, ObligationOptional, Rights, Rule, RulesEntry, Slice,
+    SliceOptional, Thrust, ThrustOptional, Upgrade, UpgradeAction, UpgradeOptional, WorkItem,
+    WorkItemOptional, WorkOrigin, WorkState,
 };
 
 /// Scans the registry in `registry_dir` and writes every generated file into `out_dir`,
@@ -168,5 +168,14 @@ mod tests {
             justification: NonEmptyStr::new("рутина"),
         };
         assert!(toil.lands_code());
+    }
+
+    /// Сверка радиуса Toil с состоянием работы названа на фасаде рядом с прежней, без состояний
+    /// (дефект, работа w-toil-landed-radius): реестр на одном фасаде зовёт её по пути `__layers`,
+    /// а проект, собирающий утверждения сам, — по имени фасада.
+    #[test]
+    fn facade_names_the_toil_radius_check_that_reads_the_state() {
+        let _: fn(&WorkItem, &[(WorkRef, WorkState)]) -> bool = toil_radius_settled;
+        let _: fn(&WorkItem) -> bool = toil_within_local_radius;
     }
 }

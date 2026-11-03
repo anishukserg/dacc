@@ -153,7 +153,7 @@ fn emit_with(
     code.push_str(&plan::emit_plan(&components, &plan::COMPONENTS));
     code.push_str(&plan::emit_plan(&intakes, &plan::INTAKES));
     code.push_str(&plan::emit_work_checks(&work));
-    code.push_str(&plan::emit_toil_checks(&work));
+    code.push_str(&plan::emit_unsettled_toil_checks(&work));
     code.push_str(&plan::emit_obligation_checks(&obligations));
     code.push_str(&plan::emit_limitation_checks(&limitations));
     code.push_str(&plan::emit_accepted_limitation_checks(&limitations));
