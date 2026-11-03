@@ -121,7 +121,7 @@ pub(super) fn choose(
 
 /// Корень дерева: верхний каталог репозитория, а вне репозитория — текущий каталог. Здесь
 /// читается один `Cargo.lock`, поэтому `dacc.toml` и реестр не нужны.
-fn tree_root() -> PathBuf {
+pub(super) fn tree_root() -> PathBuf {
     git::read(Path::new("."), &["rev-parse", "--show-toplevel"])
         .map_or_else(|| PathBuf::from("."), PathBuf::from)
 }

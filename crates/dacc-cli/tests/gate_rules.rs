@@ -159,6 +159,23 @@ fn a_macro_component_without_the_call_in_the_root_names_the_member() {
     );
 }
 
+/// Отказ о пропущенном вызове называет и второй выход: освободить компонент записью `component!`
+/// с `rules: RulesEntry::Exempt { reason: … }` (работа w-trial-refusals).
+#[test]
+fn a_missing_call_advises_how_to_exempt_the_component() {
+    let repo = rules_repo("gate-rules-no-call-advice");
+    repo.write("crates/beta/src/lib.rs", "//! Member.\n");
+    let run = repo.tool(&["gate"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.stdout.contains(
+            "beta: src/lib.rs: check_crate!() is missing — add dacc::check_crate!() to the crate root, or exempt the component: set rules: RulesEntry::Exempt { reason: … } in its component! record\n"
+        ),
+        "{}",
+        run.output()
+    );
+}
+
 #[test]
 fn an_exempt_component_does_not_need_the_call() {
     let repo = rules_repo("gate-rules-exempt");

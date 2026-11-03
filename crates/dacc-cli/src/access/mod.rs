@@ -40,6 +40,7 @@ mod run_log;
 mod run_report;
 mod status;
 mod summary;
+mod tool_info;
 mod upgrade;
 mod upgrade_source;
 
@@ -128,6 +129,13 @@ pub fn run_rules(args: &[OsString]) -> u8 {
 /// читает записи дерева (работа w-upgrade-steps-shipped).
 pub fn run_upgrade(args: &[OsString]) -> u8 {
     finish_json(peek_format(args), upgrade::run(args))
+}
+
+/// `cargo dacc version [--format json]` и синоним `--version` — версия инструмента и
+/// закрепление `dacc-work` дерева, если оно есть; код выхода нулевой и при отказе сверки
+/// (работа w-trial-refusals).
+pub fn run_version(args: &[OsString]) -> u8 {
+    finish_json(peek_format(args), tool_info::run(args))
 }
 
 /// `cargo dacc digest <file|directory> [--format json]` — ридер журналов

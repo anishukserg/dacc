@@ -215,7 +215,7 @@ fn presence(tree: &Path, member: &Member) -> Option<String> {
     match fs::read_to_string(&path) {
         Ok(text) if calls_check_crate(&text) => None,
         Ok(_) => Some(format!(
-            "{}: check_crate!() is missing — add dacc::check_crate!() to the crate root or exempt the component",
+            "{}: check_crate!() is missing — add dacc::check_crate!() to the crate root, or exempt the component: set rules: RulesEntry::Exempt {{ reason: … }} in its component! record",
             member.root
         )),
         Err(error) => Some(format!("{shown}: check: {error}")),

@@ -41,7 +41,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::UNKNOWN_ARGUMENT, Fix("cargo dacc help")),
     (code::MESSAGE_FILE_REQUIRED, Fix("pass the message as -m \"<subject>\" -m \"Dacc-Work: <w-slug>\" or write it to a file and pass -F <message-file>")),
     (code::MESSAGE_CONFIG, No("the reason names the config or taxonomy file that cannot be read; repair that file")),
-    (code::NO_PATHS_LISTED, Fix("list the paths after --: cargo dacc commit -m \"<subject>\" -m \"Dacc-Work: <w-slug>\" -- <paths>")),
+    (code::NO_PATHS_LISTED, Derive(no_paths)),
     (code::NESTED_REPOSITORY, Fix("drop the nested repository (a worktree under .claude/worktrees, a clone) from the path list, or add it to .gitignore")),
     (code::REPO_DISCOVER, Fix("run the command inside the git repository")),
     (code::CONFIG_KEY, Derive(config_key)),
@@ -107,6 +107,8 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::SLICE_ID, Fix("pass a slice id of the form s-slug: cargo dacc slice close <s-slug>")),
     (code::SLICE_NO_WORKS, No("a slice with no works cannot close; add works to the plan or close another slice")),
     (code::SLICE_ALREADY_CLOSED, No("the slice is closed for good; take other work")),
+    (code::WORK_IN_CLOSED_SLICE, Derive(closed_slice)),
+    (code::TOIL_ABOVE_LOCAL, Fix("pass --radius local, or take the origin that fits the work (decision, specification, defect, request, …) when its radius is wider")),
     (code::SLICE_UNFINISHED, Derive(unfinished)),
     (code::OBLIGATION_NOT_REDEEMED, No("add and land a work with WorkOrigin::Obligation that redeems the obligation named in the reason")),
     (code::JOURNAL_NOT_READ, No("the journal file is unreadable; the reason names the file")),
@@ -269,11 +271,50 @@ fn claimed(reason: &str) -> Option<String> {
     Some(format!("continue in the owning worktree: cd {owner}"))
 }
 
-/// Работа невыполненной выдачи прав из текста причины: «commit … of work w-x».
+/// Конец причины `unlanded-grant`, когда `admission_approved_through` не задан ни в дереве, ни в
+/// истории и ни одна запись допуска не выдаёт loosen: границы одобренной истории нет, выдачу
+/// приземлять некому, а начальное приземление ещё возможно. Причину дописывает место отказа
+/// (`access::admission`); совет различает её по этому тексту.
+pub(crate) const NO_BOUNDARY: &str =
+    "dacc.toml has never set admission_approved_through and no admission record grants loosen";
+
+/// Начальное приземление: запись `u-1-0-0-admission-approved-through` описывает, как задать
+/// границу и приземлить работу ей. `subject` называет, что приземляется. Одна строка для совета
+/// `unlanded-grant` и для `next:` после коммита работы.
+pub(crate) fn initial_landing(subject: &str) -> String {
+    format!(
+        "cargo dacc show u-1-0-0-admission-approved-through  # no boundary of approved grants is set and nobody holds loosen: land {subject} by the initial landing, which sets it"
+    )
+}
+
+/// Работа невыполненной выдачи прав из текста причины: «commit … of work w-x». Без границы в
+/// дереве приземлять выдачу нечем, и совет — начальное приземление, а не профиль с loosen.
 fn unlanded_grant(reason: &str) -> Option<String> {
+    if reason.contains(NO_BOUNDARY) {
+        return Some(initial_landing("one work"));
+    }
     let work = word_after(reason, " of work ").unwrap_or("<w-slug>");
     Some(format!(
         "land {work} with a profile holding loosen, or revert the grant"
+    ))
+}
+
+/// Совет отказа «нет путей»: `commit` и `work done` называют разные команды. Причину `work done`
+/// начинает `work done <w-slug>:`, по ней совет находит команду и работу.
+fn no_paths(reason: &str) -> Option<String> {
+    let Some(work) = word_after(reason, "work done ") else {
+        return Some("list the paths after --: cargo dacc commit -m \"<subject>\" -m \"Dacc-Work: <w-slug>\" -- <paths>".to_owned());
+    };
+    Some(format!(
+        "list the paths after --: cargo dacc work done {work} -m \"<subject>\" -- <paths>; a work whose commits are already made lands with cargo dacc work land {work} --commit <sha>"
+    ))
+}
+
+/// Работа в закрытом срезе: срез называет причина «slice s-x is closed by event …».
+fn closed_slice(reason: &str) -> Option<String> {
+    let slice = word_after(reason, "slice ")?;
+    Some(format!(
+        "add a new slice record next to {slice} (cargo dacc show {slice} shows the form of one), then repeat work new with --slice <the new s-slug>"
     ))
 }
 
@@ -488,6 +529,15 @@ mod tests {
             .as_deref(),
             Some("land w-grant with a profile holding loosen, or revert the grant")
         );
+        // Дерево без границы: совет — начальное приземление, а не профиль с loosen.
+        assert_eq!(
+            fix(
+                code::UNLANDED_GRANT,
+                &format!("unlanded grant: commit abc of work w-grant widens admission a-x: loosen granted (doc/admission/a-x.rs): the rights it grants are not in force until a profile holding the right lands it; {NO_BOUNDARY}")
+            )
+            .as_deref(),
+            Some("cargo dacc show u-1-0-0-admission-approved-through  # no boundary of approved grants is set and nobody holds loosen: land one work by the initial landing, which sets it")
+        );
         assert_eq!(
             fix(code::WIP_LIMIT, "the verification capacity 1 is reached: w-a, w-b is in flight; land or drop a work first").as_deref(),
             Some("cargo dacc work land w-a")
@@ -499,6 +549,41 @@ mod tests {
             )
             .as_deref(),
             Some("cargo dacc work land w-2")
+        );
+    }
+
+    /// `no-paths-listed` у `work done` называет `work done` и посадку по готовым коммитам; у `commit` и
+    /// у причины без названия команды совет прежний.
+    #[test]
+    fn the_no_paths_advice_follows_the_command() {
+        assert_eq!(
+            fix(
+                code::NO_PATHS_LISTED,
+                "work done w-x: no paths listed and no modified tracked files to commit by default"
+            )
+            .as_deref(),
+            Some("list the paths after --: cargo dacc work done w-x -m \"<subject>\" -- <paths>; a work whose commits are already made lands with cargo dacc work land w-x --commit <sha>")
+        );
+        assert_eq!(
+            fix(
+                code::NO_PATHS_LISTED,
+                "no paths listed and no modified tracked files to commit by default"
+            )
+            .as_deref(),
+            Some("list the paths after --: cargo dacc commit -m \"<subject>\" -m \"Dacc-Work: <w-slug>\" -- <paths>")
+        );
+    }
+
+    /// Работа в закрытом срезе: совет называет срез из причины.
+    #[test]
+    fn the_closed_slice_advice_names_the_slice() {
+        assert_eq!(
+            fix(
+                code::WORK_IN_CLOSED_SLICE,
+                "slice s-old is closed by event journal.toml#9: a closed slice takes no new work"
+            )
+            .as_deref(),
+            Some("add a new slice record next to s-old (cargo dacc show s-old shows the form of one), then repeat work new with --slice <the new s-slug>")
         );
     }
 

@@ -10,5 +10,5 @@ dacc_work::work!("w-trial-refusals",
     },
     taxon: taxon!(Subsystem, Cli),
     radius: BlastRadius::Local,
-    outcome: NonEmptyStr::new("cargo dacc --version называет инструмент и закрепление дерева; work new отказывает работе в закрытом срезе, называет все недостающие флаги разом и читает радиус без учёта регистра; совет unlanded-grant различает незаданную границу и непосаженную выдачу; совет no-paths-listed у work done называет work done; совет check_crate называет, как освободить член; отказ ссылки в прозе называет и переписывание прозы. README называет путь обновления существующего реестра, а запись u-1-0-0-workspace-components размечена None."),
+    outcome: NonEmptyStr::new("cargo dacc --version называет инструмент и закрепление дерева; work new отказывает работе в закрытом срезе, называет все недостающие флаги разом и читает радиус без учёта регистра, отказывает работе Toil выше Local; совет unlanded-grant различает незаданную границу и непосаженную выдачу; совет no-paths-listed у work done называет work done; совет check_crate называет, как освободить член; отказ ссылки в прозе называет и переписывание прозы. README называет путь обновления существующего реестра, а запись u-1-0-0-workspace-components размечена None."),
 );

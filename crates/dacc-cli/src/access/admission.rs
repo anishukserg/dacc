@@ -3,6 +3,7 @@
 //! Идентичность объявляет сам исполнитель: запись не аттестует, кто
 //! действительно исполнил, — допуск сверяет права, а не подпись.
 
+use super::bootstrap;
 use super::form::{json_string, quoted_strings, xml_string};
 use super::Work;
 use crate::code;
@@ -62,10 +63,27 @@ pub(crate) fn rights_in_force_for(
     match loosening::unlanded_grant(root, at, &repo.config, cutoff.as_deref(), profile) {
         Ok(None) => {}
         Ok(Some(grant)) => {
+            // Ключа нет ни в дереве, ни в истории и loosen не выдан никому: выдачу приземлять
+            // некому, и начальное приземление ещё возможно. Причина говорит об этом, и совет
+            // отличает его от приземления профилем с loosen. Ключ, снятый после того, как был,
+            // начального приземления не открывает, а держатель loosen приземлит выдачу сам:
+            // в обоих случаях причина молчит.
+            let unset = if cutoff.is_none()
+                && bootstrap::open(root, at).unwrap_or(false)
+                && !tree_records(repo, at).iter().any(|(_, text)| {
+                    flag(
+                        &record::field_text(text, "rights").unwrap_or_default(),
+                        "loosen",
+                    )
+                }) {
+                format!("; {}", crate::hint::NO_BOUNDARY)
+            } else {
+                String::new()
+            };
             return Err(refused(
                 code::UNLANDED_GRANT,
                 format!(
-                    "unlanded grant: commit {} of work {} widens {}: the rights it grants are not in force until a profile holding the right lands it",
+                    "unlanded grant: commit {} of work {} widens {}: the rights it grants are not in force until a profile holding the right lands it{unset}",
                     short(&grant.commit),
                     grant.work,
                     grant.knob

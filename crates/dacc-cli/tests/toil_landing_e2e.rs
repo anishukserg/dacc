@@ -184,7 +184,21 @@ fn a_toil_work_above_local_is_judged_until_it_is_landed() {
     repo.git(&["checkout", "--", "doc/work/w-routine.rs"]);
 
     // 4. Будущее: новая работа Toil с радиусом Crate. Коммит её записи отказывает.
-    ok(&new("w-wide", "crate"), "work new w-wide (Crate)");
+    // `work new` теперь отказывает работе Toil выше Local сразу (работа w-trial-refusals): запись с
+    // радиусом Crate пишется в дерево так, как её написал бы автор вручную.
+    let refused = new("w-wide", "crate");
+    assert_ne!(refused.code, 0, "{}", refused.output());
+    assert!(
+        refused.output().contains("[toil-above-local]"),
+        "{}",
+        refused.output()
+    );
+    ok(&new("w-wide", "local"), "work new w-wide (Local)");
+    let wide = read(&repo, "doc/work/w-wide.rs");
+    repo.write(
+        "doc/work/w-wide.rs",
+        &wide.replace("BlastRadius::Local", "BlastRadius::Crate"),
+    );
     let commit = shell(
         &repo,
         "cargo dacc commit -m '[CHORE](core): a wide routine edit' -m 'Dacc-Work: w-wide' -- doc/work/w-wide.rs doc/work-new.tsv",

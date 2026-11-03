@@ -10,6 +10,7 @@
 //! cargo dacc work start | next | land | drop | state …
 //! cargo dacc slice close <s-slug>
 //! cargo dacc review snapshot <w-slug>
+//! cargo dacc version | --version [--format json]
 //! cargo dacc journal hash [<revision>] | import --work <w-slug> [--land <w-slug>[=<commit>]]… [--close-finished-slices]
 //! ```
 //!
@@ -80,6 +81,7 @@ mod work_done;
 mod work_journal;
 mod work_land;
 mod work_new;
+mod work_new_checks;
 mod work_new_form;
 mod work_next;
 mod work_upgrade;
@@ -98,6 +100,13 @@ fn main() -> ExitCode {
     let Some(command) = args.first().map(|a| a.to_string_lossy().into_owned()) else {
         eprintln!("{}", commands::usage_text());
         return ExitCode::from(2);
+    };
+    // `--version` — синоним команды `version`, и только первым словом: ни у одной другой команды
+    // такого флага нет (работа w-trial-refusals).
+    let command = if command == "--version" {
+        "version".to_owned()
+    } else {
+        command
     };
     let rest = &args[1..];
     // Разбор и справка читают одну таблицу команд (работа w-json-everywhere).

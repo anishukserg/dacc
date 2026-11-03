@@ -357,9 +357,12 @@ fn content_paths(
         paths.push(OsString::from(record));
     }
     if paths.is_empty() {
+        // Причина начинается с команды и работы: по ним совет отличает `work done` от `commit`.
         return Err(usage(
             code::NO_PATHS_LISTED,
-            "no paths listed and no modified tracked files to commit by default",
+            format!(
+                "work done {id}: no paths listed and no modified tracked files to commit by default"
+            ),
         ));
     }
     if let Some(nested) = nested_repository(root, &paths) {

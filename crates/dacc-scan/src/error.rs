@@ -109,6 +109,18 @@ fn pattern_with_inner_quote(text: &str) -> bool {
     })
 }
 
+/// Способ исправления подключения кода мимо скана. `#[path]` с именем файла, равным пути модуля по
+/// умолчанию, лечит снятие атрибута, но такой модуль остаётся вне скана: инструмент его не видит.
+/// Остальные конструкции (`include!`, `macro_rules!`, `mod x;`) добавки не имеют.
+const fn import_fix(construct: &[u8]) -> &'static str {
+    match construct {
+        b"#[path]" => {
+            "remove the construct: only generated code is imported; if the file name equals the default path of the module, removing the attribute is enough, but such a module stays outside the scan, and the tool does not see it"
+        }
+        _ => "remove the construct: only generated code is imported",
+    }
+}
+
 impl ScanError {
     /// Ошибка разбора без известного места: нет ожидаемого вызова, недопустимый
     /// slug.
@@ -157,10 +169,12 @@ impl ScanError {
             Self::Parse { .. } => "correct the syntax of the file",
             Self::IdMismatch { .. } => "make the identifier literal equal the file name",
             Self::Bypass { .. } => "reference the constant instead of calling the constructor",
-            Self::Import { .. } => "remove the construct: only generated code is imported",
+            Self::Import { construct, .. } => import_fix(construct.as_bytes()),
             Self::Anchor { .. } => "correct the anchor id, mode or key",
             Self::Governed { .. } => "name an active decision of the registry in governed_by",
-            Self::InlineLink { .. } => "mark the referenced symbol with #[doc_anchor]",
+            Self::InlineLink { .. } => {
+                "mark the referenced symbol with #[doc_anchor]; if it is not a link (a TOML table name in a code span, for example), write the word without the brackets"
+            }
             Self::DeadPattern { .. } => {
                 "restore the generated constructor or update the scan pattern"
             }

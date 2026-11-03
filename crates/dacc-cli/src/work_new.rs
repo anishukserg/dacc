@@ -3,6 +3,7 @@
 //! число циклов сборки.
 
 use crate::code::{self, Code};
+use crate::work_new_checks as checks;
 use crate::work_new_form::Form;
 use std::fs;
 use std::io::Write;
@@ -64,6 +65,30 @@ struct OriginArgs {
     intake: Option<String>,
 }
 
+impl OriginArgs {
+    /// Флаг происхождения назван; пустой текст `--violated` не назван.
+    fn given(&self, flag: &str) -> bool {
+        let named = |value: &Option<String>| value.is_some();
+        match flag {
+            "--adr" => named(&self.adr),
+            "--rfc" => named(&self.rfc),
+            "--limitation" => named(&self.limitation),
+            "--obligation" => named(&self.obligation),
+            "--question" => named(&self.question),
+            "--produces" => named(&self.produces),
+            "--timebox" => named(&self.timebox),
+            "--superseded" => named(&self.superseded),
+            "--justification" => named(&self.justification),
+            "--violated" => self
+                .violated
+                .as_deref()
+                .is_some_and(|text| !text.trim().is_empty()),
+            "--intake" => named(&self.intake),
+            _ => false,
+        }
+    }
+}
+
 /// `cargo dacc work new <w-slug> --slice <s-slug> --title … --outcome …
 /// --taxon … --radius … --origin …`.
 pub fn work_new(words: &[String]) -> Result<u8, crate::work::Refusal> {
@@ -71,6 +96,7 @@ pub fn work_new(words: &[String]) -> Result<u8, crate::work::Refusal> {
     let context = crate::work::Context::open()?;
     spec.taxon = resolve_taxon(&context.repo, &spec.taxon)?;
     crate::work::ensure_no_drift(&context.repo)?;
+    checks::ensure_slice_open(&context, &spec.slice)?;
     let path = context
         .repo
         .root
@@ -217,36 +243,47 @@ impl WorkSpec {
             }
         }
 
-        let id =
-            id.ok_or_else(|| usage(code::USAGE, "work new needs a work id like w-fix-gitignore"))?;
+        let origin_args = OriginArgs {
+            adr,
+            rfc,
+            limitation,
+            obligation,
+            question,
+            produces,
+            timebox,
+            superseded,
+            justification,
+            violated,
+            intake,
+        };
+        // Все недостающие обязательные флаги называются разом, а не по одному за вызов.
+        let missing =
+            checks::missing_flags(id.is_some(), origin_type.as_deref(), |flag| match flag {
+                "--slice" => slice.is_some(),
+                "--title" => title.is_some(),
+                "--outcome" => outcome.is_some(),
+                "--taxon" => taxon.is_some(),
+                "--radius" => radius.is_some(),
+                "--origin" => origin_type.is_some(),
+                other => origin_args.given(other),
+            });
+        if !missing.is_empty() {
+            return Err(checks::missing_refusal(&missing));
+        }
+        let (Some(id), Some(slice), Some(title), Some(outcome), Some(taxon), Some(radius)) =
+            (id, slice, title, outcome, taxon, radius)
+        else {
+            return Err(checks::missing_refusal(&[]));
+        };
         if !id.starts_with("w-") {
             return Err(usage(
                 code::NOT_WORK_ID,
                 format!("{id} is not a work id of the form w-slug"),
             ));
         }
-        let slice = slice.ok_or_else(|| usage(code::USAGE, "--slice <s-slug> is required"))?;
-        let title = title.ok_or_else(|| usage(code::USAGE, "--title is required"))?;
-        let outcome = outcome.ok_or_else(|| usage(code::USAGE, "--outcome is required"))?;
-        let taxon = taxon.ok_or_else(|| usage(code::USAGE, "--taxon is required"))?;
-        let radius =
-            normalize_radius(&radius.ok_or_else(|| usage(code::USAGE, "--radius is required"))?)?;
-        let origin = parse_origin(
-            origin_type.as_deref(),
-            &OriginArgs {
-                adr,
-                rfc,
-                limitation,
-                obligation,
-                question,
-                produces,
-                timebox,
-                superseded,
-                justification,
-                violated,
-                intake,
-            },
-        )?;
+        let radius = checks::normalize_radius(&radius)?;
+        checks::ensure_toil_within_local(origin_type.as_deref(), &radius)?;
+        let origin = parse_origin(origin_type.as_deref(), &origin_args)?;
 
         Ok(WorkSpec {
             id,
@@ -422,20 +459,6 @@ fn resolve_taxon(repo: &crate::git::Repo, value: &str) -> Result<String, crate::
                 ),
             )
         })
-}
-
-fn normalize_radius(value: &str) -> Result<String, crate::work::Refusal> {
-    match value {
-        "local" => Ok("Local".to_owned()),
-        "crate" => Ok("Crate".to_owned()),
-        "contract" => Ok("Contract".to_owned()),
-        "persistent" => Ok("Persistent".to_owned()),
-        "irreversible" => Ok("Irreversible".to_owned()),
-        other => Err(usage(
-            code::USAGE,
-            format!("--radius is local, crate, contract, persistent or irreversible, not {other}"),
-        )),
-    }
 }
 
 /// Строковый литерал Rust в двойных кавычках, с экранированием.

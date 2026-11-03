@@ -251,6 +251,14 @@ pub(crate) const COMMANDS: &[Command] = &[
         "this table: every command with usage, cost class and mutation",
         access::run_help,
     ),
+    command(
+        "version",
+        "[--format json]",
+        false,
+        Cost::Instant,
+        "the version of the tool and, in a tree that pins dacc-work, the pinned version and how it relates to the tool (the same, older with the generated files following the pin, or the refusal of the check with its text); the exit code is 0 even when the check refuses, and it works outside a repository; --version is a synonym as the first word",
+        access::run_version,
+    ),
     outcome_of(
         command(
             "gate",

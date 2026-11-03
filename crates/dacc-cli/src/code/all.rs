@@ -165,6 +165,14 @@ pub const ALL: &[(&str, &str)] = &[
     (SLICE_ID, "slice: the id is not of the form s-slug"),
     (SLICE_NO_WORKS, "slice: the slice has no works"),
     (SLICE_ALREADY_CLOSED, "slice: the slice is already closed"),
+    (
+        WORK_IN_CLOSED_SLICE,
+        "work new: the slice is closed and takes no new work",
+    ),
+    (
+        TOIL_ABOVE_LOCAL,
+        "work new: a Toil work cannot declare a radius above Local",
+    ),
     (SLICE_UNFINISHED, "slice: the slice has unfinished works"),
     (
         OBLIGATION_NOT_REDEEMED,

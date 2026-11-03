@@ -208,6 +208,76 @@ fn a_060_project_lands_its_bootstrap() {
     assert_eq!(gate.code, 0, "{}", gate.output());
 }
 
+/// Строка `fix:` отказа.
+fn fix_of(run: &Run) -> String {
+    run.stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("fix: "))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Пока дерево не задало `admission_approved_through`, совет об `unlanded-grant` называет начальное
+/// приземление, а не приземление профилем с loosen: такого профиля нет, и приземлить выдачу нечем
+/// (работа w-trial-refusals). Причина называет, чего не хватает.
+#[test]
+fn an_unlanded_grant_without_the_boundary_advises_the_initial_landing() {
+    let repo = legacy_060("bootstrap-advice");
+    let stuck = plain_done(&repo, "a-maintainer", "w-003");
+    assert_eq!(stuck.code, 1, "{}", stuck.output());
+    assert!(
+        stuck.verdict().ends_with(
+            "the rights it grants are not in force until a profile holding the right lands it; dacc.toml has never set admission_approved_through and no admission record grants loosen [unlanded-grant]"
+        ),
+        "{}",
+        stuck.output()
+    );
+    assert_eq!(
+        fix_of(&stuck),
+        "cargo dacc show u-1-0-0-admission-approved-through  # no boundary of approved grants is set and nobody holds loosen: land one work by the initial landing, which sets it"
+    );
+}
+
+/// `next` после коммита с трейлером работы не ведёт в ловушку: пока граница не задана, а выдача
+/// не приземлена, `work land` откажет, и `next` называет начальное приземление; с границей, как и в
+/// проекте без неприземлённых выдач, остаётся `work land`.
+#[test]
+fn the_next_step_names_the_initial_landing_while_the_boundary_is_unset() {
+    let repo = legacy_060("bootstrap-next");
+    // Содержание, а не запись плана: коммит одних записей работ основанием приземления не служит.
+    let commit_w = |repo: &TempRepo, id: &str| {
+        repo.write("notes.txt", &format!("{id}\n"));
+        let trailer = format!("Dacc-Work: {id}");
+        let run = tool_as(
+            repo,
+            "a-maintainer",
+            &[
+                "commit",
+                "-m",
+                "[CHORE](cli): правка",
+                "-m",
+                &trailer,
+                "--",
+                "notes.txt",
+            ],
+        );
+        assert_eq!(run.code, 0, "{}", run.output());
+        run.stdout
+            .lines()
+            .find(|line| line.starts_with("next: "))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    assert_eq!(
+        commit_w(&repo, "w-003"),
+        "next: cargo dacc show u-1-0-0-admission-approved-through  # no boundary of approved grants is set and nobody holds loosen: land w-003 by the initial landing, which sets it"
+    );
+    // С границей возвращается обычный ритуал.
+    repo.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    assert_ok(&bootstrap(&repo, "w-003", "a-maintainer", true));
+    assert_eq!(commit_w(&repo, "w-004"), "next: cargo dacc work land w-004");
+}
+
 /// Путь commit и work land: коммит начальной работы создан обычным коммитом, а
 /// приземление записано следующим коммитом на его хэш; события несут пометку.
 #[test]
@@ -307,6 +377,17 @@ fn normal_rules_hold_after_the_bootstrap() {
     let run = plain_done(&repo, "a-other", "w-005");
     assert_eq!(run.code, 1, "{}", run.output());
     assert!(run.stdout.contains("unlanded-grant"), "{}", run.output());
+    // Граница задана: причина этого не говорит, и совет прежний.
+    assert!(
+        !run.stdout
+            .contains("has never set admission_approved_through"),
+        "{}",
+        run.output()
+    );
+    assert_eq!(
+        fix_of(&run),
+        "land w-001 with a profile holding loosen, or revert the grant"
+    );
     assert_eq!(head(&repo), before);
 }
 

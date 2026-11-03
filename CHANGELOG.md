@@ -798,10 +798,14 @@ around the block is yours.
   init refuses a tree that has dacc.toml or the registry directory. A registry
   with .gitkeep stubs builds as before, and a stub may be deleted: a missing
   directory other than adr is an empty one, while adr stays required and a
-  registry without a decision is refused as before. cargo dacc work new reads
-  the manifest of the registry: a dacc-work dependency keeps the direct form
-  byte for byte, a dacc dependency alone gets dacc::work! and use dacc::{...},
-  and a manifest it cannot read that way gets the direct form
+  registry without a decision is refused as before; the price is that a typo in
+  the name of a registry directory (doc/invariants instead of doc/invariant)
+  gives an empty kind of records and no error, because only adr is required and
+  the rest is held by the links between records and the tests of the project.
+  cargo dacc work new reads the manifest of the registry: a dacc-work dependency
+  keeps the direct form byte for byte, a dacc dependency alone gets dacc::work!
+  and use dacc::{...}, and a manifest it cannot read that way gets the direct
+  form
 - `the form of the records is frozen from 1.1: the required fields of a record
   macro stay the same within 1.x, a new field arrives as an optional one in a
   section after a semicolon, and the frozen sample examples/frozen-registry,
@@ -1125,8 +1129,10 @@ around the block is yours.
   dependency declared in several kinds is one entry per kind, entries are
   ordered by name and then normal, build, dev; external crates are not in the
   snapshot; the header of the file describes the format; the snapshot of 1.0.0
-  (names without kinds, a one-line header) is stale`: run cargo dacc emit
-  workspace and commit doc/workspace.tsv (cargo dacc commit regenerates it
+  (names without kinds, a one-line header) is stale`: only a project that keeps
+  doc/workspace.tsv does this: without that file the gate steps workspace and
+  rules are not run, and there is nothing to regenerate. There, run cargo dacc
+  emit workspace and commit doc/workspace.tsv (cargo dacc commit regenerates it
   itself). The snapshot of 1.0.0 (names without kinds, a one-line header) is
   stale: until it is regenerated the build of the registry crate is refused with
   ScanError::StaleSnapshot, and the gate step workspace and cargo dacc status

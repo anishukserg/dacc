@@ -47,11 +47,11 @@ pub(crate) fn after_commit(message: &str, kind: Kind) -> Option<String> {
     let implement = format!("implement {id}, then cargo dacc work done {id}");
     match context.journal.stage(&number) {
         Stage::Planned | Stage::Started if kind == Kind::Planning => Some(implement),
-        Stage::Planned => Some(format!("cargo dacc work land {id}")),
+        Stage::Planned => Some(land_step(&context, id)),
         Stage::Started if journal_commit => Some(format!(
             "implement {id}, commit it with the trailer \"Dacc-Work: {id}\" (cargo dacc commit -F <message-file> -- <paths>), then cargo dacc work land {id}"
         )),
-        Stage::Started => Some(format!("cargo dacc work land {id}")),
+        Stage::Started => Some(land_step(&context, id)),
         Stage::Abandoned => Some(WORK_NEXT.to_owned()),
         Stage::Landed | Stage::LandedFromHistory => {
             let Some(slice) = record.slice else {
@@ -74,5 +74,24 @@ pub(crate) fn after_commit(message: &str, kind: Kind) -> Option<String> {
                 Err(refusal) => format!("fix {}, then {close}", refusal.reason()),
             })
         }
+    }
+}
+
+/// Посадка работы `id` после коммита с её трейлером. Пока `admission_approved_through` не задан ни в
+/// дереве, ни в истории, а выдача прав неприземлена, `work land` откажет кодом `unlanded-grant`:
+/// следующий шаг — начальное приземление (запись `u-1-0-0-admission-approved-through`). Права
+/// читаются в родителе коммита, как их читает посадка; ту же проверку и тот же текст причины, что у
+/// отказа, использует совет `fix:`. Права, которые не прочитать, шаг не меняют.
+fn land_step(context: &Context, id: &str) -> String {
+    let stuck = crate::access::admission::rights_in_force(&context.repo, "HEAD^")
+        .err()
+        .is_some_and(|refusal| {
+            refusal.code() == crate::code::UNLANDED_GRANT
+                && refusal.reason().contains(crate::hint::NO_BOUNDARY)
+        });
+    if stuck {
+        crate::hint::initial_landing(id)
+    } else {
+        format!("cargo dacc work land {id}")
     }
 }
