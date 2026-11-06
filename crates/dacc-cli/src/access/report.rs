@@ -107,7 +107,7 @@ pub(crate) fn orphaned_anchors(root: &Path, doc: &str) -> Vec<String> {
     // Дрейф считает только код самого DACC (crates/), а не демо-пример
     // examples/: у примера собственный реестр examples/demo-doc, который
     // сверяется с ним при сборке (работа w-drift-scan-precision).
-    collect_anchors(&root.join("crates"), &mut anchors);
+    collect_anchors(&root.join("crates"), "", &mut anchors);
     anchors.sort();
     anchors.dedup();
 
@@ -133,21 +133,29 @@ pub(crate) fn orphaned_anchors(root: &Path, doc: &str) -> Vec<String> {
         .collect()
 }
 
-/// Собирает якоря `doc_anchor(id = "…")` из исходников каталога.
-fn collect_anchors(dir: &Path, out: &mut Vec<String>) {
+/// Собирает якоря `doc_anchor(id = "…")` из исходников каталога. `rel` — путь
+/// текущего каталога от корня сбора: по нему файл узнаётся как тестовый.
+fn collect_anchors(dir: &Path, rel: &str, out: &mut Vec<String>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
         let path = entry.path();
+        let child = if rel.is_empty() {
+            name
+        } else {
+            format!("{rel}/{name}")
+        };
         if path.is_dir() {
-            collect_anchors(&path, out);
+            collect_anchors(&path, &child, out);
         } else if path.extension().is_some_and(|ext| ext == "rs") {
-            // Тестовые модули (*_tests.rs) не участвуют в drift-индексе: их
-            // якоря-фикстуры в строковых литералах — не дрейф кода (работа
-            // w-drift-scan-precision).
-            let stem = path.file_stem().and_then(|n| n.to_str()).unwrap_or("");
-            if stem.ends_with("_tests") {
+            // Тестовый файл — любая из трёх форм CONTRIBUTING (файл под
+            // каталогом tests/, файл tests.rs, файл *_tests.rs), тем же
+            // предикатом, каким красный прогон узнаёт тестовый файл: якорь
+            // теста — фикстура, а не дрейф кода (работы w-drift-scan-precision
+            // и w-1-1-0-anchor-forms).
+            if crate::proof::is_test_file(&child) {
                 continue;
             }
             if let Ok(text) = fs::read_to_string(&path) {

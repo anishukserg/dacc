@@ -87,3 +87,43 @@ fn the_drift_index_skips_test_fixtures() {
     );
     assert!(drift.stdout.contains("anchor-x"), "{}", drift.output());
 }
+
+/// Тестовый файл — любая из трёх форм CONTRIBUTING: под каталогом tests/ и с
+/// именем tests.rs drift-индекс тоже не считает (работа w-1-1-0-anchor-forms;
+/// до неё распознавалась только *_tests.rs, и фикстура
+/// crates/dacc/tests/facade.rs называлась дрейфом на чистом дереве).
+/// Реальный якорь в обычном исходнике остаётся осиротевшим и называется.
+#[test]
+fn the_drift_index_skips_every_test_file_form() {
+    let repo = drift_repo("drift-forms");
+    repo.write(
+        "crates/probe/tests/facade.rs",
+        "#[dacc_derive::doc_anchor(id = \"fixture-in-tests-dir\")]\npub struct InDir;\n",
+    );
+    repo.write(
+        "crates/probe/src/tests.rs",
+        "#[dacc_derive::doc_anchor(id = \"fixture-named-tests\")]\npub struct NamedTests;\n",
+    );
+
+    let drift = repo.tool(&["drift"]);
+    assert_eq!(drift.code, 0, "{}", drift.output());
+    assert!(
+        !drift.stdout.contains("fixture-in-tests-dir"),
+        "фикстура под tests/ не считается дрейфом: {}",
+        drift.output()
+    );
+    assert!(
+        !drift.stdout.contains("fixture-named-tests"),
+        "фикстура tests.rs не считается дрейфом: {}",
+        drift.output()
+    );
+    assert!(drift.stdout.contains("anchor-x"), "{}", drift.output());
+
+    let metrics = repo.tool(&["metrics"]);
+    assert_eq!(metrics.code, 0, "{}", metrics.output());
+    assert!(
+        metrics.stdout.contains("drift: 1 orphaned anchors"),
+        "счётчик метрики называет только реальный якорь: {}",
+        metrics.output()
+    );
+}
