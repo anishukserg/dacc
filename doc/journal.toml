@@ -5942,3 +5942,8 @@ commit = "1d4e333ea1d76f8708e2ec4e781a3231c54fee05"
 tree = "77cd3b3b0b42750d20ead988f2a16c018decf203"
 red_before = "drift_index::the_drift_index_skips_every_test_file_form"
 executor = "a-qwen"
+[[events]]
+event = "started"
+work = "w-1-1-0-slice-state"
+at = "2026-11-06T10:17:00Z"
+executor = "a-qwen"
