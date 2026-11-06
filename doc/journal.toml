@@ -6017,3 +6017,8 @@ commit = "56e73b431c36c71638bd6299ea4f2cff43ca5d56"
 tree = "4d679487dbd8d03827fa0632732eb16c1eff9ee1"
 red_before = "access_contract::map_json_truncation_keeps_context_and_validity"
 executor = "a-qwen"
+[[events]]
+event = "started"
+work = "w-1-1-0-limitation-status"
+at = "2026-11-06T11:05:50Z"
+executor = "a-qwen"
