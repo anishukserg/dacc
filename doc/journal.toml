@@ -5917,3 +5917,8 @@ executor = "a-claude-sonnet"
 event = "closed"
 slice = "s-release-1-1-0"
 at = "2026-11-03T04:18:13Z"
+[[events]]
+event = "started"
+work = "w-1-1-0-anchor-forms"
+at = "2026-11-06T10:00:41Z"
+executor = "a-qwen"
