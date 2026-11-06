@@ -1,9 +1,10 @@
-//! Принятое ограничение в командах чтения и закрытия (ADR-2026-077, работа
-//! w-limitation-accepted): `status` называет число принятых ограничений, `ls limitation`
-//! называет статусом `accepted` и показывает причину после заголовка, `show` показывает её
-//! как часть записи, срез закрывается без работы Divergence, а `work new` на принятое
-//! ограничение пишет файл, который отвергнет сборка. Настоящие команды на временном
-//! репозитории, а не вызовы функций.
+//! Статус ограничения в командах чтения и закрытия (ADR-2026-078, работы
+//! w-limitation-accepted и w-1-1-0-limitation-status): `status` называет число принятых
+//! ограничений, `ls limitation` называет статусы `live`, `accepted` и `resolved` и показывает
+//! причину или работу после заголовка, `show` показывает её как часть записи, срез
+//! закрывается без работы Divergence, а `work new` на принятое ограничение пишет файл,
+//! который отвергнет сборка. Настоящие команды на временном репозитории, а не вызовы
+//! функций.
 
 mod common;
 mod work_support;
@@ -12,7 +13,7 @@ use common::json::{parse, Json};
 use common::{Run, TempRepo};
 use work_support::{assert_ok, minimal_crate, planned_repo};
 
-/// Запись ограничения: причина — `Some(…)` в секции после `;`, текст секции — как есть.
+/// Запись ограничения: статус — вариант перечисления в секции после `;`, текст секции — как есть.
 fn limitation(slug: &str, title: &str, section: &str) -> String {
     format!(
         "dacc_work::limitation!({slug:?},\n    title: NonEmptyStr::new({title:?}),\n    \
@@ -21,11 +22,15 @@ fn limitation(slug: &str, title: &str, section: &str) -> String {
 }
 
 fn accepted(reason: &str) -> String {
-    format!(";\n    accepted: Some(NonEmptyStr::new({reason:?}))")
+    format!(";\n    status: LimitationStatus::Accepted(NonEmptyStr::new({reason:?}))")
 }
 
-/// Репозиторий с планом и четырьмя ограничениями: принятое, обычное, `accepted: None` явно и
-/// запись с «причиной» только в комментарии — три последних не приняты.
+fn resolved(work: &str) -> String {
+    format!(";\n    status: LimitationStatus::Resolved(crate::work::{work})")
+}
+
+/// Репозиторий с планом и ограничениями: принятое, обычное, явно живое и
+/// запись со «статусом» только в комментарии — три последних живые.
 fn with_limitations(name: &str) -> TempRepo {
     let repo = planned_repo(name);
     for (slug, title, section) in [
@@ -38,14 +43,14 @@ fn with_limitations(name: &str) -> TempRepo {
         ("l-open", "Открытое ограничение", String::new()),
         (
             "l-none",
-            "Причина не названа",
-            ";\n    accepted: None".to_owned(),
+            "Статус не назван",
+            ";\n    status: LimitationStatus::Live".to_owned(),
         ),
         (
             "l-comment",
-            "Причина в комментарии",
+            "Статус в комментарии",
             // Комментарий записи поля не подделывает.
-            "\n    // accepted: Some(NonEmptyStr::new(\"фальшь\"))".to_owned(),
+            "\n    // status: LimitationStatus::Accepted(NonEmptyStr::new(\"фальшь\"))".to_owned(),
         ),
     ] {
         repo.write(
@@ -163,25 +168,36 @@ fn status_counts_every_accepted_record() {
     );
 }
 
-/// `ls limitation`: статус принятого — `accepted`, причина — после заголовка; остальные — прежний
-/// `-` и один заголовок. Секцию после `;` читает разбор полей записи, а не подстрока.
+/// `ls limitation`: статус принятого — `accepted`, причина — после заголовка; живые — `live` и
+/// один заголовок, прочерка вид не выдаёт. Секцию после `;` читает разбор полей записи,
+/// а не подстрока. Снятое называет работу.
 #[test]
 fn ls_names_the_status_and_shows_the_reason_after_the_title() {
     let repo = with_limitations("limitation-ls");
+    repo.write(
+        "doc/limitation/l-fixed.rs",
+        &limitation("l-fixed", "Починенное", &resolved("w_001")),
+    );
     let out = run(&repo, &["ls", "limitation"]).stdout;
     assert_eq!(
         out,
-        "l-comment  -  Причина в комментарии\n\
-         l-none  -  Причина не названа\n\
-         l-open  -  Открытое ограничение\n\
+        "l-comment  live  Статус в комментарии\n\
+         l-fixed  resolved  Починенное — w-001\n\
+         l-none  live  Статус не назван\n\
+         l-open  live  Открытое ограничение\n\
          l-skip  accepted  Вложенные каталоги не читаются — не чиним; цена выше, чем польза\n"
     );
 }
 
-/// `--status accepted` отбирает принятые, без учёта регистра, как у остальных видов; `-` — прочие.
+/// `--status accepted` отбирает принятые, без учёта регистра, как у остальных видов;
+/// `live` — живые, `resolved` — снятые.
 #[test]
 fn ls_status_selects_the_accepted_ones() {
     let repo = with_limitations("limitation-ls-status");
+    repo.write(
+        "doc/limitation/l-fixed.rs",
+        &limitation("l-fixed", "Починенное", &resolved("w_001")),
+    );
     for wanted in ["accepted", "ACCEPTED"] {
         let out = run(&repo, &["ls", "limitation", "--status", wanted]).stdout;
         assert_eq!(
@@ -189,9 +205,12 @@ fn ls_status_selects_the_accepted_ones() {
             "l-skip  accepted  Вложенные каталоги не читаются — не чиним; цена выше, чем польза\n"
         );
     }
-    let rest = run(&repo, &["ls", "limitation", "--status", "-"]).stdout;
+    let rest = run(&repo, &["ls", "limitation", "--status", "live"]).stdout;
     assert_eq!(rest.lines().count(), 3, "{rest}");
     assert!(!rest.contains("l-skip"), "{rest}");
+    assert!(!rest.contains("l-fixed"), "{rest}");
+    let fixed = run(&repo, &["ls", "limitation", "--status", "resolved"]).stdout;
+    assert_eq!(fixed, "l-fixed  resolved  Починенное — w-001\n");
 }
 
 /// Причина обрезана так же, как subject в `ls upgrade`: по границе символа, с многоточием, и
@@ -223,15 +242,18 @@ fn ls_json_carries_the_status_and_the_title_with_the_reason() {
         records.column("id"),
         ["l-comment", "l-none", "l-open", "l-skip"]
     );
-    assert_eq!(records.column("status"), ["-", "-", "-", "accepted"]);
+    assert_eq!(
+        records.column("status"),
+        ["live", "live", "live", "accepted"]
+    );
     assert_eq!(
         records.column("title")[3],
         "Вложенные каталоги не читаются — не чиним; цена выше, чем польза"
     );
 }
 
-/// `show`: принятое называет статус и причину в шапке, а в теле записи причина стоит как написана;
-/// обычное показано как прежде.
+/// `show`: принятое называет статус и причину в шапке, а в теле записи причина стоит как
+/// написана; живое показано как прежде, снятое называет работу.
 #[test]
 fn show_names_the_reason_as_part_of_the_record() {
     let repo = with_limitations("limitation-show");
@@ -243,18 +265,21 @@ fn show_names_the_reason_as_part_of_the_record() {
         "{text}"
     );
     assert!(
-        text.contains("accepted: Some(NonEmptyStr::new(\"не чиним; цена выше, чем польза\"))"),
+        text.contains("status: LimitationStatus::Accepted(NonEmptyStr::new(\"не чиним; цена выше, чем польза\"))"),
         "{text}"
     );
     let plain = run(&repo, &["show", "l-open"]).stdout;
     assert!(
-        plain.starts_with("limitation l-open [-] Открытое ограничение\n"),
+        plain.starts_with("limitation l-open [live] Открытое ограничение\n"),
         "{plain}"
     );
     let answer = json(&repo, &["show", "l-skip", "--format", "json"]);
     assert_eq!(answer.get("status").text(), "accepted");
     assert!(
-        answer.get("text").text().contains("accepted: Some("),
+        answer
+            .get("text")
+            .text()
+            .contains("status: LimitationStatus::Accepted("),
         "{answer:?}"
     );
 }

@@ -1,43 +1,62 @@
-//! Принятые ограничения (работа w-limitation-accepted, ADR-2026-077): запись `limitation!`
-//! с причиной в секции после `;` — `accepted: Some(NonEmptyStr::new("…"))`. Такое
-//! ограничение не требует работы Divergence и не держит срез, а граница остаётся видна:
-//! `cargo dacc status` называет их число, `ls limitation` — статус и причину, `show` — запись.
-//! Причину читает разбор полей записи ([`crate::record`]), как у остальных видов: комментарий
-//! и `accepted: None` ограничения не принимают. Принятым ограничение называет только то, что
-//! принимает компилятор; что причина верна по смыслу, не проверяет никто.
+//! Статус ограничения (работа w-limitation-accepted, ADR-2026-077; статус —
+//! ADR-2026-078): запись `limitation!` несёт в секции после `;` поле
+//! `status: LimitationStatus::…`. Принятое называет причину и не требует
+//! работы Divergence; снятое называет работу; живое — умолчание, и его
+//! обязана объявить работа. Граница остаётся видна: `cargo dacc status`
+//! называет число принятых, `ls limitation` — статус и причину или работу,
+//! `show` — запись. Статус читает разбор полей записи ([`crate::record`]),
+//! как у остальных видов: комментарий и значение без варианта ограничения не
+//! принимают. Статусом называет только то, что принимает компилятор; что
+//! причина верна по смыслу и что тест объявляющей работы был достаточным, не
+//! проверяет никто.
 
 use super::facts::Reading;
 use super::{records, upgrade::subject_head};
-use crate::record::{self, field_value, record_fields, string_literal, variant_name};
+use crate::record::{self, field_value, record_fields, slug_of, string_literal, variant_name};
 use crate::work::Context;
+
+/// Статус живого ограничения в `ls limitation` и в `show`.
+pub(super) const LIVE: &str = "live";
 
 /// Статус принятого ограничения в `ls limitation` и в `show`.
 pub(super) const ACCEPTED: &str = "accepted";
 
-/// Причина принятого ограничения: значение поля `accepted`. Поле без `Some` (`None` или
-/// чужое выражение) ограничения не принимает.
-pub(super) fn accepted_reason(text: &str) -> Option<String> {
+/// Статус снятого ограничения в `ls limitation` и в `show`.
+pub(super) const RESOLVED: &str = "resolved";
+
+/// Статус записи: слово словаря и его строка — причина принятого или работа
+/// снятого. Значение поля `status` без известного варианта (`Live` в чужом
+/// выражении, `None` чужого поля) и запись без секции читаются живыми, как их
+/// принимает компилятор.
+pub(super) fn status(text: &str) -> (String, Option<String>) {
     let fields = record_fields(text);
-    let value = field_value(&fields, "accepted")?;
-    (variant_name(value) == "Some")
-        .then(|| string_literal(value))
-        .flatten()
-        .filter(|reason| !reason.trim().is_empty())
+    let value = field_value(&fields, "status").map(str::trim);
+    let variant = value.map(variant_name);
+    match variant.as_deref() {
+        Some("Accepted") => {
+            let reason = value.and_then(string_literal);
+            let named = reason.filter(|reason| !reason.trim().is_empty());
+            (ACCEPTED.to_owned(), named)
+        }
+        Some("Resolved") => (RESOLVED.to_owned(), value.and_then(slug_of)),
+        _ => (LIVE.to_owned(), None),
+    }
 }
 
-/// Чтение записи: статус `accepted` и причина после заголовка (обрезанная, как subject в
-/// `ls upgrade`), иначе прежний `-` и один заголовок. Полей для `show` нет: причина стоит
-/// в теле записи как написана.
+/// Чтение записи: статус и его строка после заголовка (обрезанная, как subject
+/// в `ls upgrade`), живое — один заголовок. Полей для `show` нет: причина и
+/// работа стоят в теле записи как написаны.
 pub(super) fn reading(text: &str) -> Reading {
     let title = record::title(text);
-    match accepted_reason(text) {
-        Some(reason) => Reading {
-            status: ACCEPTED.to_owned(),
-            title: format!("{title} — {}", subject_head(&reason)),
+    let (status, payload) = status(text);
+    match payload {
+        Some(payload) => Reading {
+            title: format!("{title} — {}", subject_head(&payload)),
+            status,
             fields: None,
         },
         None => Reading {
-            status: "-".to_owned(),
+            status,
             title,
             fields: None,
         },
@@ -52,7 +71,7 @@ pub(super) fn accepted_count(context: &Context) -> usize {
         .join(format!("{}/limitation", context.repo.config.doc));
     records(&dir)
         .iter()
-        .filter(|(_, text)| accepted_reason(text).is_some())
+        .filter(|(_, text)| status(text).0 == ACCEPTED)
         .count()
 }
 
@@ -72,38 +91,56 @@ mod tests {
         )
     }
 
-    /// Причина читается из значения поля после `;`; всё, что компилятор не принял бы за
-    /// причину, ограничения не принимает.
+    /// Статус читается из варианта поля после `;`; всё, что компилятор не
+    /// принял бы за известный вариант, читается живым. Причина, которую
+    /// нельзя прочитать (пустая, чужая), оставляет статус принятым: вариант
+    /// назван, а запись с пустой причиной не собирается вовсе.
     #[test]
-    fn only_a_some_value_accepts() {
-        let some = record(";\n    accepted: Some(NonEmptyStr::new(\"не чиним; цена, выше\"))");
-        assert_eq!(
-            accepted_reason(&some).as_deref(),
-            Some("не чиним; цена, выше")
+    fn only_a_variant_with_a_string_names_the_status() {
+        let accepted = record(
+            ";\n    status: LimitationStatus::Accepted(NonEmptyStr::new(\"не чиним; цена, выше\"))",
         );
+        assert_eq!(status(&accepted).0, "accepted");
+        assert_eq!(status(&accepted).1.as_deref(), Some("не чиним; цена, выше"));
+        let resolved = record(";\n    status: LimitationStatus::Resolved(crate::work::w_fix_x)");
+        assert_eq!(status(&resolved).0, "resolved");
+        assert_eq!(status(&resolved).1.as_deref(), Some("w-fix-x"));
+        assert_eq!(status(&record("")).0, "live");
+        assert_eq!(status(&record("")).1, None);
         for section in [
             "",
             ";",
-            "; accepted: None",
-            "\n    // accepted: Some(NonEmptyStr::new(\"фальшь\"))",
-            "; accepted: Some(NonEmptyStr::new(\" \"))",
-            // Значение не `Some(…)`: компилятор принял бы такую запись непринятой.
-            "; accepted: if false { Some(NonEmptyStr::new(\"x\")) } else { None }",
+            "; status: LimitationStatus::Live",
+            "\n    // status: LimitationStatus::Accepted(NonEmptyStr::new(\"фальшь\"))",
+            // Значение без варианта: компилятор принял бы такое поле живым.
+            "; status: if false { LimitationStatus::Live } else { LimitationStatus::Live }",
         ] {
-            assert_eq!(accepted_reason(&record(section)), None, "{section:?}");
+            assert_eq!(status(&record(section)).0, "live", "{section:?}");
+            assert_eq!(status(&record(section)).1, None, "{section:?}");
         }
+        let empty = record("; status: LimitationStatus::Accepted(NonEmptyStr::new(\" \"))");
+        assert_eq!(status(&empty).0, "accepted");
+        assert_eq!(status(&empty).1, None);
     }
 
-    /// Статус и заголовок: принятое называет причину после заголовка, прочие — прежнее.
+    /// Статус и заголовок: принятая называет причину после заголовка, снятая —
+    /// работу, живое — прежний заголовок; прочерка вид не выдаёт.
     #[test]
-    fn the_reading_names_the_status_and_the_reason() {
-        let accepted = reading(&record("; accepted: Some(NonEmptyStr::new(\"причина\"))"));
+    fn the_reading_names_the_status_and_its_payload() {
+        let accepted = reading(&record(
+            "; status: LimitationStatus::Accepted(NonEmptyStr::new(\"причина\"))",
+        ));
         assert_eq!(accepted.status, "accepted");
         assert_eq!(accepted.title, "Заголовок — причина");
+        let resolved = reading(&record(
+            "; status: LimitationStatus::Resolved(crate::work::w_fix_x)",
+        ));
+        assert_eq!(resolved.status, "resolved");
+        assert_eq!(resolved.title, "Заголовок — w-fix-x");
         let plain = reading(&record(""));
         assert_eq!(
             (plain.status.as_str(), plain.title.as_str()),
-            ("-", "Заголовок")
+            ("live", "Заголовок")
         );
     }
 }

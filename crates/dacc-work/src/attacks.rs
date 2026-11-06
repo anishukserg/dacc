@@ -356,17 +356,17 @@
 //!
 //! ## Принятое ограничение, которое объявляет и живая работа Divergence
 //!
-//! Ограничение с причиной не требует работы Divergence (ADR-2026-077), и не снятая работа, которая
-//! на него всё же ссылается, — второе состояние той же записи: состояние одно, и сверка — ошибка
-//! вычисления константы, а не находка валидатора.
+//! Ограничение со статусом Accepted не требует работы Divergence (ADR-2026-078), и не снятая
+//! работа, которая на него всё же ссылается, — второе состояние той же записи: состояние одно,
+//! и сверка — ошибка вычисления константы, а не находка валидатора.
 //!
 //! ```compile_fail,E0080
 //! use dacc_core::{BlastRadius, LimitationRef, NonEmptyStr, RfcRef, SliceRef, WorkRef};
-//! use dacc_work::{Limitation, LimitationOptional, WorkItem, WorkItemOptional, WorkOrigin, WorkState};
+//! use dacc_work::{Limitation, LimitationOptional, LimitationStatus, WorkItem, WorkItemOptional, WorkOrigin, WorkState};
 //! dacc_core::declare_taxonomy! { Subsystem => [Core] }
 //! static LIMITATION: Limitation = Limitation {
 //!     id: "l-x", title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение"),
-//!     optional: LimitationOptional { accepted: Some(NonEmptyStr::new("принято: не чиним")) },
+//!     optional: LimitationOptional { status: LimitationStatus::Accepted(NonEmptyStr::new("принято: не чиним")) },
 //! };
 //! static WORK: WorkItem = WorkItem {
 //!     id: "w-001", title: NonEmptyStr::new("работа"), slice: SliceRef::__from_scan("s-001"),
@@ -382,16 +382,20 @@
 //! const _: () = assert!(dacc_work::accepted_limitation_unclaimed(&LIMITATION, &[&WORK], STATES));
 //! ```
 //!
-//! Контроль — та же запись, но работа снята: снятая работа принятию не мешает. Ограничение без
-//! причины с живой работой Divergence собирается, как прежде, и принятое без работы тоже:
+//! Контроль — та же запись, но работа снята: снятая работа принятию не мешает. Живое и снятое
+//! ограничение с работой Divergence собирается, как прежде, и принятое без работы тоже:
 //!
 //! ```
 //! use dacc_core::{BlastRadius, LimitationRef, NonEmptyStr, RfcRef, SliceRef, WorkRef};
-//! use dacc_work::{Limitation, LimitationOptional, WorkItem, WorkItemOptional, WorkOrigin, WorkState};
+//! use dacc_work::{Limitation, LimitationOptional, LimitationStatus, WorkItem, WorkItemOptional, WorkOrigin, WorkState};
 //! dacc_core::declare_taxonomy! { Subsystem => [Core] }
 //! static ACCEPTED: Limitation = Limitation {
 //!     id: "l-x", title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение"),
-//!     optional: LimitationOptional { accepted: Some(NonEmptyStr::new("принято: не чиним")) },
+//!     optional: LimitationOptional { status: LimitationStatus::Accepted(NonEmptyStr::new("принято: не чиним")) },
+//! };
+//! static RESOLVED: Limitation = Limitation {
+//!     id: "l-z", title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение"),
+//!     optional: LimitationOptional { status: LimitationStatus::Resolved(WorkRef::__from_scan("w-002")) },
 //! };
 //! static PLAIN: Limitation = Limitation {
 //!     id: "l-y", title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение"),
@@ -425,4 +429,5 @@
 //! const _: () = assert!(dacc_work::accepted_limitation_unclaimed(&ACCEPTED, WORK, STATES));
 //! const _: () = assert!(dacc_work::accepted_limitation_unclaimed(&PLAIN, WORK, STATES));
 //! const _: () = assert!(dacc_work::accepted_limitation_unclaimed(&ACCEPTED, &[], STATES));
+//! const _: () = assert!(dacc_work::limitations_declared(&[&ACCEPTED, &RESOLVED], &[]));
 //! ```

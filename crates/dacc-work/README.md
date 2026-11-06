@@ -21,14 +21,14 @@ do not grow. A new field is optional and has a default; the project writes it in
 separate section after `;`, and a record without the section builds as before:
 
 ```text
-limitation!("l-x", title: …, violated: …; accepted: …);
+limitation!("l-x", title: …, violated: …; status: LimitationStatus::Live);
 ```
 
 To add an optional field to a record, add it with its default to the record's
 `…Optional` declaration (`dacc_core::optional_fields!` in `src/optional.rs`), for example
-`accepted: Option<NonEmptyStr> = None`. The macro and the project's records stay the
-same. An enum of a record is `#[non_exhaustive]` unless the tool itself matches it
-exhaustively in another crate; a new variant of the others comes with an `upgrade`
+`status: LimitationStatus = LimitationStatus::Live`. The macro and the project's records
+stay the same. An enum of a record is `#[non_exhaustive]` unless the tool itself matches
+it exhaustively in another crate; a new variant of the others comes with an `upgrade`
 record that has an action. The samples
 [examples/frozen-registry](https://github.com/anishukserg/dacc/tree/master/examples/frozen-registry)
 (with the layer crates as dependencies) and

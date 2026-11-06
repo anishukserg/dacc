@@ -3,6 +3,7 @@
 mod cases {
     use super::super::*;
     use crate::consistency::*;
+    use crate::optional::LimitationStatus;
     use dacc_core::{BlastRadius, NonEmptyStr, SliceRef, WorkRef};
 
     dacc_core::declare_taxonomy! { Subsystem => [Core] }
@@ -248,12 +249,12 @@ mod cases {
         assert!(!limitations_declared(&limitations, &[&other]));
     }
 
-    fn limitation(id: &'static str, accepted: Option<NonEmptyStr>) -> Limitation {
+    fn limitation(id: &'static str, status: LimitationStatus) -> Limitation {
         Limitation {
             id,
             title: NonEmptyStr::new("Ограничение"),
             violated: NonEmptyStr::new("фактическое расходится с заявленным"),
-            optional: LimitationOptional { accepted },
+            optional: LimitationOptional { status },
         }
     }
 
@@ -273,16 +274,23 @@ mod cases {
         }
     }
 
-    /// ADR-2026-077: ограничение с причиной не требует работы Divergence, а без
-    /// причины требует, как прежде; причина по умолчанию — `None`.
+    /// ADR-2026-078: живое ограничение требует работы Divergence, а принятое и
+    /// снятое — нет; умолчание записи — Live.
     #[test]
-    fn an_accepted_limitation_needs_no_divergence_work() {
-        let accepted = limitation("l-fix-x", Some(NonEmptyStr::new("не чиним")));
-        let plain = limitation("l-fix-y", None);
-        assert_eq!(LimitationOptional::NONE.accepted, None);
-        assert!(limitations_declared(&[&accepted], &[]));
+    fn an_accepted_or_resolved_limitation_needs_no_divergence_work() {
+        let accepted = limitation(
+            "l-fix-x",
+            LimitationStatus::Accepted(NonEmptyStr::new("не чиним")),
+        );
+        let resolved = limitation(
+            "l-fix-z",
+            LimitationStatus::Resolved(WorkRef::__from_scan("w-009")),
+        );
+        let plain = limitation("l-fix-y", LimitationStatus::Live);
+        assert_eq!(LimitationOptional::NONE.status, LimitationStatus::Live);
+        assert!(limitations_declared(&[&accepted, &resolved], &[]));
         assert!(!limitations_declared(&[&plain], &[]));
-        // Принятое рядом с непринятым не прячет непринятое.
+        // Принятое рядом с живым не прячет живое.
         assert!(!limitations_declared(&[&accepted, &plain], &[]));
         assert!(limitations_declared(
             &[&accepted, &plain],
@@ -290,13 +298,16 @@ mod cases {
         ));
     }
 
-    /// ADR-2026-077: принятое ограничение, на которое ссылается живая работа Divergence, — два
-    /// состояния одной записи; снятая работа принятию не мешает, без причины ссылка нормальна, а
-    /// ссылка на другое ограничение принятого не касается.
+    /// ADR-2026-078: принятое ограничение, на которое ссылается живая работа Divergence, — два
+    /// состояния одной записи; снятая работа принятию не мешает, живое и снятое сверка не
+    /// касается, а ссылка на другое ограничение принятого не касается.
     #[test]
     fn an_accepted_limitation_is_not_claimed_by_a_live_divergence_work() {
-        let accepted = limitation("l-fix-x", Some(NonEmptyStr::new("не чиним")));
-        let plain = limitation("l-fix-y", None);
+        let accepted = limitation(
+            "l-fix-x",
+            LimitationStatus::Accepted(NonEmptyStr::new("не чиним")),
+        );
+        let plain = limitation("l-fix-y", LimitationStatus::Live);
         let claims_accepted = divergence("w-001", "l-fix-x");
         let claims_plain = divergence("w-002", "l-fix-y");
         let works = [&claims_accepted, &claims_plain];
@@ -332,9 +343,14 @@ mod cases {
             &[&claims_plain],
             &other
         ));
-        // Ограничение без причины сверка не касается, какая бы работа на него ни ссылалась.
+        // Живое и снятое ограничение сверка не касается, какая бы работа ни ссылалась.
         assert!(accepted_limitation_unclaimed(&plain, &works, &other));
         assert!(accepted_limitation_unclaimed(&plain, &works, &abandoned));
+        let resolved = limitation(
+            "l-fix-z",
+            LimitationStatus::Resolved(WorkRef::__from_scan("w-001")),
+        );
+        assert!(accepted_limitation_unclaimed(&resolved, &works, &other));
     }
 
     /// Defect не ссылается на ограничение: он не объявляет ни одного, а радиус

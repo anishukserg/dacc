@@ -3,6 +3,7 @@
 //! ошибка вычисления константы, а не находка валидатора. Схема записей — в
 //! [`crate::schema`].
 
+use crate::optional::LimitationStatus;
 use crate::schema::{
     slug_eq, Discharge, Limitation, Obligation, Slice, WorkItem, WorkOrigin, WorkState,
 };
@@ -206,15 +207,18 @@ const fn norm_has_executor(
     false
 }
 
-/// Каждое ограничение объявлено работой с происхождением
-/// [`WorkOrigin::Divergence`], ссылающейся на него путём, — кроме принятого: ограничению с
-/// причиной (`accepted`, ADR-2026-077) работа не нужна, а что она ему не мешает, судит
-/// [`accepted_limitation_unclaimed`]. Функция `const`: скан порождает утверждение, и
-/// необъявленное ограничение — ошибка вычисления константы, а не находка валидатора.
+/// Каждое живое ограничение объявлено работой с происхождением
+/// [`WorkOrigin::Divergence`], ссылающейся на него путём; принятое и снятое
+/// работа не обязана объявлять (ADR-2026-078), а что принятому не мешает живая
+/// работа, судит [`accepted_limitation_unclaimed`]. Функция `const`: скан
+/// порождает утверждение, и необъявленное живое ограничение — ошибка
+/// вычисления константы, а не находка валидатора.
 pub const fn limitations_declared(limitations: &[&Limitation], work: &[&WorkItem]) -> bool {
     let mut i = 0;
     while i < limitations.len() {
-        if limitations[i].optional.accepted.is_none() && !declared(limitations[i].id, work) {
+        if matches!(limitations[i].optional.status, LimitationStatus::Live)
+            && !declared(limitations[i].id, work)
+        {
             return false;
         }
         i += 1;
@@ -224,18 +228,18 @@ pub const fn limitations_declared(limitations: &[&Limitation], work: &[&WorkItem
 
 /// Принятое ограничение не объявлено живой работой Divergence: у записи одно состояние — принята
 /// с причиной или объявлена работой, — и не снятая работа, ссылающаяся на принятое ограничение,
-/// второе состояние той же записи (ADR-2026-077). Снятая работа принятию не мешает: записи
-/// снятой работы из реестра не убрать, пока журнал её называет, а естественный путь проекта —
-/// решили не чинить, сняли заглушку, приняли ограничение. Состояние работы берётся из свёртки
-/// журнала ([`WorkState`]), как у [`obligations_redeemed`]. Ограничение без причины сверка не
-/// касается. Функция `const`: скан порождает утверждение на каждое ограничение, называющее его
-/// slug, и нарушение — ошибка вычисления константы.
+/// второе состояние той же записи (ADR-2026-077, статус — ADR-2026-078). Снятая работа принятию
+/// не мешает: записи снятой работы из реестра не убрать, пока журнал её называет, а естественный
+/// путь проекта — решили не чинить, сняли заглушку, приняли ограничение. Состояние работы
+/// берётся из свёртки журнала ([`WorkState`]), как у [`obligations_redeemed`]. Живое и снятое
+/// ограничение сверка не касается. Функция `const`: скан порождает утверждение на каждое
+/// ограничение, называющее его slug, и нарушение — ошибка вычисления константы.
 pub const fn accepted_limitation_unclaimed(
     limitation: &Limitation,
     work: &[&WorkItem],
     states: &[(WorkRef, WorkState)],
 ) -> bool {
-    if limitation.optional.accepted.is_none() {
+    if !matches!(limitation.optional.status, LimitationStatus::Accepted(_)) {
         return true;
     }
     let mut j = 0;

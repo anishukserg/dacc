@@ -1,8 +1,10 @@
-//! Принятое ограничение в настоящем реестре, собранном `cargo build` (ADR-2026-077, работа
-//! w-limitation-accepted): ограничение с причиной (`; accepted: Some(…)`) не требует работы
-//! Divergence, ограничение без причины требует, как прежде, а причина вместе с живой такой
-//! работой — отказ при сборке, называющий состояние и ограничение; снятая работа принятию не
-//! мешает. Скан не читает значение поля: утверждения вычисляет компилятор, поэтому проверка —
+//! Принятое ограничение в настоящем реестре, собранном `cargo build` (ADR-2026-078, работы
+//! w-limitation-accepted и w-1-1-0-limitation-status): ограничение со статусом Accepted
+//! (`; status: LimitationStatus::Accepted(…)`) не требует работы Divergence, ограничение
+//! Live требует, как прежде, а Accepted вместе с живой такой работой — отказ при сборке,
+//! называющий состояние и ограничение; снятая работа принятию не мешает, а Resolved без
+//! работы собирается — требование к её приземлению вводит храповик отдельной работой.
+//! Скан не читает значение поля: утверждения вычисляет компилятор, поэтому проверка —
 //! сборка, и в обеих формах реестра — прямой (слои `dacc-*`) и на одном фасаде `dacc`.
 
 use std::fs;
@@ -50,15 +52,42 @@ impl Form {
         }
     }
 
-    /// Запись ограничения; `reason` — причина принятия или `None` для обычного.
+    /// Запись ограничения; `reason` — причина принятого или `None` для живого.
     fn limitation(self, slug: &str, reason: Option<&str>) -> String {
         let (work, core) = (self.work, self.core);
         let section = reason.map_or_else(String::new, |reason| {
-            format!("; accepted: Some({core}::NonEmptyStr::new({reason:?}))")
+            format!(
+                "; status: {work}::LimitationStatus::Accepted({core}::NonEmptyStr::new({reason:?}))"
+            )
         });
         format!(
             "{work}::limitation!({slug:?},\n    title: {core}::NonEmptyStr::new(\"Ограничение\"),\n    \
              violated: {core}::NonEmptyStr::new(\"Расхождение\"){section}\n);\n"
+        )
+    }
+
+    /// Запись снятого ограничения: статус Resolved называет работу путём к её
+    /// константе, как порождает скан, — не конструктором.
+    fn resolved(self, slug: &str, work_slug: &str) -> String {
+        let (work, core) = (self.work, self.core);
+        let ident = work_slug.replace('-', "_");
+        format!(
+            "{work}::limitation!({slug:?},\n    title: {core}::NonEmptyStr::new(\"Ограничение\"),\n    \
+             violated: {core}::NonEmptyStr::new(\"Расхождение\");\n    \
+             status: {work}::LimitationStatus::Resolved(crate::work::{ident})\n);\n"
+        )
+    }
+
+    /// Работа-спецификация: запись, на которую может ссылаться снятое ограничение.
+    fn plain_work(self, slug: &str) -> String {
+        let (work, core) = (self.work, self.core);
+        format!(
+            "use crate::taxonomy::Subsystem;\nuse {core}::{{taxon, BlastRadius, NonEmptyStr}};\n\
+             use {work}::WorkOrigin;\n\
+             {work}::work!({slug:?}, title: NonEmptyStr::new(\"Работа\"), slice: crate::slice::s_x,\n    \
+             origin: WorkOrigin::Specification(crate::rfc::rfc_x),\n    \
+             taxon: taxon!(Subsystem, Core), radius: BlastRadius::Crate, \
+             outcome: NonEmptyStr::new(\"Исход\"),);\n"
         )
     }
 
@@ -136,6 +165,25 @@ fn an_accepted_limitation_builds_without_a_work(form: Form) {
         &[("l-x", Some("принято: не чиним"))],
         &[],
     );
+    builds(&root);
+}
+
+/// Снятое ограничение без объявляющей работы собирается: его состояние называет
+/// запись, а требование к приземлению названной работы вводит храповик свёртки
+/// журнала отдельной работой — до него сборка состояния не судит. Ссылка — путь
+/// к константе работы: записи без такой константы реестр не собирает.
+fn a_resolved_limitation_builds_without_a_work(form: Form) {
+    let root = form.fixture("resolved-alone");
+    fs::write(
+        root.join("registry/limitation/l-fixed.rs"),
+        form.resolved("l-fixed", "w-fix"),
+    )
+    .expect("ограничение записано");
+    fs::write(
+        root.join("registry/work/w-fix.rs"),
+        form.plain_work("w-fix"),
+    )
+    .expect("работа записана");
     builds(&root);
 }
 
@@ -257,6 +305,7 @@ macro_rules! both_forms {
 
 both_forms!(
     an_accepted_limitation_builds_without_a_work,
+    a_resolved_limitation_builds_without_a_work,
     a_plain_limitation_without_a_work_is_refused_as_before,
     an_accepted_limitation_with_a_live_divergence_work_is_refused,
     a_plain_limitation_with_a_divergence_work_builds,

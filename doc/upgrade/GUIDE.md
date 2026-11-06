@@ -17,6 +17,19 @@ The records behind it ship with the tool (`cargo dacc show <id>`); the project
 needs no `doc/upgrade/` of its own for them. When a step here disagrees with
 `cargo dacc upgrade`, the output wins and this page is wrong.
 
+One part of this page is not covered by either rehearsal: the state of a
+limitation record. Both rehearsals ran on the interim form where an accepted
+limitation was written `accepted: Some(NonEmptyStr::new("..."))`; the release
+you are moving to carries decision 78 (adr-2026-078): a limitation has a
+status — `status: LimitationStatus::Live`, `Accepted(reason)` or
+`Resolved(work)` — and the required step u-1-1-0-limitation-status asks a
+project whose live limitations are declared only by landed work to mark them
+`Resolved`. Accepting, resolving, and the refusal of a live limitation whose
+declaring work has landed were not exercised on the nerpa clones, and the
+numbers of section 9 do not cover them. The re-rehearsal on the shipped form
+is tracked as the work w-guide-rehearsal (the limitation
+l-guide-rehearsal-pre-d1) and runs after this release.
+
 ## 0. Before anything
 
 1. Install the tool at the version the tree will pin:

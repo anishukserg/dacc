@@ -1,13 +1,13 @@
 //! Необязательные поля записей слоя работы (ADR-2026-076, форма записей).
 //!
 //! У каждой записи слоя, кроме `rule!`, `intake!` и `guarantee!` с их закреплённым
-//! порядком полей, есть структура необязательных полей. Живых полей два — `action`
-//! записи `upgrade!` и `accepted` записи `limitation!`, остальные структуры пусты: поле
+//! порядком полей, есть структура необязательных полей. Живых поля два — `action`
+//! записи `upgrade!` и `status` записи `limitation!`, остальные структуры пусты: поле
 //! появляется здесь вместе с механизмом, который его читает, со значением по умолчанию,
 //! и записи проектов не меняются. Прибавить поле — дописать его в объявление структуры
-//! записи, например `accepted: Option<NonEmptyStr> = None`; макрос записи и записи
-//! проектов остаются теми же, а проект пишет поле в секции после `;`:
-//! `limitation!("l-x", title: …, violated: …; accepted: Some(NonEmptyStr::new("…")));`.
+//! записи, например `status: LimitationStatus = LimitationStatus::Live`; макрос записи и
+//! записи проектов остаются теми же, а проект пишет поле в секции после `;`:
+//! `limitation!("l-x", title: …, violated: …; status: LimitationStatus::Live);`.
 //!
 //! Первое живое поле — `action` записи `upgrade!`: [`UpgradeAction`] говорит, требует
 //! ли запись действия от проекта. Секция принимает только названные варианты и
@@ -54,54 +54,64 @@
 //! assert_eq!(UPGRADE.optional.action, dacc_work::UpgradeAction::None);
 //! ```
 //!
-//! Второе живое поле — `accepted` записи `limitation!` (ADR-2026-077): причина, по
-//! которой проект сознательно не собирается чинить расхождение. Ограничение с причиной
-//! не требует работы Divergence (сверка — [`crate::accepted_limitation_unclaimed`]).
-//! Поле — `Option<NonEmptyStr>`, и пустая причина не собирается, как и везде.
+//! Второе живое поле — `status` записи `limitation!` (ADR-2026-078): жизненный
+//! цикл ограничения. Живое ограничение обязано быть объявлено работой Divergence
+//! (сверка — [`crate::limitations_declared`]); принятое называет причину, по
+//! которой проект сознательно не собирается чинить расхождение
+//! (сверка — [`crate::accepted_limitation_unclaimed`]); снятое называет работу,
+//! которая его сняла. Поле — перечисление [`LimitationStatus`], и запись без
+//! секции живая, как прежде.
 //!
-//! Пустая причина — ошибка вычисления константы (E0080):
+//! Пустая причина принятого — ошибка вычисления константы (E0080):
 //!
 //! ```compile_fail,E0080
 //! use dacc_core::NonEmptyStr;
+//! use dacc_work::LimitationStatus;
 //! dacc_work::limitation!("l-x", title: NonEmptyStr::new("t"), violated: NonEmptyStr::new("v");
-//!     accepted: Some(NonEmptyStr::new("   ")));
+//!     status: LimitationStatus::Accepted(NonEmptyStr::new("   ")));
 //! ```
 //!
-//! Текст вместо `Some(NonEmptyStr)` — не то поле по типу (E0308):
+//! Текст вместо статуса — не то поле по типу (E0308):
 //!
 //! ```compile_fail,E0308
 //! use dacc_core::NonEmptyStr;
 //! dacc_work::limitation!("l-x", title: NonEmptyStr::new("t"), violated: NonEmptyStr::new("v");
-//!     accepted: "причина");
+//!     status: "принято");
 //! ```
 //!
 //! Повтор поля не молчит, оставляя последнее значение (E0025):
 //!
 //! ```compile_fail,E0025
 //! use dacc_core::NonEmptyStr;
+//! use dacc_work::LimitationStatus;
 //! dacc_work::limitation!("l-x", title: NonEmptyStr::new("t"), violated: NonEmptyStr::new("v");
-//!     accepted: Some(NonEmptyStr::new("одна")), accepted: Some(NonEmptyStr::new("другая")));
+//!     status: LimitationStatus::Live, status: LimitationStatus::Accepted(NonEmptyStr::new("другая")));
 //! ```
 //!
-//! Контроль: причина, названная один раз, собирается, и значение доходит до записи;
-//! запись без секции остаётся непринятой.
+//! Контроль: статус, названный один раз, собирается, и значение доходит до
+//! записи; запись без секции остаётся живой, а принятая и снятая различимы.
 //!
 //! ```
 //! use dacc_core::NonEmptyStr;
 //! mod accepted {
 //!     use dacc_core::NonEmptyStr;
+//!     use dacc_work::LimitationStatus;
 //!     dacc_work::limitation!("l-x", title: NonEmptyStr::new("t"), violated: NonEmptyStr::new("v");
-//!         accepted: Some(NonEmptyStr::new("не чиним: цена выше пользы")));
+//!         status: LimitationStatus::Accepted(NonEmptyStr::new("не чиним: цена выше пользы")));
 //! }
 //! mod plain {
 //!     use dacc_core::NonEmptyStr;
 //!     dacc_work::limitation!("l-y", title: NonEmptyStr::new("t"), violated: NonEmptyStr::new("v"));
 //! }
 //! assert_eq!(
-//!     accepted::LIMITATION.optional.accepted.as_ref().map(NonEmptyStr::as_str),
-//!     Some("не чиним: цена выше пользы")
+//!     accepted::LIMITATION.optional.status,
+//!     dacc_work::LimitationStatus::Accepted(NonEmptyStr::new("не чиним: цена выше пользы"))
 //! );
-//! assert_eq!(plain::LIMITATION.optional.accepted, None);
+//! assert_eq!(plain::LIMITATION.optional.status, dacc_work::LimitationStatus::Live);
+//! assert_eq!(
+//!     dacc_work::LimitationOptional::NONE.status,
+//!     dacc_work::LimitationStatus::Live
+//! );
 //! ```
 
 /// Требует ли запись `upgrade!` действия от проекта (ADR-2026-076, запись upgrade):
@@ -126,7 +136,40 @@ pub enum UpgradeAction {
     Unmarked,
 }
 
-use dacc_core::NonEmptyStr;
+use dacc_core::{NonEmptyStr, WorkRef};
+
+/// Состояние ограничения (ADR-2026-078): живое, принятое с причиной или снятое
+/// работой. У записи одно состояние: «принято и починено одновременно»
+/// невыразимо — принятая запись не требует работы Divergence
+/// ([`crate::limitations_declared`]), а живая требует, и объявляющая работа
+/// приземляется лишь с работой над расхождением.
+///
+/// Снятое ограничение называет работу: `Resolved(w)` читается сверкой
+/// реестра, а требование — `w` приземлена и её происхождение Divergence или
+/// Defect — вводит храповик свёртки журнала. Доказательство `RedBefore`
+/// наследуется от правила приземления этих происхождений: отдельной проверки
+/// в записи нет, и исторические снятия без доказательства остаются снятыми;
+/// достаточность теста `w` статус не подтверждает — граница названа в
+/// честных границах GUARANTEES.md.
+///
+/// Перечень открыт, как у [`UpgradeAction`]: следующий выпуск 1.x может
+/// назвать ещё один вариант, поэтому код вне реестра, сопоставляющий его,
+/// держит запасную ветвь.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LimitationStatus {
+    /// Ограничение живо: его обязана объявить работа Divergence, и снятие
+    /// приземлённой объявляющей работы делает запись устаревшей — сверка
+    /// требует отметить `Resolved` или объявить новую работу.
+    Live,
+    /// Проект сознательно не собирается чинить расхождение; причина видна в
+    /// `cargo dacc status` и `cargo dacc ls limitation`. Такое ограничение
+    /// не требует работы Divergence и не держит срез.
+    Accepted(NonEmptyStr),
+    /// Расхождение снято работой: ссылка на запись `work!`, приземлённую с
+    /// происхождением Divergence или Defect.
+    Resolved(WorkRef),
+}
 
 dacc_core::optional_fields! {
     /// Необязательные поля направления.
@@ -139,13 +182,13 @@ dacc_core::optional_fields! {
     ObligationOptional {}
     /// Необязательные поля ограничения.
     LimitationOptional {
-        /// Причина, по которой проект сознательно не собирается чинить расхождение
-        /// (ADR-2026-077): ограничение с причиной не требует работы Divergence и не
-        /// держит срез, а причина вместе с такой работой не собирается. Без секции —
-        /// `None`: ограничение, как прежде, обязано быть объявлено работой. Причина
-        /// видна в `cargo dacc status` и `cargo dacc ls limitation`; что она верна по
-        /// смыслу, не проверяет никто.
-        accepted: Option<NonEmptyStr> = None,
+        /// Состояние ограничения (ADR-2026-078): живое — умолчание, ограничение
+        /// обязана объявить работа Divergence; принятое — причина, по которой
+        /// проект сознательно не чинит, работа не нужна и не держит срез;
+        /// снятое — работа, которая его сняла, приземлённая с происхождением
+        /// Divergence или Defect. Что причина верна по смыслу и что тест
+        /// объявляющей работы был достаточным, не проверяет никто.
+        status: LimitationStatus = LimitationStatus::Live,
     }
     /// Необязательные поля инструкции повышения версии.
     UpgradeOptional {

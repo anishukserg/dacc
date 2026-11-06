@@ -173,28 +173,58 @@ fn facade_macros_accept_the_optional_section() {
     assert_eq!(optional_section::id(), "l-section");
 }
 
-/// Причина принятого ограничения (ADR-2026-077) пишется через фасад и доходит до записи.
-mod accepted_section {
-    use dacc::NonEmptyStr;
+/// Статус ограничения (ADR-2026-078) пишется через фасад и доходит до записи:
+/// принятая причина и снятая работа различимы, без секции — живое.
+mod status_section {
+    mod accepted {
+        use dacc::{LimitationStatus, NonEmptyStr};
 
-    dacc::limitation!("l-accepted",
-        title: NonEmptyStr::new("ограничение"),
-        violated: NonEmptyStr::new("расхождение");
-        accepted: Some(NonEmptyStr::new("не чиним")));
+        dacc::limitation!("l-accepted",
+            title: NonEmptyStr::new("ограничение"),
+            violated: NonEmptyStr::new("расхождение");
+            status: LimitationStatus::Accepted(NonEmptyStr::new("не чиним")));
+
+        pub fn reason() -> Option<&'static str> {
+            match LIMITATION.optional.status {
+                LimitationStatus::Accepted(reason) => Some(reason.as_str()),
+                _ => None,
+            }
+        }
+    }
+
+    mod resolved {
+        use dacc::{LimitationStatus, NonEmptyStr, WorkRef};
+
+        dacc::limitation!("l-resolved",
+            title: NonEmptyStr::new("ограничение"),
+            violated: NonEmptyStr::new("расхождение");
+            status: LimitationStatus::Resolved(WorkRef::__from_scan("w-fix")));
+
+        pub fn work() -> Option<&'static str> {
+            match LIMITATION.optional.status {
+                LimitationStatus::Resolved(work) => Some(work.as_str()),
+                _ => None,
+            }
+        }
+    }
 
     pub fn reason() -> Option<&'static str> {
-        LIMITATION
-            .optional
-            .accepted
-            .as_ref()
-            .map(NonEmptyStr::as_str)
+        accepted::reason()
+    }
+
+    pub fn resolved_work() -> Option<&'static str> {
+        resolved::work()
     }
 }
 
 #[test]
-fn facade_macros_carry_the_accepted_reason() {
-    assert_eq!(accepted_section::reason(), Some("не чиним"));
-    assert_eq!(dacc::LimitationOptional::NONE.accepted, None);
+fn facade_macros_carry_the_limitation_status() {
+    assert_eq!(status_section::reason(), Some("не чиним"));
+    assert_eq!(status_section::resolved_work(), Some("w-fix"));
+    assert_eq!(
+        dacc::LimitationOptional::NONE.status,
+        dacc::LimitationStatus::Live
+    );
 }
 
 /// Скрытый модуль `__layers` держит ровно те слои, что называет порождённый код: таблица скана и

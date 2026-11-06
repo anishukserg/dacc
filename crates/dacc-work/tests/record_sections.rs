@@ -159,11 +159,13 @@ mod upgrade_action {
     }
 }
 
-/// Поле `accepted` записи limitation! (работа w-limitation-accepted, ADR-2026-077):
-/// вторая живая секция после `;`. Запись без секции не принята, с секцией несёт причину,
-/// и значение доходит до записи в любом из написаний секции.
-mod limitation_accepted {
-    use super::*;
+/// Поле `status` записи `limitation!` (ADR-2026-078, работа
+/// w-1-1-0-limitation-status): жизненный цикл в секции после `;`. Запись без
+/// секции живая, принятая несёт причину, снятая — работу, и значения доходят
+/// до записи в любом из написаний секции.
+mod limitation_status {
+    use dacc_core::{NonEmptyStr, WorkRef};
+    use dacc_work::LimitationStatus;
 
     mod without_section {
         use super::*;
@@ -174,41 +176,52 @@ mod limitation_accepted {
         use super::*;
         dacc_work::limitation!("l-acc-reason",
             title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение");
-            accepted: Some(NonEmptyStr::new("не чиним: цена выше пользы")));
+            status: LimitationStatus::Accepted(NonEmptyStr::new("не чиним: цена выше пользы")));
     }
     mod with_reason_and_comma {
         use super::*;
         dacc_work::limitation!("l-acc-comma",
             title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение");
-            accepted: Some(NonEmptyStr::new("причина")),);
+            status: LimitationStatus::Accepted(NonEmptyStr::new("причина")),);
     }
-    mod explicit_none {
+    mod explicit_live {
         use super::*;
         dacc_work::limitation!("l-acc-explicit",
             title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение");
-            accepted: None);
+            status: LimitationStatus::Live);
+    }
+    mod resolved {
+        use super::*;
+        dacc_work::limitation!("l-acc-resolved",
+            title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение");
+            status: LimitationStatus::Resolved(WorkRef::__from_scan("w-fix")));
     }
 
     #[test]
-    fn the_reason_reaches_the_record_and_a_record_without_it_is_not_accepted() {
-        assert_eq!(without_section::LIMITATION.optional.accepted, None);
-        assert_eq!(explicit_none::LIMITATION.optional.accepted, None);
+    fn the_status_reaches_the_record_and_a_record_without_it_is_live() {
         assert_eq!(
-            with_reason::LIMITATION
-                .optional
-                .accepted
-                .as_ref()
-                .map(NonEmptyStr::as_str),
-            Some("не чиним: цена выше пользы")
+            without_section::LIMITATION.optional.status,
+            LimitationStatus::Live
         );
         assert_eq!(
-            with_reason_and_comma::LIMITATION
-                .optional
-                .accepted
-                .as_ref()
-                .map(NonEmptyStr::as_str),
-            Some("причина")
+            explicit_live::LIMITATION.optional.status,
+            LimitationStatus::Live
         );
-        assert_eq!(dacc_work::LimitationOptional::NONE.accepted, None);
+        assert_eq!(
+            with_reason::LIMITATION.optional.status,
+            LimitationStatus::Accepted(NonEmptyStr::new("не чиним: цена выше пользы"))
+        );
+        assert_eq!(
+            with_reason_and_comma::LIMITATION.optional.status,
+            LimitationStatus::Accepted(NonEmptyStr::new("причина"))
+        );
+        assert_eq!(
+            resolved::LIMITATION.optional.status,
+            LimitationStatus::Resolved(WorkRef::__from_scan("w-fix"))
+        );
+        assert_eq!(
+            dacc_work::LimitationOptional::NONE.status,
+            LimitationStatus::Live
+        );
     }
 }

@@ -53,8 +53,8 @@ pub use rule::{debt_is_open, rule_discharges_live, DebtDischarge, Known, Rule};
 
 pub use optional::{
     AdmissionProfileOptional, ComponentOptional, ConformanceOptional, LimitationOptional,
-    ObligationOptional, SliceOptional, ThrustOptional, UpgradeAction, UpgradeOptional,
-    WorkItemOptional,
+    LimitationStatus, ObligationOptional, SliceOptional, ThrustOptional, UpgradeAction,
+    UpgradeOptional, WorkItemOptional,
 };
 pub use schema::{
     AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome, Level, Limitation,

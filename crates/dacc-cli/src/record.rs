@@ -356,20 +356,17 @@ mod tests {
     /// пустая секция и запятая перед `;` ничего не меняют.
     #[test]
     fn the_optional_section_after_a_semicolon_is_read_like_the_fields() {
-        let section = "limitation!(\"l-x\",\n    title: NonEmptyStr::new(\"Заголовок\"),\n    violated: NonEmptyStr::new(\"Расхождение\");\n    accepted: NonEmptyStr::new(\"Принято\"),\n);";
+        let section = "limitation!(\"l-x\",\n    title: NonEmptyStr::new(\"Заголовок\"),\n    violated: NonEmptyStr::new(\"Расхождение\");\n    status: LimitationStatus::Accepted(NonEmptyStr::new(\"Принято\")),\n);";
         let fields = record_fields(section);
         assert_eq!(
             field_value(&fields, "violated"),
             Some("NonEmptyStr::new(\"Расхождение\")")
         );
         assert_eq!(
-            field_value(&fields, "accepted"),
-            Some("NonEmptyStr::new(\"Принято\")")
+            field_value(&fields, "status"),
+            Some("LimitationStatus::Accepted(NonEmptyStr::new(\"Принято\"))")
         );
-        assert_eq!(
-            field_string(section, "accepted").as_deref(),
-            Some("Принято")
-        );
+        assert_eq!(field_string(section, "status").as_deref(), Some("Принято"));
         for empty in [
             "work!(\"w-1\", title: A::new(\"Работа\"), radius: BlastRadius::Local;);",
             "work!(\"w-1\", title: A::new(\"Работа\"), radius: BlastRadius::Local,;);",

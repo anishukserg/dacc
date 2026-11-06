@@ -578,24 +578,45 @@ around the block is yours.
   only for IntakeKind::Observation (any other kind does not compile, E0080).
   Both are closed outcomes: the gate, status and the loosening knob treat them
   as not open; the due date stays mandatory (intake-expired); see adr-2026-069
-- `a limitation! record can be accepted with a reason: the optional field
-  accepted (Some(NonEmptyStr::new("..."))), written in the section after a
-  semicolon, makes the limitation need no Divergence work and hold no slice; the
-  reason together with a live Divergence work that names the limitation does not
-  build and the error names the limitation, while a dropped work does not get in
-  the way; cargo dacc status names the number of accepted limitations, and cargo
-  dacc ls limitation shows the status accepted and the reason`: nothing to
-  change in your records: a limitation without the section builds and behaves as
-  before, so a Divergence work still has to declare it. To record a limitation
-  the project knowingly will not fix, without a stub work, add the section:
-  limitation!("l-x", title: ..., violated: ...; accepted:
-  Some(NonEmptyStr::new("why it is not fixed"))); (dacc::NonEmptyStr through the
-  facade). Drop the stub Divergence work and add the section: a dropped work
-  does not get in the way, a planned or started one makes the build refuse,
-  naming the limitation (accepted or declared by a live work, not both). Nothing
-  checks that the reason makes sense; it stays visible: cargo dacc status shows
-  the number of accepted limitations and cargo dacc ls limitation --status
-  accepted lists them with their reasons. See adr-2026-077
+- `a limitation! record can be accepted with a reason: the optional status field
+  (status: LimitationStatus::Accepted(NonEmptyStr::new("...")), written in the
+  section after a semicolon) makes the limitation need no Divergence work and
+  hold no slice; an accepted limitation together with a live Divergence work
+  that names it does not build and the error names the limitation, while a
+  dropped work does not get in the way; cargo dacc status names the number of
+  accepted limitations, and cargo dacc ls limitation shows the status accepted
+  and the reason`: nothing to change: a limitation without the section is live
+  and still needs a Divergence work. To record one the project knowingly will
+  not fix, without a stub work, add the section: limitation!("l-x", title: ...,
+  violated: ...; status: LimitationStatus::Accepted(NonEmptyStr::new("why it is
+  not fixed"))); — use dacc_work::LimitationStatus with the layer crates,
+  dacc::LimitationStatus on the facade. Drop the stub Divergence work and add
+  the section: a dropped work does not get in the way, a planned or started one
+  makes the build refuse, naming the limitation (accepted or declared by a live
+  work, not both). The reason stays visible in cargo dacc status and ls
+  limitation --status accepted; nothing checks that it makes sense. A fixed
+  limitation is marked Resolved, not accepted; see u-1-1-0-limitation-status.
+  See adr-2026-078
+- `a limitation! record has a life cycle: the optional status field (status:
+  LimitationStatus::Live, LimitationStatus::Accepted(NonEmptyStr) or
+  LimitationStatus::Resolved(WorkRef), default Live) is the one state of the
+  record, and the registry does not build while a live limitation is declared
+  only by landed Divergence work: mark such limitations Resolved with the work
+  that removed the divergence, or declare new work. A Resolved(w) reference
+  requires the work to be landed with the Divergence or Defect origin`: for
+  every live limitation (no section or status: LimitationStatus::Live) whose
+  declaring Divergence works are all landed, add the section naming the work
+  that removed it: limitation!("l-x", title: ..., violated: ...; status:
+  LimitationStatus::Resolved(crate::work::w_fix_x)); —
+  dacc_work::LimitationStatus with the layers, dacc::LimitationStatus on the
+  facade. The named work must be landed with the Divergence or Defect origin;
+  landing those requires a red-before proof, so a new resolution stands behind
+  one — whether the test was sufficient, the status does not say. A limitation
+  fixed before the journal began has no proof to name: mark it by the landed
+  work if its record exists, else declare the gap or accept it. One still
+  waiting for work stays Live; one never to be fixed is Accepted
+  (u-1-1-0-limitation-accepted). cargo dacc ls limitation --status resolved
+  lists them. See adr-2026-078
 - `a rule! record can require every member of the workspace snapshot to inherit
   the workspace lints: dacc_rules::Measure has a new variant LintsInherited, a
   graph measure with no parameters and no scope (the measure in dacc.rules is
