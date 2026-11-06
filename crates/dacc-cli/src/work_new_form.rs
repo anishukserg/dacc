@@ -1,4 +1,5 @@
-//! Форма записи, которую пишет `work new` (решение 75, работа w-project-init).
+//! Форма записи и ответа `work new` (решение 75, работа w-project-init;
+//! ответ — работа w-1-1-0-divergence-note).
 //!
 //! Реестр на одном фасаде `dacc` пишет записи `dacc::work!` и `use dacc::{…}`, реестр с крейтами
 //! слоёв — `dacc_work::work!` и `use dacc_core::{…}`. Запись не той формы не собирается, поэтому
@@ -6,6 +7,7 @@
 //! `dacc-work` — прямая; иначе есть `dacc` — фасад; иначе прямая, как было до решения 75.
 
 use crate::config::Config;
+use crate::format::Format;
 use std::fs;
 use std::path::Path;
 
@@ -57,6 +59,47 @@ impl Form {
             }
             (Form::Facade, false) => "use dacc::{taxon, BlastRadius, NonEmptyStr, WorkOrigin};\n\n",
         }
+    }
+}
+
+/// Примечание к происхождению Divergence (решение 63, работа
+/// w-1-1-0-divergence-note): правило выбора Defect/Divergence живёт в шаге
+/// перехода u-1-0-0-defect-origin, который читается один раз — во время
+/// миграции, — а выбор Divergence отказом не является и подсказки по коду
+/// отказа не имеет, поэтому критерий называется в ответе успешной команды:
+/// nerpa дважды за неделю завела limitation! с работой Divergence для чистых
+/// дефектов и обе починила в тот же день, оставив постоянные записи.
+pub(crate) fn divergence_note(rfc: &str, limitation: &str) -> String {
+    format!(
+        "note: this work declares the limitation {limitation} of {rfc}. Divergence is for a known limitation the project wants listed; to fix a defect, create the work with --origin defect --rfc <rfc-slug> --violated <the broken promise> instead (u-1-0-0-defect-origin): limitation! is for limitations you want to list, not the price of every fix"
+    )
+}
+
+/// Ответ `work new` в форме вывода: текст — строкой WORK NEW и примечанием к
+/// Divergence, json — полями work и note объекта dacc-outcome без текстовых
+/// строк, чтобы машинный ответ оставался одним разборным объектом.
+pub(crate) fn answer(id: &str, path: &Path, note: Option<&str>, format: Format) {
+    match format {
+        Format::Text => {
+            println!("WORK NEW {id} {}", path.display());
+            if let Some(note) = note {
+                println!("{note}");
+            }
+        }
+        Format::Json => {
+            crate::outcome::data(
+                "work",
+                format!(
+                    "{{\"id\": {}, \"path\": {}}}",
+                    crate::format::string(id),
+                    crate::format::string(path.to_str().unwrap_or_default())
+                ),
+            );
+            if let Some(note) = note {
+                crate::outcome::data("note", crate::format::string(note));
+            }
+        }
+        Format::Xml => {}
     }
 }
 

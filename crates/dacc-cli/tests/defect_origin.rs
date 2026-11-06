@@ -113,3 +113,158 @@ fn work_new_generates_a_defect_record() {
         missing.output()
     );
 }
+
+/// `work new --origin divergence` называет альтернативу Defect в ответе
+/// успешной команды (решение 63, работа w-1-1-0-divergence-note): правило
+/// выбора живёт в шаге перехода u-1-0-0-defect-origin, который читается один
+/// раз при миграции, а выбор Divergence отказом не является и подсказки по
+/// коду не имеет — nerpa дважды за неделю завела limitation! с работой
+/// Divergence для чистых дефектов, обе починила в тот же день и оставила в
+/// реестре постоянные записи о несуществующем. Текст — строкой примечания,
+/// json — полем note объекта dacc-outcome без текстового мусора; прочие
+/// происхождения примечания не получают.
+#[test]
+fn work_new_divergence_names_the_defect_alternative() {
+    let repo = planned_repo("divergence-note");
+    let run = repo.tool(&[
+        "work",
+        "new",
+        "w-keep-limit",
+        "--slice",
+        "s-001",
+        "--title",
+        "Ограничение",
+        "--outcome",
+        "Исход",
+        "--taxon",
+        "cli",
+        "--radius",
+        "local",
+        "--origin",
+        "divergence",
+        "--rfc",
+        "rfc-001",
+        "--limitation",
+        "l-001",
+    ]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert!(
+        run.stdout.contains("WORK NEW w-keep-limit"),
+        "{}",
+        run.output()
+    );
+    assert!(
+        run.stdout
+            .contains("--origin defect --rfc <rfc-slug> --violated <the broken promise>"),
+        "примечание называет альтернативу Defect: {}",
+        run.output()
+    );
+    assert!(
+        run.stdout.contains("not the price of every fix"),
+        "примечание называет критерий: {}",
+        run.output()
+    );
+
+    let plain = repo.tool(&[
+        "work",
+        "new",
+        "w-spec-plain",
+        "--slice",
+        "s-001",
+        "--title",
+        "Работа",
+        "--outcome",
+        "Исход",
+        "--taxon",
+        "cli",
+        "--radius",
+        "local",
+        "--origin",
+        "specification",
+        "--rfc",
+        "rfc-001",
+    ]);
+    assert_eq!(plain.code, 0, "{}", plain.output());
+    assert!(
+        !plain.stdout.contains("note:"),
+        "примечание только у Divergence: {}",
+        plain.output()
+    );
+}
+
+/// Машинный контракт примечания: json отвечает одним объектом dacc-outcome,
+/// примечание — его полем note, и текст команды в json не попадает; поле
+/// legitimate законного отказа не затронуто (RFC-0003).
+#[test]
+fn work_new_json_carries_the_note_without_text() {
+    let repo = planned_repo("divergence-note-json");
+    let run = repo.tool(&[
+        "work",
+        "new",
+        "w-keep-limit",
+        "--slice",
+        "s-001",
+        "--title",
+        "Ограничение",
+        "--outcome",
+        "Исход",
+        "--taxon",
+        "cli",
+        "--radius",
+        "local",
+        "--origin",
+        "divergence",
+        "--rfc",
+        "rfc-001",
+        "--limitation",
+        "l-001",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert_eq!(
+        run.stdout.lines().count(),
+        1,
+        "json — один объект без текстовых строк: {}",
+        run.output()
+    );
+    let outcome = run.stdout.trim();
+    assert!(outcome.contains("\"schema\":\"dacc-outcome\""), "{outcome}");
+    assert!(outcome.contains("\"command\":\"work new\""), "{outcome}");
+    assert!(
+        outcome.contains("\"note\":\"note: this work declares the limitation l-001 of rfc-001"),
+        "примечание — поле note: {outcome}"
+    );
+    assert!(
+        !outcome.contains("WORK NEW"),
+        "текст команды в json не попадает: {outcome}"
+    );
+
+    let plain = repo.tool(&[
+        "work",
+        "new",
+        "w-spec-plain",
+        "--slice",
+        "s-001",
+        "--title",
+        "Работа",
+        "--outcome",
+        "Исход",
+        "--taxon",
+        "cli",
+        "--radius",
+        "local",
+        "--origin",
+        "specification",
+        "--rfc",
+        "rfc-001",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(plain.code, 0, "{}", plain.output());
+    assert!(
+        !plain.stdout.contains("\"note\""),
+        "примечание только у Divergence: {}",
+        plain.stdout
+    );
+}

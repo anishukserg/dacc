@@ -60,7 +60,7 @@ pub fn run_work(args: &[OsString]) -> u8 {
             ["state", id] => state(Some(id), format),
             ["new", tail @ ..] => {
                 let args: Vec<String> = tail.iter().map(|word| (*word).to_owned()).collect();
-                crate::work_new::work_new(&args)
+                crate::work_new::work_new(&args, format)
             }
             _ => Err(usage(code::USAGE, usage_of("work"))),
         }

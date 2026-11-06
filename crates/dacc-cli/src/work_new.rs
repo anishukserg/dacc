@@ -3,8 +3,9 @@
 //! число циклов сборки.
 
 use crate::code::{self, Code};
+use crate::format::Format;
 use crate::work_new_checks as checks;
-use crate::work_new_form::Form;
+use crate::work_new_form::{self, Form};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -91,7 +92,14 @@ impl OriginArgs {
 
 /// `cargo dacc work new <w-slug> --slice <s-slug> --title … --outcome …
 /// --taxon … --radius … --origin …`.
-pub fn work_new(words: &[String]) -> Result<u8, crate::work::Refusal> {
+pub fn work_new(words: &[String], format: Format) -> Result<u8, crate::work::Refusal> {
+    // xml поддержан map и where — как в слое доступа (работа w-machine-refusals).
+    if format == Format::Xml {
+        return Err(usage(
+            code::FORMAT_CHOICE,
+            "xml is supported by map and where",
+        ));
+    }
     let mut spec = WorkSpec::parse(words)?;
     let context = crate::work::Context::open()?;
     spec.taxon = resolve_taxon(&context.repo, &spec.taxon)?;
@@ -126,7 +134,13 @@ pub fn work_new(words: &[String]) -> Result<u8, crate::work::Refusal> {
         let _ = fs::remove_file(&path);
         return Err(problem);
     }
-    println!("WORK NEW {} {}", spec.id, path.display());
+    let note = match &spec.origin {
+        Origin::Divergence { rfc, limitation } => {
+            Some(work_new_form::divergence_note(rfc, limitation))
+        }
+        _ => None,
+    };
+    work_new_form::answer(&spec.id, &path, note.as_deref(), format);
     Ok(0)
 }
 
