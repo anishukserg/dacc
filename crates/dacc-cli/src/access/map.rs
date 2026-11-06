@@ -195,6 +195,7 @@ fn render_json(
 
     let mut out = String::from("{\"schema\": \"dacc-map\", \"thrusts\": [");
     let mut truncated = false;
+    let mut shown = 0;
     for (index, entry) in thrust_entries.iter().enumerate() {
         if out.len() + entry.len() + 256 > MAP_LIMIT {
             truncated = true;
@@ -204,6 +205,7 @@ fn render_json(
             out.push_str(", ");
         }
         out.push_str(entry);
+        shown += 1;
     }
     out.push_str("], \"slices\": [");
     for (index, entry) in slice_entries.iter().enumerate() {
@@ -215,6 +217,7 @@ fn render_json(
             out.push_str(", ");
         }
         out.push_str(entry);
+        shown += 1;
     }
     out.push_str("], \"works\": [");
     for (index, entry) in work_entries.iter().enumerate() {
@@ -226,9 +229,14 @@ fn render_json(
             out.push_str(", ");
         }
         out.push_str(entry);
+        shown += 1;
     }
+    // Счётчики — наравне с xml и строкой усечения текста: показанное и полное
+    // число записей всех трёх списков, чтобы форматы одной команды не
+    // расходились в том, сколько они сказали (w-1-1-0-map-json-counters).
+    let total = thrust_entries.len() + slice_entries.len() + work_entries.len();
     out.push_str(&format!(
-        "], \"decisions\": {decisions}, \"specifications\": {specifications}, \"truncated\": {truncated}}}\n"
+        "], \"decisions\": {decisions}, \"specifications\": {specifications}, \"shown\": {shown}, \"total\": {total}, \"truncated\": {truncated}}}\n"
     ));
     out
 }

@@ -232,6 +232,39 @@ fn map_json_truncation_keeps_context_and_validity() {
     );
     // Часть записей сохраняется — усечение не вырезает массив целиком.
     assert!(json.stdout.contains("\"id\": \"w-"), "{}", json.output());
+    // Счётчики усечения — наравне с xml и текстом: json называет показанное и
+    // полное число записей (работа w-1-1-0-map-json-counters); до неё json
+    // говорил только truncated, и форматы одной команды расходились в том,
+    // сколько они сказали.
+    assert!(
+        json.stdout.contains("\"total\": 203"),
+        "полное число названо: {}",
+        json.output()
+    );
+    let shown: usize = json
+        .stdout
+        .split("\"shown\": ")
+        .nth(1)
+        .and_then(|rest| rest.split(',').next())
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(usize::MAX);
+    assert!(
+        shown < 203,
+        "показанное число меньше полного: {}",
+        json.output()
+    );
+
+    // Без усечения счётчики равны и усечение не названо.
+    let tiny = registry_repo("access-cap-tiny");
+    let whole = tiny.tool(&["map", "--format", "json"]);
+    assert_eq!(whole.code, 0, "{}", whole.output());
+    assert!(
+        whole
+            .stdout
+            .contains("\"shown\": 3, \"total\": 3, \"truncated\": false"),
+        "без усечения счётчики равны: {}",
+        whole.output()
+    );
 }
 
 /// survey считает bus-factor по авторам git-истории и называет концентрацию
