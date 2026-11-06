@@ -148,6 +148,31 @@ fn ls_lists_the_records_of_every_kind() {
     );
 }
 
+/// Срез в перечне носит состояние из свёртки журнала, как `map` (работа
+/// w-1-1-0-slice-state): закрытый называется closed, открытый — open, и
+/// фильтр `--status` отбирает оба состояния. До правки срезам отвечал `-` и
+/// `ls slice --status closed` говорил no records при закрытом срезе.
+#[test]
+fn ls_names_the_slice_state_from_the_journal_fold() {
+    let repo = sample_repo("frozen-ls-slice");
+    let run = repo.tool(&["ls", "slice"]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert_eq!(
+        run.stdout,
+        "s-frozen-done  closed  Закрытый срез образца\n\
+         s-frozen-open  open  Открытый срез образца\n"
+    );
+    let closed = repo.tool(&["ls", "slice", "--status", "closed"]);
+    assert_eq!(closed.code, 0, "{}", closed.output());
+    assert_eq!(
+        closed.stdout,
+        "s-frozen-done  closed  Закрытый срез образца\n"
+    );
+    let open = repo.tool(&["ls", "slice", "--status", "open"]);
+    assert_eq!(open.code, 0, "{}", open.output());
+    assert_eq!(open.stdout, "s-frozen-open  open  Открытый срез образца\n");
+}
+
 /// Статус в перечне — имя внешнего варианта значения поля `status` одной
 /// строкой (работа w-ls-status-value): `SupersededBy(crate::adr::x)` — это
 /// `SupersededBy`, многострочный `Claimed { … }` — `Claimed`, а

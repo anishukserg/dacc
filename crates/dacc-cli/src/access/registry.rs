@@ -13,12 +13,21 @@ use std::ffi::OsString;
 
 /// Статус, заголовок и поля записи: у видов с полями (заявка, компонент,
 /// правило) их читает [`facts`], у остальных статус даёт стадия работы по
-/// журналу или статус документа, а полей нет.
+/// журналу, закрытие среза по журналу или статус документа, а полей нет.
 fn reading(context: &Context, kind: &str, id: &str, text: &str) -> Reading {
     let repo = &context.repo;
     facts::read(kind, text, &repo.root, &repo.config).unwrap_or_else(|| Reading {
         status: if kind == "work" {
             stage_text(context.journal.stage(id)).to_owned()
+        } else if kind == "slice" {
+            // Состояние среза — свёртка журнала, как у map: срезу нечем
+            // ответить doc_status, и пробел расходился с картой (работа
+            // w-1-1-0-slice-state).
+            if context.journal.closed_slices.contains_key(id) {
+                "closed".to_owned()
+            } else {
+                "open".to_owned()
+            }
         } else {
             record::doc_status(text).unwrap_or_else(|| "-".to_owned())
         },
