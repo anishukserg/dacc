@@ -5992,3 +5992,8 @@ commit = "7d9f2b424811cf62748b8607c5b064923d2ce341"
 tree = "5876c9dd958c02cef75e32a963124adb0d772f7d"
 red_before = "defect_origin::work_new_json_carries_the_note_without_text"
 executor = "a-qwen"
+[[events]]
+event = "started"
+work = "w-1-1-0-map-json-counters"
+at = "2026-11-06T10:51:47Z"
+executor = "a-qwen"
