@@ -94,7 +94,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::RECORD_NOT_FOUND, Fix("cargo dacc find <text>")),
     (code::PROOF_SUBJECT_REQUIRED, Fix("give the proof a subject: --red-before <bin>::<fn>, --mutation-proof <check> or --anti-vacuum <subject>")),
     (code::PROOF_REPEATED, Fix("state each proof kind once: remove the repeated flag")),
-    (code::RED_BEFORE_UNKNOWN, Fix(PROOF_FORM)),
+    (code::RED_BEFORE_UNKNOWN, Fix("name the test as --red-before <target>::<path> (lib::tests::f for a unit test of a library, <bin>::f for an integration test), or as the older <file stem>::<fn> (tests::f for src/tests.rs), or by the bare <fn> when it is the only one among the test files the work added or changed")),
     (code::RED_BEFORE_NOT_TEST_FILE, Fix("move the test into a file under tests/, then pass --red-before <bin>::<fn>")),
     (code::RED_BEFORE_GREEN, Fix("write the test first and see it fail on the parent; then pass --red-before <bin>::<fn>")),
     (code::RED_BEFORE_NONE_FOUND, Fix("write the test first in a file under tests/ and see it fail on the parent: in the landing commit or in an earlier commit of the work with its Dacc-Work trailer that adds or changes test files; or name one: --red-before <bin>::<fn>")),

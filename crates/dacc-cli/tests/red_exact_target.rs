@@ -144,3 +144,79 @@ fn lib(value: u32, with_tests: bool) -> String {
 }
 
 const UNIT: &str = "#[test]\nfn answer_is_one() {\n    assert_eq!(crate::answer(), 1);\n}\n";
+
+/// Прежняя форма юнит-теста `<основа файла>::<fn>`: до работы инструмент сам писал её в журнал
+/// (`tests::answer_is_one` для `src/tests.rs`). Форма принимается: первое слово — основа файла,
+/// и это единственный тест среди файлов работы (до правки — red-before-unknown).
+#[test]
+fn the_old_form_of_a_unit_test_is_accepted() {
+    let repo = unit_repo("exact-old-unit-form");
+    repo.write("src/lib.rs", &lib(1, true));
+    repo.write("src/tests.rs", UNIT);
+    commit_as(&repo, "[FIX](cli): правка и юнит-тест", "w-004");
+
+    let run = done_w004(&repo, &["--red-before", "tests::answer_is_one"]);
+    work_support::assert_ok(&run);
+}
+
+/// Контроль: прежняя форма интеграционного теста `<bin>::<fn>` — то же, что метка цели.
+#[test]
+fn the_old_form_of_an_integration_test_is_accepted() {
+    let repo = done_repo("exact-old-integration-form");
+    fix(&repo);
+    commit_as(&repo, "[FIX](cli): правка и тест", "w-004");
+
+    work_support::assert_ok(&done_w004(&repo, &["--red-before", "probe::probe_was_red"]));
+}
+
+/// Прежняя форма, под которую подходят две цели (юнит-тест `src/tests.rs` и интеграционный
+/// бинарь `tests`), — отказ «ambiguous» с перечнем (до правки приземлялась единственная
+/// подошедшая по метке цель).
+#[test]
+fn an_old_form_that_two_targets_share_is_ambiguous() {
+    let repo = unit_repo("exact-old-form-ambiguous");
+    repo.write("src/lib.rs", &lib(1, true));
+    repo.write("src/tests.rs", UNIT);
+    repo.write(
+        "tests/tests.rs",
+        "#[test]\nfn answer_is_one() {\n    assert_eq!(probe::answer(), 1);\n}\n",
+    );
+    commit_as(&repo, "[FIX](cli): правка и два теста", "w-004");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+    let run = done_w004(&repo, &["--red-before", "tests::answer_is_one"]);
+    assert!(run.stdout.contains("ambiguous"), "{}", run.output());
+    assert!(
+        run.stdout.contains("lib::tests::answer_is_one")
+            && run.stdout.contains("tests::answer_is_one ("),
+        "{}",
+        run.output()
+    );
+    untouched(&repo, &before, &journal);
+}
+
+/// Неизвестный предмет — red-before-unknown, и совет называет принятые формы: новую
+/// `<цель>::<путь>` и прежнюю `<основа файла>::<fn>`.
+#[test]
+fn an_unknown_subject_advises_the_accepted_forms() {
+    let repo = done_repo("exact-unknown-subject");
+    fix(&repo);
+    commit_as(&repo, "[FIX](cli): правка и тест", "w-004");
+
+    let run = done_w004(&repo, &["--red-before", "probe::no_such_test"]);
+    assert!(
+        run.stdout.contains("red-before-unknown"),
+        "{}",
+        run.output()
+    );
+    let fix_line = run
+        .stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("fix: "))
+        .unwrap_or_default();
+    assert!(
+        fix_line.contains("<target>::<path>") && fix_line.contains("<file stem>::<fn>"),
+        "{}",
+        run.output()
+    );
+}

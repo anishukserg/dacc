@@ -252,6 +252,21 @@ pub(crate) fn tests_in_file(root: &Path, rev: &str, file: &str) -> Result<Vec<Ta
     Ok(found)
 }
 
+/// Подходит ли предмет цели. Принимаются: `<цель>::<путь>` (`lib::tests::f`, `<bin>::f`);
+/// прежняя форма `<основа файла>::<fn>`, которую до этого правила писал сам инструмент
+/// (`tests::f` для `src/tests.rs`, для интеграционного теста она равна `<bin>::f`); путь
+/// модуля внутри цели; голое имя.
+fn accepts(target: &Target, subject: &str) -> bool {
+    let tail = |rest: &str| target.path == rest || target.path.ends_with(&format!("::{rest}"));
+    match subject.split_once("::") {
+        Some((first, rest)) => {
+            let stem = crate::red_detect::bin_of(&target.file);
+            ((target.label() == first || stem == first) && tail(rest)) || tail(subject)
+        }
+        None => target.name() == subject,
+    }
+}
+
 /// Предмет `<цель>::<путь>` или голое имя среди тестов файлов `files` дерева `rev`:
 /// ровно один — разрешён; ни одного — отказ; несколько — «ambiguous» с перечнем.
 pub(crate) fn resolve(
@@ -271,13 +286,7 @@ pub(crate) fn resolve(
     }
     let matches: Vec<&Target> = all
         .iter()
-        .filter(|target| match subject.split_once("::") {
-            Some((label, rest)) => {
-                target.label() == label
-                    && (target.path == rest || target.path.ends_with(&format!("::{rest}")))
-            }
-            None => target.name() == subject,
-        })
+        .filter(|target| accepts(target, subject))
         .collect();
     match matches.as_slice() {
         [one] => Ok((*one).clone()),
@@ -289,10 +298,10 @@ pub(crate) fn resolve(
             ),
         )),
         [] => Err(unknown(format!(
-            "RedBefore test {subject} is not a test of the test files the work added or changed in the landed tree"
+            "RedBefore test {subject} is not a test of the test files the work added or changed in the landed tree; accepted forms: <target>::<path> (lib::tests::f, <bin>::f), the older <file stem>::<fn> (tests::f for src/tests.rs), the module path inside the target, or the bare <fn> when it is the only one"
         ))),
         many => Err(unknown(format!(
-            "RedBefore test {subject} is ambiguous: name it <bin>::<fn>; candidates: {}",
+            "RedBefore test {subject} is ambiguous: name it <target>::<path>; candidates: {}",
             many.iter()
                 .map(|target| format!("{} ({})", target.subject(), target.file))
                 .collect::<Vec<_>>()
