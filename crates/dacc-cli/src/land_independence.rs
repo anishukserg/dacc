@@ -7,7 +7,9 @@
 //! ([`crate::review_binding`], работа w-review-binds-tree), и ни одной открытой
 //! находки ни в одной проверке работы. Отказы: `review-missing`,
 //! `review-not-independent`, `review-unbound`, `review-stale`,
-//! `review-not-durable` ([`crate::review_durable`]), `review-open-findings`.
+//! `review-not-durable` ([`crate::review_durable`]), `review-open-findings`. Привязку к
+//! дереву пересмотр записи, внесённой до границы `review_binding_through`, не судит
+//! ([`Binding::Excused`], ADR-2026-080); команды приземления судят её всегда.
 //!
 //! Автор работы — исполнитель события `started` в журнале. Работа без захвата
 //! (`work land`/`work done` пишут started, gate и landed разом) начинается этим
@@ -33,7 +35,7 @@ use crate::code;
 use crate::git::{self, Repo};
 use crate::independence::{self, Identity, Kind, Party, Reviewer, Role};
 use crate::record::{field_slug, field_value, record_fields, strip_comments};
-use crate::review_binding;
+use crate::review_binding::{self, Gap};
 use crate::work::{refused, short, Refusal};
 use crate::work_context::Record;
 use dacc_journal::{Journal, Stage};
@@ -68,6 +70,16 @@ enum AuthorSide {
     Unresolved(String),
 }
 
+/// Судится ли привязка ревью к дереву приземляемого коммита.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Binding {
+    /// Судится: коммит существует, он в истории, деревья сходятся.
+    Judged,
+    /// Не судится (граница `review_binding_through`, ADR-2026-080): ни существование
+    /// названного коммита, ни его место в истории, ни деревья. Остальное судится.
+    Excused,
+}
+
 /// Проверка независимости приземления `commit` работы `id` исполнителем
 /// `executor`; ничего не требует, когда радиус не выше «не автор».
 pub(crate) fn check(
@@ -76,6 +88,19 @@ pub(crate) fn check(
     commit: &str,
     executor: &str,
     author: &Author,
+) -> Result<(), Refusal> {
+    check_with(repo, id, commit, executor, author, Binding::Judged)
+}
+
+/// То же с выбором, судится ли привязка. Команды приземления зовут [`check`]: граница
+/// истории прощает только пересмотр записи, внесённой до неё (`gate::journal_through`).
+pub(crate) fn check_with(
+    repo: &Repo,
+    id: &str,
+    commit: &str,
+    executor: &str,
+    author: &Author,
+    binding: Binding,
 ) -> Result<(), Refusal> {
     let parent = format!("{commit}^");
     let Some((radius, kind)) = required(repo, id, commit, &parent) else {
@@ -116,6 +141,9 @@ pub(crate) fn check(
         }
         match review_binding::judge(repo, commit, text, &ignored) {
             Ok(()) => return open_findings(id, &reviews),
+            Err(Gap::Stale(_) | Gap::NotDurable(_)) if binding == Binding::Excused => {
+                return open_findings(id, &reviews)
+            }
             Err(gap) => unbound.push((slug.clone(), gap)),
         }
     }

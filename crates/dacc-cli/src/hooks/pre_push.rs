@@ -93,7 +93,7 @@ fn landings_pass(repo: &git::Repo, remote: Option<&str>, local: &str, remote_sha
         );
         vec![local.to_owned(), "--not".to_owned(), remotes]
     };
-    let problems = gate::recheck_range(repo, range);
+    let problems = gate::recheck_range(repo, range, local);
     for problem in &problems {
         eprintln!("pre-push: journal landing recheck: {problem}");
     }

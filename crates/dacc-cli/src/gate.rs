@@ -159,6 +159,7 @@ mod journal_history;
 mod journal_landing;
 mod journal_range;
 mod journal_self;
+mod journal_through;
 mod levels;
 mod markdown;
 mod probe;
@@ -314,7 +315,7 @@ pub fn run_for_proof(args: &[OsString], show_fix: bool) -> (u8, String, Option<V
 /// коммит за коммитом без проверяемого дерева: хук pre-push вызывает её для
 /// каждой отправляемой ссылки (работа w-gate-landing-recheck). Отказы — строки
 /// с кодом причины; пусто — принято или диапазон не тронул журнал.
-pub(crate) fn recheck_range(repo: &git::Repo, range: Vec<String>) -> Vec<String> {
+pub(crate) fn recheck_range(repo: &git::Repo, range: Vec<String>, tip: &str) -> Vec<String> {
     if range.is_empty() {
         return Vec::new();
     }
@@ -322,7 +323,7 @@ pub(crate) fn recheck_range(repo: &git::Repo, range: Vec<String>) -> Vec<String>
         root: repo.root.clone(),
         tree: repo.root.clone(),
         base: "HEAD".to_owned(),
-        at: "HEAD".to_owned(),
+        at: tip.to_owned(),
         git_dir: repo.git_dir.clone(),
         common_dir: repo.common_dir.clone(),
         target: repo.root.clone(),
@@ -333,6 +334,7 @@ pub(crate) fn recheck_range(repo: &git::Repo, range: Vec<String>) -> Vec<String>
         content_hash: None,
         range,
         step: None,
+        through: Default::default(),
         passed: 0,
         skipped: Vec::new(),
     };
@@ -366,6 +368,9 @@ struct Gate {
     /// Коммит диапазона, чьи записи судит этот вид калитки: приземление `self`
     /// в нём — этот коммит, а не коммит, который создаётся.
     step: Option<String>,
+    /// Граница привязки ревью вершины `at`, вычисленная один раз за прогон
+    /// (`journal_through`).
+    through: journal_through::Cached,
     passed: usize,
     skipped: Vec<&'static str>,
 }
@@ -427,6 +432,7 @@ impl Gate {
                 _ => Vec::new(),
             },
             step: None,
+            through: Default::default(),
             passed: 0,
             skipped: Vec::new(),
         })

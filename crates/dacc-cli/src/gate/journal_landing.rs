@@ -12,6 +12,12 @@
 //! требуемой проверки нет). Отказ несёт прежний код команды, а в тексте шага
 //! названы журнал и запись, где калитка его нашла.
 //!
+//! Граница истории. Привязку ревью к дереву (`review-stale`, `review-not-durable`) для
+//! приземления, внесённого в журнал коммитом диапазона не младше границы
+//! `review_binding_through`, пересмотр не судит, если граница в силе: её ослабляющий коммит
+//! приземлён держателем loosen (ADR-2026-080, [`super::journal_through`]). Остальное судится,
+//! а событие хука и команд границы не читает: оно новее любой границы.
+//!
 //! Исполнитель — поле события, а не профиль процесса: права решаются для него.
 //! Настройка (`doc`, `loosen_requires_signature`) — из опоры: это принятое
 //! состояние, его не меняет коммит, которому приземление и нужно. Приземление
@@ -83,7 +89,7 @@ use super::Gate;
 use crate::code::{self, Code};
 use crate::config::Config;
 use crate::git::{self, Repo};
-use crate::land_independence::{self, Author};
+use crate::land_independence::{self, Author, Binding};
 use crate::land_rights;
 use dacc_journal::{Event, Evidence, Journal, Kind, SELF_COMMIT};
 use std::collections::HashSet;
@@ -267,7 +273,24 @@ impl Gate {
         let landing =
             land_rights::check_as(repo, id, &commit, executor.as_deref()).map_err(refusal)?;
         let author = Author::of(journal, id, journal.stage(id));
-        land_independence::check(repo, id, &commit, &landing.executor, &author).map_err(refusal)
+        let check = |binding| {
+            land_independence::check_with(repo, id, &commit, &landing.executor, &author, binding)
+        };
+        let Err(refused) = check(Binding::Judged) else {
+            return Ok(());
+        };
+        if ![code::REVIEW_STALE, code::REVIEW_NOT_DURABLE].contains(&refused.code()) {
+            return Err(refusal(refused));
+        }
+        // Граница истории (ADR-2026-080) прощает только привязку к дереву.
+        match self.bound_by_history(repo) {
+            Ok(true) => check(Binding::Excused).map_err(refusal),
+            Ok(false) => Err(refusal(refused)),
+            Err(why) => {
+                let (code, text) = refusal(refused);
+                Err((code, format!("{text}; {why}")))
+            }
+        }
     }
 
     /// Висячий коммит проверяемого дерева поверх опоры — коммит, который

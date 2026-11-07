@@ -25,14 +25,24 @@ pub(crate) fn resolve(dir: &Path, value: &str) -> Option<String> {
     )
 }
 
-/// Ручка переноса границы между двумя настройками. Добавление и перенос вперёд
-/// (не к предку прежней) ослабляют, перенос назад и снятие границы — нет.
-/// Значение, которое не разрешить, не доказывает, что оно назад, — ручка.
+/// Ручка переноса границы одобренных выдач между двумя настройками.
 pub(super) fn knobs(dir: &Path, old: &Config, new: &Config) -> Vec<String> {
-    let Some(now) = new.admission_approved_through.as_deref() else {
+    moved(
+        dir,
+        KEY,
+        old.admission_approved_through.as_deref(),
+        new.admission_approved_through.as_deref(),
+    )
+}
+
+/// Ручка переноса границы-ключа `key` с `was` на `now`. Добавление и перенос вперёд
+/// (не к предку прежней) ослабляют, перенос назад и снятие границы — нет.
+/// Значение, которое не разрешить, не доказывает, что оно назад, — ручка. Так
+/// считают обе границы: одобренных выдач и привязки ревью (`review_through`).
+pub(super) fn moved(dir: &Path, key: &str, was: Option<&str>, now: Option<&str>) -> Vec<String> {
+    let Some(now) = now else {
         return Vec::new();
     };
-    let was = old.admission_approved_through.as_deref();
     if was == Some(now) {
         return Vec::new();
     }
@@ -42,5 +52,5 @@ pub(super) fn knobs(dir: &Path, old: &Config, new: &Config) -> Vec<String> {
     if backward {
         return Vec::new();
     }
-    vec![format!("{KEY} moved ({} → {now})", was.unwrap_or("none"))]
+    vec![format!("{key} moved ({} → {now})", was.unwrap_or("none"))]
 }

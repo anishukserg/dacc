@@ -19,6 +19,9 @@
 //! - компонент переведён с `RulesEntry::Macro` на `RulesEntry::Exempt`;
 //! - `doctest_floor` в `dacc.toml` снижен;
 //! - `debt_capacity` в `dacc.toml` вырос или снят (добавление — ужесточение);
+//! - `review_binding_through` в `dacc.toml` введён или перенесён вперёд, не к предку прежней
+//!   (граница, до которой приземления не судятся по привязке ревью; снятие и перенос назад —
+//!   ужесточение, ADR-2026-080);
 //! - право записи `admission!` стало true или появился профиль с правом;
 //! - срок заявки `intake!` продлён (`due` позже прежнего) или открытая запись
 //!   заявки удалена (открытая заявка уходит из реестра только исходом);
@@ -53,10 +56,13 @@ mod derived_paths;
 mod grants;
 mod intake;
 mod level;
+mod review_through;
 
 pub(crate) use cutoff::resolve as resolve_cutoff;
 pub(crate) use cutoff::KEY as CUTOFF_KEY;
 pub(crate) use grants::{journal_events, unlanded_grant};
+pub(crate) use review_through::commit_knobs as review_through_knobs;
+pub(crate) use review_through::KEY as REVIEW_THROUGH_KEY;
 
 use crate::code;
 use crate::config::Config;
@@ -243,6 +249,7 @@ fn knobs(dir: &Path, tree: &str, parent: &str, config: &Config) -> Result<Vec<St
             ));
         }
         out.extend(cutoff::knobs(dir, &old, config));
+        out.extend(review_through::knobs(dir, &old, config));
         out.extend(debt_capacity::knobs(&old, config));
         out.extend(derived_paths::knobs(&old, config));
     }

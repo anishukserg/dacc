@@ -82,6 +82,11 @@ pub struct Config {
     /// приземления (граница старой истории, ADR-2026-061); `None` — границы нет.
     /// Значение — ревизия, а не разрешённый хэш: разрешает её проверка прав.
     pub admission_approved_through: Option<String>,
+    /// Коммит, по который приземления в журнале не судятся по привязке ревью к
+    /// дереву при пересмотре (граница старой истории, ADR-2026-080); `None` —
+    /// границы нет. Значение — ревизия: в силе она только приземлённая
+    /// держателем loosen (`gate::journal_through`).
+    pub review_binding_through: Option<String>,
     /// Ёмкость долга (ADR-2026-065): сколько записей `known` во всех `rule!`
     /// допустимо; `None` — предела нет, проверки нет.
     pub debt_capacity: Option<usize>,
@@ -129,6 +134,7 @@ impl Default for Config {
             verification_capacity_set: false,
             loosen_requires_signature: false,
             admission_approved_through: None,
+            review_binding_through: None,
             debt_capacity: None,
             gate_command: None,
             message_command: None,
@@ -250,6 +256,9 @@ impl Config {
                 }
                 "admission_approved_through" => {
                     config.admission_approved_through = Some(commit_ref(key, value)?);
+                }
+                "review_binding_through" => {
+                    config.review_binding_through = Some(commit_ref(key, value)?);
                 }
                 "debt_capacity" => config.debt_capacity = Some(debt_capacity(key, value)?),
                 "gate_command" => config.gate_command = Some(command(key, value)?),
@@ -473,6 +482,20 @@ mod tests {
         for text in ["zzzz", "abc", "main"] {
             let problem = Config::parse(&format!("admission_approved_through = \"{text}\"\n"))
                 .expect_err(text);
+            assert!(problem.contains("takes a commit hash"), "{text}: {problem}");
+        }
+    }
+
+    /// Граница привязки ревью — тоже шестнадцатеричная ссылка на коммит.
+    #[test]
+    fn the_review_binding_boundary_is_a_hexadecimal_commit() {
+        let config = Config::parse("review_binding_through = \"0de7e0b\"\n").expect("ключ");
+        assert_eq!(config.review_binding_through.as_deref(), Some("0de7e0b"));
+        assert_eq!(config.admission_approved_through, None);
+        assert_eq!(Config::default().review_binding_through, None);
+        for text in ["zzzz", "abc", "main"] {
+            let problem =
+                Config::parse(&format!("review_binding_through = \"{text}\"\n")).expect_err(text);
             assert!(problem.contains("takes a commit hash"), "{text}: {problem}");
         }
     }

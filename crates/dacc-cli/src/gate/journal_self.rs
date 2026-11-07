@@ -12,12 +12,14 @@
 //!   не молчит там, где не может проверить.
 
 use super::Gate;
+use crate::config::Config;
 use crate::{git, proof};
 use dacc_journal::{Event, Kind};
 use std::collections::HashMap;
+use std::path::Path;
 
 /// Ключ `self`-приземления: работа и дерево события.
-type Key = (String, String);
+pub(super) type Key = (String, String);
 
 impl Gate {
     /// Проблемы приземлений `self` среди событий проверяемого дерева.
@@ -29,7 +31,7 @@ impl Gate {
         if landed.is_empty() {
             return Vec::new();
         }
-        let introduced = self.introduced_self_landings();
+        let introduced = introduced_self_landings(&self.root, &self.base, &self.config);
         let journal = self.config.journal_dir();
         let mut problems = Vec::new();
         for event in landed {
@@ -63,56 +65,60 @@ impl Gate {
         }
         problems
     }
+}
 
-    /// Приземления `self` истории опоры: работа и дерево события — коммит,
-    /// первым добавивший их в журнал. Журнал только дописывается, поэтому строки
-    /// события появляются в одном коммите: `commit = "self"` и следом `tree`.
-    fn introduced_self_landings(&self) -> HashMap<Key, String> {
-        let file = self.config.journal_file();
-        let dir = self.config.journal_dir();
-        let Some(log) = git::read(
-            &self.root,
-            &[
-                "log",
-                "--no-color",
-                "--no-ext-diff",
-                "-p",
-                "-U0",
-                "--format=%x00%H",
-                &self.base,
-                "--",
-                &file,
-                &dir,
-            ],
-        ) else {
-            return HashMap::new();
+/// Приземления `self` истории ревизии `rev`: работа и дерево события — коммит,
+/// первым добавивший их в журнал. Журнал только дописывается, поэтому строки
+/// события появляются в одном коммите: `commit = "self"` и следом `tree`.
+pub(super) fn introduced_self_landings(
+    root: &Path,
+    rev: &str,
+    config: &Config,
+) -> HashMap<Key, String> {
+    let file = config.journal_file();
+    let dir = config.journal_dir();
+    let Some(log) = git::read(
+        root,
+        &[
+            "log",
+            "--no-color",
+            "--no-ext-diff",
+            "-p",
+            "-U0",
+            "--format=%x00%H",
+            rev,
+            "--",
+            &file,
+            &dir,
+        ],
+    ) else {
+        return HashMap::new();
+    };
+    let mut introduced = HashMap::new();
+    // Журнал выводится от новых коммитов к старым: поздняя запись перекрывается
+    // ранней, и остаётся коммит, добавивший событие первым.
+    for section in log.split('\0').filter(|section| !section.is_empty()) {
+        let mut lines = section.lines();
+        let Some(commit) = lines.next().map(str::trim) else {
+            continue;
         };
-        let mut introduced = HashMap::new();
-        // Журнал выводится от новых коммитов к старым: поздняя запись перекрывается
-        // ранней, и остаётся коммит, добавивший событие первым.
-        for section in log.split('\0').filter(|section| !section.is_empty()) {
-            let mut lines = section.lines();
-            let Some(commit) = lines.next().map(str::trim) else {
+        let (mut work, mut pending) = (String::new(), false);
+        for line in lines {
+            let Some(added) = line.strip_prefix('+') else {
                 continue;
             };
-            let (mut work, mut pending) = (String::new(), false);
-            for line in lines {
-                let Some(added) = line.strip_prefix('+') else {
-                    continue;
-                };
-                if let Some(value) = field(added, "work") {
-                    work = value.to_owned();
-                    pending = false;
-                } else if added == "commit = \"self\"" {
-                    pending = true;
-                } else if let Some(tree) = field(added, "tree").filter(|_| pending) {
-                    introduced.insert((work.clone(), tree.to_owned()), commit.to_owned());
-                    pending = false;
-                }
+            if let Some(value) = field(added, "work") {
+                work = value.to_owned();
+                pending = false;
+            } else if added == "commit = \"self\"" {
+                pending = true;
+            } else if let Some(tree) = field(added, "tree").filter(|_| pending) {
+                introduced.insert((work.clone(), tree.to_owned()), commit.to_owned());
+                pending = false;
             }
         }
-        introduced
     }
+    introduced
 }
 
 /// Значение строки `key = "value"`.
