@@ -26,6 +26,7 @@ fn repo(name: &str) -> TempRepo {
             ("w-010", Some("Crate")),
             ("w-011", Some("Crate")),
             ("w-012", Some("Crate")),
+            ("w-020", None),
         ],
     )
 }
@@ -59,10 +60,9 @@ fn through_text(boundary: &str) -> String {
     format!("doctest_floor = \"0\"\nreview_binding_through = \"{boundary}\"\n")
 }
 
-/// Коммит работы w-002, который вводит или переносит границу; трейлер причины
-/// ослабления назван.
-fn declare(repo: &TempRepo, boundary: &str) -> String {
-    repo.write("dacc.toml", &through_text(boundary));
+/// Коммит работы `work` с текстом `dacc.toml`; трейлер причины ослабления назван.
+fn commit_toml(repo: &TempRepo, text: &str, work: &str) -> String {
+    repo.write("dacc.toml", text);
     repo.git(&["add", "-A"]);
     repo.git(&[
         "commit",
@@ -70,17 +70,27 @@ fn declare(repo: &TempRepo, boundary: &str) -> String {
         "-m",
         "[CHORE](cli): граница",
         "-m",
-        "Dacc-Work: w-002\nDacc-Loosen: граница принята владельцем",
+        &format!("Dacc-Work: {work}\nDacc-Loosen: граница принята владельцем"),
     ]);
     head(repo)
 }
 
-/// Приземление w-002 командой `work done` без путей под профилем `executor`.
-fn land_boundary(repo: &TempRepo, executor: &str) -> Run {
+/// Коммит работы w-002, который вводит или переносит границу.
+fn declare(repo: &TempRepo, boundary: &str) -> String {
+    commit_toml(repo, &through_text(boundary), "w-002")
+}
+
+/// Приземление `work` командой `work done` без путей под профилем `executor`.
+fn land_work(repo: &TempRepo, work: &str, executor: &str) -> Run {
     repo.tool_env(
-        &["work", "done", "w-002", "-m", "[CHORE](cli): граница"],
+        &["work", "done", work, "-m", "[CHORE](cli): граница"],
         &[("DACC_EXECUTOR", executor)],
     )
+}
+
+/// Приземление w-002.
+fn land_boundary(repo: &TempRepo, executor: &str) -> Run {
+    land_work(repo, "w-002", executor)
 }
 
 fn range_gate(repo: &TempRepo, base: &str) -> Run {
@@ -355,4 +365,120 @@ fn a_boundary_after_its_own_commit_is_not_in_force() {
         "{}",
         run.output()
     );
+}
+
+/// Ключ с отступом — тоже ключ (разбор настройки обрезает строку): ослабляющий
+/// коммит находится по сравнению настроек, а не по тексту строки. Не приземлённый
+/// он границы не даёт; приземлённый даёт.
+#[test]
+fn an_indented_key_is_judged_like_any_other() {
+    let repo = repo("through-indented");
+    let base = head(&repo);
+    let journal = stale_landing(&repo, "w-010", "a-anna", &[RESOLVED]);
+    let text = format!("doctest_floor = \"0\"\n  review_binding_through = \"{journal}\"\n");
+    commit_toml(&repo, &text, "w-002");
+    let run = range_gate(&repo, &base);
+    assert_rechecked(&run, "review-not-durable");
+    assert!(
+        run.stdout
+            .contains("not landed by a profile holding the loosen right"),
+        "{}",
+        run.output()
+    );
+
+    work_support::assert_ok(&land_boundary(&repo, "a-loosener"));
+    assert_passes(&range_gate(&repo, &base));
+}
+
+/// Слияние, которое само вносит ключ (разрешение конфликта), — тоже ослабляющий
+/// коммит: хук слияний не судит, и граница, не приземлённая никем, не в силе.
+#[test]
+fn a_merge_that_introduces_the_key_is_judged() {
+    let repo = repo("through-merge-evil");
+    let base = head(&repo);
+    let journal = stale_landing(&repo, "w-010", "a-anna", &[RESOLVED]);
+    let main = repo
+        .git(&["rev-parse", "--abbrev-ref", "HEAD"])
+        .trim()
+        .to_owned();
+    let comment = |side: &str| format!("doctest_floor = \"0\"\n# {side}\n");
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    repo.write("dacc.toml", &comment("сторона"));
+    repo.commit_work("[CHORE](cli): сторона", "w-001");
+    repo.git(&["checkout", "-q", &main]);
+    repo.write("dacc.toml", &comment("основная"));
+    repo.commit_work("[CHORE](cli): основная", "w-001");
+    assert_ne!(
+        repo.git_code(&["merge", "--no-commit", "--no-ff", "side"]),
+        0
+    );
+    repo.write("dacc.toml", &through_text(&journal));
+    repo.git(&["add", "-A"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        "[CHORE](cli): слияние",
+        "-m",
+        "Dacc-Work: w-001",
+    ]);
+    let run = range_gate(&repo, &base);
+    assert_rechecked(&run, "review-not-durable");
+    assert!(
+        run.stdout
+            .contains("not landed by a profile holding the loosen right"),
+        "{}",
+        run.output()
+    );
+}
+
+/// Слияние, принёсшее приземлённый ключ со стороны, ключ не вносит: он унаследован,
+/// и судится коммит, который его ввёл. Граница остаётся в силе.
+#[test]
+fn a_merge_that_inherits_a_landed_key_keeps_it_in_force() {
+    let repo = repo("through-merge-inherits");
+    let base = head(&repo);
+    let journal = stale_landing(&repo, "w-010", "a-anna", &[RESOLVED]);
+    let main = repo
+        .git(&["rev-parse", "--abbrev-ref", "HEAD"])
+        .trim()
+        .to_owned();
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    boundary_in_force(&repo, &journal);
+    repo.git(&["checkout", "-q", &main]);
+    repo.write("other.txt", "заметка\n");
+    repo.commit_work("[DOCS](cli): заметка", "w-001");
+    repo.git(&["merge", "-q", "--no-ff", "--no-commit", "side"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        "[CHORE](cli): слияние",
+        "-m",
+        "Dacc-Work: w-001",
+    ]);
+    assert_passes(&range_gate(&repo, &base));
+}
+
+/// Второй перенос границы вперёд судится по своему значению: каждый ослабляющий
+/// коммит называет коммит до себя, а не нынешнюю границу. Пока второй перенос не
+/// приземлён, граница не в силе; приземлённые оба — в силе.
+#[test]
+fn a_second_forward_move_is_judged_by_its_own_value() {
+    let repo = repo("through-two-moves");
+    let base = head(&repo);
+    let first = stale_landing(&repo, "w-010", "a-anna", &[RESOLVED]);
+    declare(&repo, &first);
+    work_support::assert_ok(&land_boundary(&repo, "a-loosener"));
+    let second = stale_landing(&repo, "w-011", "a-anna", &[RESOLVED]);
+    let moved = commit_toml(&repo, &through_text(&second), "w-020");
+    let run = range_gate(&repo, &base);
+    assert_rechecked(&run, "review-not-durable");
+    let named = format!("commit {}, which introduced", &moved[..12]);
+    assert!(run.stdout.contains(&named), "{}", run.output());
+
+    work_support::assert_ok(&land_work(&repo, "w-020", "a-loosener"));
+    assert_passes(&range_gate(&repo, &base));
 }

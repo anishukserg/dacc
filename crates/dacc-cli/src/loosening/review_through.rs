@@ -10,7 +10,7 @@ use crate::config::Config;
 use std::path::Path;
 
 /// Ключ границы в `dacc.toml`; ручка названа им.
-pub(crate) const KEY: &str = "review_binding_through";
+const KEY: &str = "review_binding_through";
 
 /// Ручка переноса границы между двумя настройками.
 pub(super) fn knobs(dir: &Path, old: &Config, new: &Config) -> Vec<String> {
