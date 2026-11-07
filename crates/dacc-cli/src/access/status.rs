@@ -321,7 +321,9 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         crate::gate::debt_capacity::status(&context.repo.root, &context.repo.config);
     let (slices, close) = slices_ready(&context)?;
     let (intakes, expired) = intake::items(&context.repo.root, &context.repo.config);
-    let accepted = limitation::accepted_count(&context);
+    let limitations = limitation::census(&context);
+    let accepted = limitations.accepted;
+    let unreadable = limitation::unreadable_json(&limitations.unreadable);
 
     // Приоритет следующего шага: исправить устаревшее, разобрать грязный
     // журнал, исправить нарушения правил (приземление их не пройдёт; калитка
@@ -367,7 +369,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
             )
         });
         println!(
-            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"debt\": {}, \"accepted_limitations\": {accepted}, \"intakes\": {}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {}, \"intakes\": {}, \"slices_ready\": {}}}, {pinned}\"next\": {}, \"items\": {total}, \"verdict\": {}}}",
+            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"debt\": {}, \"accepted_limitations\": {accepted}, {unreadable}\"intakes\": {}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {}, \"intakes\": {}, \"slices_ready\": {}}}, {pinned}\"next\": {}, \"items\": {total}, \"verdict\": {}}}",
             json_list(&flight, shown[0]),
             json_list(&reviews, shown[1]),
             json_list(&stale.items, shown[2]),
@@ -409,6 +411,10 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     // Строка только при принятых ограничениях: чистое дерево не шумит.
     if accepted > 0 {
         out.push_str(&limitation::status_line(accepted));
+    }
+    // Нечитаемые статусы названы, но пунктами не считаются и выход не меняют.
+    if !limitations.unreadable.is_empty() {
+        out.push_str(&limitation::unreadable_line(&limitations.unreadable));
     }
     // Строка только у дерева старше инструмента: порождённое ведёт версия закрепления.
     if let Some(pinned) = &stale.pinned {

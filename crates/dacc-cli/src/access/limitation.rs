@@ -12,14 +12,21 @@
 //! ровно три литеральные формы — `LimitationStatus::Live`,
 //! `LimitationStatus::Accepted(NonEmptyStr::new("…"))` и
 //! `LimitationStatus::Resolved(crate::work::w_…)`, — а запись без секции
-//! `status` живая, как умолчание поля. Любое иное выражение — статус
-//! `unreadable`: он не живой и не принятый, `status` его не считает, а
+//! `status` живая, как умолчание поля. Перед `LimitationStatus` и перед
+//! `NonEmptyStr` допустим путь из любого числа сегментов `ident::`
+//! (`dacc::LimitationStatus::…`, `dacc_core::NonEmptyStr::new`): поле имеет
+//! тип `LimitationStatus`, и путь, который компилируется и оканчивается
+//! `LimitationStatus::Accepted(…)`, называет именно этот вариант. Аргумент
+//! `Resolved` путём не расширяется. Любое иное выражение — статус
+//! `unreadable`: он не живой и не принятый, `status` не считает его принятым
+//! и называет числом и первыми slug'ами (код выхода и вердикт прежние), а
 //! фильтр `--status unreadable` его выдаёт; чтобы запись читалась, её
 //! статус пишут одной из трёх форм. Что причина верна по смыслу и что тест
 //! объявляющей работы был достаточным, не проверяет никто; что `Resolved(w)`
 //! называет работу, снявшую ограничение, команда не сверяет с журналом.
 
 use super::facts::Reading;
+use super::form::json_string;
 use super::{records, upgrade::subject_head};
 use crate::record::{self, field_value, record_fields, string_literal};
 use crate::work::Context;
@@ -84,6 +91,28 @@ fn after<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
     text.trim_start().strip_prefix(prefix)
 }
 
+/// Остаток значения за идентификатором `name`, перед которым стоит путь из любого
+/// числа сегментов `ident::` (в том числе ни одного): `dacc::NonEmptyStr` и
+/// `NonEmptyStr` — одно и то же имя. Идентификатор — буквы, цифры и `_`; пробел
+/// внутри него, ведущий `::` и чужое имя вместо `name` путь не образуют.
+fn after_path<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    let mut rest = text;
+    loop {
+        rest = rest.trim_start();
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        let (segment, tail) = rest.split_at(end);
+        if segment.is_empty() {
+            return None;
+        }
+        if segment == name {
+            return Some(tail);
+        }
+        rest = tail.trim_start().strip_prefix("::")?;
+    }
+}
+
 /// Содержимое строкового литерала `"…"` и ничего рядом: `"…" + x`, `"…".into()`
 /// и сырые строки — нет.
 fn lone_string(text: &str) -> Option<String> {
@@ -105,14 +134,15 @@ fn lone_string(text: &str) -> Option<String> {
 }
 
 /// Форма значения поля `status`: только три литеральные формы, пробелы и
-/// переносы между их частями допустимы. Всё иное — `None`.
+/// переносы между их частями и путь перед `LimitationStatus` и `NonEmptyStr`
+/// допустимы. Всё иное — `None`.
 fn form(value: &str) -> Option<Form> {
-    let variant = after(after(value, "LimitationStatus")?, "::")?.trim_start();
+    let variant = after(after_path(value, "LimitationStatus")?, "::")?.trim_start();
     if let Some(tail) = variant.strip_prefix("Live") {
         return tail.trim().is_empty().then_some(Form::Live);
     }
     if let Some(tail) = variant.strip_prefix("Accepted") {
-        let constructor = after(after(sole_argument(tail)?, "NonEmptyStr")?, "::")?;
+        let constructor = after(after_path(sole_argument(tail)?, "NonEmptyStr")?, "::")?;
         let reason = lone_string(sole_argument(after(constructor, "new")?)?)?;
         return Some(Form::Accepted(
             Some(reason).filter(|r| !r.trim().is_empty()),
@@ -168,21 +198,73 @@ pub(super) fn reading(text: &str) -> Reading {
     }
 }
 
-/// Число принятых ограничений реестра; каталога нет — принятых нет.
-pub(super) fn accepted_count(context: &Context) -> usize {
+/// Что `status` знает о статусах ограничений реестра.
+pub(super) struct Census {
+    /// Число принятых.
+    pub accepted: usize,
+    /// Slug'и записей со статусом `unreadable`, по порядку файлов.
+    pub unreadable: Vec<String>,
+}
+
+/// Принятые и нечитаемые ограничения реестра; каталога нет — их нет.
+pub(super) fn census(context: &Context) -> Census {
     let dir = context
         .repo
         .root
         .join(format!("{}/limitation", context.repo.config.doc));
-    records(&dir)
-        .iter()
-        .filter(|(_, text)| status(text).0 == ACCEPTED)
-        .count()
+    let mut census = Census {
+        accepted: 0,
+        unreadable: Vec::new(),
+    };
+    for (id, text) in records(&dir) {
+        match status(&text).0.as_str() {
+            ACCEPTED => census.accepted += 1,
+            UNREADABLE => census.unreadable.push(id),
+            _ => {}
+        }
+    }
+    census
 }
 
 /// Строка текстового ответа `status`: число и команда, как их увидеть.
 pub(super) fn status_line(count: usize) -> String {
     format!("accepted limitations: {count} (cargo dacc ls limitation --status {ACCEPTED})\n")
+}
+
+/// Сколько slug'ов нечитаемых записей называет ответ `status`.
+const UNREADABLE_SHOWN: usize = 3;
+
+/// Строка текстового ответа `status` о нечитаемых статусах: число, первые slug'и,
+/// команда и подсказка. Запись легальна для компилятора: это сведение, а не отказ.
+pub(super) fn unreadable_line(slugs: &[String]) -> String {
+    let shown = slugs.iter().take(UNREADABLE_SHOWN).cloned();
+    let mut named: Vec<String> = shown.collect();
+    if slugs.len() > UNREADABLE_SHOWN {
+        named.push(format!("+{} more", slugs.len() - UNREADABLE_SHOWN));
+    }
+    format!(
+        "unreadable limitation statuses: {} ({}; cargo dacc ls limitation --status {UNREADABLE}): write the status in one of the three forms\n",
+        slugs.len(),
+        named.join(", ")
+    )
+}
+
+/// Ключ машинного ответа `status` о нечитаемых статусах: число и первые slug'и. Ключ
+/// стоит только у дерева с такими записями, ответ прочих не меняется ни на байт.
+pub(super) fn unreadable_json(slugs: &[String]) -> String {
+    if slugs.is_empty() {
+        return String::new();
+    }
+    let named: Vec<String> = slugs
+        .iter()
+        .take(UNREADABLE_SHOWN)
+        .map(|slug| json_string(slug))
+        .collect();
+    format!(
+        "\"unreadable_limitations\": {{\"count\": {}, \"slugs\": [{}]}}, ",
+        slugs.len(),
+        named.join(", ")
+    )
 }
 
 #[cfg(test)]
@@ -246,6 +328,41 @@ mod tests {
         assert_eq!(status(&resolved).1.as_deref(), Some("w-1-1-0-x"));
     }
 
+    /// Путь перед типом формы не меняет: поле имеет тип `LimitationStatus`, и любой
+    /// компилирующийся путь, оканчивающийся `LimitationStatus::Accepted(…)`, называет
+    /// именно этот вариант. Так пишут записи на фасаде `dacc` и на слоях `dacc_work`
+    /// и `dacc_core`, а выражение вокруг пути остаётся за пределами формы.
+    #[test]
+    fn a_path_before_the_type_does_not_change_the_form() {
+        let reason = "не чиним; (цена) выше";
+        for (status_path, string_path) in [
+            ("LimitationStatus", "NonEmptyStr"),
+            ("dacc::LimitationStatus", "dacc::NonEmptyStr"),
+            ("dacc_work::LimitationStatus", "dacc_core::NonEmptyStr"),
+            ("dacc_work :: LimitationStatus", "crate :: x :: NonEmptyStr"),
+            ("a::b::c::LimitationStatus", "d::e::NonEmptyStr"),
+        ] {
+            let accepted = record(&format!(
+                ";\n    status: {status_path}::Accepted({string_path}::new(\"{reason}\"))"
+            ));
+            assert_eq!(
+                status(&accepted),
+                ("accepted".to_owned(), Some(reason.to_owned())),
+                "{status_path} {string_path}"
+            );
+            let live = record(&format!(";\n    status: {status_path}::Live"));
+            assert_eq!(status(&live), ("live".to_owned(), None), "{status_path}");
+            let resolved = record(&format!(
+                ";\n    status: {status_path}::Resolved(crate::work::w_fix_x)"
+            ));
+            assert_eq!(
+                status(&resolved),
+                ("resolved".to_owned(), Some("w-fix-x".to_owned())),
+                "{status_path}"
+            );
+        }
+    }
+
     /// Всё, что не одна из трёх форм, — `unreadable`: компилятор видит в таком
     /// значении принятое или снятое, а команда выражений не вычисляет. Причина
     /// не строковым литералом и работа не путём `crate::work::w_…` — тоже.
@@ -257,7 +374,14 @@ mod tests {
             format!("if true {{ {accepted} }} else {{ LimitationStatus::Live }}"),
             format!("{{ {accepted} }}"),
             "if false { LimitationStatus::Live } else { LimitationStatus::Live }".to_owned(),
-            "dacc_work::LimitationStatus::Live".to_owned(),
+            // Ведущий `::`, пробел внутри идентификатора пути, чужой тип, псевдоним
+            // без слова `LimitationStatus` и чужой конструктор — не формы.
+            "::dacc::LimitationStatus::Live".to_owned(),
+            "dacc _work::LimitationStatus::Live".to_owned(),
+            "Hidden::Accepted(NonEmptyStr::new(\"x\"))".to_owned(),
+            "LimitationStatus::Accepted(other::new(\"x\"))".to_owned(),
+            "LimitationStatus::Accepted(dacc::Other::new(\"x\"))".to_owned(),
+            "dacc::LimitationStatus::Resolved(dacc::crate::work::w_x)".to_owned(),
             "LimitationStatus::Live.clone()".to_owned(),
             "LimitationStatus::Accepted(REASON)".to_owned(),
             "LimitationStatus::Accepted(NonEmptyStr::new(REASON))".to_owned(),
