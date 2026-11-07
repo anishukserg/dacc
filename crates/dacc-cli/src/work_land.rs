@@ -207,7 +207,7 @@ pub(crate) fn ensure_landable(
 /// Откуда снимается доказательство, решает [`crate::red_range::plan`] (ADR-2026-079):
 /// с одного коммита, когда вне каталога реестра меняет файлы один, иначе по всем
 /// коммитам работы; красный прогон на родителе. Зелёная половина одна для обоих путей
-/// ([`crate::red_range::green`]): когда доказательство снято не с приземляемого
+/// (`crate::red_range::green`): когда доказательство снято не с приземляемого
 /// коммита, тест обязан существовать в дереве приземления, исполниться и пройти там;
 /// снятое с самого приземляемого коммита — его тест в диффе, и общий ярус калитки
 /// исполняет его.
@@ -223,35 +223,21 @@ pub(crate) fn resolve_proofs(
     let named = proofs
         .iter()
         .any(|proof| matches!(proof, Proof::RedBefore(_)));
-    let plan = if named || needs_red_before {
-        crate::red_range::plan(repo, commit, id)
-    } else {
-        crate::red_range::Plan::At(commit.to_owned())
-    };
-    if let crate::red_range::Plan::At(at) = &plan {
-        if at != commit {
-            println!(
-                "red-before: the landing commit changes nothing outside the registry; the proof is taken from commit {} of the work",
-                short(at)
-            );
+    let plan = crate::red_range::plan(repo, commit, id);
+    if named || needs_red_before {
+        if let Some(note) = plan.note() {
+            println!("{note}");
         }
-    }
-    if let crate::red_range::Plan::Range(range) = &plan {
-        println!(
-            "red-before: {} commits of the work; the red run is on {}, the parent of the oldest one that changes files outside the registry",
-            range.len(),
-            short(range.base())
-        );
     }
     for proof in proofs.iter() {
         if let Proof::RedBefore(subject) = proof {
-            plan.proves(repo, commit, subject)
+            plan.proves(repo, subject)
                 .map_err(|(reason, text)| refused(reason, text))?;
         }
     }
     if needs_red_before && !named {
         let found = plan
-            .detect(repo, commit, id)
+            .detect(repo, id)
             .map_err(|(reason, text)| refused(reason, text))?;
         // Журнал хранит один вид RedBefore на событие: первый предмет
         // записывается, остальные красные названы в выводе.

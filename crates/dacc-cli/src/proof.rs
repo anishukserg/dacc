@@ -8,13 +8,13 @@
 //! одинаков у всех.
 //!
 //! Вид доказательства RedBefore исполняется, а не только называется (работа
-//! w-red-before-runs): названный тест дерева коммита накладывается вместе с
-//! тестовыми файлами коммита на дерево родителя и запускается там
-//! (`red_before_proves`); тест, не упавший на родителе, приземление не
-//! доказывает.
+//! w-red-before-runs): названный тест дерева накладывается вместе с тестовыми
+//! файлами работы на дерево без правки и запускается там ([`crate::red_range`]); тест,
+//! не упавший там, приземление не доказывает. Какой это тест и в какой цели cargo он
+//! исполняется — правило «точный тест в своей цели», [`crate::test_target`].
 
 use crate::code::{self, Code};
-use crate::{git, layout, red_detect};
+use crate::{git, layout};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -150,42 +150,6 @@ pub fn accepted(common_dir: &Path, hash: &str, records_tier: bool) -> Option<Str
 /// Отказ RedBefore: стабильный код и текст.
 pub type RedFail = (Code, String);
 
-/// RedBefore исполняется (работы w-red-before-test и w-red-before-runs).
-///
-/// Название теста проверяется на дереве коммита: имя функции совпадает точно
-/// (`fn <имя>(` или `fn <имя><`), над ней настоящий атрибут теста — `#[test]`,
-/// путь на `::test`, `#[rstest]`; `#[cfg(test)]` и `#[cfg(not(test))]` тестом не
-/// считаются — и лежит она в тестовом файле, чтобы её можно было наложить на
-/// родителя. Затем дерево родителя с тестовыми файлами коммита поверх
-/// выгружается в каталог git, и `cargo test` исполняет тест там: красный —
-/// ненулевой код, падение теста или отказ сборки; зелёный тест, как и пустой
-/// отбор, ничего не доказывает. `commit` — коммит, с которого снимается
-/// доказательство: приземляемый или единственный коммит содержимого работы
-/// ([`crate::red_range::plan`], ADR-2026-079); коммитов содержимого несколько —
-/// доказательство по диапазону работы, [`crate::red_range::proves`].
-pub fn red_before_proves(repo: &git::Repo, commit: &str, subject: &str) -> Result<(), RedFail> {
-    let name = named_test(&repo.root, commit, subject)?;
-    let parent = red_detect::parent_of(repo, commit)?;
-    let run = red_detect::run_on_parent(repo, commit, &parent, &[name])?;
-    match classify(name, run.success, &run.stdout) {
-        Outcome::Red => Ok(()),
-        Outcome::Green => Err((
-            code::RED_BEFORE_GREEN,
-            format!(
-                "RedBefore test {subject} passes on the parent {} with the test files of the commit laid over it: it does not prove the fix",
-                short(&parent)
-            ),
-        )),
-        Outcome::Vacuous => Err((
-            code::RED_BEFORE_GREEN,
-            format!(
-                "RedBefore test {subject} matched no test on the parent {}: nothing ran, nothing is proven",
-                short(&parent)
-            ),
-        )),
-    }
-}
-
 /// Имя теста названного предмета, проверенное на дереве `commit`: функция есть,
 /// над ней атрибут теста, и лежит она в тестовом файле, чтобы её можно было
 /// наложить на дерево без правки.
@@ -250,26 +214,6 @@ pub(crate) fn is_test_file(path: &str) -> bool {
         return false;
     };
     parts.contains(&"tests") || file == "tests" || file.ends_with("_tests")
-}
-
-/// Итог красного прогона для названного теста.
-#[derive(Debug, PartialEq)]
-enum Outcome {
-    Red,
-    Green,
-    Vacuous,
-}
-
-/// Итог по выводу libtest и коду cargo. Строка `test <путь> ... FAILED` — тест
-/// упал; `... ok` — прошёл, и чужое падение (имя — часть другого имени) его не
-/// делает красным. Нет строк теста: код 0 — отбор пуст, иначе сборка не прошла.
-fn classify(name: &str, success: bool, stdout: &str) -> Outcome {
-    let (passed, failed) = red_detect::status(name, stdout);
-    match (failed, passed, success) {
-        (true, _, _) | (false, false, false) => Outcome::Red,
-        (false, true, _) => Outcome::Green,
-        (false, false, true) => Outcome::Vacuous,
-    }
 }
 
 /// Тип атрибута над функцией.
@@ -510,19 +454,5 @@ mod tests {
         ] {
             assert!(!is_test_file(path), "{path}");
         }
-    }
-
-    #[test]
-    fn only_the_named_test_decides_the_outcome() {
-        let sibling_failed = "test probe_helper ... FAILED\ntest m::probe ... ok\n";
-        assert_eq!(classify("probe", false, sibling_failed), Outcome::Green);
-        let failed = "test m::probe ... FAILED\n";
-        assert_eq!(classify("probe", false, failed), Outcome::Red);
-        let broken = "error: could not compile\n";
-        assert_eq!(classify("probe", false, broken), Outcome::Red);
-        let empty = "running 0 tests\n";
-        assert_eq!(classify("probe", true, empty), Outcome::Vacuous);
-        let ignored = "test probe ... ignored\n";
-        assert_eq!(classify("probe", true, ignored), Outcome::Vacuous);
     }
 }

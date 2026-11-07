@@ -1,120 +1,77 @@
-//! RedBefore по коммитам работы (ADR-2026-079, работа w-review-binding-durable).
-//! Ритуал «содержимое закоммичено, проверка называет его коммит, `work done` без
-//! путей» оставляет приземляемому коммиту журнал, а содержимое работы лежит в нескольких
-//! коммитах. Красный и зелёный прогоны должны быть про одно и то же дерево работы,
-//! поэтому тесты берутся в состоянии дерева приземления.
+//! RedBefore по коммитам работы (ADR-2026-079, работа w-review-binding-durable): откуда
+//! снимается доказательство, что накладывается, какой тест и в какой цели запускается.
+//! Ритуал «содержимое закоммичено, проверка называет его коммит, `work done` без путей»
+//! оставляет приземляемому коммиту журнал, а содержимое работы лежит в нескольких
+//! коммитах; красный и зелёный прогоны должны быть про одно и то же дерево работы.
 //!
-//! Какие коммиты. Коммиты работы — [`crate::work_range::commits`] и приземляемый.
-//! Приземляемый коммит добавляет или меняет тестовые файлы — доказательство
-//! снимается с него, как прежде: его тест лежит в его диффе, и общий ярус калитки
-//! его исполняет. Иначе файлы вне каталога реестра меняет один коммит — красный
-//! прогон с него, как прежде (единственный коммит содержимого работы; нет ни одного —
-//! отказ `red-before-none-found`, он называет правило). Несколько — красный прогон по
-//! всему диапазону работы:
+//! Откуда ([`plan`]). Коммиты работы — [`crate::work_range::commits`] и приземляемый.
+//! Приземляемый коммит добавляет или меняет тестовые файлы — доказательство с него.
+//! Иначе файлы вне каталога реестра меняет один коммит — доказательство с него (единственный
+//! коммит содержимого работы; нет ни одного — отказ `red-before-none-found`, он называет
+//! правило). Несколько — по диапазону работы: красный прогон на родителе самого старого
+//! коммита работы вне реестра, с тестовыми файлами коммитов работы в их состоянии на дереве
+//! приземления; сборка, которая не прошла, там красным не считается (`red-before-not-run`:
+//! в диапазоне она не отличает тест без правки от теста, которому не хватает чужого
+//! коммита), а у одного коммита прежнее правило сохраняется — отказ сборки красный.
 //!
-//! - кандидаты — тесты в тестовых файлах, которые коммиты работы добавили или в
-//!   которых изменили тело функции, но только те, что есть в дереве приземления:
-//!   тест, удалённый поздним коммитом, кандидатом не бывает;
-//! - красный прогон — на родителе самого старого коммита работы вне каталога
-//!   реестра, с тестовыми файлами коммитов работы в их состоянии на дереве
-//!   приземления: тест обязан упасть при выполнении. Сборка, которая не прошла,
-//!   красным не считается — отказ `red-before-not-run` (в диапазоне она не отличает
-//!   тест без правки от теста, которому не хватает чужого коммита); один коммит
-//!   содержимого прежнее правило сохраняет: отказ сборки там красный.
+//! Какой тест ([`crate::test_target`]). Предмет разрешается в член, цель cargo и полный путь
+//! функции. И красный, и зелёный прогон запускают ровно эту цель с `--exact <путь>`: исполниться
+//! обязан один тест — красный упал, зелёный прошёл. Ноль исполненных — отказ
+//! `red-before-not-run`, называющий цель и путь; одноимённая функция другой цели не
+//! засчитывается. Голое имя разрешается, только если оно одно среди тестов файлов, которые
+//! работа добавила или изменила; иначе «ambiguous». Автопоиск сохраняет разрешённую форму
+//! `<цель>::<путь>`.
 //!
-//! Зелёная половина одна для обоих путей ([`green`]) и не зависит от режима: когда
-//! доказательство снято не с самого приземляемого коммита, красные предметы обязаны
-//! существовать в дереве приземления, исполниться там и пройти, а не только полный
-//! ярус калитки быть зелёным (он тест, убранный чужим коммитом или не проходящий,
-//! в этом положении не поймал бы).
+//! Зелёная половина ([`green`]) одна для всех режимов: когда доказательство снято не с самого
+//! приземляемого коммита, красные тесты обязаны исполниться на дереве приземления и пройти
+//! там (общий ярус калитки не ловит тест, убранный чужим коммитом или не проходящий).
 //!
-//! Граница. Чужие коммиты между самым старым коммитом работы и приземлением правила не
-//! видят: тест, которому для сборки нужен чужой коммит, получает отказ
-//! `red-before-not-run`, а не красный. Тест на родителе, который проходит, остаётся
-//! зелёным: правка до теста или вместе с ним доказательство находят, тест, зелёный и
-//! без правки, — нет.
+//! Границы. Чужие коммиты между самым старым коммитом работы и приземлением правила не видят:
+//! тест, которому для сборки нужен чужой коммит, в диапазоне получает `red-before-not-run`.
+//! Доктесты и тесты с собственным `main` правило не разрешает ([`crate::test_target`]). Юнит-тест
+//! красен на родителе, только если его модуль уже подключён там: строка `mod` в той же правке
+//! даёт ноль исполненных тестов.
 
 use crate::code;
 use crate::git::{self, Repo};
 use crate::proof::{self, carries_tests, fn_is_a_test, short, RedFail};
-use crate::red_detect::{self, candidates, changed_test_files, run_tree, status, Candidate};
+use crate::red_detect::{candidates, changed_test_files, not_run, run_tree};
+use crate::test_target::{self, outcome, Ran, Target};
 use crate::work_range;
 use std::path::Path;
 
-/// Откуда снимается доказательство.
-pub(crate) enum Plan {
-    /// С одного коммита: прежнее правило (родитель коммита с его тестовыми файлами).
-    At(String),
-    /// По всем коммитам работы.
-    Range(Range),
-}
-
-impl Plan {
-    /// Названный `--red-before` по этому плану: красная половина — прежняя для одного
-    /// коммита, по диапазону для нескольких; зелёная половина ([`green`]) одна для обоих
-    /// и нужна, когда доказательство снято не с приземляемого коммита `landing`.
-    pub(crate) fn proves(&self, repo: &Repo, landing: &str, subject: &str) -> Result<(), RedFail> {
-        match self {
-            Plan::At(at) => {
-                proof::red_before_proves(repo, at, subject)?;
-                if at != landing {
-                    green(repo, landing, &[subject.to_owned()])?;
-                }
-                Ok(())
-            }
-            Plan::Range(range) => proves(repo, range, subject),
-        }
-    }
-
-    /// Предметы RedBefore, найденные по этому плану, — те же правила, что у [`Plan::proves`].
-    pub(crate) fn detect(
-        &self,
-        repo: &Repo,
-        landing: &str,
-        work: &str,
-    ) -> Result<Vec<String>, RedFail> {
-        match self {
-            Plan::At(at) => {
-                let red = red_detect::detect(repo, at, work)?;
-                if at == landing {
-                    Ok(red)
-                } else {
-                    green(repo, landing, &red)
-                }
-            }
-            Plan::Range(range) => detect(repo, range, work),
-        }
-    }
-}
-
-/// Коммиты работы с их началом.
-pub(crate) struct Range {
+/// Откуда снимается доказательство и как судится его красная половина.
+pub(crate) struct Plan {
     landing: String,
-    /// Коммиты работы и приземляемый, от старых к новым.
+    /// Ревизия, чьё дерево хранит тесты работы: коммит доказательства или приземляемый.
+    source: String,
+    /// Ревизия красного прогона; `None` — у коммита нет родителя.
+    base: Option<String>,
+    /// Коммиты, чьи изменения задают тестовые файлы и кандидатов, от старых к новым.
     commits: Vec<String>,
-    /// Родитель самого старого коммита работы вне каталога реестра.
-    base: String,
+    /// Сборка, которая не прошла, на родителе красная: один коммит содержимого.
+    lenient: bool,
 }
 
-impl Range {
-    /// Сколько коммитов судит доказательство.
-    pub(crate) fn len(&self) -> usize {
-        self.commits.len()
-    }
-
-    pub(crate) fn base(&self) -> &str {
-        &self.base
+fn single(repo: &Repo, landing: &str, at: &str) -> Plan {
+    Plan {
+        landing: landing.to_owned(),
+        source: at.to_owned(),
+        base: git::read(
+            &repo.root,
+            &["rev-parse", "--verify", "--quiet", &format!("{at}^")],
+        ),
+        commits: vec![at.to_owned()],
+        lenient: true,
     }
 }
 
 /// Откуда снимать доказательство приземления `landing` работы `id`.
 pub(crate) fn plan(repo: &Repo, landing: &str, id: &str) -> Plan {
-    // Приземляемый коммит сам добавляет или меняет тестовые файлы: доказательство
-    // снимается с него, как до ритуала с коммитом одного журнала.
     let carries = changed_test_files(&repo.root, &format!("{landing}^"), landing)
         .is_ok_and(|files| !files.is_empty());
     if carries {
-        return Plan::At(landing.to_owned());
+        return single(repo, landing, landing);
     }
     let mut all = vec![landing.to_owned()];
     all.extend(work_range::commits(repo, landing, id));
@@ -123,66 +80,105 @@ pub(crate) fn plan(repo: &Repo, landing: &str, id: &str) -> Plan {
         .filter(|commit| work_range::outside_registry(repo, commit))
         .collect();
     match content.as_slice() {
-        [] => Plan::At(landing.to_owned()),
-        [only] => Plan::At((*only).clone()),
+        [] => single(repo, landing, landing),
+        [only] => single(repo, landing, only),
         [.., oldest] => {
             let base = git::read(&repo.root, &["rev-parse", &format!("{oldest}^")]);
             match base {
-                Some(base) => Plan::Range(Range {
+                Some(base) => Plan {
                     landing: landing.to_owned(),
+                    source: landing.to_owned(),
+                    base: Some(base),
                     commits: all.into_iter().rev().collect(),
-                    base,
-                }),
-                None => Plan::At(landing.to_owned()),
+                    lenient: false,
+                },
+                None => single(repo, landing, landing),
             }
         }
     }
 }
 
-fn not_run(reason: String) -> RedFail {
-    (code::RED_BEFORE_NOT_RUN, reason)
-}
+impl Plan {
+    /// Строка для вывода, когда доказательство снято не с приземляемого коммита.
+    pub(crate) fn note(&self) -> Option<String> {
+        if self.lenient && self.source != self.landing {
+            return Some(format!(
+                "red-before: the landing commit changes nothing outside the registry; the proof is taken from commit {} of the work",
+                short(&self.source)
+            ));
+        }
+        let base = self.base.as_deref()?;
+        (!self.lenient).then(|| {
+            format!(
+                "red-before: {} commits of the work; the red run is on {}, the parent of the oldest one that changes files outside the registry",
+                self.commits.len(),
+                short(base)
+            )
+        })
+    }
 
-/// Тесты коммитов работы, которые есть в дереве приземления, от старых к новым.
-fn tests(repo: &Repo, range: &Range) -> Result<Vec<Candidate>, RedFail> {
-    let mut found: Vec<Candidate> = Vec::new();
-    for commit in &range.commits {
-        let listed = candidates(&repo.root, &format!("{commit}^"), commit)
-            .map_err(|problem| not_run(format!("candidate tests are not read: {problem}")))?;
-        for candidate in listed {
-            let landed = git::read(
-                &repo.root,
-                &["show", &format!("{}:{}", range.landing, candidate.path)],
-            );
-            let stays = landed.is_some_and(|text| fn_is_a_test(&text, &candidate.name));
-            if stays && !found.iter().any(|f| f.subject == candidate.subject) {
-                found.push(candidate);
-            }
+    /// Зелёная половина нужна, когда доказательство снято не с самого приземляемого коммита.
+    fn needs_green(&self) -> bool {
+        !(self.lenient && self.source == self.landing)
+    }
+
+    fn base(&self) -> Result<&str, RedFail> {
+        self.base.as_deref().ok_or_else(|| {
+            not_run(format!(
+                "commit {} has no parent to run the RedBefore test on",
+                short(&self.source)
+            ))
+        })
+    }
+
+    /// Где стоит красный прогон: для текста отказов.
+    fn parent_text(&self, base: &str) -> String {
+        if self.lenient {
+            format!(
+                "the parent {}, with the test files of the commit laid over it",
+                short(base)
+            )
+        } else {
+            format!(
+                "{}, the parent of the oldest commit of the work, with the test files of the work laid over it",
+                short(base)
+            )
         }
     }
-    Ok(found)
-}
 
-/// Тестовые файлы коммитов работы, существующие в дереве приземления, и их статус
-/// на родителе начала (`A` — файла там нет).
-fn overlay(repo: &Repo, range: &Range, tree: &Path) -> Result<(), String> {
-    let root = &repo.root;
-    let mut done: Vec<String> = Vec::new();
-    for commit in &range.commits {
-        for (_, path) in changed_test_files(root, &format!("{commit}^"), commit)? {
-            if done.contains(&path) {
-                continue;
+    /// Тестовые файлы, которые коммиты доказательства добавили или изменили и которые есть
+    /// в дереве `source`.
+    fn files(&self, repo: &Repo) -> Vec<String> {
+        let mut files: Vec<String> = Vec::new();
+        for commit in &self.commits {
+            let listed = changed_test_files(&repo.root, &format!("{commit}^"), commit);
+            for (_, path) in listed.unwrap_or_default() {
+                let stays = git::succeeds(
+                    &repo.root,
+                    &["cat-file", "-e", &format!("{}:{path}", self.source)],
+                );
+                if stays && !files.contains(&path) {
+                    files.push(path);
+                }
             }
-            done.push(path.clone());
+        }
+        files
+    }
+
+    /// Дерево красного прогона получает поверх себя тестовые файлы работы в состоянии
+    /// `source`; вспомогательный модуль без тестов, который уже был на родителе, не
+    /// накладывается — в нём может лежать сама починка (работа w-red-before-support).
+    fn overlay(&self, repo: &Repo, base: &str, tree: &Path) -> Result<(), String> {
+        let root = &repo.root;
+        for path in self.files(repo) {
             let blob = git::command(root)
-                .args(["cat-file", "blob", &format!("{}:{path}", range.landing)])
+                .args(["cat-file", "blob", &format!("{}:{path}", self.source)])
                 .output()
                 .map_err(|error| error.to_string())?;
             if !blob.status.success() {
-                continue;
+                return Err(format!("{path} is not read from the commit"));
             }
-            let existed =
-                git::succeeds(root, &["cat-file", "-e", &format!("{}:{path}", range.base)]);
+            let existed = git::succeeds(root, &["cat-file", "-e", &format!("{base}:{path}")]);
             if existed && !carries_tests(&String::from_utf8_lossy(&blob.stdout)) {
                 continue;
             }
@@ -192,131 +188,220 @@ fn overlay(repo: &Repo, range: &Range, tree: &Path) -> Result<(), String> {
             }
             std::fs::write(&target, &blob.stdout).map_err(|error| error.to_string())?;
         }
+        Ok(())
     }
-    Ok(())
-}
 
-/// Вывод красного прогона; сборка, которая не прошла, — отказ «не исполнен».
-fn red_run(repo: &Repo, range: &Range, names: &[&str]) -> Result<String, RedFail> {
-    let run = run_tree(repo, &range.base, &[], names, |tree| {
-        overlay(repo, range, tree)
-    })?;
-    if !run.stdout.lines().any(|line| line.starts_with("running ")) && !run.success {
-        return Err(not_run(format!(
-            "the tests of the work, laid over {}, the parent of its oldest commit, do not build there: across several commits a build that fails is not a red test (it cannot be told from a test that lacks a commit of another work): make the test fail when it runs, or land the work in one content commit",
-            short(&range.base)
-        )));
-    }
-    Ok(run.stdout)
-}
-
-/// Зелёная половина доказательства, одна для обоих путей: красные предметы `red`
-/// (`<bin>::<fn>` или имя) обязаны существовать в дереве приземления `landing`,
-/// исполниться там и пройти; остаются те, что прошли. Нужна всякий раз, когда
-/// доказательство снято не с самого приземляемого коммита (его тест лежит в его диффе,
-/// и общий ярус калитки его исполняет): коммит одного журнала, единственный коммит
-/// содержимого, диапазон работы. Тест, убранный поздним коммитом, и тест, не
-/// проходящий нигде, красными на родителе остаются, а здесь отказывают.
-pub(crate) fn green(repo: &Repo, landing: &str, red: &[String]) -> Result<Vec<String>, RedFail> {
-    let mut passed = Vec::new();
-    for subject in red {
-        if passes(repo, landing, subject)? {
-            passed.push(subject.clone());
+    /// Тесты-кандидаты: добавленные или с изменённым телом в коммитах доказательства, которые
+    /// есть в дереве `source`, каждый разрешён в свою цель. Второе — файлы, которые не
+    /// разрешились.
+    fn tests(&self, repo: &Repo) -> Result<(Vec<Target>, Vec<String>), RedFail> {
+        let (mut found, mut unresolved): (Vec<Target>, Vec<String>) = (Vec::new(), Vec::new());
+        for commit in &self.commits {
+            let listed = candidates(&repo.root, &format!("{commit}^"), commit)
+                .map_err(|problem| not_run(format!("candidate tests are not read: {problem}")))?;
+            for candidate in listed {
+                let text = git::read(
+                    &repo.root,
+                    &["show", &format!("{}:{}", self.source, candidate.path)],
+                );
+                if !text.is_some_and(|text| fn_is_a_test(&text, &candidate.name)) {
+                    continue;
+                }
+                match test_target::tests_in_file(&repo.root, &self.source, &candidate.path) {
+                    Ok(targets) => {
+                        for target in targets.into_iter().filter(|t| t.name() == candidate.name) {
+                            if !found.iter().any(|f| same(f, &target)) {
+                                found.push(target);
+                            }
+                        }
+                    }
+                    Err(why) => unresolved.push(why),
+                }
+            }
         }
+        Ok((found, unresolved))
+    }
+
+    /// Красный прогон целей `targets` на родителе с наложенными тестовыми файлами.
+    fn red(&self, repo: &Repo, targets: &[Target]) -> Result<Vec<Ran>, RedFail> {
+        let base = self.base()?;
+        let ran = run_exact(repo, base, targets, &|tree| self.overlay(repo, base, tree))?;
+        if !self.lenient && ran.contains(&Ran::NotBuilt) {
+            return Err(not_run(format!(
+                "the tests of the work, laid over {}, the parent of its oldest commit, do not build there: across several commits a build that fails is not a red test (it cannot be told from a test that lacks a commit of another work): make the test fail when it runs, or land the work in one content commit",
+                short(base)
+            )));
+        }
+        Ok(ran)
+    }
+
+    /// Названный `--red-before`: тест есть среди тестов файлов работы, падает на родителе и
+    /// (когда доказательство снято не с приземляемого коммита) проходит на дереве приземления.
+    pub(crate) fn proves(&self, repo: &Repo, subject: &str) -> Result<(), RedFail> {
+        proof::named_test(&repo.root, &self.source, subject)?;
+        let target = test_target::resolve(&repo.root, &self.source, &self.files(repo), subject)?;
+        let base = self.base()?;
+        let ran = self.red(repo, std::slice::from_ref(&target))?;
+        match ran[0] {
+            Ran::Failed | Ran::NotBuilt => {}
+            Ran::Passed => {
+                return Err((
+                    code::RED_BEFORE_GREEN,
+                    format!(
+                        "RedBefore test {subject} passes on {}: it does not prove the fix",
+                        self.parent_text(base)
+                    ),
+                ))
+            }
+            Ran::NotExecuted => {
+                return Err(not_run(format!(
+                    "RedBefore test {subject} did not execute on {}: `cargo test {}` ran no test at the exact path {} (a module not attached to the target, or another name)",
+                    self.parent_text(base),
+                    target.cargo_args().join(" "),
+                    target.path
+                )))
+            }
+        }
+        if self.needs_green() {
+            green(repo, &self.landing, std::slice::from_ref(&target))?;
+        }
+        Ok(())
+    }
+
+    /// Предметы RedBefore, найденные автопоиском, — разрешённая форма `<цель>::<путь>`: красные
+    /// на родителе и (когда доказательство снято не с приземляемого коммита) зелёные на
+    /// дереве приземления, от старых к новым.
+    pub(crate) fn detect(&self, repo: &Repo, work: &str) -> Result<Vec<String>, RedFail> {
+        let none = |why: String| (code::RED_BEFORE_NONE_FOUND, why);
+        let (targets, unresolved) = self.tests(repo)?;
+        let rule = format!(
+            "the proof is taken from the landing commit or, when it carries no test file, from the commits of the work with the trailer `Dacc-Work: {work}` that add or change test files"
+        );
+        if targets.is_empty() {
+            let skipped = if unresolved.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "; not resolved to a cargo target: {}",
+                    unresolved.join("; ")
+                )
+            };
+            return Err(none(format!(
+                "no test in a test file added or changed by the commits of the work is left in the tree of commit {}: there is no test to show red on the parent ({rule}){skipped}",
+                short(&self.source)
+            )));
+        }
+        let base = self.base()?;
+        let ran = self.red(repo, &targets)?;
+        let red: Vec<&Target> = targets
+            .iter()
+            .zip(&ran)
+            .filter(|(_, ran)| matches!(ran, Ran::Failed | Ran::NotBuilt))
+            .map(|(target, _)| target)
+            .collect();
+        if red.is_empty() {
+            let silent: Vec<String> = targets
+                .iter()
+                .zip(&ran)
+                .filter(|(_, ran)| **ran == Ran::NotExecuted)
+                .map(|(target, _)| {
+                    format!(
+                        "{} (`cargo test {}`)",
+                        target.subject(),
+                        target.cargo_args().join(" ")
+                    )
+                })
+                .collect();
+            if !silent.is_empty() {
+                return Err(not_run(format!(
+                    "no test executed on {}: {}",
+                    self.parent_text(base),
+                    silent.join(", ")
+                )));
+            }
+            return Err(none(format!(
+                "none of the {} tests added or changed by the commits of the work fails on {}: {}",
+                targets.len(),
+                self.parent_text(base),
+                subjects(&targets)
+            )));
+        }
+        let owned: Vec<Target> = red.into_iter().cloned().collect();
+        if !self.needs_green() {
+            return Ok(owned.iter().map(Target::subject).collect());
+        }
+        let passed = green(repo, &self.landing, &owned)?;
+        Ok(passed.iter().map(Target::subject).collect())
+    }
+}
+
+fn same(a: &Target, b: &Target) -> bool {
+    a.member == b.member && a.kind == b.kind && a.path == b.path
+}
+
+fn subjects(targets: &[Target]) -> String {
+    let all: Vec<String> = targets.iter().map(Target::subject).collect();
+    all.join(", ")
+}
+
+/// Цели `targets` на дереве `rev` (после `prepare`): по одному запуску cargo на цель с
+/// фильтром `--exact <путь>` всех её тестов.
+fn run_exact(
+    repo: &Repo,
+    rev: &str,
+    targets: &[Target],
+    prepare: &dyn Fn(&Path) -> Result<(), String>,
+) -> Result<Vec<Ran>, RedFail> {
+    let mut ran: Vec<Option<Ran>> = (0..targets.len()).map(|_| None).collect();
+    for (index, target) in targets.iter().enumerate() {
+        if ran[index].is_some() {
+            continue;
+        }
+        let args = target.cargo_args();
+        let group: Vec<usize> = (index..targets.len())
+            .filter(|at| targets[*at].cargo_args() == args)
+            .collect();
+        let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+        let mut names: Vec<&str> = vec!["--exact"];
+        names.extend(group.iter().map(|at| targets[*at].path.as_str()));
+        let run = run_tree(repo, rev, &argv, &names, prepare)?;
+        for at in group {
+            ran[at] = Some(outcome(&targets[at].path, run.success, &run.stdout));
+        }
+    }
+    Ok(ran.into_iter().flatten().collect())
+}
+
+/// Зелёная половина доказательства, одна для всех режимов: каждая цель из `red` обязана
+/// исполниться на дереве приземления `landing` (ровно один тест по точному пути) и пройти.
+/// Остаются прошедшие; ни одной — отказ, называющий цель и путь.
+fn green(repo: &Repo, landing: &str, red: &[Target]) -> Result<Vec<Target>, RedFail> {
+    let ran = run_exact(repo, landing, red, &|_| Ok(()))?;
+    let mut passed: Vec<Target> = Vec::new();
+    let mut why: Vec<String> = Vec::new();
+    for (target, ran) in red.iter().zip(ran) {
+        let state = match ran {
+            Ran::Passed => {
+                passed.push(target.clone());
+                continue;
+            }
+            Ran::Failed => "fails",
+            Ran::NotExecuted => "did not execute (a removed or detached test, or another path)",
+            Ran::NotBuilt => "cannot be run (no such target, or the tests do not build)",
+        };
+        why.push(format!(
+            "{} {state}: `cargo test {}` at the exact path {}",
+            target.subject(),
+            target.cargo_args().join(" "),
+            target.path
+        ));
     }
     if passed.is_empty() {
         return Err(not_run(format!(
-            "the red test {} did not run and pass on the landed tree {}: a proof test must exist there and be green (it is removed by a later commit, or it fails)",
-            red.join(", "),
-            short(landing)
+            "the red test must exist on the landed tree {} and pass there, and it does not: {}",
+            short(landing),
+            why.join("; ")
         )));
     }
     Ok(passed)
-}
-
-/// Предмет проходит на дереве приземления. `<bin>::<fn>` сверяется по паре: в дереве есть
-/// тестовый файл бинаря `<bin>` с тестом `<fn>`, а бинарь интеграционного теста
-/// (`tests/<bin>.rs`, `tests/<bin>/main.rs`) исполняется один (`--test <bin>`): одноимённая
-/// функция другого бинаря за доказательство не сходит. Голое имя — по имени.
-fn passes(repo: &Repo, landing: &str, subject: &str) -> Result<bool, RedFail> {
-    let name = subject.rsplit("::").next().unwrap_or(subject);
-    let mut target: Vec<&str> = Vec::new();
-    if let Some((bin, _)) = subject.split_once("::") {
-        let files: Vec<String> = proof::test_fn_files(&repo.root, landing, name)
-            .into_iter()
-            .filter(|file| proof::is_test_file(file) && red_detect::bin_of(file) == bin)
-            .collect();
-        if files.is_empty() {
-            return Err(not_run(format!(
-                "RedBefore test {subject} is not a test of the landed tree {}: it has no test `{name}` in the test binary `{bin}`",
-                short(landing)
-            )));
-        }
-        let target_file = |file: &String| {
-            file == &format!("tests/{bin}.rs")
-                || file.ends_with(&format!("/tests/{bin}.rs"))
-                || file.ends_with(&format!("tests/{bin}/main.rs"))
-        };
-        if files.iter().any(target_file) {
-            target = vec!["--test", bin];
-        }
-    }
-    let run = run_tree(repo, landing, &target, &[name], |_| Ok(()))?;
-    if !run.stdout.lines().any(|line| line.starts_with("running ")) {
-        return Err(not_run(format!(
-            "the tests of the landed tree {} did not run: nothing shows the proof test {subject} passing there",
-            short(landing)
-        )));
-    }
-    Ok(matches!(status(name, &run.stdout), (true, false)))
-}
-
-/// Предметы RedBefore, найденные по коммитам работы: красные на родителе начала и
-/// зелёные на дереве приземления, от старых к новым.
-pub(crate) fn detect(repo: &Repo, range: &Range, work: &str) -> Result<Vec<String>, RedFail> {
-    let none = |why: String| (code::RED_BEFORE_NONE_FOUND, why);
-    let found = tests(repo, range)?;
-    if found.is_empty() {
-        return Err(none(format!(
-            "no test in a test file added or changed by the {} commits of the work (the trailer `Dacc-Work: {work}` and the landing commit) is left in the landed tree: there is no test to show red on the parent of the oldest of them",
-            range.len()
-        )));
-    }
-    let names: Vec<&str> = found.iter().map(|c| c.name.as_str()).collect();
-    let out = red_run(repo, range, &names)?;
-    let red: Vec<&Candidate> = found.iter().filter(|c| status(&c.name, &out).1).collect();
-    if red.is_empty() {
-        return Err(none(format!(
-            "none of the {} tests added or changed by the commits of the work fails on {}, the parent of its oldest commit: {}",
-            found.len(),
-            short(&range.base),
-            red_detect::subjects(&found)
-        )));
-    }
-    let red_subjects: Vec<String> = red.iter().map(|c| c.subject.clone()).collect();
-    green(repo, &range.landing, &red_subjects)
-}
-
-/// Названный `--red-before`: тест есть в дереве приземления, падает на родителе
-/// начала и проходит на дереве приземления.
-pub(crate) fn proves(repo: &Repo, range: &Range, subject: &str) -> Result<(), RedFail> {
-    let name = proof::named_test(&repo.root, &range.landing, subject)?;
-    let out = red_run(repo, range, &[name])?;
-    let (passed, failed) = status(name, &out);
-    if !failed {
-        let why = if passed {
-            "passes on"
-        } else {
-            "matched no test on"
-        };
-        return Err((
-            code::RED_BEFORE_GREEN,
-            format!(
-                "RedBefore test {subject} {why} {}, the parent of the oldest commit of the work, with the test files of the work laid over it: it does not prove the fix",
-                short(&range.base)
-            ),
-        ));
-    }
-    green(repo, &range.landing, &[subject.to_owned()])?;
-    Ok(())
 }

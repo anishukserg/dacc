@@ -73,6 +73,7 @@ mod review_binding;
 mod review_durable;
 mod review_snapshot;
 mod rules_emit;
+mod test_target;
 mod upgrade_steps;
 mod version;
 mod work;
