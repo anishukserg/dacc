@@ -7,7 +7,7 @@
 //! ([`crate::review_binding`], работа w-review-binds-tree), и ни одной открытой
 //! находки ни в одной проверке работы. Отказы: `review-missing`,
 //! `review-not-independent`, `review-unbound`, `review-stale`,
-//! `review-open-findings`.
+//! `review-not-durable` ([`crate::review_durable`]), `review-open-findings`.
 //!
 //! Автор работы — исполнитель события `started` в журнале. Работа без захвата
 //! (`work land`/`work done` пишут started, gate и landed разом) начинается этим

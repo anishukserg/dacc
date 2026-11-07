@@ -62,23 +62,58 @@ fn code_changed_after_the_review_makes_it_stale() {
     assert_not_landed(&repo, "w-010");
 }
 
-/// Перебазирование без иных правок не обесценивает проверку: коммит
-/// проверенного состояния получил другой хэш и подвинутый журнал, дерево кода то же.
-#[test]
-fn a_rebase_that_moves_only_the_journal_keeps_the_review() {
-    let repo = started("bind-rebase");
+/// Содержание работы закоммичено, проверка называет этот коммит и записана; основа
+/// ушла вперёд (чужое событие в журнале), и ветка перебазирована на неё.
+/// Возвращает хэш коммита содержания до перебазирования.
+fn rebased_onto_a_moved_journal(name: &str) -> (TempRepo, String) {
+    let repo = started(name);
     let base = head(&repo);
     feature(&repo);
     content(&repo);
-    add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     let reviewed = head(&repo);
+    add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
     let branch = repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]);
-    // Основа ушла вперёд: чужое событие в журнале.
     repo.git(&["checkout", "-q", "-b", "moved", &base]);
     start(&repo, "w-011", "a-opus");
     repo.git(&["checkout", "-q", branch.trim()]);
     repo.git(&["rebase", "-q", "moved"]);
-    assert_ne!(head(&repo), reviewed, "перебазирование хэш сменило");
+    assert_eq!(
+        repo.git_code(&["merge-base", "--is-ancestor", &reviewed, "HEAD"]),
+        1,
+        "перебазирование сменило хэш коммита содержания"
+    );
+    (repo, reviewed)
+}
+
+/// Перебазирование меняет хэши: коммит, названный проверкой до него, больше не
+/// в истории приземляемого коммита. Дерево то же, но приземление опиралось бы на
+/// коммит, которого чистый клон не получит, — отказ `review-not-durable`
+/// (ADR-2026-079), а не `review-stale`: расхождения деревьев нет.
+#[test]
+fn a_rebase_leaves_the_review_naming_a_commit_outside_the_history() {
+    let (repo, reviewed) = rebased_onto_a_moved_journal("bind-rebase");
+    landing_commit(&repo);
+
+    let run = land_as(&repo, "w-010", "a-anna");
+    assert_refused(&run, "review-not-durable");
+    assert!(run.output().contains(&reviewed), "{}", run.output());
+}
+
+/// Проверка, переназванная на перебазированный коммит содержания (дерево то же,
+/// сдвинут лишь журнал), снова привязана: перебазирование деревья не обесценивает,
+/// обесценивало хэш.
+#[test]
+fn a_review_renamed_to_the_rebased_commit_binds_the_same_tree() {
+    let (repo, _) = rebased_onto_a_moved_journal("bind-rebase-renamed");
+    let rebased = repo.git(&["rev-parse", "HEAD^"]).trim().to_owned();
+    add_review_naming(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED], &rebased);
+    landing_commit(&repo);
+
+    work_support::assert_ok(&land_as(&repo, "w-010", "a-anna"));
+}
+
+/// Приземляемый коммит без содержания: трейлер работы, дерево родителя.
+fn landing_commit(repo: &TempRepo) {
     repo.git(&[
         "commit",
         "--allow-empty",
@@ -88,9 +123,6 @@ fn a_rebase_that_moves_only_the_journal_keeps_the_review() {
         "-m",
         "Dacc-Work: w-010",
     ]);
-
-    let run = land_as(&repo, "w-010", "a-anna");
-    work_support::assert_ok(&run);
 }
 
 /// Порождённый проектом файл, перепорождённый после проверки, не обесценивает её

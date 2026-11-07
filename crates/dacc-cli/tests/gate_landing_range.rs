@@ -24,17 +24,9 @@ fn honest_range(name: &str) -> (TempRepo, String) {
     let start = head(&repo);
     feature(&repo);
     add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
+    // Содержание закоммичено снимком проверки: коммит приземления несёт один журнал.
     let run = repo.tool_env(
-        &[
-            "work",
-            "done",
-            "w-010",
-            "-m",
-            "[FEAT](cli): значение",
-            "--",
-            "src/lib.rs",
-            "tests/value.rs",
-        ],
+        &["work", "done", "w-010", "-m", "[FEAT](cli): значение"],
         &[("DACC_EXECUTOR", "a-anna")],
     );
     work_support::assert_ok(&run);

@@ -2,7 +2,9 @@
 //! <w-slug>` фиксирует рабочее дерево коммитом поверх HEAD и держит его ссылкой
 //! `refs/dacc/reviewed/<w-slug>`. Прежний `git stash create` оставлял висячий
 //! коммит, который сборка мусора могла удалить до приземления, и проверка,
-//! названная его хэшем, становилась review-stale не по вине кода.
+//! названная его хэшем, становилась review-stale не по вине кода. Снимок — для
+//! чтения: он вне истории ветки, и проверка, называющая его, не приземляется
+//! (`review-not-durable`, ADR-2026-079); ответ команды говорит это прямо.
 
 mod common;
 mod done_support;
@@ -207,13 +209,21 @@ fn the_text_answer_names_the_ref_the_reviewer_step_and_the_verdict() {
         format!("ref: {REVIEWED}/w-001 -> {sha} (parent {})", head(&repo))
     );
     assert!(lines[1].starts_with("next: "), "{}", run.output());
+    // Снимок — для чтения: шаг называет его висячим и приземлиться не могущим и
+    // отсылает к коммиту содержания (ADR-2026-079), а не к самому снимку.
     for part in [
         format!("git show {sha}").as_str(),
-        format!("Reviewed::Commit(CommitSha::new(\"{sha}\"))").as_str(),
-        "cargo dacc work done w-001",
+        "the snapshot is dangling and cannot be landed",
+        "commit the content and have the review! name that commit (the tree is the same)",
+        "cargo dacc work done w-001 -m",
     ] {
         assert!(lines[1].contains(part), "нет {part}: {}", run.output());
     }
+    assert!(
+        !lines[1].contains(&format!("CommitSha::new(\"{sha}\")")),
+        "шаг не предлагает назвать снимок: {}",
+        run.output()
+    );
     assert_eq!(lines[2], format!("SNAPSHOT OK {sha}"));
 }
 

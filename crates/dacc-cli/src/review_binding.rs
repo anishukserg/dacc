@@ -9,10 +9,11 @@
 //! Почему коммит, а не хэш дерева. Коммит проверяющий видит (`git show`,
 //! `git diff`), и название расхождения строится из двух деревьев: по хэшу
 //! дерева путей не назвать. Цена — коммит должен существовать в репозитории
-//! приземляющего (он не обязан быть предком приземляемого: перебазирование
-//! меняет хэши, а сравниваются деревья, поэтому оно проверку не
-//! обесценивает); коммит, которого нет (сборка мусора, мелкий клон), — отказ
-//! `review-stale`, а не молчаливый пропуск.
+//! приземляющего: которого нет (сборка мусора, мелкий клон), — отказ
+//! `review-stale`, а не молчаливый пропуск. И он обязан лежать в истории
+//! приземляемого коммита ([`crate::review_durable`], работа
+//! w-review-binding-durable): висячий коммит чистый клон не получает, и
+//! пересмотр приземления в CI и pre-push его отвергнет — `review-not-durable`.
 //!
 //! Что не считается расхождением (путь целиком под одним из них):
 //! - `<doc>/review/` — сама запись проверки появляется после коммита, который
@@ -70,6 +71,7 @@ use crate::config::Config;
 use crate::git::{self, Repo};
 use crate::layout;
 use crate::record::{field_value, flat, record_fields, string_literal};
+use crate::review_durable;
 use crate::work::short;
 
 /// Сколько расходящихся путей называть в тексте отказа.
@@ -118,6 +120,8 @@ pub(crate) enum Gap {
     Unbound(String),
     /// Коммит назван, но деревья не сходятся или сравнить нечем: `review-stale`.
     Stale(String),
+    /// Коммит назван и есть, но вне истории приземляемого: `review-not-durable`.
+    NotDurable(String),
 }
 
 /// Пути, различие в которых не обесценивает проверку.
@@ -190,6 +194,9 @@ pub(crate) fn judge(repo: &Repo, commit: &str, text: &str, ignored: &Ignored) ->
             "reads commit {named}, which is not a commit of the repository (unknown, ambiguous as an abbreviation, collected or never fetched): the landed tree cannot be compared with it"
         )));
     };
+    if !review_durable::in_history(repo, &reviewed, commit) {
+        return Err(Gap::NotDurable(review_durable::why(&named)));
+    }
     let Some(changed) = changed_paths(repo, &reviewed, commit) else {
         return Err(Gap::Stale(format!(
             "the trees of the commit it reads ({}) and of the landing commit cannot be compared",
@@ -300,13 +307,14 @@ fn named_paths(paths: &[&String]) -> String {
 
 /// Отказ, когда ни одна независимая проверка не привязана к дереву: код — по
 /// самой серьёзной причине (`review-stale`, если какая-то проверка называет
-/// коммит), текст — по причине каждой, плюс проверки, не прошедшие независимость.
+/// коммит, не сходящийся с деревом; затем `review-not-durable`), текст — по
+/// причине каждой, плюс проверки, не прошедшие независимость.
 pub(crate) fn refusal(need: &str, gaps: &[(String, Gap)], others: &[String]) -> (Code, String) {
-    let stale = gaps.iter().any(|(_, gap)| matches!(gap, Gap::Stale(_)));
+    let any = |wanted: fn(&Gap) -> bool| gaps.iter().any(|(_, gap)| wanted(gap));
     let reasons: Vec<String> = gaps
         .iter()
         .map(|(slug, gap)| match gap {
-            Gap::Unbound(why) | Gap::Stale(why) => format!("{slug}: {why}"),
+            Gap::Unbound(why) | Gap::Stale(why) | Gap::NotDurable(why) => format!("{slug}: {why}"),
         })
         .collect();
     let mut text = format!(
@@ -316,8 +324,10 @@ pub(crate) fn refusal(need: &str, gaps: &[(String, Gap)], others: &[String]) -> 
     if !others.is_empty() {
         text.push_str(&format!(" (not independent: {})", others.join(" | ")));
     }
-    let code = if stale {
+    let code = if any(|gap| matches!(gap, Gap::Stale(_))) {
         code::REVIEW_STALE
+    } else if any(|gap| matches!(gap, Gap::NotDurable(_))) {
+        code::REVIEW_NOT_DURABLE
     } else {
         code::REVIEW_UNBOUND
     };

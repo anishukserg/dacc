@@ -6,7 +6,7 @@
 //! чисты. Третье: приземление ровно той командой, которую напечатал `init`, затем `hooks install` и
 //! обычный коммит через `cargo dacc commit`. Четвёртое: вторая работа — `cargo dacc work new` в
 //! реестре на фасаде, запись собирается, приземление проходит. Пятое: работа радиуса Crate с двумя
-//! профилями `dacc::admission!`, снимком, записью `dacc::review!` и приземлением другим профилем;
+//! профилями `dacc::admission!`, коммитом содержания, записью `dacc::review!`, что называет его, и приземлением другим профилем без путей;
 //! оно доказывает, что ритуал независимости и привязки проверки читает записи формы фасада, а не
 //! только прямой формы.
 //!
@@ -102,7 +102,7 @@ fn slice(slug: &str, rfc: &str) -> String {
     )
 }
 
-/// Запись проверки формы фасада: читает снимок `sha` работы `work`, проверяющий — профиль; одна
+/// Запись проверки формы фасада: читает коммит `sha` работы `work`, проверяющий — профиль; одна
 /// находка, открытая или решённая.
 fn review(work: &str, reviewer: &str, sha: &str, date: (i64, i64, i64), resolved: bool) -> String {
     let state = if resolved {
@@ -249,10 +249,17 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
     ok(&crate_work, "cargo dacc work new w-crate");
     repo.write("src/lib.rs", "/// One.\npub fn one() -> u32 {\n    1\n}\n\n/// Two.\npub fn two() -> u32 {\n    2\n}\n\n/// Three.\npub fn three() -> u32 {\n    3\n}\n");
     let content = "src/lib.rs doc/slice/s-review.rs doc/work/w-crate.rs doc/work-new.tsv";
+    // Приземление: с путями содержания, пока оно не закоммичено; без путей, когда закоммичено
+    // и проверка называет его коммит (коммит приземления несёт один журнал, ADR-2026-079).
     let land_as = |profile: &str, paths: &str| {
+        let paths = if paths.is_empty() {
+            String::new()
+        } else {
+            format!(" -- {paths}")
+        };
         shell(
             &repo,
-            &format!("DACC_EXECUTOR={profile} cargo dacc work done w-crate -m '[FEAT](core): a crate work' -- {paths}"),
+            &format!("DACC_EXECUTOR={profile} cargo dacc work done w-crate -m '[FEAT](core): a crate work'{paths}"),
             &path,
         )
     };
@@ -264,30 +271,26 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
         "{}",
         missing.output()
     );
-    // Снимок и запись проверки в форме фасада.
-    let snapshot = shell(
+    // Содержание закоммичено: проверка называет коммит истории, а не висячий снимок.
+    let content_commit = shell(
         &repo,
-        "DACC_EXECUTOR=a-author cargo dacc review snapshot w-crate",
+        &format!("cargo dacc commit -m '[FEAT](core): the crate work content' -m 'Dacc-Work: w-crate' -- {content}"),
         &path,
     );
-    ok(&snapshot, "review snapshot");
-    let sha = snapshot
-        .verdict()
-        .strip_prefix("SNAPSHOT OK ")
-        .expect("sha снимка")
-        .to_owned();
+    ok(&content_commit, "commit of the content");
+    let sha = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
     let record =
         |resolved: bool| review("w-crate", "a-reviewer", &sha, (year, month, day), resolved);
     repo.write("doc/review/v-w-crate.rs", &record(false));
     // Проверка живёт в коммите до приземляющего: запись внутри самого приземляющего не считается.
     let review_commit = shell(
         &repo,
-        "cargo dacc commit -m '[DOCS](core): review of w-crate' -m 'Dacc-Work: w-crate' -- doc/review/v-w-crate.rs doc/work/w-crate.rs doc/slice/s-review.rs doc/work-new.tsv",
+        "cargo dacc commit -m '[DOCS](core): review of w-crate' -m 'Dacc-Work: w-crate' -- doc/review/v-w-crate.rs",
         &path,
     );
     ok(&review_commit, "commit of the review");
     // Проверяющий не приземляет сам: тот же профиль — не независимость.
-    let same = land_as("a-reviewer", "src/lib.rs");
+    let same = land_as("a-reviewer", "");
     assert_eq!(same.code, 1, "{}", same.output());
     assert!(
         same.verdict().ends_with("[review-not-independent]"),
@@ -295,7 +298,7 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
         same.output()
     );
     // Открытая находка в записи формы фасада читается: приземление отказывает, пока она открыта.
-    let open = land_as("a-author", "src/lib.rs");
+    let open = land_as("a-author", "");
     assert_eq!(open.code, 1, "{}", open.output());
     assert!(
         open.verdict().ends_with("[review-open-findings]"),
@@ -309,8 +312,8 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
         &path,
     );
     ok(&resolved, "commit of the resolved finding");
-    // Другой профиль приземляет: проверка привязана к снимку и читается из записи формы фасада.
-    let reviewed = land_as("a-author", "src/lib.rs");
+    // Другой профиль приземляет: проверка привязана к коммиту содержания и читается из записи формы фасада.
+    let reviewed = land_as("a-author", "");
     ok(&reviewed, "work done w-crate after the review");
     assert!(
         reviewed.verdict().starts_with("COMMIT OK "),

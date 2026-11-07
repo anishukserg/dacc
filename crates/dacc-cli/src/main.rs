@@ -69,6 +69,7 @@ mod red_detect;
 mod regen;
 mod render;
 mod review_binding;
+mod review_durable;
 mod review_snapshot;
 mod rules_emit;
 mod upgrade_steps;

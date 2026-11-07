@@ -68,11 +68,17 @@ this file is fresh. Do not edit it by hand — the generator is the source.
   the log path; do not run cargo through tail and grep, and run tests
   through `nextest` where the project uses it. Cargo decides the exit
   code: 0 on success, 1 on failure, 2 on refusal.
-- A review reads a pinned tree, not a dangling commit: `cargo dacc review
-  snapshot <w-slug>` commits the working tree on top of HEAD without
-  touching the index and holds it under `refs/dacc/reviewed/<w-slug>`;
-  the `review!` of the reviewer names the printed sha as its `reviewed`
-  commit. Landing or dropping the work removes the ref.
+- A landable review names a commit of the history: commit the content,
+  have the `review!` name that commit as its `reviewed` commit (the tree
+  is the same), commit the record, then `cargo dacc work done <w-slug>
+  -m <text>` without paths lands a commit that carries only the journal.
+  A review naming a commit outside the history of the landing commit is
+  refused with `review-not-durable`.
+- `cargo dacc review snapshot <w-slug>` only pins the uncommitted working
+  tree for the reviewer to read, under `refs/dacc/reviewed/<w-slug>`: the
+  snapshot is dangling and cannot be landed — commit the content and have
+  the review name that commit (the tree is the same). Landing or dropping
+  the work removes the ref.
 - A slice closes on its outcome: `cargo dacc slice close <s-slug>`.
 
 ## Product settings

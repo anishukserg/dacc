@@ -86,7 +86,7 @@ fn slice(slug: &str, rfc: &str) -> String {
     )
 }
 
-/// Запись проверки формы фасада: читает снимок `sha` работы `work`, проверяющий — профиль, находок
+/// Запись проверки формы фасада: читает коммит `sha` работы `work`, проверяющий — профиль, находок
 /// нет открытых.
 fn review(work: &str, reviewer: &str, sha: &str, date: (i64, i64, i64)) -> String {
     format!(
@@ -223,15 +223,16 @@ fn a_toil_work_above_local_is_judged_until_it_is_landed() {
         "src/lib.rs",
         "/// One.\npub fn one() -> u32 {\n    1\n}\n\n/// Two.\npub fn two() -> u32 {\n    2\n}\n",
     );
-    let land_wide = |executor: &str| {
+    // С путями, пока содержание не закоммичено; без путей, когда проверка называет его коммит.
+    let land_wide = |executor: &str, paths: &str| {
         shell(
             &repo,
-            &format!("DACC_EXECUTOR={executor} cargo dacc work done w-wide -m '[CHORE](core): a wide routine edit' -- src/lib.rs"),
+            &format!("DACC_EXECUTOR={executor} cargo dacc work done w-wide -m '[CHORE](core): a wide routine edit'{paths}"),
             &path,
         )
     };
     let journal = read(&repo, "doc/journal.toml");
-    let unreviewed = land_wide("a-author");
+    let unreviewed = land_wide("a-author", " -- src/lib.rs");
     assert_eq!(unreviewed.code, 1, "{}", unreviewed.output());
     assert!(
         unreviewed.verdict().ends_with("[review-missing]"),
@@ -241,36 +242,36 @@ fn a_toil_work_above_local_is_judged_until_it_is_landed() {
 
     // С независимой проверкой в дереве родителя — запись и проверка попали туда в обход калитки
     // коммита — отказывает уже реестр, и отказ называет работу.
-    let snapshot = shell(
-        &repo,
-        "DACC_EXECUTOR=a-author cargo dacc review snapshot w-wide",
-        &path,
-    );
-    ok(&snapshot, "review snapshot");
-    let sha = snapshot
-        .verdict()
-        .strip_prefix("SNAPSHOT OK ")
-        .expect("sha снимка")
-        .to_owned();
-    repo.write(
-        "doc/review/v-w-wide.rs",
-        &review("w-wide", "a-reviewer", &sha, (year, month, day)),
-    );
+    // Содержание закоммичено в обход калитки коммита: проверка называет коммит истории, а не
+    // висячий снимок (ADR-2026-079).
     repo.git(&[
         "add",
+        "src/lib.rs",
         "doc/work/w-wide.rs",
         "doc/work-new.tsv",
-        "doc/review",
     ]);
     repo.git(&[
         "commit",
         "-q",
         "--no-verify",
         "-m",
-        "the record and the review of a wide routine edit, without the commit gate",
+        "the content and the record of a wide routine edit, without the commit gate",
+    ]);
+    let sha = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.write(
+        "doc/review/v-w-wide.rs",
+        &review("w-wide", "a-reviewer", &sha, (year, month, day)),
+    );
+    repo.git(&["add", "doc/review"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        "the review of a wide routine edit, without the commit gate",
     ]);
     let committed = repo.git(&["rev-parse", "HEAD"]);
-    let refused = land_wide("a-author");
+    let refused = land_wide("a-author", "");
     assert_eq!(refused.code, 1, "{}", refused.output());
     assert!(
         refused.verdict().starts_with("WORK REFUSED")

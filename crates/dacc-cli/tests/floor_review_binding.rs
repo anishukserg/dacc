@@ -72,7 +72,9 @@ fn a_raised_floor_does_not_make_the_review_stale() {
     with_attack(&repo);
     add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
 
-    let run = done_as(&repo, "a-anna", &[], &["src/lib.rs", "tests/value.rs"]);
+    // Содержание закоммичено снимком проверки: коммит приземления — без путей,
+    // и подъём пола (`dacc.toml`) — единственное, что он несёт кроме журнала.
+    let run = done_as(&repo, "a-anna", &[], &[]);
     work_support::assert_ok(&run);
     assert!(
         run.stdout.contains("regenerated: dacc.toml"),

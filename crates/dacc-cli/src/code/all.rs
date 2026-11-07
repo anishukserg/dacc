@@ -282,6 +282,10 @@ pub const ALL: &[(&str, &str)] = &[
         "work land: the landed tree differs from the tree of the commit the review read",
     ),
     (
+        REVIEW_NOT_DURABLE,
+        "work land, work done, gate journal recheck: the commit the review read is not in the history of the landing commit (a review snapshot is not)",
+    ),
+    (
         LOOSEN_SIGN_DONE,
         "work done: the setting requires a signed loosening commit, which does not exist before the commit",
     ),

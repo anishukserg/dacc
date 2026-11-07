@@ -111,6 +111,7 @@ pub const REVIEW_NOT_INDEPENDENT: Code = "review-not-independent";
 pub const REVIEW_OPEN_FINDINGS: Code = "review-open-findings";
 pub const REVIEW_UNBOUND: Code = "review-unbound";
 pub const REVIEW_STALE: Code = "review-stale";
+pub const REVIEW_NOT_DURABLE: Code = "review-not-durable";
 pub const LOOSEN_SIGN_DONE: Code = "loosen-signature-not-for-done";
 pub const NOTHING_TO_TAKE: Code = "nothing-to-take";
 pub const VOID_POSITION: Code = "void-position-invalid";

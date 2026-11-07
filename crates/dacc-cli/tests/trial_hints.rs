@@ -1,6 +1,6 @@
-//! Советы отказов, найденные пробным переводом nerpa (работа w-trial-refusals): отказ
-//! `no-paths-listed` у `work done` называет `work done`, а не `commit`, и путь для работы, чьи
-//! коммиты уже сделаны. У `commit` совет прежний.
+//! Советы отказов, найденные пробным переводом (работа w-trial-refusals): отказ `no-paths-listed`
+//! называет `commit`. У `work done` этого отказа больше нет: без путей на чистом дереве он
+//! приземляет коммит одного журнала (работа w-review-binding-durable, ADR-2026-079).
 
 mod common;
 mod work_support;
@@ -14,23 +14,6 @@ fn fix_of(run: &Run) -> String {
         .find_map(|line| line.strip_prefix("fix: "))
         .unwrap_or_default()
         .to_owned()
-}
-
-/// `work done` без путей и без изменённых файлов: совет называет свою команду и посадку по уже
-/// сделанным коммитам.
-#[test]
-fn work_done_without_paths_advises_work_done_and_land_by_commit() {
-    let repo = planned_repo("trial-hint-done-no-paths");
-    let run = repo.tool(&["work", "done", "w-001", "-m", "[CHORE](cli): правка"]);
-    assert_eq!(run.code, 2, "{}", run.output());
-    assert_eq!(
-        run.verdict(),
-        "WORK REFUSED: work done w-001: no paths listed and no modified tracked files to commit by default [no-paths-listed]"
-    );
-    assert_eq!(
-        fix_of(&run),
-        "list the paths after --: cargo dacc work done w-001 -m \"<subject>\" -- <paths>; a work whose commits are already made lands with cargo dacc work land w-001 --commit <sha>"
-    );
 }
 
 /// `commit` без путей: совет прежний, про `commit`.

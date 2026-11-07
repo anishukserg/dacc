@@ -33,6 +33,15 @@ fn finish(repo: &TempRepo, work: &str, executor: &str) -> common::Run {
     )
 }
 
+/// `work done` без путей: содержание уже закоммичено снимком проверки
+/// (`add_review`), и коммит приземления несёт один журнал (ADR-2026-079).
+fn finish_committed(repo: &TempRepo, work: &str, executor: &str) -> common::Run {
+    repo.tool_env(
+        &["work", "done", work, "-m", "[FEAT](cli): значение"],
+        &[("DACC_EXECUTOR", executor)],
+    )
+}
+
 /// Без проверки работа радиуса Crate не приземляется через `work done`; коммита
 /// нет, журнал нетронут, индекс чист.
 #[test]
@@ -53,7 +62,7 @@ fn done_takes_the_landing_executor_as_the_author_of_an_unstarted_work() {
     feature(&repo);
     add_review(&repo, "v-001", "w-010", "a-opus2", &[RESOLVED]);
     let before = head(&repo);
-    let run = finish(&repo, "w-010", "a-opus");
+    let run = finish_committed(&repo, "w-010", "a-opus");
     assert_refused(&run, "review-not-independent");
     let out = run.output();
     assert!(out.contains("reviewer vs author"), "{out}");
@@ -99,7 +108,7 @@ fn done_lands_with_an_independent_review_and_names_the_author_in_started() {
     let repo = repo("indep-done-lands");
     feature(&repo);
     add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
-    let run = finish(&repo, "w-010", "a-anna");
+    let run = finish_committed(&repo, "w-010", "a-anna");
     work_support::assert_ok(&run);
     let journal = journal_at_head(&repo);
     let started = journal
@@ -126,7 +135,7 @@ fn done_reads_the_author_from_the_started_event_of_work_next() {
     repo.commit_work("[PLAN](cli): радиус первой работы", "w-001");
     feature(&repo);
     add_review(&repo, "v-001", "w-001", "a-opus2", &[RESOLVED]);
-    let run = finish(&repo, "w-001", "a-anna");
+    let run = finish_committed(&repo, "w-001", "a-anna");
     assert_refused(&run, "review-not-independent");
     let out = run.output();
     assert!(out.contains("reviewer vs author"), "{out}");

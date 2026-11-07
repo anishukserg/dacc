@@ -332,11 +332,17 @@ pub(crate) fn directives(config: &crate::config::Config) -> String {
          \x20 the log path; do not run cargo through tail and grep, and run tests\n\
          \x20 through `nextest` where the project uses it. Cargo decides the exit\n\
          \x20 code: 0 on success, 1 on failure, 2 on refusal.\n\
-         - A review reads a pinned tree, not a dangling commit: `cargo dacc review\n\
-         \x20 snapshot <w-slug>` commits the working tree on top of HEAD without\n\
-         \x20 touching the index and holds it under `refs/dacc/reviewed/<w-slug>`;\n\
-         \x20 the `review!` of the reviewer names the printed sha as its `reviewed`\n\
-         \x20 commit. Landing or dropping the work removes the ref.\n\
+         - A landable review names a commit of the history: commit the content,\n\
+         \x20 have the `review!` name that commit as its `reviewed` commit (the tree\n\
+         \x20 is the same), commit the record, then `cargo dacc work done <w-slug>\n\
+         \x20 -m <text>` without paths lands a commit that carries only the journal.\n\
+         \x20 A review naming a commit outside the history of the landing commit is\n\
+         \x20 refused with `review-not-durable`.\n\
+         - `cargo dacc review snapshot <w-slug>` only pins the uncommitted working\n\
+         \x20 tree for the reviewer to read, under `refs/dacc/reviewed/<w-slug>`: the\n\
+         \x20 snapshot is dangling and cannot be landed — commit the content and have\n\
+         \x20 the review name that commit (the tree is the same). Landing or dropping\n\
+         \x20 the work removes the ref.\n\
          - A slice closes on its outcome: `cargo dacc slice close <s-slug>`.\n\n\
          ## Product settings\n\n",
     );

@@ -56,14 +56,14 @@ cargo dacc upgrade
 ```
 
 Run it in the tree before the pin moves. Without words it takes the pin of the
-tree as the start and the tool as the end: `upgrade 0.6.0 -> 1.1.0: 27
+tree as the start and the tool as the end: `upgrade 0.6.0 -> 1.1.0: 28
 required, 42 other`. The required steps come first with their `how`, cut to a
 line; `cargo dacc show <id>` is the whole record (shipped ones too), `--full`
 lifts the ceiling of 8 KB. After the pin has moved the same command says
 `no upgrade steps`; ask for the range, `cargo dacc upgrade 0.6.0 1.1.0`.
 `--registry` reads the project's own `doc/upgrade/` instead.
 
-The 27 are 19 of 1.0.0 and 8 of 1.1.0. What each did to nerpa, so that a
+The 28 are 19 of 1.0.0 and 9 of 1.1.0. What each did to the pilot, so that a
 project can tell which of them is its own:
 
 * edits in the registry: `nonempty-enforcement` (66 invariants),
@@ -529,14 +529,16 @@ lost to the disk.
 
 ## 10. A project that comes from 1.0.0
 
-`cargo dacc upgrade` in the tree prints `upgrade 1.0.0 -> 1.1.0: 8 required, 37
-other` (not rehearsed; read from the tool). The eight: `gate-nextest` (install
+`cargo dacc upgrade` in the tree prints `upgrade 1.0.0 -> 1.1.0: 9 required, 37
+other` (not rehearsed; read from the tool). The nine: `gate-nextest` (install
 `cargo-nextest` unless the project sets `gate_command`), `history-evidence`
 (nothing unless `journal import` is used), `limitation-status` (mark the
 limitations that landed work has fixed `Resolved`; `Resolved(w)` is not yet
 checked against the journal), `msrv-1-99-1` (toolchain and
 `rust-version` 1.99.1), `record-form` (a `_` arm in every `match` on a record enum
-in code), `rules-api` and `walk-all-targets` (only a project with rules: run
+in code), `review-durable` (a review names a commit of the history: commit the
+content, then `work done` without paths; a review snapshot cannot be landed),
+`rules-api` and `walk-all-targets` (only a project with rules: run
 `cargo dacc gate` or `cargo dacc rules` after the update, because benches,
 examples and `build.rs` are now seen), `snapshot-dep-kinds` (only a project that
 keeps `doc/workspace.tsv`: `cargo dacc emit workspace` and commit it, until then

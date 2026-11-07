@@ -2,12 +2,15 @@
 //! snapshot <w-slug>` фиксирует рабочее дерево коммитом поверх HEAD и держит
 //! его ссылкой `refs/dacc/reviewed/<работа>` в общем каталоге git.
 //!
-//! Зачем. Автор отдаёт проверяющему дерево, которое ещё не закоммичено;
-//! проверка называет коммит (`reviewed: Reviewed::Commit(CommitSha::new("…"))`),
-//! а приземление сверяет деревья ([`crate::review_binding`]). Висячий коммит
-//! `git stash create` не держит ничто, и сборка мусора может удалить его до
-//! приземления: проверка станет `review-stale` не по вине кода. Ссылка делает
-//! коммит достижимым.
+//! Зачем. Автор отдаёт проверяющему дерево, которое ещё не закоммичено.
+//! Висячий коммит `git stash create` не держит ничто, и сборка мусора может
+//! удалить его, пока проверяющий читает; ссылка делает коммит достижимым.
+//!
+//! Чем снимок не является. Это удобство для ЧТЕНИЯ, а не для приземления
+//! (ADR-2026-079, работа w-review-binding-durable): снимок не предок ветки, и
+//! проверка, называющая его, приземлиться не может — `review-not-durable`
+//! ([`crate::review_durable`]). Приземляемая проверка называет коммит истории:
+//! содержание закоммичено, проверка называет этот коммит (дерево то же).
 //!
 //! Как. Дерево собирается во временном индексе каталога git рабочей копии
 //! (`GIT_INDEX_FILE`): `read-tree HEAD`, затем `add -A` — правки и удаления
@@ -125,7 +128,7 @@ fn snapshot(id: &str, format: Format) -> Result<u8, Refusal> {
         .map_err(|problem| not_written(&problem))?;
 
     let next = format!(
-        "the reviewer reads it (git show {sha}) and commits a review! with reviewed: Reviewed::Commit(CommitSha::new(\"{sha}\")); then cargo dacc work done {id}"
+        "the reviewer reads it (git show {sha}); the snapshot is dangling and cannot be landed: commit the content and have the review! name that commit (the tree is the same) in reviewed: Reviewed::Commit(CommitSha::new(\"<sha of that commit>\")); then cargo dacc work done {id} -m \"<subject>\""
     );
     crate::outcome::data(
         "snapshot",

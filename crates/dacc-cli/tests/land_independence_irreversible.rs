@@ -80,7 +80,16 @@ fn one_human_under_two_profiles_is_one_signature() {
 fn two_different_humans_land_the_work() {
     let repo = started("indep-irreversible-lands");
     fix(&repo);
-    add_review(&repo, "v-001", "w-040", "a-boris", &[RESOLVED]);
+    // Красный тест обязан быть в приземляемом коммите, а проверка — называть коммит
+    // истории: содержание откатано до записи проверки и возвращено приземляемым коммитом.
+    add_review_then_reapply(
+        &repo,
+        "v-001",
+        "w-040",
+        "a-boris",
+        &[RESOLVED],
+        &["src/lib.rs", "tests/probe.rs"],
+    );
     content(&repo);
 
     let run = land_as(&repo, "w-040", "a-anna");

@@ -206,11 +206,20 @@ impl TempRepo {
     }
 
     /// Коммит всего рабочего дерева с трейлером работы; сообщение проходит
-    /// хук commit-msg репозитория.
+    /// хук commit-msg репозитория. Без правок коммит пуст: приземляемый коммит
+    /// после записи проверки может не нести содержания (ADR-2026-079).
     pub fn commit_work(&self, subject: &str, work: &str) {
         let trailer = format!("Dacc-Work: {work}");
         self.git(&["add", "-A"]);
-        self.git(&["commit", "-q", "-m", subject, "-m", &trailer]);
+        self.git(&[
+            "commit",
+            "--allow-empty",
+            "-q",
+            "-m",
+            subject,
+            "-m",
+            &trailer,
+        ]);
     }
 
     /// Инструмент в корне репозитория.

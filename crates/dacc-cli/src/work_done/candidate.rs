@@ -24,7 +24,9 @@ pub(super) fn candidate_tree(repo: &git::Repo, paths: &[OsString]) -> Option<Str
             .status()
             .is_ok_and(|status| status.success())
     };
-    let built = run(&["read-tree", "HEAD"], &[]) && run(&["add", "-A", "--"], paths);
+    // Без путей `git add -A --` добавил бы всё дерево: пустой набор — это HEAD.
+    let built =
+        run(&["read-tree", "HEAD"], &[]) && (paths.is_empty() || run(&["add", "-A", "--"], paths));
     let tree = built
         .then(|| {
             git::command(&repo.root)
@@ -42,7 +44,8 @@ pub(super) fn candidate_tree(repo: &git::Repo, paths: &[OsString]) -> Option<Str
 }
 
 /// Висячий коммит дерева будущего коммита поверх HEAD с сообщением из файла.
-/// Тот же дерево, что и у HEAD, — отказ: коммитить нечего.
+/// То же дерево, что и у HEAD, — отказ: коммитить нечего; кроме пустого набора
+/// путей (`work done` без путей): коммит приземления несёт один журнал.
 pub(super) fn candidate_commit(
     repo: &git::Repo,
     paths: &[OsString],
@@ -55,7 +58,9 @@ pub(super) fn candidate_commit(
             "git add failed on the listed paths: the tree of the future commit is not built",
         )
     })?;
-    if git::read(root, &["rev-parse", "HEAD^{tree}"]).as_deref() == Some(tree.as_str()) {
+    if !paths.is_empty()
+        && git::read(root, &["rev-parse", "HEAD^{tree}"]).as_deref() == Some(tree.as_str())
+    {
         return Err(refused(
             code::NOTHING_TO_COMMIT,
             "nothing to commit in the listed paths",
