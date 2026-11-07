@@ -948,7 +948,9 @@ around the block is yours.
   every other check of the landing stays and a new landing is never forgiven;
   the key counts only when the commit that introduced it is landed by a profile
   holding the loosen right; introducing it or moving it forward is a loosening
-  (Dacc-Loosen trailer), moving it back or dropping it is free; it is meant for
+  (a Dacc-Loosen trailer, not a signature), moving it back or dropping it is
+  free; the executor of a landing is declared in the journal, not attested, and
+  only loosen_requires_signature with signed commits attests it; it is meant for
   a project whose journal holds landings made by review snapshots (see
   u-1-1-0-review-durable)`: only if the recheck of your journal (pre-push, CI,
   gate --journal-only) names review-stale or review-not-durable for landings
