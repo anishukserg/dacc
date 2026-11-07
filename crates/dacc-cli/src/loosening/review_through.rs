@@ -23,15 +23,15 @@ pub(super) fn knobs(dir: &Path, old: &Config, new: &Config) -> Vec<String> {
 }
 
 /// Ручка, которую коммит `commit` вносит в границу против первого родителя; пусто —
-/// граница не ослаблена. Настройка, которую не разобрать с любой стороны, — ручка:
-/// ключ мог войти вместе с ней.
+/// граница не ослаблена. Настройка, которую нынешний разбор не принимает, ключа не
+/// задаёт, как у выдач прав (`grant_knobs`): новая сторона, которую не разобрать, ручки
+/// не даёт (ключ из неё не в силе, а следующий читаемый коммит судится против неё), а
+/// старая читается как «ключа нет», и ручка есть, только если новая сторона несёт ключ.
+/// Коммит, сломавший разбор и внесший ключ, исправляет следующий, и тот судится.
 pub(crate) fn commit_knobs(dir: &Path, commit: &str) -> Vec<String> {
-    let parent = format!("{commit}^");
-    match (
-        Config::read_tree(dir, &parent),
-        Config::read_tree(dir, commit),
-    ) {
-        (Ok(old), Ok(new)) => knobs(dir, &old, &new),
-        _ => vec![format!("{KEY} moved (the settings are not read)")],
-    }
+    let Ok(new) = Config::read_tree(dir, commit) else {
+        return Vec::new();
+    };
+    let old = Config::read_tree(dir, &format!("{commit}^")).unwrap_or_default();
+    knobs(dir, &old, &new)
 }

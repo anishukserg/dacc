@@ -10,98 +10,14 @@ mod common;
 mod done_support;
 mod independence_support;
 mod recheck_support;
+mod through_support;
 mod work_support;
 
 use common::{Run, TempRepo};
 use done_support::*;
 use independence_support::*;
 use recheck_support::*;
-
-/// Две Crate-работы с приземлениями по снимкам и работа w-002 без радиуса,
-/// которой приземляется сама граница.
-fn repo(name: &str) -> TempRepo {
-    recheck_repo(
-        name,
-        &[
-            ("w-010", Some("Crate")),
-            ("w-011", Some("Crate")),
-            ("w-012", Some("Crate")),
-            ("w-020", None),
-        ],
-    )
-}
-
-/// Приземление Crate-работы `work`, записанное в журнал мимо хуков (как его
-/// видит пересмотр на чистом клоне): ревью называет висячий снимок, а событие
-/// landed вносит отдельный коммит журнала. Возвращает этот коммит.
-fn stale_landing(repo: &TempRepo, work: &str, executor: &str, states: &[&str]) -> String {
-    start(repo, work, "a-opus");
-    repo.write(&format!("notes-{work}.txt"), "содержание\n");
-    let dangling = dangling_snapshot(repo);
-    let slug = format!("v-{work}");
-    add_review_naming(repo, &slug, work, "a-sonnet", states, &dangling);
-    repo.commit_work("[FEAT](cli): значение", work);
-    let (commit, tree) = (head(repo), tree_of(repo, "HEAD"));
-    forge(repo, &events(work, executor, &commit, &tree, None));
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "--no-verify",
-        "-m",
-        "[PLAN](cli): журнал",
-        "-m",
-        "Dacc-Work: w-001",
-    ]);
-    head(repo)
-}
-
-fn through_text(boundary: &str) -> String {
-    format!("doctest_floor = \"0\"\nreview_binding_through = \"{boundary}\"\n")
-}
-
-/// Коммит работы `work` с текстом `dacc.toml`; трейлер причины ослабления назван.
-fn commit_toml(repo: &TempRepo, text: &str, work: &str) -> String {
-    repo.write("dacc.toml", text);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): граница",
-        "-m",
-        &format!("Dacc-Work: {work}\nDacc-Loosen: граница принята владельцем"),
-    ]);
-    head(repo)
-}
-
-/// Коммит работы w-002, который вводит или переносит границу.
-fn declare(repo: &TempRepo, boundary: &str) -> String {
-    commit_toml(repo, &through_text(boundary), "w-002")
-}
-
-/// Приземление `work` командой `work done` без путей под профилем `executor`.
-fn land_work(repo: &TempRepo, work: &str, executor: &str) -> Run {
-    repo.tool_env(
-        &["work", "done", work, "-m", "[CHORE](cli): граница"],
-        &[("DACC_EXECUTOR", executor)],
-    )
-}
-
-/// Приземление w-002.
-fn land_boundary(repo: &TempRepo, executor: &str) -> Run {
-    land_work(repo, "w-002", executor)
-}
-
-fn range_gate(repo: &TempRepo, base: &str) -> Run {
-    repo.tool(&["gate", "--journal-only", "--base", base, "--at", "HEAD"])
-}
-
-/// Граница введена и приземлена держателем loosen: профиль a-loosener.
-fn boundary_in_force(repo: &TempRepo, boundary: &str) {
-    declare(repo, boundary);
-    work_support::assert_ok(&land_boundary(repo, "a-loosener"));
-}
+use through_support::*;
 
 /// Одно: приземление до границы с висячим ревью проходит пересмотр, когда
 /// граница приземлена держателем loosen. Контроль: без приземлённой границы тот
@@ -394,35 +310,7 @@ fn an_indented_key_is_judged_like_any_other() {
 /// коммит: хук слияний не судит, и граница, не приземлённая никем, не в силе.
 #[test]
 fn a_merge_that_introduces_the_key_is_judged() {
-    let repo = repo("through-merge-evil");
-    let base = head(&repo);
-    let journal = stale_landing(&repo, "w-010", "a-anna", &[RESOLVED]);
-    let main = repo
-        .git(&["rev-parse", "--abbrev-ref", "HEAD"])
-        .trim()
-        .to_owned();
-    let comment = |side: &str| format!("doctest_floor = \"0\"\n# {side}\n");
-    repo.git(&["checkout", "-q", "-b", "side"]);
-    repo.write("dacc.toml", &comment("сторона"));
-    repo.commit_work("[CHORE](cli): сторона", "w-001");
-    repo.git(&["checkout", "-q", &main]);
-    repo.write("dacc.toml", &comment("основная"));
-    repo.commit_work("[CHORE](cli): основная", "w-001");
-    assert_ne!(
-        repo.git_code(&["merge", "--no-commit", "--no-ff", "side"]),
-        0
-    );
-    repo.write("dacc.toml", &through_text(&journal));
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "--no-verify",
-        "-m",
-        "[CHORE](cli): слияние",
-        "-m",
-        "Dacc-Work: w-001",
-    ]);
+    let (repo, base) = evil_merge("through-merge-evil");
     let run = range_gate(&repo, &base);
     assert_rechecked(&run, "review-not-durable");
     assert!(

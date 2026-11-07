@@ -1,4 +1,24 @@
 //! Запуск git.
+//!
+//! DACC читает git как данные: историю, деревья, сообщения и состояние файлов разбирает
+//! код, и форма вывода обязана быть той, которую он ждёт. Настройка пользователя, которая
+//! форму меняет, закреплена в [`command`] ключом `-c` перед подкомандой; остальное
+//! остаётся пользовательским (`commit.gpgSign`, хуки, идентичность). Закреплено то, что
+//! измерено на git 2.55:
+//!
+//! - `log.follow=false`: с `true` команда `git log -- <один путь>` ведёт себя как
+//!   `--follow` и не выводит слияния, поэтому слияние, внёсшее ключ в `dacc.toml`, пропадало
+//!   из истории файла;
+//! - `log.showSignature=false`: с `true` вывод `git log --format=…` начинается строками
+//!   проверки подписи подписанного коммита, и тема или трейлер коммита читались бы со
+//!   строки gpg;
+//! - `status.showUntrackedFiles=normal`: с `no` `git status --porcelain -- <путь>` не
+//!   называет новый файл, и запись, ещё не добавленная в индекс, не казалась изменённой.
+//!
+//! Проверенное и не закреплённое: `i18n.logOutputEncoding` и `log.showRoot` вывод вызовов
+//! инструмента не меняют (измерено); `core.quotePath` меняет только не-ASCII имена в
+//! выводе без `-z`, а инструмент читает там имена реестра — ASCII. Цвет отключён флагом
+//! `--no-color` там, где читается diff.
 
 use crate::code::{self, Code};
 use crate::config::Config;
@@ -6,10 +26,20 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// Команда git в каталоге `dir`.
+/// Ключи настройки, закреплённые за каждой командой git (см. документацию модуля).
+const PINNED: [&str; 6] = [
+    "-c",
+    "log.follow=false",
+    "-c",
+    "log.showSignature=false",
+    "-c",
+    "status.showUntrackedFiles=normal",
+];
+
+/// Команда git в каталоге `dir`: настройка, меняющая форму читаемого вывода, закреплена.
 pub fn command(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
-    cmd.current_dir(dir);
+    cmd.current_dir(dir).args(PINNED);
     cmd
 }
 
@@ -104,5 +134,114 @@ impl Repo {
             common_dir,
             config,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Каталог под репозиторий теста.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("dacc-git-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("каталог");
+        plain(&dir, &["init", "-q"]);
+        for (key, value) in [("user.name", "t"), ("user.email", "t@t")] {
+            plain(&dir, &["config", key, value]);
+        }
+        dir
+    }
+
+    /// git теста без инструмента: настройка репозитория задаётся прямо.
+    fn plain(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .expect("git");
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    }
+
+    /// `log.follow = true` превращает `git log -- <путь>` в `--follow`, и слияния
+    /// пропадают: инструмент читает историю файла как данные, и настройка пользователя
+    /// эту форму не меняет.
+    #[test]
+    fn log_follow_does_not_hide_the_merges_of_a_file() {
+        let dir = scratch("follow");
+        let write = |text: &str| fs::write(dir.join("f.txt"), text).expect("файл");
+        write("a\n");
+        plain(&dir, &["add", "-A"]);
+        plain(&dir, &["commit", "-q", "-m", "base"]);
+        plain(&dir, &["checkout", "-q", "-b", "side"]);
+        write("a\n# side\n");
+        plain(&dir, &["commit", "-qam", "side"]);
+        plain(&dir, &["checkout", "-q", "-"]);
+        write("a\n# main\n");
+        plain(&dir, &["commit", "-qam", "main"]);
+        let merged = Command::new("git")
+            .current_dir(&dir)
+            .args(["merge", "-q", "--no-commit", "side"])
+            .output()
+            .expect("git");
+        assert!(!merged.status.success(), "слияние без конфликта");
+        write("a\nresolved\n");
+        plain(&dir, &["add", "-A"]);
+        plain(&dir, &["commit", "-qm", "merge"]);
+        plain(&dir, &["config", "log.follow", "true"]);
+        let listed = read(
+            &dir,
+            &["log", "--format=%H", "--full-history", "--", "f.txt"],
+        );
+        assert_eq!(listed.expect("log").lines().count(), 4);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `log.showSignature = true` добавляет в вывод `--format` строки проверки подписи.
+    #[test]
+    fn show_signature_adds_no_lines_to_a_formatted_log() {
+        let dir = scratch("signature");
+        plain(&dir, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        let raw = plain(&dir, &["cat-file", "commit", "HEAD"]);
+        let (header, message) = raw.split_once("\n\n").expect("сообщение");
+        let signed = format!("{header}\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n fake\n -----END PGP SIGNATURE-----\n\n{message}\n");
+        fs::write(dir.join("signed.txt"), signed).expect("файл");
+        let sha = plain(&dir, &["hash-object", "-t", "commit", "-w", "signed.txt"]);
+        plain(&dir, &["reset", "-q", "--hard", &sha]);
+        let stub = dir.join("stub-gpg");
+        fs::write(&stub, "#!/bin/sh\necho 'gpg: stub-report' >&2\nexit 1\n").expect("заглушка");
+        fs::set_permissions(&stub, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .expect("права");
+        plain(
+            &dir,
+            &["config", "gpg.program", stub.to_str().expect("путь")],
+        );
+        plain(&dir, &["config", "log.showSignature", "true"]);
+        assert!(
+            plain(&dir, &["log", "-1", "--format=%H"]).starts_with("gpg:"),
+            "контроль"
+        );
+        let line = read(&dir, &["log", "-1", "--format=%H"]).expect("log");
+        assert_eq!(line, sha, "{line}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `status.showUntrackedFiles = no` прячет новый файл из `status --porcelain`:
+    /// инструмент спрашивает о грязном пути, и ответ не зависит от настройки.
+    #[test]
+    fn untracked_files_are_listed_whatever_the_status_setting() {
+        let dir = scratch("status");
+        plain(&dir, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        plain(&dir, &["config", "status.showUntrackedFiles", "no"]);
+        fs::write(dir.join("new.txt"), "x\n").expect("файл");
+        assert_eq!(plain(&dir, &["status", "--porcelain", "--", "new.txt"]), "");
+        let status = read(&dir, &["status", "--porcelain", "--", "new.txt"]);
+        assert_eq!(status.as_deref(), Some("?? new.txt"));
+        let _ = fs::remove_dir_all(&dir);
     }
 }
