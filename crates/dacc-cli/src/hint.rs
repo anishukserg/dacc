@@ -23,6 +23,10 @@ const EXECUTOR: &str = "git config dacc.executor <profile>  # a profile that hol
 const PROOF_FORM: &str = "--red-before <bin>::<fn>";
 const RECHECKED_FIX: &str = "remove the hand-written landed event from the journal and land the work with cargo dacc work land or work done under a profile that satisfies the refusal";
 
+/// Дополнение совета пересмотра для отказа привязки ревью: приземление, сделанное до
+/// решения 80, закрывает граница истории, а не переписанное событие журнала.
+const HISTORY_BOUNDARY: &str = "; a landing made before decision 80 on a review snapshot is not hand-written: it is closed by review_binding_through in dacc.toml, a boundary a profile holding loosen lands (u-1-1-0-review-binding-through)";
+
 const HISTORY_FIX: &str = "restore from history only a work landed before the journal began, with cargo dacc journal import --work <basis> --land <w-slug>[=<commit>] in a commit of its own; remove the hand-written landed event, and land a work done later with cargo dacc work land or work done";
 
 /// Конец совета об устаревшем порождённом файле: `emit` исправляет файл в
@@ -204,7 +208,12 @@ pub(crate) fn fix(code: &str, reason: &str) -> Option<String> {
     // Отказ нашла калитка в журнале, дописанном мимо команды: профиль и проверку
     // исправляет не флаг команды, а приземление, записанное самой командой.
     if reason.contains(crate::land_rights::RECHECK_STEP) {
-        return Some(RECHECKED_FIX.to_owned());
+        let history = [code::REVIEW_STALE, code::REVIEW_NOT_DURABLE].contains(&code);
+        return Some(if history {
+            format!("{RECHECKED_FIX}{HISTORY_BOUNDARY}")
+        } else {
+            RECHECKED_FIX.to_owned()
+        });
     }
     match hint {
         Fix(text) => Some((*text).to_owned()),
@@ -455,6 +464,23 @@ mod tests {
             gate.starts_with("remove the hand-written landed event"),
             "{gate}"
         );
+    }
+
+    /// Отказ привязки ревью, найденный калиткой в журнале, называет границу истории:
+    /// приземление по снимку не дописано руками, и совет о переписанном событии вёл бы
+    /// не туда. Другие коды пересмотра границу не называют.
+    #[test]
+    fn a_recheck_of_a_review_binding_names_the_history_boundary() {
+        let reason = "journal landing recheck: journal.toml#7: work w-a reads commit abc1234";
+        for code in [code::REVIEW_STALE, code::REVIEW_NOT_DURABLE] {
+            let gate = fix(code, reason).expect("fix");
+            assert!(gate.starts_with("remove the hand-written"), "{gate}");
+            assert!(gate.contains("review_binding_through"), "{gate}");
+        }
+        let other = fix(code::LANDING_DENIED, reason).expect("fix");
+        assert!(!other.contains("review_binding_through"), "{other}");
+        let command = fix(code::REVIEW_STALE, "work w-a reads commit abc1234").expect("fix");
+        assert!(!command.starts_with("remove the hand-written"), "{command}");
     }
 
     /// Совет об устаревшем порождённом файле называет и его включение в пути
