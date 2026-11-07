@@ -190,7 +190,7 @@ fn resolved_findings_and_words_in_text_do_not_block() {
         "w-010",
         &reviewer,
         &[RESOLVED],
-        Some(&snapshot(&repo)),
+        Some(&snapshot(&repo, "w-010")),
     )
     .replace(
         "Находка.",

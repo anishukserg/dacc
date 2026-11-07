@@ -133,11 +133,12 @@ pub fn write_review(repo: &TempRepo, slug: &str, work: &str, reviewer: &str, sta
 
 /// Снимок рабочего дерева — коммит, который читает проверяющий: содержание
 /// работы коммитится в историю ветки (приземляемая проверка называет коммит
-/// истории, ADR-2026-079), и проверяющий читает его таким, какое оно есть. Дерево
-/// без правок — это HEAD.
-pub fn snapshot(repo: &TempRepo) -> String {
+/// истории, ADR-2026-079), и проверяющий читает его таким, какое оно есть. Коммит
+/// несёт трейлер работы `work`: по нему приземление берёт красный тест RedBefore
+/// из коммита работы. Дерево без правок — это HEAD.
+pub fn snapshot(repo: &TempRepo, work: &str) -> String {
     if !repo.git(&["status", "--porcelain"]).is_empty() {
-        repo.commit_work("[FEAT](cli): содержание работы", "w-001");
+        repo.commit_work("[FEAT](cli): содержание работы", work);
     }
     repo.git(&["rev-parse", "HEAD"]).trim().to_owned()
 }
@@ -179,31 +180,8 @@ pub fn add_review_naming(
 /// Запись `review!` с проверяющим-профилем, прочитавшим снимок рабочего дерева
 /// (коммит содержания в истории); отдельным коммитом одного файла записи.
 pub fn add_review(repo: &TempRepo, slug: &str, work: &str, reviewer: &str, states: &[&str]) {
-    let sha = snapshot(repo);
+    let sha = snapshot(repo, work);
     add_review_naming(repo, slug, work, reviewer, states, &sha);
-}
-
-/// Проверка, названная коммитом содержания `files`, и содержание, возвращённое в
-/// рабочее дерево для приземляемого коммита: работам Persistent и Irreversible
-/// нужен красный тест в приземляемом коммите (RedBefore), а проверка обязана
-/// называть коммит истории (ADR-2026-079). Единственная форма истории, где верно
-/// и то и другое: коммит содержания, его откат, запись проверки, затем содержание
-/// заново в приземляемом коммите — дерево то же, родитель без содержания.
-pub fn add_review_then_reapply(
-    repo: &TempRepo,
-    slug: &str,
-    work: &str,
-    reviewer: &str,
-    states: &[&str],
-    files: &[&str],
-) {
-    let content = snapshot(repo);
-    repo.git(&["revert", "-n", &content]);
-    repo.commit_work("[CHORE](cli): откат содержания до проверки", "w-001");
-    add_review_naming(repo, slug, work, reviewer, states, &content);
-    let mut args = vec!["checkout", content.as_str(), "--"];
-    args.extend(files);
-    repo.git(&args);
 }
 
 /// Коммит одного файла с трейлером работы; остальное в дереве не входит.

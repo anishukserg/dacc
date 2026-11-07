@@ -47,16 +47,7 @@ fn another_model_of_the_authors_vendor_is_refused() {
 fn an_agent_of_another_vendor_lands_the_work() {
     let repo = started("indep-persistent-lands");
     fix(&repo);
-    // Красный тест обязан быть в приземляемом коммите, а проверка — называть коммит
-    // истории: содержание откатано до записи проверки и возвращено приземляемым коммитом.
-    add_review_then_reapply(
-        &repo,
-        "v-001",
-        "w-030",
-        "a-mimo",
-        &[RESOLVED],
-        &["src/lib.rs", "tests/probe.rs"],
-    );
+    add_review(&repo, "v-001", "w-030", "a-mimo", &[RESOLVED]);
     content(&repo);
 
     let run = land_as(&repo, "w-030", "a-anna");

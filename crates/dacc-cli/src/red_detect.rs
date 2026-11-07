@@ -7,6 +7,18 @@
 //! настоящие тесты (правила proof.rs) в тестовых файлах, которые коммит добавил
 //! или у которых изменилось тело функции; доказательством становятся те, что на
 //! родителе падают.
+//!
+//! Какой коммит. Доказательство снимается с приземляемого коммита, если он несёт
+//! тестовые файлы. Не несёт (коммит одного журнала: тесты и правка лежат в коммите
+//! содержимого, а проверка называет коммит истории, ADR-2026-079) — с ближайшего
+//! предка приземляемого коммита ([`proof_commit`]: достижим из его родителя), у
+//! которого есть трейлер `Dacc-Work: <эта работа>` и который добавляет или меняет
+//! тестовые файлы: красный прогон — на родителе ЭТОГО коммита с его тестовыми
+//! файлами, зелёный — на приземляемом дереве, то есть полным ярусом калитки.
+//! Доказательство то же — тест падает без правки и проходит с ней; меняется
+//! только коммит, на котором оно снимается. Если правка и тест разнесены по разным
+//! коммитам и тест на родителе коммита с тестами зелёный — отказ, и это честно.
+//! Предка нет — прежний отказ `red-before-none-found`, он называет правило.
 
 use crate::code;
 use crate::proof::{
@@ -30,6 +42,35 @@ pub(crate) struct ParentRun {
 
 fn not_run(reason: String) -> RedFail {
     (code::RED_BEFORE_NOT_RUN, reason)
+}
+
+/// Коммит, на котором снимается доказательство RedBefore приземления `landing`
+/// работы `work`: он сам, если добавляет или меняет тестовые файлы, иначе ближайший
+/// предок из его родителя с трейлером `Dacc-Work: <work>`, который их добавляет или
+/// меняет. Такого предка нет — сам приземляемый коммит: отказ скажет, что тестов нет.
+pub(crate) fn proof_commit(repo: &git::Repo, landing: &str, work: &str) -> String {
+    let root = &repo.root;
+    let carries = |commit: &str| {
+        let parent = format!("{commit}^");
+        let exists = format!("{parent}^{{commit}}");
+        git::succeeds(root, &["rev-parse", "--verify", "-q", &exists])
+            && changed_test_files(root, &parent, commit).is_ok_and(|files| !files.is_empty())
+    };
+    if carries(landing) {
+        return landing.to_owned();
+    }
+    let trailer = format!("^Dacc-Work: {work}$");
+    let from = format!("{landing}^");
+    git::read(
+        root,
+        &["rev-list", "--topo-order", "--grep", &trailer, &from],
+    )
+    .and_then(|list| {
+        list.lines()
+            .find(|commit| carries(commit))
+            .map(str::to_owned)
+    })
+    .unwrap_or_else(|| landing.to_owned())
 }
 
 /// Родитель коммита.
@@ -238,14 +279,14 @@ fn candidates(root: &Path, parent: &str, commit: &str) -> Result<Vec<Candidate>,
 /// в порядке файлов коммита. Один прогон для всех. Сборка, упавшая целиком (на
 /// родителе нет API, которого ждут тесты), красит всех кандидатов — как и при
 /// названном тесте. Нет ни одного красного — отказ `red-before-none-found`.
-pub(crate) fn detect(repo: &git::Repo, commit: &str) -> Result<Vec<String>, RedFail> {
+pub(crate) fn detect(repo: &git::Repo, commit: &str, work: &str) -> Result<Vec<String>, RedFail> {
     let parent = parent_of(repo, commit)?;
     let found = candidates(&repo.root, &parent, commit)
         .map_err(|problem| not_run(format!("candidate tests are not read: {problem}")))?;
     let none = |why: String| (code::RED_BEFORE_NONE_FOUND, why);
     if found.is_empty() {
         return Err(none(format!(
-            "commit {} adds or changes no test in a test file: there is no test to show red on the parent",
+            "commit {} adds or changes no test in a test file: there is no test to show red on the parent (the proof is taken from the landing commit or, when it carries no test file, from the nearest earlier commit with the trailer `Dacc-Work: {work}` that adds or changes test files)",
             short(commit)
         )));
     }

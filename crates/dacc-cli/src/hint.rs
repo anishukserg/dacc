@@ -97,7 +97,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::RED_BEFORE_UNKNOWN, Fix(PROOF_FORM)),
     (code::RED_BEFORE_NOT_TEST_FILE, Fix("move the test into a file under tests/, then pass --red-before <bin>::<fn>")),
     (code::RED_BEFORE_GREEN, Fix("write the test first and see it fail on the parent; then pass --red-before <bin>::<fn>")),
-    (code::RED_BEFORE_NONE_FOUND, Fix("write the test first in a file under tests/ and see it fail on the parent, or name one: --red-before <bin>::<fn>")),
+    (code::RED_BEFORE_NONE_FOUND, Fix("write the test first in a file under tests/ and see it fail on the parent: in the landing commit or in an earlier commit of the work with its Dacc-Work trailer that adds or changes test files; or name one: --red-before <bin>::<fn>")),
     (code::RED_BEFORE_NOT_RUN, No("the test cannot be run on the parent commit; the reason says why")),
     (code::IMPORT_UNATTESTED, Fix("attest each landing: cargo dacc journal import --work <w-slug> --land <work>[=<commit>]")),
     (code::IMPORT_NO_COMMIT, Fix("attest the commit: cargo dacc journal import --work <w-slug> --land <work>=<commit>")),

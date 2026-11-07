@@ -960,9 +960,9 @@ around the block is yours.
   "<subject>" without paths: it lands a commit that carries only the journal. A
   review snapshot (review snapshot, git stash create) is for reading and cannot
   be landed. After a rebase the review names the rebased commit: record it
-  again, the tree is the same. A work that needs RedBefore (Defect, Divergence,
-  persistent, irreversible) lands only if the landing commit carries the red
-  test: content commit, its revert, the review record, the content again. See
+  again, the tree is the same. RedBefore of a journal-only landing is taken from
+  the nearest earlier commit of the work (its Dacc-Work trailer) that adds or
+  changes test files: red on its parent, green on the landed tree. See
   adr-2026-079
 - `a new command, cargo dacc review snapshot <w-slug> [--format json], pins the
   working tree for the reviewer: it builds the tree of the working tree (tracked

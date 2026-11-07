@@ -248,7 +248,7 @@ fn attempt(
             "the tree of the future commit cannot be read",
         )
     })?;
-    resolve_proofs(repo, &work, &commit, &mut args.proofs)?;
+    resolve_proofs(repo, id, &work, &commit, &mut args.proofs)?;
     let (verdict, prose) = full_gate_run(repo, &commit).map_err(|problem| {
         refused(
             code::FULL_TIER_FAILED,

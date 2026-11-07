@@ -51,7 +51,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
     // Независимость проверки по радиусу (w-land-independence, ADR-2026-066).
     let author = Author::of(&context.journal, &number, stage);
     land_independence::check(&context.repo, id, &commit, &landing.executor, &author)?;
-    resolve_proofs(&context.repo, &work, &commit, &mut proofs)?;
+    resolve_proofs(&context.repo, id, &work, &commit, &mut proofs)?;
     let journal = context.repo.config.journal_dir();
     let tree = proof::content_hash(root, &journal, &commit).ok_or_else(|| {
         usage(
@@ -204,8 +204,13 @@ pub(crate) fn ensure_landable(
 /// именем и атрибутом, тестовые файлы коммита наложены на родителя, он обязан
 /// не пройти там). Если `--red-before` не назван, доказательство ищется само
 /// (работа w-executor-config, ADR-2026-063): красные на родителе тесты коммита.
+/// Коммит, несущий тестовые файлы, — приземляемый; коммит одного журнала их не
+/// несёт, и доказательство снимается с ближайшего предка работы с тестами
+/// ([`crate::red_detect::proof_commit`], ADR-2026-079): красный прогон на его
+/// родителе, зелёный — полный ярус на приземляемом дереве.
 pub(crate) fn resolve_proofs(
     repo: &git::Repo,
+    id: &str,
     work: &Record,
     commit: &str,
     proofs: &mut Vec<Proof>,
@@ -215,14 +220,25 @@ pub(crate) fn resolve_proofs(
     let named = proofs
         .iter()
         .any(|proof| matches!(proof, Proof::RedBefore(_)));
+    let at = if named || needs_red_before {
+        crate::red_detect::proof_commit(repo, commit, id)
+    } else {
+        commit.to_owned()
+    };
+    if at != commit {
+        println!(
+            "red-before: the landing commit carries no test file; the proof is taken from commit {} of the work",
+            short(&at)
+        );
+    }
     for proof in proofs.iter() {
         if let Proof::RedBefore(subject) = proof {
-            proof::red_before_proves(repo, commit, subject)
+            proof::red_before_proves(repo, &at, subject)
                 .map_err(|(reason, text)| refused(reason, text))?;
         }
     }
     if needs_red_before && !named {
-        let found = crate::red_detect::detect(repo, commit)
+        let found = crate::red_detect::detect(repo, &at, id)
             .map_err(|(reason, text)| refused(reason, text))?;
         // Журнал хранит один вид RedBefore на событие: первый предмет
         // записывается, остальные красные названы в выводе.
