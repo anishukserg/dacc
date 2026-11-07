@@ -1,0 +1,83 @@
+//! Коммиты работы (ADR-2026-079, работа w-review-binding-durable). Ритуал «содержимое
+//! закоммичено, проверка называет его коммит, `work done` без путей» разносит
+//! содержимое работы и коммит приземления: приземляемый коммит несёт один журнал.
+//! Проверки, что судили только его, — право loosen и подпись ослабления
+//! ([`crate::land_rights`]), RedBefore ([`crate::red_range`]), пустая работа —
+//! судят коммиты работы.
+//!
+//! Коммиты работы — достижимые из родителя приземляемого (`<приземляемый>^`) без
+//! слияний, чьё сообщение несёт строку `Dacc-Work: <работа>`, и сам приземляемый
+//! коммит. Не вся разность «основа..приземление»: между коммитами работы лежат
+//! чужие — плановые, записи проверок, коммиты других работ, — и их изменения этой
+//! работой не судятся. Это и граница: чужой коммит, без которого содержимое работы
+//! не собирается, правилами работы не виден.
+
+use crate::config::Config;
+use crate::git::{self, Repo};
+
+/// Коммиты работы `id` до приземляемого `landing` (его самого в списке нет), от
+/// новых к старым. Нет родителя — пусто.
+pub(crate) fn commits(repo: &Repo, landing: &str, id: &str) -> Vec<String> {
+    let trailer = format!("^Dacc-Work: {id}$");
+    let from = format!("{landing}^");
+    let args = [
+        "rev-list",
+        "--topo-order",
+        "--no-merges",
+        "--grep",
+        &trailer,
+        &from,
+    ];
+    git::read(&repo.root, &args)
+        .map(|list| list.lines().map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
+/// Пути коммита против его первого родителя: статус git (`A`, `M`, `D`) и путь.
+/// У корневого коммита сравнивать не с чем — пусто.
+pub(crate) fn changes(repo: &Repo, commit: &str) -> Vec<(String, String)> {
+    let parent = format!("{commit}^");
+    let exists = format!("{parent}^{{commit}}");
+    if !git::succeeds(&repo.root, &["rev-parse", "--verify", "-q", &exists]) {
+        return Vec::new();
+    }
+    let args = [
+        "diff-tree",
+        "-r",
+        "--no-renames",
+        "--name-status",
+        "-z",
+        &parent,
+        commit,
+    ];
+    let listing = git::read(&repo.root, &args).unwrap_or_default();
+    let mut fields = listing.split('\0');
+    let mut found = Vec::new();
+    while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+        found.push((status.to_owned(), path.to_owned()));
+    }
+    found
+}
+
+/// Коммит меняет файл вне каталога реестра: код, тесты, настройка.
+pub(crate) fn outside_registry(repo: &Repo, commit: &str) -> bool {
+    let registry = format!("{}/", repo.config.doc.trim_end_matches('/'));
+    changes(repo, commit)
+        .iter()
+        .any(|(_, path)| !path.starts_with(&registry))
+}
+
+/// У работы есть содержимое: какой-то её коммит (или приземляемый) меняет путь,
+/// кроме служебных ритуала (журнал, записи плана, замер трения) и записей
+/// проверок. Работа без содержимого — одна регистрация — `work done` без путей не
+/// приземляется.
+pub(crate) fn has_content(repo: &Repo, landing: &str, id: &str) -> bool {
+    let config: &Config = &repo.config;
+    let reviews = format!("{}/review/", config.doc);
+    std::iter::once(landing.to_owned())
+        .chain(commits(repo, landing, id))
+        .flat_map(|commit| changes(repo, &commit))
+        .any(|(_, path)| {
+            !crate::metrics::history::is_service(&path, config) && !path.starts_with(&reviews)
+        })
+}

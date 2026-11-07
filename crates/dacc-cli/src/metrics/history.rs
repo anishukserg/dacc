@@ -35,7 +35,7 @@ pub(super) struct Commits {
 ///
 /// Остальное — содержание: код, тесты, решения, правила, заявки, порождённые
 /// файлы.
-fn is_service(path: &str, config: &Config) -> bool {
+pub(crate) fn is_service(path: &str, config: &Config) -> bool {
     let under = |dir: &str| {
         path.strip_prefix(dir)
             .and_then(|rest| rest.strip_prefix('/'))

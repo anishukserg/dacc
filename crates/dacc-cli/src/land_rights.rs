@@ -7,6 +7,17 @@
 //! профиль с правом. Настройка `loosen_requires_signature` дополнительно
 //! требует подписанного коммита (`git verify-commit`) — даже при праве.
 //!
+//! Ослабляют не только приземляемый коммит, но и коммиты работы до него
+//! (ADR-2026-079): приземляемый коммит `work done` без путей несёт один журнал.
+//! Ручки — объединение по приземляемому коммиту и по каждому коммиту работы
+//! ([`crate::work_range`]: достижимые из родителя без слияний, с трейлером
+//! `Dacc-Work: <работа>`), каждый против своего первого родителя; право loosen
+//! требуется, если объединение не пусто. Подпись стоит на коммите, который
+//! ослабляет: неподписанный ослабляющий коммит работы отказывает так же, как
+//! приземляемый. Границы: чужой коммит без трейлера работы не судится, слияние
+//! сравнивать не с чем, как и прежде, а начальное приземление (ниже) судит ослабление
+//! только приземляемого коммита: выдачи, которые оно утверждает, лежат в коммитах до него.
+//!
 //! Права решают по дереву родителя приземляемого коммита
 //! (l-admission-self-grant): профиль, выдавший право себе самим коммитом,
 //! этим коммитом права не получает. `work land` берёт `commit^`, `work done` —
@@ -71,7 +82,7 @@ pub(crate) fn check_as(
 ) -> Result<Landing, Refusal> {
     let parent = parent_of(repo, commit)?;
     let normal = admission::rights_in_force_for(repo, &parent, profile)
-        .and_then(|before| verify(repo, id, commit, profile, before));
+        .and_then(|before| verify(repo, id, commit, profile, before, true));
     let refusal = match normal {
         Ok(executor) => {
             return Ok(Landing {
@@ -85,7 +96,7 @@ pub(crate) fn check_as(
     let Some(own) = bootstrap::records(repo, commit, &parent)? else {
         return Err(refusal);
     };
-    match verify(repo, id, commit, profile, own) {
+    match verify(repo, id, commit, profile, own, false) {
         Ok(executor) => Ok(Landing {
             executor,
             bootstrap: true,
@@ -108,13 +119,16 @@ fn opens_bootstrap(refusal: &str) -> bool {
 }
 
 /// Проверка прав профиля по записям `before`: приземление, а для ослабляющего
-/// коммита — loosen и подпись, если настройка её требует.
+/// коммита — loosen и подпись, если настройка её требует. `work_commits` — судить и
+/// коммиты работы до приземляемого; начальное приземление их не судит: выдачи,
+/// которые оно утверждает, лежат именно там.
 fn verify(
     repo: &Repo,
     id: &str,
     commit: &str,
     executor: Option<&str>,
     before: admission::Records,
+    work_commits: bool,
 ) -> Result<String, Refusal> {
     let holder = || executor.map(str::to_owned);
     let landing = admission::right_for(holder(), before.clone(), "landing");
@@ -128,17 +142,15 @@ fn verify(
             ),
         ));
     }
-    let knobs = loosening::commit_knobs(&repo.root, commit).map_err(|error| {
-        usage(
-            code::TREE_NOT_READ,
-            format!(
-                "the loosening of commit {} cannot be computed: {error}",
-                short(commit)
-            ),
-        )
-    })?;
-    if knobs.is_empty() {
+    let loosening = loosening_commits(repo, id, commit, work_commits)?;
+    if loosening.is_empty() {
         return Ok(landing.profile);
+    }
+    let mut knobs: Vec<String> = Vec::new();
+    for knob in loosening.iter().flat_map(|(_, knobs)| knobs) {
+        if !knobs.contains(knob) {
+            knobs.push(knob.clone());
+        }
     }
     let loosen = admission::right_for(holder(), before, "loosen");
     if !loosen.allowed {
@@ -152,19 +164,55 @@ fn verify(
             ),
         ));
     }
-    if repo.config.loosen_requires_signature
-        && !git::succeeds(&repo.root, &["verify-commit", commit])
-    {
-        return Err(refused(
-            code::LOOSEN_UNSIGNED,
-            format!(
-                "work {id} loosens the ratchet ({}) and loosen_requires_signature is set: commit {} is not signed with a verifiable signature",
-                named(&knobs),
-                short(commit)
-            ),
-        ));
+    // Подпись стоит на коммите, который ослабляет: приземляемый или более ранний коммит работы.
+    for (at, knobs) in &loosening {
+        if repo.config.loosen_requires_signature
+            && !git::succeeds(&repo.root, &["verify-commit", at])
+        {
+            return Err(refused(
+                code::LOOSEN_UNSIGNED,
+                format!(
+                    "work {id} loosens the ratchet ({}) and loosen_requires_signature is set: commit {} is not signed with a verifiable signature",
+                    named(knobs),
+                    short(at)
+                ),
+            ));
+        }
     }
     Ok(landing.profile)
+}
+
+/// Коммиты, ослабляющие храповик, с их ручками: приземляемый коммит и коммиты
+/// работы до него ([`crate::work_range`]), каждый против своего родителя. Ритуал
+/// «содержимое закоммичено, `work done` без путей» оставляет приземляемому коммиту
+/// журнал, и ослабление лежит в коммите содержимого (ADR-2026-079).
+fn loosening_commits(
+    repo: &Repo,
+    id: &str,
+    commit: &str,
+    work_commits: bool,
+) -> Result<Vec<(String, Vec<String>)>, Refusal> {
+    let mut found = Vec::new();
+    let earlier = if work_commits {
+        crate::work_range::commits(repo, commit, id)
+    } else {
+        Vec::new()
+    };
+    for at in std::iter::once(commit.to_owned()).chain(earlier) {
+        let knobs = loosening::commit_knobs(&repo.root, &at).map_err(|error| {
+            usage(
+                code::TREE_NOT_READ,
+                format!(
+                    "the loosening of commit {} cannot be computed: {error}",
+                    short(&at)
+                ),
+            )
+        })?;
+        if !knobs.is_empty() {
+            found.push((at, knobs));
+        }
+    }
+    Ok(found)
 }
 
 /// Коммит приземляется своей работой: он в истории одной из вершин `tips`

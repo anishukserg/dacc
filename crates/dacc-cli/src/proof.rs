@@ -160,27 +160,11 @@ pub type RedFail = (Code, String);
 /// выгружается в каталог git, и `cargo test` исполняет тест там: красный —
 /// ненулевой код, падение теста или отказ сборки; зелёный тест, как и пустой
 /// отбор, ничего не доказывает. `commit` — коммит, с которого снимается
-/// доказательство: приземляемый, а для коммита одного журнала — ближайший предок
-/// работы с тестовыми файлами ([`red_detect::proof_commit`], ADR-2026-079).
+/// доказательство: приземляемый или единственный коммит содержимого работы
+/// ([`crate::red_range::plan`], ADR-2026-079); коммитов содержимого несколько —
+/// доказательство по диапазону работы, [`crate::red_range::proves`].
 pub fn red_before_proves(repo: &git::Repo, commit: &str, subject: &str) -> Result<(), RedFail> {
-    let root = &repo.root;
-    let name = subject.rsplit("::").next().unwrap_or(subject);
-    let files = test_fn_files(root, commit, name);
-    if files.is_empty() {
-        return Err((
-            code::RED_BEFORE_UNKNOWN,
-            format!("RedBefore names no test of the commit tree: {subject}"),
-        ));
-    }
-    if !files.iter().any(|file| is_test_file(file)) {
-        return Err((
-            code::RED_BEFORE_NOT_TEST_FILE,
-            format!(
-                "RedBefore test {subject} lives in {}, which is not a test file: the red test must live in a test file (a tests directory, tests.rs or *_tests.rs) so it can be laid over the parent without the fix",
-                files.join(", ")
-            ),
-        ));
-    }
+    let name = named_test(&repo.root, commit, subject)?;
     let parent = red_detect::parent_of(repo, commit)?;
     let run = red_detect::run_on_parent(repo, commit, &parent, &[name])?;
     match classify(name, run.success, &run.stdout) {
@@ -200,6 +184,34 @@ pub fn red_before_proves(repo: &git::Repo, commit: &str, subject: &str) -> Resul
             ),
         )),
     }
+}
+
+/// Имя теста названного предмета, проверенное на дереве `commit`: функция есть,
+/// над ней атрибут теста, и лежит она в тестовом файле, чтобы её можно было
+/// наложить на дерево без правки.
+pub(crate) fn named_test<'a>(
+    root: &Path,
+    commit: &str,
+    subject: &'a str,
+) -> Result<&'a str, RedFail> {
+    let name = subject.rsplit("::").next().unwrap_or(subject);
+    let files = test_fn_files(root, commit, name);
+    if files.is_empty() {
+        return Err((
+            code::RED_BEFORE_UNKNOWN,
+            format!("RedBefore names no test of the commit tree: {subject}"),
+        ));
+    }
+    if !files.iter().any(|file| is_test_file(file)) {
+        return Err((
+            code::RED_BEFORE_NOT_TEST_FILE,
+            format!(
+                "RedBefore test {subject} lives in {}, which is not a test file: the red test must live in a test file (a tests directory, tests.rs or *_tests.rs) so it can be laid over the parent without the fix",
+                files.join(", ")
+            ),
+        ));
+    }
+    Ok(name)
 }
 
 pub(crate) fn short(sha: &str) -> &str {

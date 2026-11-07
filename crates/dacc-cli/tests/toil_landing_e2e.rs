@@ -256,6 +256,8 @@ fn a_toil_work_above_local_is_judged_until_it_is_landed() {
         "--no-verify",
         "-m",
         "the content and the record of a wide routine edit, without the commit gate",
+        "-m",
+        "Dacc-Work: w-wide",
     ]);
     let sha = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
     repo.write(

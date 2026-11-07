@@ -66,6 +66,7 @@ mod platform;
 mod proof;
 mod record;
 mod red_detect;
+mod red_range;
 mod regen;
 mod render;
 mod review_binding;
@@ -85,6 +86,7 @@ mod work_new;
 mod work_new_checks;
 mod work_new_form;
 mod work_next;
+mod work_range;
 mod work_upgrade;
 mod workspace;
 

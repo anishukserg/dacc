@@ -960,9 +960,11 @@ around the block is yours.
   "<subject>" without paths: it lands a commit that carries only the journal. A
   review snapshot (review snapshot, git stash create) is for reading and cannot
   be landed. After a rebase the review names the rebased commit: record it
-  again, the tree is the same. RedBefore of a journal-only landing is taken from
-  the nearest earlier commit of the work (its Dacc-Work trailer) that adds or
-  changes test files: red on its parent, green on the landed tree. See
+  again, the tree is the same. Landing judges the commits of the work (trailer
+  Dacc-Work, reachable from the parent), not only the landing commit: the loosen
+  right and the signature of a loosening, on the commit that loosens; RedBefore
+  taken over all of them (red at run time on the parent of the oldest, green on
+  the landed tree). A work with no content is not landed without paths. See
   adr-2026-079
 - `a new command, cargo dacc review snapshot <w-slug> [--format json], pins the
   working tree for the reviewer: it builds the tree of the working tree (tracked

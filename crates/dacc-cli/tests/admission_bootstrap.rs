@@ -39,11 +39,12 @@ fn work(number: u32) -> String {
 }
 
 /// База без записи сопровождающего: корневой коммит несёт план, крейт и
-/// профиль a-other (если `records`); работы w-003..w-005 запланированы.
+/// профиль a-other (если `records`); работы w-003..w-006 запланированы (w-006 — основание
+/// коммита выдачи: коммиты работы, которую приземляют, судит приземление, ADR-2026-079).
 fn base(name: &str, records: bool) -> TempRepo {
     let repo = planned_repo(name);
     std::fs::remove_file(repo.path("doc/admission/a-maintainer.rs")).expect("запись убрана");
-    for number in [3, 4, 5] {
+    for number in [3, 4, 5, 6] {
         repo.write(&format!("doc/work/w-00{number}.rs"), &work(number));
     }
     if records {
@@ -116,7 +117,7 @@ fn legacy_060(name: &str) -> TempRepo {
         "-m",
         "[CHORE](cli): сопровождающий",
         "-m",
-        "Dacc-Work: w-001\nDacc-Loosen: выдача записи",
+        "Dacc-Work: w-006\nDacc-Loosen: выдача записи",
     ]);
     repo.write("src/lib.rs", &format!("{LIB_AFTER}\n// правка\n"));
     repo.commit_work("[CHORE](cli): правка", "w-001");

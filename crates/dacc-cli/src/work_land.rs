@@ -204,10 +204,9 @@ pub(crate) fn ensure_landable(
 /// именем и атрибутом, тестовые файлы коммита наложены на родителя, он обязан
 /// не пройти там). Если `--red-before` не назван, доказательство ищется само
 /// (работа w-executor-config, ADR-2026-063): красные на родителе тесты коммита.
-/// Коммит, несущий тестовые файлы, — приземляемый; коммит одного журнала их не
-/// несёт, и доказательство снимается с ближайшего предка работы с тестами
-/// ([`crate::red_detect::proof_commit`], ADR-2026-079): красный прогон на его
-/// родителе, зелёный — полный ярус на приземляемом дереве.
+/// Откуда снимается доказательство, решает [`crate::red_range::plan`] (ADR-2026-079):
+/// с одного коммита, когда вне каталога реестра меняет файлы один, иначе по всем
+/// коммитам работы; красный прогон на родителе, зелёный — на приземляемом дереве.
 pub(crate) fn resolve_proofs(
     repo: &git::Repo,
     id: &str,
@@ -220,26 +219,43 @@ pub(crate) fn resolve_proofs(
     let named = proofs
         .iter()
         .any(|proof| matches!(proof, Proof::RedBefore(_)));
-    let at = if named || needs_red_before {
-        crate::red_detect::proof_commit(repo, commit, id)
+    let plan = if named || needs_red_before {
+        crate::red_range::plan(repo, commit, id)
     } else {
-        commit.to_owned()
+        crate::red_range::Plan::At(commit.to_owned())
     };
-    if at != commit {
+    if let crate::red_range::Plan::At(at) = &plan {
+        if at != commit {
+            println!(
+                "red-before: the landing commit changes nothing outside the registry; the proof is taken from commit {} of the work",
+                short(at)
+            );
+        }
+    }
+    if let crate::red_range::Plan::Range(range) = &plan {
         println!(
-            "red-before: the landing commit carries no test file; the proof is taken from commit {} of the work",
-            short(&at)
+            "red-before: {} commits of the work; the red run is on {}, the parent of the oldest one that changes files outside the registry",
+            range.len(),
+            short(range.base())
         );
     }
     for proof in proofs.iter() {
         if let Proof::RedBefore(subject) = proof {
-            proof::red_before_proves(repo, &at, subject)
-                .map_err(|(reason, text)| refused(reason, text))?;
+            match &plan {
+                crate::red_range::Plan::At(at) => proof::red_before_proves(repo, at, subject),
+                crate::red_range::Plan::Range(range) => {
+                    crate::red_range::proves(repo, range, subject)
+                }
+            }
+            .map_err(|(reason, text)| refused(reason, text))?;
         }
     }
     if needs_red_before && !named {
-        let found = crate::red_detect::detect(repo, &at, id)
-            .map_err(|(reason, text)| refused(reason, text))?;
+        let found = match &plan {
+            crate::red_range::Plan::At(at) => crate::red_detect::detect(repo, at, id),
+            crate::red_range::Plan::Range(range) => crate::red_range::detect(repo, range, id),
+        }
+        .map_err(|(reason, text)| refused(reason, text))?;
         // Журнал хранит один вид RedBefore на событие: первый предмет
         // записывается, остальные красные названы в выводе.
         println!("red-before: detected {}", found[0]);

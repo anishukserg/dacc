@@ -41,7 +41,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::UNKNOWN_ARGUMENT, Fix("cargo dacc help")),
     (code::MESSAGE_FILE_REQUIRED, Fix("pass the message as -m \"<subject>\" -m \"Dacc-Work: <w-slug>\" or write it to a file and pass -F <message-file>")),
     (code::MESSAGE_CONFIG, No("the reason names the config or taxonomy file that cannot be read; repair that file")),
-    (code::NO_PATHS_LISTED, Fix("list the paths after --: cargo dacc commit -m \"<subject>\" -m \"Dacc-Work: <w-slug>\" -- <paths>")),
+    (code::NO_PATHS_LISTED, Derive(no_paths)),
     (code::NESTED_REPOSITORY, Fix("drop the nested repository (a worktree under .claude/worktrees, a clone) from the path list, or add it to .gitignore")),
     (code::REPO_DISCOVER, Fix("run the command inside the git repository")),
     (code::CONFIG_KEY, Derive(config_key)),
@@ -137,8 +137,8 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::REVIEW_UNBOUND, Fix("record a review! that names the commit the reviewer read: reviewed: Reviewed::Commit(CommitSha::new(\"<sha>\")) (a review without the field, or with Reviewed::Unbound, never counts for a landing); commit it before the landing commit")),
     (code::REVIEW_STALE, Fix("the code changed after the review (or the named commit is gone): commit the code, have the reviewer read it and record a review! whose reviewed: names that commit, in a commit before the landing one; review records, the journal, derived files, a raised doctest_floor in dacc.toml (every other value equal) and the content of the CHANGELOG.md upgrade-notes blocks may differ")),
     (code::REVIEW_NOT_DURABLE, Fix("commit the content of the work, have the review! name that commit (the tree is the same), record the review in a commit after it and land after that: cargo dacc work done <w-slug> -m \"<subject>\" without paths lands a commit that carries only the journal; a review snapshot or git stash create commit is outside the history and cannot be landed")),
-    (code::LOOSEN_SIGN_DONE, Fix("use cargo dacc commit and then cargo dacc work land when loosen_requires_signature is set")),
-    (code::LOOSEN_UNSIGNED, Fix("sign the loosening commit (git commit --amend -S) and repeat the landing")),
+    (code::LOOSEN_SIGN_DONE, Fix("use cargo dacc commit and then cargo dacc work land when loosen_requires_signature is set; or commit the loosening on its own, sign that commit (git commit --amend -S) and land the work with cargo dacc work done <w-slug> -m \"<subject>\" without paths: the signature stands on the commit that loosens")),
+    (code::LOOSEN_UNSIGNED, Fix("sign the loosening commit the reason names (git commit --amend -S; an earlier commit of the work: git rebase --exec 'git commit --amend --no-edit -S', and the review that named it names the rebased commit) and repeat the landing")),
     (code::NOTHING_TO_TAKE, No("every planned work is finished, claimed or in a closed slice; add works to the plan")),
     (code::VOID_POSITION, Fix("pass a position of the form journal.toml#3")),
     (code::VOID_UNKNOWN_POSITION, Fix("pass a position that exists in the journal: journal.toml#<N>")),
@@ -297,6 +297,17 @@ fn unlanded_grant(reason: &str) -> Option<String> {
     let work = word_after(reason, " of work ").unwrap_or("<w-slug>");
     Some(format!(
         "land {work} with a profile holding loosen, or revert the grant"
+    ))
+}
+
+/// Совет отказа «нет путей»: `commit` и `work done` называют разные команды. Причину `work done`
+/// начинает `work done <w-slug>:`, по ней совет находит команду и работу.
+fn no_paths(reason: &str) -> Option<String> {
+    let Some(work) = word_after(reason, "work done ") else {
+        return Some("list the paths after --: cargo dacc commit -m \"<subject>\" -m \"Dacc-Work: <w-slug>\" -- <paths>".to_owned());
+    };
+    Some(format!(
+        "commit the content of the work with the trailer Dacc-Work: {work} (cargo dacc commit -m \"<subject>\" -m \"Dacc-Work: {work}\" -- <paths>), then cargo dacc work done {work} -m \"<subject>\" lands it without paths; or list the paths after --: cargo dacc work done {work} -m \"<subject>\" -- <paths>"
     ))
 }
 
@@ -542,10 +553,18 @@ mod tests {
         );
     }
 
-    /// `no-paths-listed` отказывает только `commit` (`work done` без путей законен, ADR-2026-079):
-    /// совет называет `commit`.
+    /// `no-paths-listed` у `work done` называет коммит содержимого и `work done` без путей; у `commit`
+    /// и у причины без названия команды совет прежний, про `commit`.
     #[test]
-    fn the_no_paths_advice_names_commit() {
+    fn the_no_paths_advice_follows_the_command() {
+        assert_eq!(
+            fix(
+                code::NO_PATHS_LISTED,
+                "work done w-x: no paths listed and no modified tracked files to commit by default, and no commit of the work carries content (the journal and the plan records do not): there is nothing to land"
+            )
+            .as_deref(),
+            Some("commit the content of the work with the trailer Dacc-Work: w-x (cargo dacc commit -m \"<subject>\" -m \"Dacc-Work: w-x\" -- <paths>), then cargo dacc work done w-x -m \"<subject>\" lands it without paths; or list the paths after --: cargo dacc work done w-x -m \"<subject>\" -- <paths>")
+        );
         assert_eq!(
             fix(
                 code::NO_PATHS_LISTED,

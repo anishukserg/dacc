@@ -8,17 +8,14 @@
 //! или у которых изменилось тело функции; доказательством становятся те, что на
 //! родителе падают.
 //!
-//! Какой коммит. Доказательство снимается с приземляемого коммита, если он несёт
-//! тестовые файлы. Не несёт (коммит одного журнала: тесты и правка лежат в коммите
-//! содержимого, а проверка называет коммит истории, ADR-2026-079) — с ближайшего
-//! предка приземляемого коммита ([`proof_commit`]: достижим из его родителя), у
-//! которого есть трейлер `Dacc-Work: <эта работа>` и который добавляет или меняет
-//! тестовые файлы: красный прогон — на родителе ЭТОГО коммита с его тестовыми
-//! файлами, зелёный — на приземляемом дереве, то есть полным ярусом калитки.
-//! Доказательство то же — тест падает без правки и проходит с ней; меняется
-//! только коммит, на котором оно снимается. Если правка и тест разнесены по разным
-//! коммитам и тест на родителе коммита с тестами зелёный — отказ, и это честно.
-//! Предка нет — прежний отказ `red-before-none-found`, он называет правило.
+//! Какой коммит. Доказательство снимается с одного коммита, когда вне каталога
+//! реестра меняет файлы один коммит — приземляемый или единственный коммит
+//! содержимого работы с трейлером `Dacc-Work: <работа>` (ADR-2026-079: коммит
+//! приземления может нести один журнал): красный прогон на родителе этого коммита
+//! с его тестовыми файлами, зелёный — полный ярус калитки на приземляемом дереве.
+//! Коммитов содержимого несколько — доказательство по всему диапазону работы
+//! ([`crate::red_range`]). Нет ни одного — отказ `red-before-none-found`, он
+//! называет правило.
 
 use crate::code;
 use crate::proof::{
@@ -44,35 +41,6 @@ fn not_run(reason: String) -> RedFail {
     (code::RED_BEFORE_NOT_RUN, reason)
 }
 
-/// Коммит, на котором снимается доказательство RedBefore приземления `landing`
-/// работы `work`: он сам, если добавляет или меняет тестовые файлы, иначе ближайший
-/// предок из его родителя с трейлером `Dacc-Work: <work>`, который их добавляет или
-/// меняет. Такого предка нет — сам приземляемый коммит: отказ скажет, что тестов нет.
-pub(crate) fn proof_commit(repo: &git::Repo, landing: &str, work: &str) -> String {
-    let root = &repo.root;
-    let carries = |commit: &str| {
-        let parent = format!("{commit}^");
-        let exists = format!("{parent}^{{commit}}");
-        git::succeeds(root, &["rev-parse", "--verify", "-q", &exists])
-            && changed_test_files(root, &parent, commit).is_ok_and(|files| !files.is_empty())
-    };
-    if carries(landing) {
-        return landing.to_owned();
-    }
-    let trailer = format!("^Dacc-Work: {work}$");
-    let from = format!("{landing}^");
-    git::read(
-        root,
-        &["rev-list", "--topo-order", "--grep", &trailer, &from],
-    )
-    .and_then(|list| {
-        list.lines()
-            .find(|commit| carries(commit))
-            .map(str::to_owned)
-    })
-    .unwrap_or_else(|| landing.to_owned())
-}
-
 /// Родитель коммита.
 pub(crate) fn parent_of(repo: &git::Repo, commit: &str) -> Result<String, RedFail> {
     let parent = format!("{commit}^");
@@ -92,26 +60,39 @@ pub(crate) fn run_on_parent(
     parent: &str,
     names: &[&str],
 ) -> Result<ParentRun, RedFail> {
+    run_tree(repo, parent, names, |tree| {
+        overlay_tests(&repo.root, parent, commit, tree)
+    })
+}
+
+/// `cargo test` с фильтрами `names` на дереве ревизии `rev`, которое `prepare`
+/// дополняет после выгрузки (тестовые файлы поверх). Дерево без манифеста красный
+/// прогон не отличает от сломанного.
+pub(crate) fn run_tree(
+    repo: &git::Repo,
+    rev: &str,
+    names: &[&str],
+    prepare: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<ParentRun, RedFail> {
     let root = &repo.root;
     if !git::succeeds(
         root,
-        &["cat-file", "-e", &format!("{parent}:{}", layout::MANIFEST)],
+        &["cat-file", "-e", &format!("{rev}:{}", layout::MANIFEST)],
     ) {
         return Err(not_run(format!(
-            "parent {} has no {}: a red run cannot be told from a tree that does not build at all",
-            short(parent),
+            "commit {} has no {}: a red run cannot be told from a tree that does not build at all",
+            short(rev),
             layout::MANIFEST
         )));
     }
-    // Замок выгрузки — от выгрузки родителя до удаления его дерева (работа
+    // Замок выгрузки — от выгрузки дерева до его удаления (работа
     // w-gate-export-lock): параллельный процесс в этом каталоге git не подменит
-    // файлы, на которых идёт красный прогон.
+    // файлы, на которых идёт прогон.
     let export = gate::ExportLock::acquire(repo)
-        .map_err(|problem| not_run(format!("parent tree is not prepared: {problem}")))?;
+        .map_err(|problem| not_run(format!("the tree is not prepared: {problem}")))?;
     let tree = repo.git_dir.join(RED_TREE);
-    let prepared = hooks::export_commit(repo, parent, &tree, &export)
-        .and_then(|()| overlay_tests(root, parent, commit, &tree));
-    prepared.map_err(|problem| not_run(format!("parent tree is not prepared: {problem}")))?;
+    let prepared = hooks::export_commit(repo, rev, &tree, &export).and_then(|()| prepare(&tree));
+    prepared.map_err(|problem| not_run(format!("the tree is not prepared: {problem}")))?;
     let output = gate::cargo_command(&tree, &root.join(RED_TARGET))
         .args(["test", "--locked", "--offline", "--no-fail-fast", "--"])
         .args(names)
@@ -121,14 +102,14 @@ pub(crate) fn run_on_parent(
     drop(export);
     let output = output.map_err(|error| not_run(format!("cargo test did not start: {error}")))?;
     Ok(ParentRun {
-        parent: parent.to_owned(),
+        parent: rev.to_owned(),
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
         success: output.status.success(),
     })
 }
 
 /// Тестовые файлы, добавленные (`A`) или изменённые (`M`) коммитом.
-fn changed_test_files(
+pub(crate) fn changed_test_files(
     root: &Path,
     parent: &str,
     commit: &str,
@@ -197,15 +178,16 @@ pub(crate) fn status(name: &str, stdout: &str) -> (bool, bool) {
     (passed, failed)
 }
 
-/// Тест-кандидат: предмет `<bin>::<fn>` и имя функции.
-struct Candidate {
-    subject: String,
-    name: String,
+/// Тест-кандидат: предмет `<bin>::<fn>`, имя функции и файл, где он объявлен.
+pub(crate) struct Candidate {
+    pub(crate) subject: String,
+    pub(crate) name: String,
+    pub(crate) path: String,
 }
 
 /// Имя бинаря тестов по пути файла: `tests/<bin>.rs` и `tests/<bin>/…` дают
 /// `<bin>`, прочие тестовые файлы — своё имя без `.rs`.
-fn bin_of(path: &str) -> String {
+pub(crate) fn bin_of(path: &str) -> String {
     let parts: Vec<&str> = path.split('/').collect();
     let stem = |part: &str| part.strip_suffix(".rs").unwrap_or(part).to_owned();
     match parts.iter().position(|part| *part == "tests") {
@@ -250,7 +232,11 @@ fn blocks(text: &str) -> Vec<(String, String)> {
 }
 
 /// Кандидаты коммита: тесты тестовых файлов, добавленные или с изменённым телом.
-fn candidates(root: &Path, parent: &str, commit: &str) -> Result<Vec<Candidate>, String> {
+pub(crate) fn candidates(
+    root: &Path,
+    parent: &str,
+    commit: &str,
+) -> Result<Vec<Candidate>, String> {
     let mut found: Vec<Candidate> = Vec::new();
     for (status, path) in changed_test_files(root, parent, commit)? {
         let Some(now) = git::read(root, &["show", &format!("{commit}:{path}")]) else {
@@ -269,10 +255,20 @@ fn candidates(root: &Path, parent: &str, commit: &str) -> Result<Vec<Candidate>,
             {
                 continue;
             }
-            found.push(Candidate { subject, name });
+            found.push(Candidate {
+                subject,
+                name,
+                path: path.clone(),
+            });
         }
     }
     Ok(found)
+}
+
+/// Предметы кандидатов через запятую.
+pub(crate) fn subjects(found: &[Candidate]) -> String {
+    let all: Vec<&str> = found.iter().map(|c| c.subject.as_str()).collect();
+    all.join(", ")
 }
 
 /// Предметы RedBefore, найденные без указания: кандидатов, красных на родителе,
@@ -304,11 +300,7 @@ pub(crate) fn detect(repo: &git::Repo, commit: &str, work: &str) -> Result<Vec<S
             found.len(),
             short(commit),
             short(&run.parent),
-            found
-                .iter()
-                .map(|c| c.subject.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
+            subjects(&found)
         )));
     }
     Ok(red)

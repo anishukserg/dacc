@@ -118,11 +118,14 @@ fn land_takes_the_proof_from_the_content_commit_too() {
     );
 }
 
-/// Правка раньше теста: тест из коммита работы на его родителе зелёный — отказ, и
-/// он называет коммит, на котором доказательство снималось, а не журнальный.
+/// Правка раньше теста в другом коммите работы: доказательство снимается по диапазону
+/// работы (родитель самого старого коммита, тестовый файл в состоянии приземления), и
+/// тест, которому без правки не хватает функции, не собирается там. Сборка, которая не
+/// прошла, в диапазоне красным не считается: отказ «не исполнен», а не красный
+/// (один коммит содержимого прежнее правило сохраняет).
 #[test]
-fn a_test_that_is_green_on_the_parent_of_its_commit_is_refused() {
-    let repo = repo("red-history-green");
+fn a_test_that_does_not_build_without_the_fix_across_commits_is_not_run() {
+    let repo = repo("red-history-build");
     fix(&repo);
     repo.git(&["add", "src/lib.rs"]);
     repo.git(&[
@@ -140,24 +143,25 @@ fn a_test_that_is_green_on_the_parent_of_its_commit_is_refused() {
 
     let run = done_as_anna(&repo, &[]);
     assert!(
-        run.stdout.contains("red-before-none-found"),
-        "{}",
-        run.output()
-    );
-    assert!(
-        run.stdout.contains("fails on its parent") && run.stdout.contains(&tests[..12]),
+        run.stdout.contains("red-before-not-run") && run.stdout.contains("do not build there"),
         "{}",
         run.output()
     );
     assert_refused_untouched(&repo, &run, &before, &journal);
 }
 
-/// Предок без трейлера этой работы не используется: отказ называет правило.
+/// Предок без трейлера этой работы не используется: тест с правкой лежит в коммите
+/// другой работы, а коммит этой работы тестов не несёт — отказ называет правило.
 #[test]
 fn an_ancestor_without_the_trailer_of_the_work_is_not_used() {
     let repo = repo("red-history-other-work");
-    let content = content_commit(&repo, "w-001");
-    review(&repo, &content);
+    content_commit(&repo, "w-001");
+    repo.write(
+        "src/lib.rs",
+        "//! Probe crate for the full gate.\n\n/// Починено.\npub fn fixed() -> bool {\n    true\n}\n\n/// Ещё одна функция.\npub fn more() -> bool {\n    true\n}\n",
+    );
+    let own = commit_of(&repo, "w-050");
+    review(&repo, &own);
     let (before, journal) = (head(&repo), journal_at_head(&repo));
 
     let run = done_as_anna(&repo, &[]);
@@ -172,4 +176,9 @@ fn an_ancestor_without_the_trailer_of_the_work_is_not_used() {
         run.output()
     );
     assert_refused_untouched(&repo, &run, &before, &journal);
+}
+
+fn commit_of(repo: &TempRepo, work: &str) -> String {
+    repo.commit_work("[FEAT](cli): ещё одна функция", work);
+    head(repo)
 }

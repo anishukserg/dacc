@@ -1,0 +1,296 @@
+//! Проверки приземления судят коммиты работы, а не один коммит приземления
+//! (ADR-2026-079, работа w-review-binding-durable). Ритуал «содержимое
+//! закоммичено, ревью называет его, `work done` без путей» оставляет приземляемому
+//! коммиту журнал, поэтому право loosen, подпись ослабления и доказательство
+//! RedBefore берутся по коммитам, достижимым из родителя приземляемого с
+//! трейлером `Dacc-Work: <работа>`, и по самому приземляемому. Чужие коммиты между
+//! ними — плановые, записи ревью — этой работой не судятся.
+
+mod common;
+mod done_support;
+mod independence_support;
+mod recheck_support;
+mod work_support;
+
+use common::{Run, TempRepo};
+use done_support::*;
+use independence_support::*;
+use recheck_support::*;
+
+fn done_as(repo: &TempRepo, executor: &str, work: &str) -> Run {
+    repo.tool_env(
+        &["work", "done", work, "-m", "[CHORE](cli): приземление"],
+        &[("DACC_EXECUTOR", executor)],
+    )
+}
+
+/// Ослабление в коммите содержимого, а приземляемый коммит — один журнал:
+/// профиль без права loosen не приземляет (до правки приземление проходило), с
+/// правом — приземляет.
+#[test]
+fn a_loosening_in_an_earlier_commit_of_the_work_needs_the_loosen_right() {
+    let repo = recheck_repo("range-loosen-denied", &[]);
+    loosening_commit(&repo, "w-002");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+    let run = done_as(&repo, "a-plain", "w-002");
+    assert_refused(&run, "loosen-denied");
+    assert!(run.stdout.contains("a-plain"), "{}", run.output());
+    assert!(run.stdout.contains("src/big.rs"), "{}", run.output());
+    assert_refused_untouched(&repo, &run, &before, &journal);
+
+    work_support::assert_ok(&done_as(&repo, "a-loosener", "w-002"));
+}
+
+/// Подпись стоит на коммите, который ослабляет: настройка требует её, и
+/// неподписанный коммит содержимого отказывает даже профилю с правом.
+#[test]
+fn the_signature_of_a_loosening_is_required_on_the_commit_that_loosens() {
+    let repo = indep_repo("range-loosen-unsigned", &[]);
+    repo.write(
+        "dacc.toml",
+        "doctest_floor = \"0\"\nloosen_requires_signature = \"true\"\n",
+    );
+    fold_into_root(&repo);
+    let loosening = loosening_commit(&repo, "w-002");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+    let run = done_as(&repo, "a-loosener", "w-002");
+    assert_refused(&run, "loosen-unsigned");
+    assert!(run.stdout.contains(&loosening[..12]), "{}", run.output());
+    assert_refused_untouched(&repo, &run, &before, &journal);
+}
+
+/// Пересмотр (pre-push, CI) судит ту же работу: приземление, записанное в журнал
+/// за коммитом без ослабления, называет ослабление коммита работы.
+#[test]
+fn the_range_recheck_names_a_loosening_of_an_earlier_commit_of_the_work() {
+    let repo = recheck_repo("range-loosen-recheck", &[]);
+    let base = head(&repo);
+    loosening_commit(&repo, "w-002");
+    repo.git(&[
+        "commit",
+        "--allow-empty",
+        "-q",
+        "-m",
+        "[CHORE](cli): приземляемый коммит",
+        "-m",
+        "Dacc-Work: w-002",
+    ]);
+    let (commit, tree) = (head(&repo), tree_of(&repo, "HEAD"));
+    let landed = |executor: &str| {
+        forge(
+            &repo,
+            &events("w-002", executor, &commit, &tree, Some(executor)),
+        );
+        repo.git(&["add", "-A"]);
+        repo.git(&[
+            "commit",
+            "-q",
+            "--no-verify",
+            "-m",
+            "[PLAN](cli): журнал",
+            "-m",
+            "Dacc-Work: w-001",
+        ]);
+        repo.tool(&["gate", "--journal-only", "--base", &base, "--at", "HEAD"])
+    };
+
+    let run = landed("a-plain");
+    assert_rechecked(&run, "loosen-denied");
+    assert!(run.stdout.contains("src/big.rs"), "{}", run.output());
+    repo.git(&["reset", "-q", "--hard", "HEAD^"]);
+    assert_passes(&landed("a-loosener"));
+}
+
+/// Работа-дефект w-050 радиуса Crate; красный тест падает по утверждению, а не
+/// сборкой: `answer()` до правки возвращает 0.
+fn defect(name: &str) -> TempRepo {
+    let repo = indep_repo(name, &[]);
+    repo.write(
+        "doc/work/w-050.rs",
+        "dacc_work::work!(\"w-050\",\n    title: NonEmptyStr::new(\"Починка w-050\"),\n    slice: crate::slice::s-001,\n    origin: WorkOrigin::Defect { specification: crate::rfc::rfc_001, violated: NonEmptyStr::new(\"ответ должен быть единицей\") },\n    taxon: taxon!(Subsystem, Cli),\n    radius: BlastRadius::Crate,\n    outcome: NonEmptyStr::new(\"Исход починки.\"),\n);\n",
+    );
+    repo.write("src/lib.rs", &answer(0));
+    fold_into_root(&repo);
+    repo
+}
+
+fn answer(value: u32) -> String {
+    format!(
+        "//! Probe crate for the full gate.\n\n/// Ответ.\npub fn answer() -> u32 {{\n    {value}\n}}\n"
+    )
+}
+
+const RED: &str = "#[test]\nfn answer_is_one() {\n    assert_eq!(probe::answer(), 1);\n}\n";
+const GREEN: &str = "#[test]\nfn answer_is_a_number() {\n    let _ = probe::answer();\n}\n";
+
+fn commit(repo: &TempRepo, subject: &str) -> String {
+    repo.commit_work(subject, "w-050");
+    head(repo)
+}
+
+fn land(repo: &TempRepo, commit: &str) -> Run {
+    add_review_naming(repo, "v-001", "w-050", "a-sonnet", &[RESOLVED], commit);
+    repo.tool_env(
+        &["work", "done", "w-050", "-m", "[FIX](cli): починка"],
+        &[("DACC_EXECUTOR", "a-anna")],
+    )
+}
+
+/// Красный тест в первом коммите работы, второй коммит его удалил: в дереве
+/// приземления теста нет, доказательства нет (до правки находился тест первого
+/// коммита, и работа приземлялась с пустым итогом).
+#[test]
+fn a_red_test_that_a_later_commit_of_the_work_removed_proves_nothing() {
+    let repo = defect("range-red-removed");
+    repo.write("tests/answer.rs", RED);
+    commit(&repo, "[TEST](cli): красный тест");
+    repo.git(&["rm", "-q", "tests/answer.rs"]);
+    let last = commit(&repo, "[CHORE](cli): тест убран");
+
+    let run = land(&repo, &last);
+    assert!(
+        run.stdout.contains("red-before-none-found"),
+        "{}",
+        run.output()
+    );
+    assert_ne!(run.code, 0, "{}", run.output());
+    assert!(!journal_at_head(&repo).contains("w-050"), "приземлено");
+}
+
+/// Правка и тест вместе в первом коммите, второй добавил ещё один зелёный тест:
+/// доказательство находится по тесту первого коммита, а зелёный второго не мешает
+/// (красный прогон — на родителе самого старого коммита работы).
+#[test]
+fn a_green_test_of_a_later_commit_does_not_hide_the_proof_of_the_first() {
+    let repo = defect("range-red-later-green");
+    repo.write("src/lib.rs", &answer(1));
+    repo.write("tests/answer.rs", RED);
+    commit(&repo, "[FIX](cli): правка и тест");
+    repo.write("tests/extra.rs", GREEN);
+    let last = commit(&repo, "[TEST](cli): ещё один тест");
+
+    let run = land(&repo, &last);
+    work_support::assert_ok(&run);
+    assert!(
+        run.stdout
+            .contains("red-before: detected answer::answer_is_one"),
+        "{}",
+        run.output()
+    );
+    assert!(
+        journal_at_head(&repo).contains("red_before = \"answer::answer_is_one\""),
+        "{}",
+        journal_at_head(&repo)
+    );
+}
+
+/// Правка в одном коммите, тест после неё в другом: красный прогон на родителе
+/// самого старого коммита, с тестовым файлом в состоянии приземления, находит тест.
+#[test]
+fn a_test_added_after_the_fix_is_found_on_the_parent_of_the_oldest_commit() {
+    let repo = defect("range-red-after-fix");
+    repo.write("src/lib.rs", &answer(1));
+    commit(&repo, "[FIX](cli): правка");
+    repo.write("tests/answer.rs", RED);
+    let last = commit(&repo, "[TEST](cli): тест после правки");
+
+    let run = land(&repo, &last);
+    work_support::assert_ok(&run);
+    assert!(
+        run.stdout
+            .contains("red-before: detected answer::answer_is_one"),
+        "{}",
+        run.output()
+    );
+}
+
+/// Названный `--red-before` в диапазоне работы берёт тот же красный прогон: тест
+/// первого коммита падает на родителе самого старого коммита и проходит на дереве
+/// приземления; тест, зелёный и без правки, — `red-before-green`.
+#[test]
+fn a_named_red_before_in_a_range_is_judged_on_the_oldest_parent() {
+    let repo = defect("range-red-named");
+    repo.write("src/lib.rs", &answer(1));
+    repo.write("tests/answer.rs", RED);
+    commit(&repo, "[FIX](cli): правка и тест");
+    repo.write("tests/extra.rs", GREEN);
+    let last = commit(&repo, "[TEST](cli): ещё один тест");
+    add_review_naming(&repo, "v-001", "w-050", "a-sonnet", &[RESOLVED], &last);
+    let named = |test: &str| {
+        repo.tool_env(
+            &[
+                "work",
+                "done",
+                "w-050",
+                "-m",
+                "[FIX](cli): починка",
+                "--red-before",
+                test,
+            ],
+            &[("DACC_EXECUTOR", "a-anna")],
+        )
+    };
+
+    let green = named("answer_is_a_number");
+    assert!(
+        green.stdout.contains("red-before-green"),
+        "{}",
+        green.output()
+    );
+    assert!(!journal_at_head(&repo).contains("w-050"), "приземлено");
+    work_support::assert_ok(&named("answer_is_one"));
+    assert!(
+        journal_at_head(&repo).contains("red_before = \"answer_is_one\""),
+        "{}",
+        journal_at_head(&repo)
+    );
+}
+
+/// Тест, который зелёный и без правки, доказательством не служит.
+#[test]
+fn a_test_that_is_green_without_the_fix_is_refused() {
+    let repo = defect("range-red-always-green");
+    repo.write("src/lib.rs", &answer(1));
+    commit(&repo, "[FIX](cli): правка");
+    repo.write("tests/extra.rs", GREEN);
+    let last = commit(&repo, "[TEST](cli): тест, зелёный и без правки");
+
+    let run = land(&repo, &last);
+    assert!(
+        run.stdout.contains("red-before-none-found"),
+        "{}",
+        run.output()
+    );
+    assert!(!journal_at_head(&repo).contains("w-050"), "приземлено");
+}
+
+/// Работа без содержимого — коммиты работы не меняют ничего, кроме журнала и записи
+/// самой работы, — `work done` без путей не приземляет.
+#[test]
+fn a_work_without_content_is_not_landed_by_done_without_paths() {
+    let repo = done_repo("range-no-content");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+    let run = done_as(&repo, "a-plain", "w-002");
+    assert_eq!(run.code, 2, "{}", run.output());
+    assert!(
+        run.verdict().ends_with("[no-paths-listed]"),
+        "{}",
+        run.output()
+    );
+    assert_refused_untouched_code(&repo, &before, &journal);
+
+    // Запись регистрации с трейлером работы содержимым не считается.
+    repo.write("doc/work-new.tsv", "2026-11-07T00:00:00Z\tw-002\t1\n");
+    repo.commit_work("[PLAN](work): регистрация", "w-002");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+    let run = done_as(&repo, "a-plain", "w-002");
+    assert_eq!(run.code, 2, "{}", run.output());
+    assert_refused_untouched_code(&repo, &before, &journal);
+}
+
+fn assert_refused_untouched_code(repo: &TempRepo, before: &str, journal: &str) {
+    assert_eq!(head(repo), before);
+    assert_eq!(journal_at_head(repo), journal);
+}

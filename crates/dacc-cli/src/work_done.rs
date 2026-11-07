@@ -21,8 +21,10 @@
 //! проверки снимаются.
 //!
 //! Без путей и без изменённых отслеживаемых файлов (чистое дерево) команда не
-//! отказывает: коммит приземления несёт один журнал (и перепорождённое), его дерево —
-//! дерево HEAD. Так работает ритуал долговечной привязки (ADR-2026-079): содержание
+//! отказывает, если у работы есть содержимое в её коммитах (`work_range::has_content`):
+//! коммит приземления несёт один журнал (и перепорождённое), его дерево — дерево HEAD.
+//! Работа без содержимого — коммиты не меняют ничего, кроме журнала и записей плана, —
+//! отказ `no-paths-listed`, как и у `commit`. Так работает ритуал долговечной привязки (ADR-2026-079): содержание
 //! закоммичено, проверка называет этот коммит истории, запись проверки закоммичена,
 //! `work done` приземляет без пустого коммита. Названные пути, которые ничего не
 //! меняют, — прежний отказ `nothing-to-commit`; `commit` без путей отказывает как прежде.
@@ -200,6 +202,13 @@ fn attempt(
     }
     let text = with_trailers(&args.text()?, id, trailers)?;
     let mut paths = content_paths(&context, id, &args.paths)?;
+    // Путей не названо, а изменённые отслеживаемые файлы — одни служебные: содержимое
+    // работы тогда лежит в её коммитах, и оно проверяется ниже.
+    let nothing_named = args.paths.is_empty()
+        && !paths.iter().any(|path| {
+            path.to_str()
+                .is_none_or(|path| !crate::metrics::history::is_service(path, &repo.config))
+        });
     regen::include(&mut paths, &regenerated);
     regen::include(&mut paths, extra);
     let fresh: Vec<PathBuf> = regenerated
@@ -221,12 +230,23 @@ fn attempt(
     let _ = fs::remove_file(&message_file);
     let (tree_id, commit) = candidate?;
     check_message(root, &commit)?;
+    if nothing_named && !crate::work_range::has_content(repo, &commit, id) {
+        // Причина начинается с команды и работы: по ним совет отличает `work done` от `commit`.
+        return Err(usage(
+            code::NO_PATHS_LISTED,
+            format!(
+                "work done {id}: no paths listed and no modified tracked files to commit by default, and no commit of the work carries content (the journal and the plan records do not): there is nothing to land"
+            ),
+        ));
+    }
 
     // Права профиля и ослабление храповика — относительно HEAD, родителя.
     let landing = land_rights::check(repo, id, &commit).map_err(|refusal| {
-        // Подписать коммит, которого ещё нет, нельзя: подписанное ослабление
-        // приземляется парой commit и work land.
-        if refusal.code() == code::LOOSEN_UNSIGNED {
+        // Подпись нужна коммиту, который ослабляет: коммиту приземления, которого ещё нет,
+        // подписи не поставить; ослабляющий коммит работы до него — можно.
+        if refusal.code() == code::LOOSEN_UNSIGNED
+            && refusal.reason().contains(crate::proof::short(&commit))
+        {
             refused(
                 code::LOOSEN_SIGN_DONE,
                 format!(

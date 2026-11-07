@@ -12,7 +12,7 @@
 pub(crate) mod cycle;
 mod debt;
 mod flow;
-mod history;
+pub(crate) mod history;
 mod render;
 mod stats;
 mod window;
