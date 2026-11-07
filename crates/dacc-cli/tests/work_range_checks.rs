@@ -370,3 +370,29 @@ fn a_fix_and_its_test_in_one_commit_land_by_done_without_paths() {
         run.output()
     );
 }
+
+/// Красный тест `probe::probe_was_red` убран коммитом другой работы, а в другом тестовом
+/// бинаре появилась одноимённая функция: зелёная половина сверяет тест по паре
+/// `<bin>::<fn>`, а не по имени функции, и приземление отказано (до правки приземлялось
+/// с `red_before = probe::probe_was_red`, хотя такого теста в дереве нет).
+#[test]
+fn a_same_named_test_of_another_binary_is_not_the_proof_test() {
+    let repo = done_repo("range-single-other-bin");
+    repo.write(
+        "tests/probe.rs",
+        "#[test]\nfn probe_was_red() {\n    assert!(probe::fixed());\n}\n",
+    );
+    commit_as(&repo, "[TEST](cli): красный тест", "w-004");
+    repo.git(&["rm", "-q", "tests/probe.rs"]);
+    repo.write("tests/other.rs", "#[test]\nfn probe_was_red() {}\n");
+    commit_as(&repo, "[TEST](cli): другой бинарь", "w-001");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+    let run = done_w004(&repo);
+    assert!(
+        run.stdout.contains("red-before-not-run") && run.stdout.contains("probe::probe_was_red"),
+        "{}",
+        run.output()
+    );
+    assert_refused_untouched_code(&repo, &before, &journal);
+}

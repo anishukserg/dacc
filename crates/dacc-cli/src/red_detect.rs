@@ -60,17 +60,18 @@ pub(crate) fn run_on_parent(
     parent: &str,
     names: &[&str],
 ) -> Result<ParentRun, RedFail> {
-    run_tree(repo, parent, names, |tree| {
+    run_tree(repo, parent, &[], names, |tree| {
         overlay_tests(&repo.root, parent, commit, tree)
     })
 }
 
-/// `cargo test` с фильтрами `names` на дереве ревизии `rev`, которое `prepare`
-/// дополняет после выгрузки (тестовые файлы поверх). Дерево без манифеста красный
+/// `cargo test` `target` (например, `--test <bin>`) с фильтрами `names` на дереве
+/// ревизии `rev`, которое `prepare` дополняет после выгрузки (тестовые файлы поверх). Дерево без манифеста красный
 /// прогон не отличает от сломанного.
 pub(crate) fn run_tree(
     repo: &git::Repo,
     rev: &str,
+    target: &[&str],
     names: &[&str],
     prepare: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<ParentRun, RedFail> {
@@ -94,7 +95,9 @@ pub(crate) fn run_tree(
     let prepared = hooks::export_commit(repo, rev, &tree, &export).and_then(|()| prepare(&tree));
     prepared.map_err(|problem| not_run(format!("the tree is not prepared: {problem}")))?;
     let output = gate::cargo_command(&tree, &root.join(RED_TARGET))
-        .args(["test", "--locked", "--offline", "--no-fail-fast", "--"])
+        .args(["test", "--locked", "--offline", "--no-fail-fast"])
+        .args(target)
+        .arg("--")
         .args(names)
         .stdin(Stdio::null())
         .output();

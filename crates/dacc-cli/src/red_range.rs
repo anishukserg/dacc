@@ -198,7 +198,9 @@ fn overlay(repo: &Repo, range: &Range, tree: &Path) -> Result<(), String> {
 
 /// Вывод красного прогона; сборка, которая не прошла, — отказ «не исполнен».
 fn red_run(repo: &Repo, range: &Range, names: &[&str]) -> Result<String, RedFail> {
-    let run = run_tree(repo, &range.base, names, |tree| overlay(repo, range, tree))?;
+    let run = run_tree(repo, &range.base, &[], names, |tree| {
+        overlay(repo, range, tree)
+    })?;
     if !run.stdout.lines().any(|line| line.starts_with("running ")) && !run.success {
         return Err(not_run(format!(
             "the tests of the work, laid over {}, the parent of its oldest commit, do not build there: across several commits a build that fails is not a red test (it cannot be told from a test that lacks a commit of another work): make the test fail when it runs, or land the work in one content commit",
@@ -216,23 +218,12 @@ fn red_run(repo: &Repo, range: &Range, names: &[&str]) -> Result<String, RedFail
 /// содержимого, диапазон работы. Тест, убранный поздним коммитом, и тест, не
 /// проходящий нигде, красными на родителе остаются, а здесь отказывают.
 pub(crate) fn green(repo: &Repo, landing: &str, red: &[String]) -> Result<Vec<String>, RedFail> {
-    let names: Vec<&str> = red
-        .iter()
-        .map(|subject| subject.rsplit("::").next().unwrap_or(subject))
-        .collect();
-    let run = run_tree(repo, landing, &names, |_| Ok(()))?;
-    if !run.stdout.lines().any(|line| line.starts_with("running ")) {
-        return Err(not_run(format!(
-            "the tests of the landed tree {} did not run: nothing shows the proof test passing there",
-            short(landing)
-        )));
+    let mut passed = Vec::new();
+    for subject in red {
+        if passes(repo, landing, subject)? {
+            passed.push(subject.clone());
+        }
     }
-    let passed: Vec<String> = red
-        .iter()
-        .zip(&names)
-        .filter(|(_, name)| matches!(status(name, &run.stdout), (true, false)))
-        .map(|(subject, _)| subject.clone())
-        .collect();
     if passed.is_empty() {
         return Err(not_run(format!(
             "the red test {} did not run and pass on the landed tree {}: a proof test must exist there and be green (it is removed by a later commit, or it fails)",
@@ -241,6 +232,43 @@ pub(crate) fn green(repo: &Repo, landing: &str, red: &[String]) -> Result<Vec<St
         )));
     }
     Ok(passed)
+}
+
+/// Предмет проходит на дереве приземления. `<bin>::<fn>` сверяется по паре: в дереве есть
+/// тестовый файл бинаря `<bin>` с тестом `<fn>`, а бинарь интеграционного теста
+/// (`tests/<bin>.rs`, `tests/<bin>/main.rs`) исполняется один (`--test <bin>`): одноимённая
+/// функция другого бинаря за доказательство не сходит. Голое имя — по имени.
+fn passes(repo: &Repo, landing: &str, subject: &str) -> Result<bool, RedFail> {
+    let name = subject.rsplit("::").next().unwrap_or(subject);
+    let mut target: Vec<&str> = Vec::new();
+    if let Some((bin, _)) = subject.split_once("::") {
+        let files: Vec<String> = proof::test_fn_files(&repo.root, landing, name)
+            .into_iter()
+            .filter(|file| proof::is_test_file(file) && red_detect::bin_of(file) == bin)
+            .collect();
+        if files.is_empty() {
+            return Err(not_run(format!(
+                "RedBefore test {subject} is not a test of the landed tree {}: it has no test `{name}` in the test binary `{bin}`",
+                short(landing)
+            )));
+        }
+        let target_file = |file: &String| {
+            file == &format!("tests/{bin}.rs")
+                || file.ends_with(&format!("/tests/{bin}.rs"))
+                || file.ends_with(&format!("tests/{bin}/main.rs"))
+        };
+        if files.iter().any(target_file) {
+            target = vec!["--test", bin];
+        }
+    }
+    let run = run_tree(repo, landing, &target, &[name], |_| Ok(()))?;
+    if !run.stdout.lines().any(|line| line.starts_with("running ")) {
+        return Err(not_run(format!(
+            "the tests of the landed tree {} did not run: nothing shows the proof test {subject} passing there",
+            short(landing)
+        )));
+    }
+    Ok(matches!(status(name, &run.stdout), (true, false)))
 }
 
 /// Предметы RedBefore, найденные по коммитам работы: красные на родителе начала и

@@ -220,7 +220,7 @@ pub(crate) fn short(sha: &str) -> &str {
 
 /// Файлы дерева коммита, где есть тест с таким именем: настоящий атрибут теста
 /// над функцией. Имя ищется как фиксированная строка, без регулярного выражения.
-fn test_fn_files(root: &Path, commit: &str, name: &str) -> Vec<String> {
+pub(crate) fn test_fn_files(root: &Path, commit: &str, name: &str) -> Vec<String> {
     let (call, generic) = (format!("fn {name}("), format!("fn {name}<"));
     let hits = git::read(
         root,
