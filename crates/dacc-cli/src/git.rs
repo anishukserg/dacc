@@ -1,24 +1,39 @@
 //! Запуск git.
 //!
-//! DACC читает git как данные: историю, деревья, сообщения и состояние файлов разбирает
-//! код, и форма вывода обязана быть той, которую он ждёт. Настройка пользователя, которая
-//! форму меняет, закреплена в [`command`] ключом `-c` перед подкомандой; остальное
-//! остаётся пользовательским (`commit.gpgSign`, хуки, идентичность). Закреплено то, что
-//! измерено на git 2.55:
+//! DACC читает git как данные: историю, деревья, сообщения, патчи и состояние файлов
+//! разбирает код, и форма вывода обязана быть той, которую он ждёт. Настройка пользователя,
+//! которая форму меняет, закреплена в [`command`] ключом `-c` перед подкомандой; остальное
+//! остаётся пользовательским (`commit.gpgSign`, идентичность). Закреплено то, что измерено
+//! на git 2.55, и каждое закреплённое значение — умолчание самого git (`git help config`):
 //!
-//! - `log.follow=false`: с `true` команда `git log -- <один путь>` ведёт себя как
-//!   `--follow` и не выводит слияния, поэтому слияние, внёсшее ключ в `dacc.toml`, пропадало
-//!   из истории файла;
-//! - `log.showSignature=false`: с `true` вывод `git log --format=…` начинается строками
-//!   проверки подписи подписанного коммита, и тема или трейлер коммита читались бы со
-//!   строки gpg;
-//! - `status.showUntrackedFiles=normal`: с `no` `git status --porcelain -- <путь>` не
-//!   называет новый файл, и запись, ещё не добавленная в индекс, не казалась изменённой.
+//! - `log.follow=false` (умолчание: не задан, то есть выключен): с `true` команда
+//!   `git log -- <один путь>` ведёт себя как `--follow` и не выводит слияния, поэтому
+//!   слияние, внёсшее ключ в `dacc.toml`, пропадало из истории файла;
+//! - `log.showSignature=false` (умолчание: выключен): с `true` вывод `git log --format=…`
+//!   начинается строками проверки подписи подписанного коммита, и тема или трейлер
+//!   коммита читались бы со строки gpg;
+//! - `log.showRoot=true` (умолчание: «True by default»): с `false` `git log -p` и
+//!   `git show` не печатают патч корневого коммита, и приземление `self` в нём «не в
+//!   истории»;
+//! - `status.showUntrackedFiles=normal` (умолчание: «defaults to normal»): с `no`
+//!   `git status --porcelain -- <путь>` не называет новый файл, и запись, ещё не
+//!   добавленная в индекс, не казалась изменённой.
 //!
-//! Проверенное и не закреплённое: `i18n.logOutputEncoding` и `log.showRoot` вывод вызовов
-//! инструмента не меняют (измерено); `core.quotePath` меняет только не-ASCII имена в
-//! выводе без `-z`, а инструмент читает там имена реестра — ASCII. Цвет отключён флагом
-//! `--no-color` там, где читается diff.
+//! Закрепление видят и хуки, которые запускают команды этого модуля (`git commit`):
+//! git передаёт `-c` потомкам через `GIT_CONFIG_PARAMETERS`. Раз закреплены умолчания git,
+//! хук видит умолчания по этим четырём ключам и ничего больше: остальная настройка
+//! пользователя (хуки, `commit.gpgSign`, идентичность) доходит до него как есть.
+//!
+//! Драйвер textconv (`diff.<имя>.textconv` и атрибут `diff=<имя>`) ключом не закрепить: он
+//! приходит из `.gitattributes` и `.git/info/attributes`. Каждая команда, которая читает
+//! содержимое патча, получает `--no-textconv`: `git log -p` журнала
+//! (`gate/journal_self.rs`), `git show -U0` приземления `self` (`loosening/grants.rs`),
+//! `git log -S` по ключу границы (`access/bootstrap.rs`) и `git diff --cached --quiet`
+//! перед коммитом (`commit/stage.rs`). `--no-ext-diff` textconv не отменяет.
+//!
+//! Проверено и не закреплено: `i18n.logOutputEncoding` вывод вызовов инструмента не меняет;
+//! `core.quotePath` меняет только не-ASCII имена в выводе без `-z`, а инструмент читает там
+//! имена реестра — ASCII. Цвет отключён флагом `--no-color` там, где читается diff.
 
 use crate::code::{self, Code};
 use crate::config::Config;
@@ -27,11 +42,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// Ключи настройки, закреплённые за каждой командой git (см. документацию модуля).
-const PINNED: [&str; 6] = [
+const PINNED: [&str; 8] = [
     "-c",
     "log.follow=false",
     "-c",
     "log.showSignature=false",
+    "-c",
+    "log.showRoot=true",
     "-c",
     "status.showUntrackedFiles=normal",
 ];
@@ -242,6 +259,25 @@ mod tests {
         assert_eq!(plain(&dir, &["status", "--porcelain", "--", "new.txt"]), "");
         let status = read(&dir, &["status", "--porcelain", "--", "new.txt"]);
         assert_eq!(status.as_deref(), Some("?? new.txt"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `log.showRoot = false` прячет патч корневого коммита из `git log -p` и `git show`.
+    #[test]
+    fn the_patch_of_the_root_commit_is_shown_whatever_log_show_root_says() {
+        let dir = scratch("root");
+        fs::write(dir.join("f.txt"), "a\n").expect("файл");
+        plain(&dir, &["add", "-A"]);
+        plain(&dir, &["commit", "-q", "-m", "root"]);
+        plain(&dir, &["config", "log.showRoot", "false"]);
+        assert!(
+            !plain(&dir, &["log", "-p", "--format="]).contains("+a"),
+            "контроль"
+        );
+        let patch = read(&dir, &["log", "-p", "--format="]).expect("log");
+        assert!(patch.contains("+a"), "{patch}");
+        let shown = read(&dir, &["show", "--format=", "HEAD"]).expect("show");
+        assert!(shown.contains("+a"), "{shown}");
         let _ = fs::remove_dir_all(&dir);
     }
 }

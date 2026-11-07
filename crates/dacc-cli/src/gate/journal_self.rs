@@ -83,6 +83,7 @@ pub(super) fn introduced_self_landings(
             "log",
             "--no-color",
             "--no-ext-diff",
+            "--no-textconv",
             "-p",
             "-U0",
             "--format=%x00%H",

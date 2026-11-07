@@ -103,7 +103,15 @@ fn journal_paths(config: &Config) -> Vec<String> {
 /// коммита (`show`), а не последний коммит истории, тронувший журнал (`log -1`):
 /// иначе любое приземление `self` в прошлом одобряло бы все коммиты после него.
 fn self_landed(dir: &Path, commit: &str, journal: &[String]) -> bool {
-    let mut args = vec!["show", "--no-color", "-U0", "--format=", commit, "--"];
+    let mut args = vec![
+        "show",
+        "--no-color",
+        "--no-textconv",
+        "-U0",
+        "--format=",
+        commit,
+        "--",
+    ];
     args.extend(journal.iter().map(String::as_str));
     git::read(dir, &args).is_some_and(|diff| diff.lines().any(|line| line == "+commit = \"self\""))
 }

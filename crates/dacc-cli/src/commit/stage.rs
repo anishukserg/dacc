@@ -39,7 +39,7 @@ pub(super) fn attempt(
         }
     }
     let staged = git::command(root)
-        .args(["diff", "--cached", "--quiet", "--"])
+        .args(["diff", "--cached", "--quiet", "--no-textconv", "--"])
         .args(paths)
         .status();
     if staged.is_ok_and(|status| status.code() == Some(0)) {

@@ -44,6 +44,7 @@ pub(crate) fn open(root: &Path, parent: &str) -> Result<bool, String> {
         root,
         &[
             "log",
+            "--no-textconv",
             "--full-history",
             "-m",
             "--format=%H",
@@ -90,4 +91,46 @@ pub(crate) fn records(repo: &Repo, commit: &str, parent: &str) -> Result<Option<
         ));
     }
     Ok(Some(tree_records(repo, commit)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let status = Command::new("git").current_dir(dir).args(args).status();
+        assert!(status.expect("git").success(), "{args:?}");
+    }
+
+    /// Драйвер textconv на `*.toml` сводит файл к одной строке, и `git log -S` не находит
+    /// ключ, который был в истории: начальное приземление открылось бы второй раз.
+    /// Ключ был и снят: дерево родителя его не содержит, судит история.
+    #[test]
+    fn the_bootstrap_stays_closed_under_a_textconv_driver() {
+        let dir = std::env::temp_dir().join(format!("dacc-bootstrap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("каталог");
+        git(&dir, &["init", "-q"]);
+        for (key, value) in [("user.name", "t"), ("user.email", "t@t")] {
+            git(&dir, &["config", key, value]);
+        }
+        let write = |text: &str| std::fs::write(dir.join("dacc.toml"), text).expect("файл");
+        write(&format!("{CUTOFF_KEY} = \"abc1234\"\n"));
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "ключ"]);
+        write("doctest_floor = \"0\"\n");
+        git(&dir, &["commit", "-qam", "ключ снят"]);
+        let script = dir.join("textconv.sh");
+        std::fs::write(&script, "#!/bin/sh\necho converted\n").expect("драйвер");
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(&script, mode).expect("права");
+        std::fs::write(dir.join(".git/info/attributes"), "*.toml diff=tx\n").expect("атрибуты");
+        git(
+            &dir,
+            &["config", "diff.tx.textconv", script.to_str().expect("путь")],
+        );
+        assert_eq!(open(&dir, "HEAD"), Ok(false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

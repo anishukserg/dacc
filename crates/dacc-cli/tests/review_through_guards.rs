@@ -19,8 +19,8 @@ use recheck_support::*;
 use through_support::*;
 
 /// Коммит настройки, мимо хуков: хук commit-msg не читает ключ, который разбор не
-/// принимает.
-fn raw_toml(repo: &common::TempRepo, text: &str) {
+/// принимает. Возвращает коммит.
+fn raw_toml(repo: &common::TempRepo, text: &str) -> String {
     repo.write("dacc.toml", text);
     repo.git(&["add", "-A"]);
     repo.git(&[
@@ -32,6 +32,7 @@ fn raw_toml(repo: &common::TempRepo, text: &str) {
         "-m",
         "Dacc-Work: w-001",
     ]);
+    head(repo)
 }
 
 /// Настройка прежнего выпуска (`wip_limit`, с 1.0.0 разбор отказывает ей) и
@@ -46,6 +47,26 @@ fn a_settings_commit_the_parser_rejects_is_no_loosening() {
     let journal = stale_landing(&repo, "w-010", "a-anna", &[RESOLVED]);
     boundary_in_force(&repo, &journal);
     assert_passes(&range_gate(&repo, &base));
+}
+
+/// Коммит, который ломает настройку (`wip_limit`) и вносит ключ, и коммит, который
+/// настройку чинит и оставляет ключ: первый ключа не задаёт (его не разобрать), второй
+/// судится, потому что нечитаемая старая сторона читается как «ключа нет». Никто их не
+/// приземлил, граница не в силе, и отказ называет чинящий коммит.
+#[test]
+fn the_commit_that_repairs_the_settings_and_carries_the_key_is_judged() {
+    let repo = repo("through-repair");
+    let base = head(&repo);
+    let journal = stale_landing(&repo, "w-010", "a-anna", &[RESOLVED]);
+    let broken = format!(
+        "doctest_floor = \"0\"\nwip_limit = \"1\"\nreview_binding_through = \"{journal}\"\n"
+    );
+    raw_toml(&repo, &broken);
+    let repaired = raw_toml(&repo, &through_text(&journal));
+    let run = range_gate(&repo, &base);
+    assert_rechecked(&run, "review-not-durable");
+    let named = format!("commit {}, which introduced", &repaired[..12]);
+    assert!(run.stdout.contains(&named), "{}", run.output());
 }
 
 /// `log.follow = true` в настройке git: `git log -- <путь>` ведёт себя как
