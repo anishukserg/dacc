@@ -206,7 +206,11 @@ pub(crate) fn ensure_landable(
 /// (работа w-executor-config, ADR-2026-063): красные на родителе тесты коммита.
 /// Откуда снимается доказательство, решает [`crate::red_range::plan`] (ADR-2026-079):
 /// с одного коммита, когда вне каталога реестра меняет файлы один, иначе по всем
-/// коммитам работы; красный прогон на родителе, зелёный — на приземляемом дереве.
+/// коммитам работы; красный прогон на родителе. Зелёная половина одна для обоих путей
+/// ([`crate::red_range::green`]): когда доказательство снято не с приземляемого
+/// коммита, тест обязан существовать в дереве приземления, исполниться и пройти там;
+/// снятое с самого приземляемого коммита — его тест в диффе, и общий ярус калитки
+/// исполняет его.
 pub(crate) fn resolve_proofs(
     repo: &git::Repo,
     id: &str,
@@ -241,21 +245,14 @@ pub(crate) fn resolve_proofs(
     }
     for proof in proofs.iter() {
         if let Proof::RedBefore(subject) = proof {
-            match &plan {
-                crate::red_range::Plan::At(at) => proof::red_before_proves(repo, at, subject),
-                crate::red_range::Plan::Range(range) => {
-                    crate::red_range::proves(repo, range, subject)
-                }
-            }
-            .map_err(|(reason, text)| refused(reason, text))?;
+            plan.proves(repo, commit, subject)
+                .map_err(|(reason, text)| refused(reason, text))?;
         }
     }
     if needs_red_before && !named {
-        let found = match &plan {
-            crate::red_range::Plan::At(at) => crate::red_detect::detect(repo, at, id),
-            crate::red_range::Plan::Range(range) => crate::red_range::detect(repo, range, id),
-        }
-        .map_err(|(reason, text)| refused(reason, text))?;
+        let found = plan
+            .detect(repo, commit, id)
+            .map_err(|(reason, text)| refused(reason, text))?;
         // Журнал хранит один вид RedBefore на событие: первый предмет
         // записывается, остальные красные названы в выводе.
         println!("red-before: detected {}", found[0]);

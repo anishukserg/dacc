@@ -6,10 +6,11 @@
 //!
 //! Какие коммиты. Коммиты работы — [`crate::work_range::commits`] и приземляемый.
 //! Приземляемый коммит добавляет или меняет тестовые файлы — доказательство
-//! снимается с него, как прежде. Иначе файлы вне каталога реестра меняет один коммит
-//! — доказательство с него, как прежде (единственный коммит содержимого работы; нет ни
-//! одного — отказ `red-before-none-found`, он называет правило). Несколько —
-//! доказательство по всему диапазону работы:
+//! снимается с него, как прежде: его тест лежит в его диффе, и общий ярус калитки
+//! его исполняет. Иначе файлы вне каталога реестра меняет один коммит — красный
+//! прогон с него, как прежде (единственный коммит содержимого работы; нет ни одного —
+//! отказ `red-before-none-found`, он называет правило). Несколько — красный прогон по
+//! всему диапазону работы:
 //!
 //! - кандидаты — тесты в тестовых файлах, которые коммиты работы добавили или в
 //!   которых изменили тело функции, но только те, что есть в дереве приземления:
@@ -19,9 +20,13 @@
 //!   приземления: тест обязан упасть при выполнении. Сборка, которая не прошла,
 //!   красным не считается — отказ `red-before-not-run` (в диапазоне она не отличает
 //!   тест без правки от теста, которому не хватает чужого коммита); один коммит
-//!   содержимого прежнее правило сохраняет: отказ сборки там красный;
-//! - зелёный прогон — на дереве приземления: тест обязан исполниться и пройти, а не
-//!   только полный ярус калитки быть зелёным.
+//!   содержимого прежнее правило сохраняет: отказ сборки там красный.
+//!
+//! Зелёная половина одна для обоих путей ([`green`]) и не зависит от режима: когда
+//! доказательство снято не с самого приземляемого коммита, красные предметы обязаны
+//! существовать в дереве приземления, исполниться там и пройти, а не только полный
+//! ярус калитки быть зелёным (он тест, убранный чужим коммитом или не проходящий,
+//! в этом положении не поймал бы).
 //!
 //! Граница. Чужие коммиты между самым старым коммитом работы и приземлением правила не
 //! видят: тест, которому для сборки нужен чужой коммит, получает отказ
@@ -42,6 +47,44 @@ pub(crate) enum Plan {
     At(String),
     /// По всем коммитам работы.
     Range(Range),
+}
+
+impl Plan {
+    /// Названный `--red-before` по этому плану: красная половина — прежняя для одного
+    /// коммита, по диапазону для нескольких; зелёная половина ([`green`]) одна для обоих
+    /// и нужна, когда доказательство снято не с приземляемого коммита `landing`.
+    pub(crate) fn proves(&self, repo: &Repo, landing: &str, subject: &str) -> Result<(), RedFail> {
+        match self {
+            Plan::At(at) => {
+                proof::red_before_proves(repo, at, subject)?;
+                if at != landing {
+                    green(repo, landing, &[subject.to_owned()])?;
+                }
+                Ok(())
+            }
+            Plan::Range(range) => proves(repo, range, subject),
+        }
+    }
+
+    /// Предметы RedBefore, найденные по этому плану, — те же правила, что у [`Plan::proves`].
+    pub(crate) fn detect(
+        &self,
+        repo: &Repo,
+        landing: &str,
+        work: &str,
+    ) -> Result<Vec<String>, RedFail> {
+        match self {
+            Plan::At(at) => {
+                let red = red_detect::detect(repo, at, work)?;
+                if at == landing {
+                    Ok(red)
+                } else {
+                    green(repo, landing, &red)
+                }
+            }
+            Plan::Range(range) => detect(repo, range, work),
+        }
+    }
 }
 
 /// Коммиты работы с их началом.
@@ -165,21 +208,39 @@ fn red_run(repo: &Repo, range: &Range, names: &[&str]) -> Result<String, RedFail
     Ok(run.stdout)
 }
 
-/// Зелёный прогон: из `names` остаются те, что на дереве приземления исполнились и
-/// прошли.
-fn passing(repo: &Repo, range: &Range, names: &[&str]) -> Result<Vec<String>, RedFail> {
-    let run = run_tree(repo, &range.landing, names, |_| Ok(()))?;
+/// Зелёная половина доказательства, одна для обоих путей: красные предметы `red`
+/// (`<bin>::<fn>` или имя) обязаны существовать в дереве приземления `landing`,
+/// исполниться там и пройти; остаются те, что прошли. Нужна всякий раз, когда
+/// доказательство снято не с самого приземляемого коммита (его тест лежит в его диффе,
+/// и общий ярус калитки его исполняет): коммит одного журнала, единственный коммит
+/// содержимого, диапазон работы. Тест, убранный поздним коммитом, и тест, не
+/// проходящий нигде, красными на родителе остаются, а здесь отказывают.
+pub(crate) fn green(repo: &Repo, landing: &str, red: &[String]) -> Result<Vec<String>, RedFail> {
+    let names: Vec<&str> = red
+        .iter()
+        .map(|subject| subject.rsplit("::").next().unwrap_or(subject))
+        .collect();
+    let run = run_tree(repo, landing, &names, |_| Ok(()))?;
     if !run.stdout.lines().any(|line| line.starts_with("running ")) {
         return Err(not_run(format!(
             "the tests of the landed tree {} did not run: nothing shows the proof test passing there",
-            short(&range.landing)
+            short(landing)
         )));
     }
-    Ok(names
+    let passed: Vec<String> = red
         .iter()
-        .filter(|name| matches!(status(name, &run.stdout), (true, false)))
-        .map(|name| (*name).to_owned())
-        .collect())
+        .zip(&names)
+        .filter(|(_, name)| matches!(status(name, &run.stdout), (true, false)))
+        .map(|(subject, _)| subject.clone())
+        .collect();
+    if passed.is_empty() {
+        return Err(not_run(format!(
+            "the red test {} did not run and pass on the landed tree {}: a proof test must exist there and be green (it is removed by a later commit, or it fails)",
+            red.join(", "),
+            short(landing)
+        )));
+    }
+    Ok(passed)
 }
 
 /// Предметы RedBefore, найденные по коммитам работы: красные на родителе начала и
@@ -204,25 +265,8 @@ pub(crate) fn detect(repo: &Repo, range: &Range, work: &str) -> Result<Vec<Strin
             red_detect::subjects(&found)
         )));
     }
-    let red_names: Vec<&str> = red.iter().map(|c| c.name.as_str()).collect();
-    let green = passing(repo, range, &red_names)?;
-    let proved: Vec<String> = red
-        .iter()
-        .filter(|c| green.contains(&c.name))
-        .map(|c| c.subject.clone())
-        .collect();
-    if proved.is_empty() {
-        return Err(not_run(format!(
-            "the tests that fail on {} do not pass on the landed tree {}: {}",
-            short(&range.base),
-            short(&range.landing),
-            red.iter()
-                .map(|c| c.subject.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        )));
-    }
-    Ok(proved)
+    let red_subjects: Vec<String> = red.iter().map(|c| c.subject.clone()).collect();
+    green(repo, &range.landing, &red_subjects)
 }
 
 /// Названный `--red-before`: тест есть в дереве приземления, падает на родителе
@@ -245,12 +289,6 @@ pub(crate) fn proves(repo: &Repo, range: &Range, subject: &str) -> Result<(), Re
             ),
         ));
     }
-    if passing(repo, range, &[name])?.is_empty() {
-        return Err(not_run(format!(
-            "RedBefore test {subject} is red on {} but does not pass on the landed tree {}",
-            short(&range.base),
-            short(&range.landing)
-        )));
-    }
+    green(repo, &range.landing, &[subject.to_owned()])?;
     Ok(())
 }

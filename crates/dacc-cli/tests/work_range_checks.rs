@@ -294,3 +294,79 @@ fn assert_refused_untouched_code(repo: &TempRepo, before: &str, journal: &str) {
     assert_eq!(head(repo), before);
     assert_eq!(journal_at_head(repo), journal);
 }
+
+/// `work done w-004` без путей под профилем по умолчанию: дефект w-004 радиуса Local
+/// проверки не требует, остаётся доказательство RedBefore.
+fn done_w004(repo: &TempRepo) -> Run {
+    repo.tool(&["work", "done", "w-004", "-m", "[FIX](cli): починка"])
+}
+
+fn commit_as(repo: &TempRepo, subject: &str, work: &str) {
+    repo.git(&["add", "-A"]);
+    let trailer = format!("Dacc-Work: {work}");
+    repo.git(&["commit", "-q", "-m", subject, "-m", &trailer]);
+}
+
+/// Один коммит содержимого и журнальное приземление: доказательство снято не с
+/// приземляемого коммита, и его зелёная половина — тот же прогон на дереве приземления,
+/// что и в диапазоне. Тест, красный в коммите работы и убранный коммитом другой работы,
+/// на дереве приземления не исполняется: отказ (до правки приземлялось).
+#[test]
+fn a_red_test_removed_by_another_works_commit_is_not_green_on_the_landed_tree() {
+    let repo = done_repo("range-single-removed");
+    repo.write(
+        "tests/probe.rs",
+        "#[test]\nfn probe_was_red() {\n    assert!(probe::fixed());\n}\n",
+    );
+    commit_as(&repo, "[TEST](cli): красный тест", "w-004");
+    repo.git(&["rm", "-q", "tests/probe.rs"]);
+    commit_as(&repo, "[TEST](cli): тест снят", "w-001");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+    let run = done_w004(&repo);
+    assert!(
+        run.stdout.contains("red-before-not-run") && run.stdout.contains("landed tree"),
+        "{}",
+        run.output()
+    );
+    assert_refused_untouched_code(&repo, &before, &journal);
+}
+
+/// Тест, который не проходит нигде, красен на родителе и не зелёный на дереве
+/// приземления: отказ, а не приземление с найденным доказательством.
+#[test]
+fn a_test_that_fails_everywhere_is_not_green_on_the_landed_tree() {
+    let repo = done_repo("range-single-failing");
+    repo.write(
+        "tests/probe.rs",
+        "#[test]\nfn probe_was_red() {\n    assert_eq!(1 + 1, 3);\n}\n",
+    );
+    commit_as(&repo, "[TEST](cli): тест, который не проходит", "w-004");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+    let run = done_w004(&repo);
+    assert!(
+        run.stdout.contains("red-before-not-run") && run.stdout.contains("landed tree"),
+        "{}",
+        run.output()
+    );
+    assert_refused_untouched_code(&repo, &before, &journal);
+}
+
+/// Контроль: правка и тест в одном коммите содержимого, журнальное приземление
+/// приземляется, и красный тест найден на родителе, зелёный — на дереве приземления.
+#[test]
+fn a_fix_and_its_test_in_one_commit_land_by_done_without_paths() {
+    let repo = done_repo("range-single-lands");
+    fix(&repo);
+    commit_as(&repo, "[FIX](cli): правка и тест", "w-004");
+
+    let run = done_w004(&repo);
+    work_support::assert_ok(&run);
+    assert!(
+        run.stdout
+            .contains("red-before: detected probe::probe_was_red"),
+        "{}",
+        run.output()
+    );
+}
