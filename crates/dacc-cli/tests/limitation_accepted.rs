@@ -1,10 +1,10 @@
 //! Статус ограничения в командах чтения и закрытия (ADR-2026-078, работы
 //! w-limitation-accepted и w-1-1-0-limitation-status): `status` называет число принятых
-//! ограничений, `ls limitation` называет статусы `live`, `accepted` и `resolved` и показывает
-//! причину или работу после заголовка, `show` показывает её как часть записи, срез
-//! закрывается без работы Divergence, а `work new` на принятое ограничение пишет файл,
-//! который отвергнет сборка. Настоящие команды на временном репозитории, а не вызовы
-//! функций.
+//! ограничений, `ls limitation` называет статусы `live`, `accepted`, `resolved` и `unreadable`
+//! (значение, которое не одна из трёх литеральных форм) и показывает причину или работу после
+//! заголовка, `show` показывает её как часть записи, срез закрывается без работы Divergence,
+//! а `work new` на принятое ограничение пишет файл, который отвергнет сборка. Настоящие
+//! команды на временном репозитории, а не вызовы функций.
 
 mod common;
 mod work_support;
@@ -253,7 +253,7 @@ fn ls_json_carries_the_status_and_the_title_with_the_reason() {
 }
 
 /// `show`: принятое называет статус и причину в шапке, а в теле записи причина стоит как
-/// написана; живое показано как прежде, снятое называет работу.
+/// написана; живое показано как прежде. Снятое — в тесте ниже.
 #[test]
 fn show_names_the_reason_as_part_of_the_record() {
     let repo = with_limitations("limitation-show");
@@ -282,6 +282,102 @@ fn show_names_the_reason_as_part_of_the_record() {
             .contains("status: LimitationStatus::Accepted("),
         "{answer:?}"
     );
+}
+
+/// `show` снятого ограничения: шапка называет состояние `resolved` и работу, снявшую его, тело —
+/// запись как написана; машинный ответ называет то же состояние, а `ls` в машинном виде — работу
+/// после заголовка.
+#[test]
+fn show_names_the_work_of_a_resolved_limitation() {
+    let repo = with_limitations("limitation-show-resolved");
+    repo.write(
+        "doc/limitation/l-fixed.rs",
+        &limitation("l-fixed", "Починенное", &resolved("w_001")),
+    );
+    let text = run(&repo, &["show", "l-fixed"]).stdout;
+    assert!(
+        text.starts_with("limitation l-fixed [resolved] Починенное — w-001\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("status: LimitationStatus::Resolved(crate::work::w_001)"),
+        "{text}"
+    );
+    let answer = json(&repo, &["show", "l-fixed", "--format", "json"]);
+    assert_eq!(answer.get("status").text(), "resolved");
+    assert!(
+        answer
+            .get("text")
+            .text()
+            .contains("LimitationStatus::Resolved(crate::work::w_001)"),
+        "{answer:?}"
+    );
+    let records = json(&repo, &["ls", "limitation", "--format", "json"]);
+    let records = records.get("records");
+    let at = records
+        .column("id")
+        .iter()
+        .position(|id| *id == "l-fixed")
+        .expect("l-fixed in ls");
+    assert_eq!(records.column("status")[at], "resolved");
+    assert_eq!(records.column("title")[at], "Починенное — w-001");
+}
+
+/// Статус, который CLI не читает как одну из трёх литеральных форм, называется `unreadable`.
+/// Компилятор видит принятым и `status: HIDDEN` через const, и условие `if true { … }`; CLI не
+/// вычисляет выражений, и назвать такое ограничение живым значило бы врать читающему. Оно не
+/// живое и не принятое: `status` его не считает, `--status live` и `--status accepted` его не
+/// выдают, а `--status unreadable` выдаёт.
+#[test]
+fn a_status_that_is_not_a_literal_form_is_unreadable() {
+    let repo = planned_repo("limitation-unreadable");
+    repo.write(
+        "doc/limitation/l-const.rs",
+        &format!(
+            "const HIDDEN: LimitationStatus =\n    LimitationStatus::Accepted(NonEmptyStr::new(\"спрятано\"));\n\n{}",
+            limitation("l-const", "Спрятано в const", ";\n    status: HIDDEN")
+        ),
+    );
+    repo.write(
+        "doc/limitation/l-if.rs",
+        &limitation(
+            "l-if",
+            "Спрятано в условии",
+            ";\n    status: if true {\n        LimitationStatus::Accepted(NonEmptyStr::new(\"спрятано\"))\n    } else {\n        LimitationStatus::Live\n    }",
+        ),
+    );
+    repo.write(
+        "doc/limitation/l-open.rs",
+        &limitation("l-open", "Открытое ограничение", ""),
+    );
+    repo.write(
+        "doc/limitation/l-skip.rs",
+        &limitation("l-skip", "Принятое", &accepted("не чиним")),
+    );
+    let all = run(&repo, &["ls", "limitation"]).stdout;
+    assert_eq!(
+        all,
+        "l-const  unreadable  Спрятано в const\n\
+         l-if  unreadable  Спрятано в условии\n\
+         l-open  live  Открытое ограничение\n\
+         l-skip  accepted  Принятое — не чиним\n"
+    );
+    let unreadable = run(&repo, &["ls", "limitation", "--status", "unreadable"]).stdout;
+    assert_eq!(
+        unreadable,
+        "l-const  unreadable  Спрятано в const\nl-if  unreadable  Спрятано в условии\n"
+    );
+    let live = run(&repo, &["ls", "limitation", "--status", "live"]).stdout;
+    assert_eq!(live, "l-open  live  Открытое ограничение\n");
+    let only = run(&repo, &["ls", "limitation", "--status", "accepted"]).stdout;
+    assert_eq!(only, "l-skip  accepted  Принятое — не чиним\n");
+    let shown = run(&repo, &["show", "l-const"]).stdout;
+    assert!(
+        shown.starts_with("limitation l-const [unreadable] Спрятано в const\n"),
+        "{shown}"
+    );
+    let status = json(&repo, &["status", "--format", "json"]);
+    assert_eq!(status.get("accepted_limitations").number(), Some(1));
 }
 
 /// Принятое ограничение не держит срез: работ Divergence у него нет, и срез, чьи работы

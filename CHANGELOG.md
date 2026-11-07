@@ -35,7 +35,8 @@ What the release gives:
   the binary, so `cargo dacc upgrade` answers in any project without a
   `doc/upgrade/` of its own (`--registry` reads the project's own); the route
   from 0.6.0 is `doc/upgrade/GUIDE.md`, rehearsed twice on a clone of the nerpa
-  pilot.
+  pilot, before the limitation status of decision 78, which the rehearsals do
+  not cover (the page says so).
 - Answers within a ceiling (decision 73): the reading commands answer with at
   most 8 KB and name the cut, `cargo dacc run` runs cargo and answers with the
   digest of its log, and `cargo dacc digest` reads an existing log and folds the
@@ -47,8 +48,13 @@ What the release gives:
   journal and generated files passes a shorter tier without the code probe and
   the attacks; landing and CI run the full tier as before, and the verdict
   names the tier.
-- An accepted limitation (decision 77): `limitation!` takes a reason instead of
-  a Divergence work, holds no slice, and `cargo dacc status` counts it.
+- A limitation status (decisions 77 and 78): the optional `status` of a
+  `limitation!` record is `Live` (the default), `Accepted(reason)`, which needs
+  no Divergence work and holds no slice, or `Resolved(work)`, which names the
+  work that removed the divergence; `cargo dacc status` counts the accepted
+  ones and `cargo dacc ls limitation` shows the status. `Resolved(w)` is not
+  yet checked against the journal: the check is introduced by the ratchet work
+  of the release.
 - `cargo dacc emit all` (decision 77) regenerates everything generated:
   `AGENTS.md`, the workspace snapshot, the rule projections, the upgrade-notes
   blocks of this file and then `regen_command`; `--check` judges them at once.
@@ -600,23 +606,22 @@ around the block is yours.
 - `a limitation! record has a life cycle: the optional status field (status:
   LimitationStatus::Live, LimitationStatus::Accepted(NonEmptyStr) or
   LimitationStatus::Resolved(WorkRef), default Live) is the one state of the
-  record, and the registry does not build while a live limitation is declared
-  only by landed Divergence work: mark such limitations Resolved with the work
-  that removed the divergence, or declare new work. A Resolved(w) reference
-  requires the work to be landed with the Divergence or Defect origin`: for
+  record, Resolved names the work that removed the divergence, and cargo dacc ls
+  limitation shows the three states. Resolved(w) is not yet checked against the
+  journal: the check is introduced by the ratchet work of the release`: for
   every live limitation (no section or status: LimitationStatus::Live) whose
   declaring Divergence works are all landed, add the section naming the work
   that removed it: limitation!("l-x", title: ..., violated: ...; status:
   LimitationStatus::Resolved(crate::work::w_fix_x)); —
   dacc_work::LimitationStatus with the layers, dacc::LimitationStatus on the
-  facade. The named work must be landed with the Divergence or Defect origin;
-  landing those requires a red-before proof, so a new resolution stands behind
-  one — whether the test was sufficient, the status does not say. A limitation
-  fixed before the journal began has no proof to name: mark it by the landed
-  work if its record exists, else declare the gap or accept it. One still
-  waiting for work stays Live; one never to be fixed is Accepted
-  (u-1-1-0-limitation-accepted). cargo dacc ls limitation --status resolved
-  lists them. See adr-2026-078
+  facade. Name a work landed with the Divergence or Defect origin: landing those
+  requires a red-before proof, whether the test was sufficient the status does
+  not say. A limitation fixed before the journal has no proof to name: mark it
+  by the landed work if its record exists, else declare the gap or accept it.
+  One still waiting for work stays Live; one never to be fixed is Accepted
+  (u-1-1-0-limitation-accepted). Resolved(w) is not yet checked against the
+  journal: the check is introduced by the ratchet work of the release. See
+  adr-2026-078
 - `a rule! record can require every member of the workspace snapshot to inherit
   the workspace lints: dacc_rules::Measure has a new variant LintsInherited, a
   graph measure with no parameters and no scope (the measure in dacc.rules is

@@ -150,11 +150,11 @@ fn refused(root: &Path) -> String {
 }
 
 const NOT_DECLARED: &str = "a limitation is not declared by a Divergence work";
-const ONE_STATE: &str = "a record has one state, drop the work or remove the reason";
+const ONE_STATE: &str = "a record has one state, drop the work or change the status";
 
 /// Сообщение отказа о двух состояниях, называющее ограничение `slug`.
 fn two_states(slug: &str) -> String {
-    format!("the limitation {slug} has a reason and a live Divergence work declares it")
+    format!("the limitation {slug} is accepted (status: LimitationStatus::Accepted(…)) and a live Divergence work declares it")
 }
 
 /// Принятое ограничение без работы Divergence собирается: заглушка-работа не нужна.
