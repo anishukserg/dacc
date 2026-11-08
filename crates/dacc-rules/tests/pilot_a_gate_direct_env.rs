@@ -1,19 +1,19 @@
-//! Гейт `direct_env_guard` AngaraBase и общее описание трёх гейтов на атоме шаблона (решение 70, работа
-//! w-pattern-string-literal). Два других гейта: `angarabase_gate_dialect.rs`, `angarabase_gate_pg_leak.rs`.
+//! Гейт `direct_env_guard` пилота A и общее описание трёх гейтов на атоме шаблона (решение 70, работа
+//! w-pattern-string-literal). Два других гейта: `pilot_a_gate_dialect.rs`, `pilot_a_gate_pg_leak.rs`.
 //!
-//! Источник — раздел 7 PILOT-REPORT.md пилота и пункт X1 раздела 2 («атом шаблона над содержимым
+//! Источник — раздел 7 отчёта пилота A и пункт X1 раздела 2 («атом шаблона над содержимым
 //! строкового литерала: точное значение или начало, при желании без учёта регистра»), строки таблицы
 //! `| 24 | direct_env_guard`, `| 121 | dialect_governance`, `| 105 | pg_leak_deny` и сами скрипты
-//! `tools/lint/direct_env_guard.py`, `dialect_governance.sh`, `pg_leak_deny.sh`. Для каждого гейта
+//! `direct_env_guard.py`, `dialect_governance.sh`, `pg_leak_deny.sh`. Для каждого гейта
 //! правило записано так, как его написал бы проект, а фикстура держит положительные контроли (места,
 //! которые гейт обязан назвать) и отрицательные (места, которые он обязан не трогать).
 //!
 //! Правило не повторяет скрипт: шаблон лексический и видит значение целого литерала, скрипт ищет
 //! регулярным выражением по тексту. Отличия названы в тестах `*_differs_*` и в комментариях ниже:
 //!
-//! - **direct_env_guard**: правило ловит и сырую строку `r"ANGARABASE_X"`, и значение с маленькими
-//!   буквами, и `format!("ANGARABASE_{}", n)` — любой литерал, начинающийся с `ANGARABASE_` после `(`
-//!   или `,`; скрипт ждёт ровно ключ `ANGARABASE_[A-Z0-9_]+` в простых кавычках. Зато правило видит
+//! - **direct_env_guard**: правило ловит и сырую строку `r"PILOT_A_X"`, и значение с маленькими
+//!   буквами, и `format!("PILOT_A_{}", n)` — любой литерал, начинающийся с `PILOT_A_` после `(`
+//!   или `,`; скрипт ждёт ровно ключ `PILOT_A_[A-Z0-9_]+` в простых кавычках. Зато правило видит
 //!   production-код после тестового модуля, а скрипт обрезает файл на первом `#[cfg(test)]`. Строка
 //!   вхождения — строка первого токена шаблона, то есть скобки или запятой, а не ключа.
 //! - **dialect_governance**: правило ловит литерал, равный имени переменной, везде, где его видит
@@ -37,10 +37,10 @@ use fixture::Fixture;
 use gates::{expect, judge, places, text};
 
 // ---------------------------------------------------------------------------------------------
-// direct_env_guard (строка 24): литерал с началом `ANGARABASE_` в позиции аргумента вызова
+// direct_env_guard (строка 24): литерал с началом `PILOT_A_` в позиции аргумента вызова
 // ---------------------------------------------------------------------------------------------
 
-/// Правило из строки отчёта: после `(` или после `,` литерал, начинающийся с `ANGARABASE_`;
+/// Правило из строки отчёта: после `(` или после `,` литерал, начинающийся с `PILOT_A_`;
 /// `production_only`. Список разрешённых путей скрипта (37 масок) — исключения области; тестовые
 /// пути скрипта (`skip_test_path`: `test_support/`, `test_*.rs`, `*_test.rs` и прочие) — поле
 /// `tests` правила вдобавок к встроенным.
@@ -48,19 +48,19 @@ fn direct_env_rule() -> Rule {
     Rule::new(
         "r-direct-env",
         MeasureBuf::ForbiddenPattern {
-            pattern: r#"( "ANGARABASE_"* | , "ANGARABASE_"*"#.to_owned(),
+            pattern: r#"( "PILOT_A_"* | , "PILOT_A_"*"#.to_owned(),
             scope: [
                 "src/**",
                 "!src/settings.rs",
                 "!src/settings/**",
-                "!src/sql_execution_mode.rs",
+                "!src/run_mode.rs",
             ]
             .map(str::to_owned)
             .to_vec(),
             production_only: true,
         },
     )
-    .with_members(&["engine-sql"])
+    .with_members(&["engine-g"])
     .with_tests(&[
         "**/test_support/**",
         "**/test_util/**",
@@ -75,52 +75,52 @@ fn direct_env_rule() -> Rule {
 /// Чтения ключа: шесть положительных контролей разных форм и один «не чтение», который ловят и
 /// скрипт, и правило (литерал после запятой в массиве).
 const READS: &str = "pub fn reads() {\n\
-    let _ = std::env::var(\"ANGARABASE_HEAVY_TMP\");\n\
-    let _ = truthy_env(\"ANGARABASE_FLAG\");\n\
-    let _ = bootstrap_env_u64_v0(\"ANGARABASE_LIMIT\", 5);\n\
+    let _ = std::env::var(\"PILOT_A_SCRATCH_DIR\");\n\
+    let _ = flag_env(\"PILOT_A_FLAG\");\n\
+    let _ = read_env_u64(\"PILOT_A_LIMIT\", 5);\n\
     set_var(\"HOME\", \"x\");\n\
-    take(1, \"ANGARABASE_SECOND\");\n\
-    let _ = env!(\"ANGARABASE_BUILD_VERSION\");\n\
+    take(1, \"PILOT_A_SECOND\");\n\
+    let _ = env!(\"PILOT_A_BUILD_TAG\");\n\
     let _ = std::env::var(\n\
-        \"ANGARABASE_MULTILINE\",\n\
+        \"PILOT_A_MULTILINE\",\n\
     );\n\
-    let _ = std::env::var(\"ANGARABASE_A\").or_else(|_| std::env::var(\"ANGARABASE_B\"));\n\
-    let _ = &[\"x\", \"ANGARABASE_ARRAY_SECOND\"];\n\
+    let _ = std::env::var(\"PILOT_A_A\").or_else(|_| std::env::var(\"PILOT_A_B\"));\n\
+    let _ = &[\"x\", \"PILOT_A_ARRAY_SECOND\"];\n\
 }\n";
 
 /// То, что правило ловит, а скрипт нет.
 const DIFFERS: &str = "pub fn differs(n: u32) {\n\
-    let _ = std::env::var(r\"ANGARABASE_RAW\");\n\
-    let _ = std::env::var(\"ANGARABASE_lower_case\");\n\
-    let _ = format!(\"ANGARABASE_{}\", n);\n\
-    let _ = std::env::var(\"ANGARABASE_\");\n\
+    let _ = std::env::var(r\"PILOT_A_RAW\");\n\
+    let _ = std::env::var(\"PILOT_A_lower_case\");\n\
+    let _ = format!(\"PILOT_A_{}\", n);\n\
+    let _ = std::env::var(\"PILOT_A_\");\n\
 }\n";
 
 /// Отрицательные контроли: ни правило, ни скрипт не ловят.
 fn clean() -> String {
     text(&[
-        "//! std::env::var(\"ANGARABASE_IN_DOC\")",
-        "pub const KEY: &str = \"ANGARABASE_CONST\";",
-        "pub const KEYS: [&str; 1] = [\"ANGARABASE_ARRAY\"];",
-        "// std::env::var(\"ANGARABASE_IN_COMMENT\")",
+        "//! std::env::var(\"PILOT_A_IN_DOC\")",
+        "pub const KEY: &str = \"PILOT_A_CONST\";",
+        "pub const KEYS: [&str; 1] = [\"PILOT_A_ARRAY\"];",
+        "// std::env::var(\"PILOT_A_IN_COMMENT\")",
         "pub fn g(k: &str) -> bool {",
-        "    let _ = std::env::var(\"ANGARABASE\");",
-        "    let _ = std::env::var(\"OTHER_ANGARABASE_X\");",
-        "    let _ = std::env::var(\"angarabase_lower\");",
-        "    let _ = std::env::var(b\"ANGARABASE_BYTES\");",
+        "    let _ = std::env::var(\"PILOT_A\");",
+        "    let _ = std::env::var(\"OTHER_PILOT_A_X\");",
+        "    let _ = std::env::var(\"pilot_a_lower\");",
+        "    let _ = std::env::var(b\"PILOT_A_BYTES\");",
         "    let _ = std::env::var('A');",
-        "    match k { \"ANGARABASE_ARM\" => true, _ => false }",
+        "    match k { \"PILOT_A_ARM\" => true, _ => false }",
         "}",
     ])
 }
 
 /// Production-код до и после тестового модуля: скрипт видит первый, правило — оба.
-const AFTER_TESTS: &str = "pub fn before() { std::env::var(\"ANGARABASE_BEFORE\"); }\n\
+const AFTER_TESTS: &str = "pub fn before() { std::env::var(\"PILOT_A_BEFORE\"); }\n\
 #[cfg(test)]\n\
 mod tests {\n\
-    fn t() { std::env::var(\"ANGARABASE_IN_TEST\"); }\n\
+    fn t() { std::env::var(\"PILOT_A_IN_TEST\"); }\n\
 }\n\
-pub fn after() { std::env::var(\"ANGARABASE_AFTER\"); }\n";
+pub fn after() { std::env::var(\"PILOT_A_AFTER\"); }\n";
 
 fn engine_sql_env() -> Fixture {
     let f = Fixture::new();
@@ -133,39 +133,39 @@ fn engine_sql_env() -> Fixture {
     for (path, body) in [
         (
             "src/settings.rs",
-            "pub fn s() { std::env::var(\"ANGARABASE_SETTINGS\"); }\n",
+            "pub fn s() { std::env::var(\"PILOT_A_SETTINGS\"); }\n",
         ),
         (
             "src/settings/mod.rs",
-            "pub fn s() { std::env::var(\"ANGARABASE_SETTINGS_MOD\"); }\n",
+            "pub fn s() { std::env::var(\"PILOT_A_SETTINGS_MOD\"); }\n",
         ),
         (
-            "src/sql_execution_mode.rs",
-            "pub fn m() { std::env::var(\"ANGARABASE_MODE\"); }\n",
+            "src/run_mode.rs",
+            "pub fn m() { std::env::var(\"PILOT_A_MODE\"); }\n",
         ),
         (
             "src/tests.rs",
-            "fn t() { std::env::var(\"ANGARABASE_TEST_FILE\"); }\n",
+            "fn t() { std::env::var(\"PILOT_A_TEST_FILE\"); }\n",
         ),
         (
             "src/reads_tests.rs",
-            "fn t() { std::env::var(\"ANGARABASE_TESTS_SUFFIX\"); }\n",
+            "fn t() { std::env::var(\"PILOT_A_TESTS_SUFFIX\"); }\n",
         ),
         (
             "src/test_support/mod.rs",
-            "pub fn s() { std::env::var(\"ANGARABASE_SUPPORT\"); }\n",
+            "pub fn s() { std::env::var(\"PILOT_A_SUPPORT\"); }\n",
         ),
         (
             "src/test_env.rs",
-            "pub fn s() { std::env::var(\"ANGARABASE_TEST_PREFIX\"); }\n",
+            "pub fn s() { std::env::var(\"PILOT_A_TEST_PREFIX\"); }\n",
         ),
         (
             "src/probe_test.rs",
-            "pub fn s() { std::env::var(\"ANGARABASE_TEST_SUFFIX\"); }\n",
+            "pub fn s() { std::env::var(\"PILOT_A_TEST_SUFFIX\"); }\n",
         ),
         (
             "tests/it.rs",
-            "fn it() { std::env::var(\"ANGARABASE_IT\"); }\n",
+            "fn it() { std::env::var(\"PILOT_A_IT\"); }\n",
         ),
     ] {
         f.file(path, body);
@@ -177,8 +177,8 @@ fn engine_sql_env() -> Fixture {
 /// первого токена шаблона — скобки или запятой) и production-код по обе стороны тестового модуля.
 fn direct_env_expected() -> Vec<(String, usize)> {
     expect(&[
-        // 2: var(, 3: truthy_env(, 4: bootstrap_env_u64_v0(, 6: `, "ANGARABASE_SECOND"`, 7: env!(,
-        // 8: var( с ключом на следующей строке, 11 дважды: два вызова, 12: `, "ANGARABASE_ARRAY_SECOND"`.
+        // 2: var(, 3: flag_env(, 4: read_env_u64(, 6: `, "PILOT_A_SECOND"`, 7: env!(,
+        // 8: var( с ключом на следующей строке, 11 дважды: два вызова, 12: `, "PILOT_A_ARRAY_SECOND"`.
         ("src/reads.rs", &[2, 3, 4, 6, 7, 8, 11, 11, 12]),
         // Сырая строка, значение с маленькими буквами, `format!`, голый префикс.
         ("src/differs.rs", &[2, 3, 4, 5]),
@@ -190,13 +190,13 @@ fn direct_env_expected() -> Vec<(String, usize)> {
 #[test]
 fn direct_env_guard_names_every_call_argument_literal_with_the_prefix() {
     let f = engine_sql_env();
-    let errors = judge(&f, "engine-sql", &[direct_env_rule()], &[]);
+    let errors = judge(&f, "engine-g", &[direct_env_rule()], &[]);
     assert_eq!(places(&errors), direct_env_expected(), "{errors:#?}");
     // Сообщение называет шаблон в каноническом виде: два варианта, оба с атомом по началу.
     assert!(
         errors
             .iter()
-            .all(|e| e.contains(r#"pattern `("ANGARABASE_"* | ,"ANGARABASE_"*`"#)),
+            .all(|e| e.contains(r#"pattern `("PILOT_A_"* | ,"PILOT_A_"*`"#)),
         "{errors:#?}"
     );
 }
@@ -206,7 +206,7 @@ fn direct_env_guard_names_every_call_argument_literal_with_the_prefix() {
 #[test]
 fn direct_env_guard_leaves_the_clean_files_the_allowlist_and_the_test_files_alone() {
     let f = engine_sql_env();
-    let errors = judge(&f, "engine-sql", &[direct_env_rule()], &[]);
+    let errors = judge(&f, "engine-g", &[direct_env_rule()], &[]);
     let named: Vec<&str> = errors
         .iter()
         .map(|e| e.split(": ").next().expect("a path"))
@@ -215,7 +215,7 @@ fn direct_env_guard_leaves_the_clean_files_the_allowlist_and_the_test_files_alon
         "src/clean.rs",
         "src/settings.rs",
         "src/settings/mod.rs",
-        "src/sql_execution_mode.rs",
+        "src/run_mode.rs",
         "src/tests.rs",
         "src/reads_tests.rs",
         "src/test_support/mod.rs",
@@ -232,16 +232,16 @@ fn direct_env_guard_leaves_the_clean_files_the_allowlist_and_the_test_files_alon
     let blind_spots = Rule::new(
         "r-direct-env",
         MeasureBuf::ForbiddenPattern {
-            pattern: r#"( "ANGARABASE_"* | , "ANGARABASE_"*"#.to_owned(),
+            pattern: r#"( "PILOT_A_"* | , "PILOT_A_"*"#.to_owned(),
             scope: vec!["src/**".to_owned()],
             production_only: false,
         },
     );
-    let wide = places(&judge(&f, "engine-sql", &[blind_spots], &[]));
+    let wide = places(&judge(&f, "engine-g", &[blind_spots], &[]));
     for file in [
         "src/settings.rs",
         "src/settings/mod.rs",
-        "src/sql_execution_mode.rs",
+        "src/run_mode.rs",
         "src/tests.rs",
         "src/reads_tests.rs",
         "src/test_support/mod.rs",
@@ -256,11 +256,11 @@ fn direct_env_guard_leaves_the_clean_files_the_allowlist_and_the_test_files_alon
     assert!(!wide.iter().any(|(path, _)| path == "src/clean.rs"));
 }
 
-/// Правило действует в `engine-sql`, и только там.
+/// Правило действует в `engine-g`, и только там.
 #[test]
 fn direct_env_guard_stays_inside_its_member() {
     let f = engine_sql_env();
-    assert!(judge(&f, "angarabase", &[direct_env_rule()], &[]).is_empty());
+    assert!(judge(&f, "pilot-a", &[direct_env_rule()], &[]).is_empty());
 }
 
 /// Базовый список скрипта (`path|key`, 211 строк) — известный долг правила: по файлу число
@@ -283,11 +283,11 @@ fn direct_env_guard_baseline_maps_to_known_debt_per_file() {
         .to_vec()
     };
     let rules = [direct_env_rule()];
-    assert!(judge(&f, "engine-sql", &rules, &debt(9)).is_empty());
-    let grown = judge(&f, "engine-sql", &rules, &debt(8));
+    assert!(judge(&f, "engine-g", &rules, &debt(9)).is_empty());
+    let grown = judge(&f, "engine-g", &rules, &debt(8));
     assert_eq!(grown.len(), 1, "{grown:#?}");
     assert!(grown[0].starts_with("src/reads.rs"), "{grown:#?}");
-    let stale = judge(&f, "engine-sql", &rules, &debt(10));
+    let stale = judge(&f, "engine-g", &rules, &debt(10));
     assert_eq!(stale.len(), 1, "{stale:#?}");
     assert!(stale[0].starts_with("src/reads.rs"), "{stale:#?}");
 }
@@ -300,7 +300,7 @@ fn direct_env_guard_differs_from_the_script_on_five_forms() {
     f.file("src/lib.rs", "//! The engine.\n");
     f.file("src/differs.rs", DIFFERS);
     f.file("src/tail.rs", AFTER_TESTS);
-    let found = places(&judge(&f, "engine-sql", &[direct_env_rule()], &[]));
+    let found = places(&judge(&f, "engine-g", &[direct_env_rule()], &[]));
     assert_eq!(
         found,
         expect(&[("src/differs.rs", &[2, 3, 4, 5]), ("src/tail.rs", &[1, 6])])

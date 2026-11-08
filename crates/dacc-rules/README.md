@@ -25,8 +25,8 @@ never disagree.
   with a real tab and `r"a\tb"` does not; byte strings, C strings, characters and numbers
   have no value and are still refused in a pattern; an atom compares with the whole value or
   with its start, there is no search inside a string; in a `rule!` record the quotes are
-  written in a raw string, `pattern: r#"( "ANGARABASE_"* | , "ANGARABASE_"*"#`, which looks
-  for a call argument that is a literal starting with `ANGARABASE_`; the ratchet lets a
+  written in a raw string, `pattern: r#"( "PILOT_A_"* | , "PILOT_A_"*"#`, which looks
+  for a call argument that is a literal starting with `PILOT_A_`; the ratchet lets a
   prefix replace the exact value and a case-insensitive atom replace a case-sensitive one,
   and charges for the reverse; a gap `..N` between two parts of an alternative skips from 0 to
   N tokens of any kind, `load ( ) ..12 . ok ( )` finds a call and an `.ok()` in the same
@@ -63,8 +63,8 @@ never disagree.
   code included; known debt is the size in bytes), and numbered part files
   (`NoNumberedParts`: a file named `part_<digits>.rs` is a violation, known debt is 1 per file;
   `NoPartFiles` judges `part_<letter>.rs`, and the two stay apart; the measure has no
-  parameters, a directory where numbered parts are allowed, such as `*_mutation_hardening_tests/`,
-  is an exclusion of the rule's `scope`: `["**", "!**/*_mutation_hardening_tests/**"]`). It is
+  parameters, a directory where numbered parts are allowed, such as `*_hardening_tests/`,
+  is an exclusion of the rule's `scope`: `["**", "!**/*_hardening_tests/**"]`). It is
   `Copy` and can be built in a `const` context; the parsed form of a projection is `MeasureBuf`, and
   `MeasureBuf::loosened_by` names what a change of a parameter loosens.
 - **`Rule`** — a measure, its reach and its test paths: `members` limits the rule to workspace members by

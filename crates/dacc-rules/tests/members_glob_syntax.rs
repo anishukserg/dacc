@@ -154,7 +154,7 @@ fn patterns_are_carried_through_the_projection_as_they_are() {
         "r-size\tfile-lines\tlimit=500,test_limit=500,members=?ngine-?;*-core\n",
         "r-size\tfile-lines\tlimit=500,test_limit=500,members=*;!engine-*,scope=**;!src/gen/**\n",
         "r-mod\tno-mod-rs\tmembers=*;!engine-*\n",
-        "r-pub\tpub-mod-count\tmax=22,members=angara-*;engine-*\n",
+        "r-pub\tpub-mod-count\tmax=22,members=app-*;engine-*\n",
         "r-env\tforbidden-pattern\tpattern=std::env::var,scope=src/**;!src/gen/**,production_only=true,members=*;!engine-*\n",
     ] {
         let rules = parse_rules(&text(line)).unwrap_or_else(|e| panic!("{line}: {e}"));
@@ -195,12 +195,12 @@ fn a_hand_built_rule_renders_the_projection_line_and_parses_back_equal() {
 fn an_old_projection_with_plain_names_is_read_and_written_byte_for_byte() {
     let old = text(
         "r-size\tfile-lines\tlimit=500,test_limit=1000,members=core;query-engine,scope=src/query/**;!src/query/gen/**\n\
-         r-mod\tno-mod-rs\tmembers=angara_core\n\
+         r-mod\tno-mod-rs\tmembers=app_core\n\
          r-pub\tpub-mod-count\tmax=22,members=a-b;c_d;e1\n",
     );
     let rules = parse_rules(&old).expect("an old projection parses");
     assert_eq!(rules[0].members, ["core", "query-engine"]);
-    assert_eq!(rules[1].members, ["angara_core"]);
+    assert_eq!(rules[1].members, ["app_core"]);
     assert_eq!(rules[2].members, ["a-b", "c_d", "e1"]);
     assert_eq!(render_rules(&rules), old);
 }

@@ -170,7 +170,7 @@ pub enum MeasureOf<S: Storage> {
         limit: usize,
     },
     /// Нет файлов `part_<цифры>.rs`: нумерованный счётчик вместо смысла в имени. Разрешённые
-    /// каталоги, например `*_mutation_hardening_tests/`, — исключения области правила
+    /// каталоги, например `*_hardening_tests/`, — исключения области правила
     /// (`reach.rs`), а не параметр меры; `part_<буква>.rs` судит `NoPartFiles`.
     NoNumberedParts,
 }

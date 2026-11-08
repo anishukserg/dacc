@@ -15,7 +15,7 @@ const LONG: &str = "//! Long.\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n";
 
 const ACTION: &str = "fix the violation or record known debt";
 
-/// Два члена; в каждом тестовый по раскладке AngaraBase файл `src/query/tests_big.rs`. Правило `rule`
+/// Два члена; в каждом тестовый по раскладке пилота A файл `src/query/tests_wide.rs`. Правило `rule`
 /// записано в `doc/rule/r-size.rs`.
 fn repo(name: &str, rule: &str) -> TempRepo {
     let repo = TempRepo::new(name);
@@ -30,7 +30,7 @@ fn repo(name: &str, rule: &str) -> TempRepo {
             &format!("[package]\nname = \"{member}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
         );
         repo.write(&format!("crates/{member}/src/lib.rs"), WITH_CALL);
-        repo.write(&format!("crates/{member}/src/query/tests_big.rs"), LONG);
+        repo.write(&format!("crates/{member}/src/query/tests_wide.rs"), LONG);
     }
     repo.write(
         "doc/adr/adr-direct-plan.rs",
@@ -72,7 +72,7 @@ fn lines(extra: &str) -> String {
     )
 }
 
-/// Атака: файл `tests_big.rs` встроенная классификация не знает, и он нарушает производственный
+/// Атака: файл `tests_wide.rs` встроенная классификация не знает, и он нарушает производственный
 /// предел в обоих членах. С полем `tests` он тестовый, предел для него 30, и калитка зелёная.
 #[test]
 fn the_gate_judges_a_file_by_the_test_paths_of_the_rule() {
@@ -86,7 +86,7 @@ fn the_gate_judges_a_file_by_the_test_paths_of_the_rule() {
     );
     for member in ["alpha", "beta"] {
         let line = format!(
-            "{member}: src/query/tests_big.rs: r-size: 5 production lines, limit 3 — {ACTION}"
+            "{member}: src/query/tests_wide.rs: r-size: 5 production lines, limit 3 — {ACTION}"
         );
         assert!(run.stdout.contains(&line), "{}", run.output());
     }
@@ -99,7 +99,7 @@ fn the_gate_judges_a_file_by_the_test_paths_of_the_rule() {
     assert_rules_pass(&run);
     let status = with.tool(&["status"]);
     assert!(
-        !status.stdout.contains("tests_big.rs"),
+        !status.stdout.contains("tests_wide.rs"),
         "{}",
         status.output()
     );

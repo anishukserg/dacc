@@ -57,7 +57,7 @@ fn pin(rule: &str, path: &str, count: usize) -> AllowEntry {
 }
 
 /// Файл с вызовами, у которых первый аргумент — строка: ловятся строки 2, 3 и 5.
-const CALLS: &str = "pub fn f() {\n    var(\"ANGARABASE_A\");\n    var(\"ANGARABASE_B\");\n    var(\"OTHER_C\");\n    var(r#\"ANGARABASE_\"D\"\"#);\n    var(b\"ANGARABASE_E\");\n    var('A');\n    var();\n}\n";
+const CALLS: &str = "pub fn f() {\n    var(\"PILOT_A_A\");\n    var(\"PILOT_A_B\");\n    var(\"OTHER_C\");\n    var(r#\"PILOT_A_\"D\"\"#);\n    var(b\"PILOT_A_E\");\n    var('A');\n    var();\n}\n";
 
 // --- ForbiddenPattern ---
 
@@ -65,12 +65,12 @@ const CALLS: &str = "pub fn f() {\n    var(\"ANGARABASE_A\");\n    var(\"ANGARAB
 fn a_forbidden_atom_is_judged_with_places_and_the_canonical_pattern() {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! Calls.\n").file("src/a.rs", CALLS);
-    let rule = forbidden("r-env", r#"( "ANGARABASE_"*"#, false);
+    let rule = forbidden("r-env", r#"( "PILOT_A_"*"#, false);
     let verdict = f.check(&[rule], &[]);
     assert_eq!(
         verdict.errors,
         [format!(
-            "src/a.rs: r-env: pattern `(\"ANGARABASE_\"*` forbidden at lines 2, 3, 5 — {ACTION}"
+            "src/a.rs: r-env: pattern `(\"PILOT_A_\"*` forbidden at lines 2, 3, 5 — {ACTION}"
         )]
     );
 }
@@ -79,14 +79,14 @@ fn a_forbidden_atom_is_judged_with_places_and_the_canonical_pattern() {
 fn an_exact_atom_and_a_prefix_atom_differ_on_the_same_file() {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! Calls.\n").file("src/a.rs", CALLS);
-    let exact = f.check(&[forbidden("r-exact", r#"( "ANGARABASE_A""#, false)], &[]);
+    let exact = f.check(&[forbidden("r-exact", r#"( "PILOT_A_A""#, false)], &[]);
     assert_eq!(
         exact.errors,
         [format!(
-            "src/a.rs: r-exact: pattern `(\"ANGARABASE_A\"` forbidden at line 2 — {ACTION}"
+            "src/a.rs: r-exact: pattern `(\"PILOT_A_A\"` forbidden at line 2 — {ACTION}"
         )]
     );
-    let folded = f.check(&[forbidden("r-fold", r#"( i"angarabase_a""#, false)], &[]);
+    let folded = f.check(&[forbidden("r-fold", r#"( i"pilot_a_a""#, false)], &[]);
     assert_eq!(folded.errors.len(), 1, "{:?}", folded.errors);
     assert!(
         folded.errors[0].contains("at line 2"),
@@ -95,15 +95,15 @@ fn an_exact_atom_and_a_prefix_atom_differ_on_the_same_file() {
     );
 }
 
-/// Атом с кавычкой внутри (`r#"ANGARABASE_"D""#` в файле) ловится сырым атомом и атомом с экранировкой.
+/// Атом с кавычкой внутри (`r#"PILOT_A_"D""#` в файле) ловится сырым атомом и атомом с экранировкой.
 #[test]
 fn an_atom_with_a_quote_inside_matches_in_the_raw_and_the_escaped_spelling() {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! Calls.\n").file("src/a.rs", CALLS);
     for pattern in [
-        r###"( r#"ANGARABASE_"D""#"###,
-        r#"( "ANGARABASE_\"D\"""#,
-        r#"( "ANGARABASE_\u{22}D\u{22}""#,
+        r###"( r#"PILOT_A_"D""#"###,
+        r#"( "PILOT_A_\"D\"""#,
+        r#"( "PILOT_A_\u{22}D\u{22}""#,
     ] {
         let verdict = f.check(&[forbidden("r-quote", pattern, false)], &[]);
         assert_eq!(verdict.errors.len(), 1, "{pattern}: {:?}", verdict.errors);
@@ -120,7 +120,7 @@ fn an_atom_with_a_quote_inside_matches_in_the_raw_and_the_escaped_spelling() {
 fn byte_strings_and_chars_are_not_matched_and_a_pattern_without_an_atom_ignores_strings() {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! Calls.\n").file("src/a.rs", CALLS);
-    for pattern in [r#"( "ANGARABASE_E""#, r#"( "A""#, r#"( i"a""#] {
+    for pattern in [r#"( "PILOT_A_E""#, r#"( "A""#, r#"( i"a""#] {
         let verdict = f.check(&[forbidden("r-bytes", pattern, false)], &[]);
         assert!(verdict.errors.is_empty(), "{pattern}: {:?}", verdict.errors);
     }
@@ -137,7 +137,7 @@ fn byte_strings_and_chars_are_not_matched_and_a_pattern_without_an_atom_ignores_
 fn known_debt_counts_occurrences_of_an_atom_pattern() {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! Calls.\n").file("src/a.rs", CALLS);
-    let rule = forbidden("r-env", r#"( "ANGARABASE_"*"#, false);
+    let rule = forbidden("r-env", r#"( "PILOT_A_"*"#, false);
     let debt = |count| {
         vec![AllowEntry {
             rule: "r-env".to_owned(),
@@ -158,19 +158,19 @@ fn production_only_leaves_test_code_out_for_an_atom_pattern() {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! Calls.\n").file(
         "src/a.rs",
-        "pub fn f() { var(\"ANGARABASE_A\"); }\n#[cfg(test)]\nmod tests {\n    fn t() { var(\"ANGARABASE_B\"); }\n}\npub fn g() { var(\"ANGARABASE_C\"); }\n",
+        "pub fn f() { var(\"PILOT_A_A\"); }\n#[cfg(test)]\nmod tests {\n    fn t() { var(\"PILOT_A_B\"); }\n}\npub fn g() { var(\"PILOT_A_C\"); }\n",
     );
-    f.file("tests/it.rs", "fn it() { var(\"ANGARABASE_D\"); }\n");
-    f.file("src/tests.rs", "fn t() { var(\"ANGARABASE_E\"); }\n");
-    let production = f.check(&[forbidden("r-env", r#"( "ANGARABASE_"*"#, true)], &[]);
+    f.file("tests/it.rs", "fn it() { var(\"PILOT_A_D\"); }\n");
+    f.file("src/tests.rs", "fn t() { var(\"PILOT_A_E\"); }\n");
+    let production = f.check(&[forbidden("r-env", r#"( "PILOT_A_"*"#, true)], &[]);
     assert_eq!(
         production.errors,
         [format!(
-            "src/a.rs: r-env: pattern `(\"ANGARABASE_\"*` forbidden at lines 1, 6 — {ACTION}"
+            "src/a.rs: r-env: pattern `(\"PILOT_A_\"*` forbidden at lines 1, 6 — {ACTION}"
         )]
     );
     // Без `production_only` ловится и тестовый модуль, и тестовый файл внутри области.
-    let everything = f.check(&[forbidden("r-env", r#"( "ANGARABASE_"*"#, false)], &[]);
+    let everything = f.check(&[forbidden("r-env", r#"( "PILOT_A_"*"#, false)], &[]);
     assert_eq!(everything.errors.len(), 2, "{:?}", everything.errors);
     assert!(
         everything.errors[0].contains("src/a.rs") && everything.errors[0].contains("lines 1, 4, 6"),
@@ -191,13 +191,13 @@ fn a_marker_near_an_atom_is_looked_for_in_comments_only() {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! Calls.\n").file(
         "src/a.rs",
-        "pub fn f() {\n    // ENV: documented\n    var(\"ANGARABASE_A\");\n    let _ = 1;\n    let _ = 2;\n    var(\"ANGARABASE_B\");\n    let s = \"ENV:\"; var(\"ANGARABASE_C\");\n}\n",
+        "pub fn f() {\n    // ENV: documented\n    var(\"PILOT_A_A\");\n    let _ = 1;\n    let _ = 2;\n    var(\"PILOT_A_B\");\n    let s = \"ENV:\"; var(\"PILOT_A_C\");\n}\n",
     );
-    let verdict = f.check(&[marker("r-marked", r#"var ( "ANGARABASE_"*"#, true)], &[]);
+    let verdict = f.check(&[marker("r-marked", r#"var ( "PILOT_A_"*"#, true)], &[]);
     assert_eq!(
         verdict.errors,
         [format!(
-            "src/a.rs: r-marked: pattern `var(\"ANGARABASE_\"*` without marker `ENV:` within 1 line at lines 6, 7 — {ACTION}"
+            "src/a.rs: r-marked: pattern `var(\"PILOT_A_\"*` without marker `ENV:` within 1 line at lines 6, 7 — {ACTION}"
         )]
     );
 }
@@ -208,7 +208,7 @@ fn a_marker_near_an_atom_is_looked_for_in_comments_only() {
 fn an_inventory_pins_the_number_of_atom_occurrences_per_file() {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! Calls.\n").file("src/a.rs", CALLS);
-    let rule = inventory("r-pinned", r#"( "ANGARABASE_"*"#, "exact", false);
+    let rule = inventory("r-pinned", r#"( "PILOT_A_"*"#, "exact", false);
     assert!(f
         .check(
             std::slice::from_ref(&rule),
@@ -331,17 +331,17 @@ fn a_required_attribute_with_a_string_is_refused_as_before() {
 
 #[test]
 fn the_loosening_of_a_rule_with_atoms_names_the_pair() {
-    let tight = forbidden("r-env", r#"( "ANGARABASE_"*"#, true);
-    let looser = forbidden("r-env", r#"( "ANGARABASE_X""#, true);
+    let tight = forbidden("r-env", r#"( "PILOT_A_"*"#, true);
+    let looser = forbidden("r-env", r#"( "PILOT_A_X""#, true);
     assert!(tight.loosened_by(&tight.clone()).is_empty());
     // Строже или равно: короче начало, добавленный независимый вариант.
     assert!(tight
-        .loosened_by(&forbidden("r-env", r#"( "ANGARA"*"#, true))
+        .loosened_by(&forbidden("r-env", r#"( "PILOT"*"#, true))
         .is_empty());
     assert!(tight
         .loosened_by(&forbidden(
             "r-env",
-            r#"( "ANGARABASE_"* | , "ANGARABASE_"*"#,
+            r#"( "PILOT_A_"* | , "PILOT_A_"*"#,
             true
         ))
         .is_empty());
@@ -351,12 +351,12 @@ fn the_loosening_of_a_rule_with_atoms_names_the_pair() {
     assert!(
         knobs[0]
             .detail
-            .starts_with(r#"`("ANGARABASE_"*` -> `("ANGARABASE_X"`"#),
+            .starts_with(r#"`("PILOT_A_"*` -> `("PILOT_A_X"`"#),
         "{}",
         knobs[0].detail
     );
     // Тот же шаблон, записанный иначе (сырая строка вместо обычной, лишние пробелы), ничего не стоит.
-    let same = forbidden("r-env", r###"(   r#"ANGARABASE_"#*"###, true);
+    let same = forbidden("r-env", r###"(   r#"PILOT_A_"#*"###, true);
     assert!(tight.loosened_by(&same).is_empty());
     assert!(same.loosened_by(&tight).is_empty());
 }

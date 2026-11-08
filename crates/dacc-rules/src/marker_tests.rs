@@ -119,7 +119,7 @@ fn a_plain_word_or_phrase_is_a_valid_marker() {
     for marker in [
         "SAFETY:",
         "JUSTIFIED",
-        "WAL-APPEND-IGNORE-JUSTIFIED",
+        "LOG-APPEND-IGNORE-JUSTIFIED",
         "see ADR-2026-068",
         "Обоснование:",
         "x",

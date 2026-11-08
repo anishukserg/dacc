@@ -11,7 +11,7 @@ mod fixture;
 use dacc_rules::{AllowEntry, MeasureBuf, Rule};
 use fixture::Fixture;
 
-/// Атрибут AngaraBase: 23 корня крейтов несут его, два — нет, и этого никто не проверял.
+/// Атрибут пилота A: 23 корня крейтов несут его, два — нет, и этого никто не проверял.
 const UNWRAP: &str = "#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]";
 /// Тот же атрибут в каноническом виде сообщения: токены без пробелов между ними.
 const UNWRAP_SHOWN: &str = "#![cfg_attr(not(test),deny(clippy::unwrap_used,clippy::expect_used))]";

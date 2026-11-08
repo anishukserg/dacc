@@ -23,18 +23,18 @@ fn an_atom_pattern_in_an_ordinary_and_in_a_raw_string_reaches_the_projection_unc
     let cases: [(&str, &str); 6] = [
         // Обычная строка: кавычки атома экранированы.
         (
-            "\"( \\\"ANGARABASE_\\\"* | , \\\"ANGARABASE_\\\"*\"",
-            r#"( "ANGARABASE_"* | , "ANGARABASE_"*"#,
+            "\"( \\\"PILOT_A_\\\"* | , \\\"PILOT_A_\\\"*\"",
+            r#"( "PILOT_A_"* | , "PILOT_A_"*"#,
         ),
         // Сырая строка из README.
         (
-            r##"r#"( "ANGARABASE_"* | , "ANGARABASE_"*"#"##,
-            r#"( "ANGARABASE_"* | , "ANGARABASE_"*"#,
+            r##"r#"( "PILOT_A_"* | , "PILOT_A_"*"#"##,
+            r#"( "PILOT_A_"* | , "PILOT_A_"*"#,
         ),
         // Точное значение, без учёта регистра, оба.
         (
-            r###"r#""ANGARABASE_SQL_DIALECT_PROFILE""#"###,
-            r#""ANGARABASE_SQL_DIALECT_PROFILE""#,
+            r###"r#""PILOT_A_RUN_PROFILE""#"###,
+            r#""PILOT_A_RUN_PROFILE""#,
         ),
         (r##"r#"i"pg_catalog."*"#"##, r#"i"pg_catalog."*"#),
         // Значение с обратной чертой, запятой, точкой с запятой, табуляцией, кавычкой и `|`.
@@ -163,9 +163,9 @@ fn an_attribute_with_a_string_stops_the_registry_build() {
 #[test]
 fn an_unescaped_quote_in_an_ordinary_string_is_refused_with_a_hint() {
     for (tag, literal) in [
-        ("inner", "\"( \"ANGARABASE_\"* | , \"ANGARABASE_\"*\""),
-        ("empty-first", "\"\"ANGARABASE_\"*\""),
-        ("exact", "\"\"ANGARABASE_SQL_DIALECT_PROFILE\"\""),
+        ("inner", "\"( \"PILOT_A_\"* | , \"PILOT_A_\"*\""),
+        ("empty-first", "\"\"PILOT_A_\"*\""),
+        ("exact", "\"\"PILOT_A_RUN_PROFILE\"\""),
     ] {
         let bad = rule(&forbidden(literal), "");
         let root = fixture(&format!("lit-quote-{tag}"), &[("r-x.rs", &bad)]);
@@ -185,7 +185,7 @@ fn an_unescaped_quote_in_an_ordinary_string_is_refused_with_a_hint() {
         }
     }
     // Контроль: оба названных способа принимаются.
-    for literal in ["r#\"( \"ANGARABASE_\"* \"#", "\"( \\\"ANGARABASE_\\\"* \""] {
+    for literal in ["r#\"( \"PILOT_A_\"* \"#", "\"( \\\"PILOT_A_\\\"* \""] {
         let ok = fixture(
             "lit-quote-ok",
             &[("r-x.rs", &rule(&forbidden(literal), ""))],

@@ -65,7 +65,7 @@ fn the_shown_text_of_a_pattern_with_atoms_parses_to_the_same_pattern() {
         r#"r # "a""#,
         r###"r#"a"b"# | "a\\b""###,
         r#""a" "b" | i "c""#,
-        r#"( "ANGARABASE_"* | , "ANGARABASE_"*"#,
+        r#"( "PILOT_A_"* | , "PILOT_A_"*"#,
         "\"a\tb\nc\"",
     ] {
         let first = pattern(text);

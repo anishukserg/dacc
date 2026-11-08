@@ -27,10 +27,10 @@ fn scanned_marker_measures_match_the_measure_type() {
             },
         ),
         (
-            "dacc_rules::Measure::MarkerNear { window: 0, scope: &[\"a/**\"], marker: r#\"WAL-APPEND-IGNORE-JUSTIFIED\"#, pattern: \"let _ = wal.append(\", production_only: false }",
+            "dacc_rules::Measure::MarkerNear { window: 0, scope: &[\"a/**\"], marker: r#\"LOG-APPEND-IGNORE-JUSTIFIED\"#, pattern: \"let _ = log.append(\", production_only: false }",
             Measure::MarkerNear {
-                pattern: "let _ = wal.append(",
-                marker: "WAL-APPEND-IGNORE-JUSTIFIED",
+                pattern: "let _ = log.append(",
+                marker: "LOG-APPEND-IGNORE-JUSTIFIED",
                 window: 0,
                 scope: &["a/**"],
                 production_only: false,

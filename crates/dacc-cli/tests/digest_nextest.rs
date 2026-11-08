@@ -4,7 +4,7 @@
 //! взяты из строки Summary, исходы без паники (TIMEOUT, SIGKILL, SIGSEGV,
 //! SIGABRT, код выхода) названы своей причиной, а вывод самих тестов не
 //! судится. Формы сняты с настоящего `cargo nextest run` 0.9.137 и с журналов
-//! AngaraBase; профили default и quiet отличаются только наличием строк PASS.
+//! пилота A; профили default и quiet отличаются только наличием строк PASS.
 
 mod common;
 
@@ -180,49 +180,49 @@ fn the_machine_form_keeps_its_fields_and_fills_them() {
     assert_eq!(failed[0].get("place").text(), "src/lib.rs:12:29");
 }
 
-/// Профиль quiet из AngaraBase: ни одной строки PASS, только упавшие и итог.
-const QUIET_FAILED: &str = r#"   Compiling xtask v0.1.0 (/work/xtask)
+/// Профиль quiet из журнала пилота A: ни одной строки PASS, только упавшие и итог.
+const QUIET_FAILED: &str = r#"   Compiling helper v0.1.0 (/work/helper)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 12.54s
 ────────────
  Nextest run ID f4f9af81-dba5-41d4-861f-5f37cff3f9cf with nextest profile: quiet
     Starting 2 tests across 1 binary (708 tests skipped)
-        FAIL [   0.015s] (1/2) xtask::bin/health ratchet::tests::round_trip
+        FAIL [   0.015s] (1/2) helper::bin/audit decoder::tests::round_trip
   stdout ───
 
     running 1 test
-    test ratchet::tests::round_trip ... FAILED
+    test decoder::tests::round_trip ... FAILED
 
     failures:
 
     failures:
-        ratchet::tests::round_trip
+        decoder::tests::round_trip
 
     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 709 filtered out; finished in 0.00s
 
   stderr ───
 
-    thread 'ratchet::tests::round_trip' (4111787) panicked at xtask/src/ratchet.rs:247:13:
+    thread 'decoder::tests::round_trip' (4111787) panicked at helper/src/decoder.rs:247:13:
     assertion `left == right` failed: not byte-identical after a round-trip
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-        FAIL [   0.015s] (2/2) xtask::bin/health registry::tests::counts
+        FAIL [   0.015s] (2/2) helper::bin/audit snapshot::tests::counts
   stdout ───
 
     running 1 test
-    test registry::tests::counts ... FAILED
+    test snapshot::tests::counts ... FAILED
 
     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 709 filtered out; finished in 0.00s
 
   stderr ───
 
-    thread 'registry::tests::counts' (4111786) panicked at xtask/src/registry.rs:1819:9:
-    resource classification drifted
+    thread 'snapshot::tests::counts' (4111786) panicked at helper/src/snapshot.rs:1819:9:
+    snapshot classification drifted
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ────────────
      Summary [   0.023s] 2 tests run: 0 passed, 2 failed, 708 skipped
-        FAIL [   0.015s] (1/2) xtask::bin/health ratchet::tests::round_trip
-        FAIL [   0.015s] (2/2) xtask::bin/health registry::tests::counts
+        FAIL [   0.015s] (1/2) helper::bin/audit decoder::tests::round_trip
+        FAIL [   0.015s] (2/2) helper::bin/audit snapshot::tests::counts
 error: test run failed
 "#;
 
@@ -240,14 +240,14 @@ fn a_quiet_run_without_pass_lines_still_counts_and_names() {
     assert_eq!(run.code, 1, "{}", run.output());
     assert!(
         run.stdout.contains(
-            "failed xtask::bin/health ratchet::tests::round_trip at xtask/src/ratchet.rs:247:13 — assertion `left == right` failed: not byte-identical after a round-trip\n"
+            "failed helper::bin/audit decoder::tests::round_trip at helper/src/decoder.rs:247:13 — assertion `left == right` failed: not byte-identical after a round-trip\n"
         ),
         "{}",
         run.output()
     );
     assert!(
         run.stdout
-            .contains("failed xtask::bin/health registry::tests::counts at xtask/src/registry.rs:1819:9 — resource classification drifted\n"),
+            .contains("failed helper::bin/audit snapshot::tests::counts at helper/src/snapshot.rs:1819:9 — snapshot classification drifted\n"),
         "{}",
         run.output()
     );

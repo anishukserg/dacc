@@ -48,7 +48,7 @@ fn run_logs(dir: &Path) -> BTreeSet<String> {
 #[test]
 fn the_build_target_dir_of_the_project_holds_the_log() {
     let repo = probe("run-logs-config-target");
-    // У AngaraBase это `.cargo-target`: жёсткий `target/` промахнулся бы.
+    // У пилота A каталог сборки назван не `target/`: жёсткий `target/` промахнулся бы.
     repo.write(
         ".cargo/config.toml",
         "[build]\ntarget-dir = \"custom-target\"\n",

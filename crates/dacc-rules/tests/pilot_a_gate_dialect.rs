@@ -1,6 +1,6 @@
-//! Гейт `dialect_governance` AngaraBase (строка 121 PILOT-REPORT.md) на атоме шаблона (работа w-pattern-string-literal).
+//! Гейт `dialect_governance` пилота A (строка 121 отчёта пилота A) на атоме шаблона (работа w-pattern-string-literal).
 //!
-//! Источник, правило и отличия от скрипта описаны в `angarabase_gate_direct_env.rs`; здесь — гейт
+//! Источник, правило и отличия от скрипта описаны в `pilot_a_gate_direct_env.rs`; здесь — гейт
 //! и его фикстура с положительными и отрицательными контролями.
 
 use dacc_rules::{AllowEntry, MeasureBuf, Rule};
@@ -22,12 +22,12 @@ fn dialect_rule() -> Rule {
     Rule::new(
         "r-dialect",
         MeasureBuf::ForbiddenPattern {
-            pattern: r#""ANGARABASE_SQL_DIALECT_PROFILE""#.to_owned(),
+            pattern: r#""PILOT_A_RUN_PROFILE""#.to_owned(),
             scope: vec!["**".to_owned(), "!src/sql/ast_parser.rs".to_owned()],
             production_only: false,
         },
     )
-    .with_members(&["engine-sql"])
+    .with_members(&["engine-g"])
 }
 
 fn dialect_fixture() -> Fixture {
@@ -37,7 +37,7 @@ fn dialect_fixture() -> Fixture {
     f.file(
         "src/sql/ast_parser.rs",
         &text(&[
-            "pub const ENV_DIALECT_PROFILE: &str = \"ANGARABASE_SQL_DIALECT_PROFILE\";",
+            "pub const ENV_DIALECT_PROFILE: &str = \"PILOT_A_RUN_PROFILE\";",
             "pub fn profile() -> Option<String> { std::env::var(ENV_DIALECT_PROFILE).ok() }",
         ]),
     );
@@ -47,35 +47,35 @@ fn dialect_fixture() -> Fixture {
         "src/sql/other.rs",
         &text(&[
             "pub fn read() {",
-            "    let _ = std::env::var(\"ANGARABASE_SQL_DIALECT_PROFILE\");",
+            "    let _ = std::env::var(\"PILOT_A_RUN_PROFILE\");",
             "}",
         ]),
     );
     f.file(
         "src/sql/consts.rs",
         &text(&[
-            "pub const A: &str = \"ANGARABASE_SQL_DIALECT_PROFILE\";",
-            "pub const B: &str = r#\"ANGARABASE_SQL_DIALECT_PROFILE\"#;",
+            "pub const A: &str = \"PILOT_A_RUN_PROFILE\";",
+            "pub const B: &str = r#\"PILOT_A_RUN_PROFILE\"#;",
             "#[cfg(test)]",
             "mod tests {",
-            "    const C: &str = \"ANGARABASE_SQL_DIALECT_PROFILE\";",
+            "    const C: &str = \"PILOT_A_RUN_PROFILE\";",
             "}",
         ]),
     );
     f.file(
         "tests/it.rs",
-        &text(&["const D: &str = \"ANGARABASE_SQL_DIALECT_PROFILE\";"]),
+        &text(&["const D: &str = \"PILOT_A_RUN_PROFILE\";"]),
     );
     // Упоминания, которые находит подстрока скрипта, а литерал правила нет.
     f.file(
         "src/sql/prose.rs",
         &text(&[
-            "//! ANGARABASE_SQL_DIALECT_PROFILE selects the dialect.",
-            "// see ANGARABASE_SQL_DIALECT_PROFILE",
-            "pub const LONGER: &str = \"ANGARABASE_SQL_DIALECT_PROFILE_V2\";",
-            "pub const SHELL: &str = \"export ANGARABASE_SQL_DIALECT_PROFILE=1\";",
-            "pub const LOWER: &str = \"angarabase_sql_dialect_profile\";",
-            "pub fn glued() -> String { format!(\"{}_PROFILE\", \"ANGARABASE_SQL_DIALECT\") }",
+            "//! PILOT_A_RUN_PROFILE selects the dialect.",
+            "// see PILOT_A_RUN_PROFILE",
+            "pub const LONGER: &str = \"PILOT_A_RUN_PROFILE_V2\";",
+            "pub const SHELL: &str = \"export PILOT_A_RUN_PROFILE=1\";",
+            "pub const LOWER: &str = \"pilot_a_run_profile\";",
+            "pub fn glued() -> String { format!(\"{}_PROFILE\", \"PILOT_A_RUN\") }",
         ]),
     );
     f
@@ -84,7 +84,7 @@ fn dialect_fixture() -> Fixture {
 #[test]
 fn dialect_governance_names_the_literal_everywhere_but_in_the_excluded_file() {
     let f = dialect_fixture();
-    let errors = judge(&f, "engine-sql", &[dialect_rule()], &[]);
+    let errors = judge(&f, "engine-g", &[dialect_rule()], &[]);
     assert_eq!(
         places(&errors),
         expect(&[
@@ -97,7 +97,7 @@ fn dialect_governance_names_the_literal_everywhere_but_in_the_excluded_file() {
     assert!(
         errors
             .iter()
-            .all(|e| e.contains(r#"pattern `"ANGARABASE_SQL_DIALECT_PROFILE"` forbidden"#)),
+            .all(|e| e.contains(r#"pattern `"PILOT_A_RUN_PROFILE"` forbidden"#)),
         "{errors:#?}"
     );
 }
@@ -108,7 +108,7 @@ fn dialect_governance_names_the_literal_everywhere_but_in_the_excluded_file() {
 fn dialect_governance_differs_from_the_script_on_prose_and_longer_values() {
     let f = dialect_fixture();
     let rule = dialect_rule();
-    let errors = judge(&f, "engine-sql", std::slice::from_ref(&rule), &[]);
+    let errors = judge(&f, "engine-g", std::slice::from_ref(&rule), &[]);
     let named: Vec<&str> = errors
         .iter()
         .map(|e| e.split(": ").next().unwrap())
@@ -118,12 +118,12 @@ fn dialect_governance_differs_from_the_script_on_prose_and_longer_values() {
     let without_exclusion = Rule::new(
         "r-dialect",
         MeasureBuf::ForbiddenPattern {
-            pattern: r#""ANGARABASE_SQL_DIALECT_PROFILE""#.to_owned(),
+            pattern: r#""PILOT_A_RUN_PROFILE""#.to_owned(),
             scope: vec!["**".to_owned()],
             production_only: false,
         },
     );
-    let wide = places(&judge(&f, "engine-sql", &[without_exclusion], &[]));
+    let wide = places(&judge(&f, "engine-g", &[without_exclusion], &[]));
     assert!(
         wide.contains(&("src/sql/ast_parser.rs".to_owned(), 1)),
         "{wide:?}"
@@ -142,13 +142,13 @@ fn an_inventory_on_the_excluded_file_plays_the_role_of_the_scripts_anti_vacuity_
     let inventory = Rule::new(
         "r-dialect-floor",
         MeasureBuf::PatternInventory {
-            pattern: r#""ANGARABASE_SQL_DIALECT_PROFILE""#.to_owned(),
+            pattern: r#""PILOT_A_RUN_PROFILE""#.to_owned(),
             scope: vec!["src/sql/ast_parser.rs".to_owned()],
             production_only: false,
             mode: "exact".to_owned(),
         },
     )
-    .with_members(&["engine-sql"]);
+    .with_members(&["engine-g"]);
     let pin = [AllowEntry {
         rule: "r-dialect-floor".to_owned(),
         path: "src/sql/ast_parser.rs".to_owned(),
@@ -156,14 +156,14 @@ fn an_inventory_on_the_excluded_file_plays_the_role_of_the_scripts_anti_vacuity_
         discharge: "w-floor".to_owned(),
     }];
     let f = dialect_fixture();
-    assert!(judge(&f, "engine-sql", std::slice::from_ref(&inventory), &pin).is_empty());
+    assert!(judge(&f, "engine-g", std::slice::from_ref(&inventory), &pin).is_empty());
     f.file("src/sql/ast_parser.rs", "pub fn profile() {}\n");
-    let vanished = judge(&f, "engine-sql", std::slice::from_ref(&inventory), &pin);
+    let vanished = judge(&f, "engine-g", std::slice::from_ref(&inventory), &pin);
     assert_eq!(vanished.len(), 1, "{vanished:#?}");
     f.file(
         "src/sql/ast_parser.rs",
-        "pub const A: &str = \"ANGARABASE_SQL_DIALECT_PROFILE\";\npub const B: &str = \"ANGARABASE_SQL_DIALECT_PROFILE\";\n",
+        "pub const A: &str = \"PILOT_A_RUN_PROFILE\";\npub const B: &str = \"PILOT_A_RUN_PROFILE\";\n",
     );
-    let doubled = judge(&f, "engine-sql", std::slice::from_ref(&inventory), &pin);
+    let doubled = judge(&f, "engine-g", std::slice::from_ref(&inventory), &pin);
     assert_eq!(doubled.len(), 1, "{doubled:#?}");
 }

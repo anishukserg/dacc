@@ -202,10 +202,10 @@ fn the_byte_measure_is_a_plain_limit_with_its_own_projection_name() {
 /// ключа для перечня каталогов, и лишний параметр — отказ.
 #[test]
 fn the_numbered_parts_measure_takes_the_allowed_directories_as_scope_exclusions() {
-    let line = "r-numbered\tno-numbered-parts\tscope=**;!**/*_mutation_hardening_tests/**\n";
+    let line = "r-numbered\tno-numbered-parts\tscope=**;!**/*_hardening_tests/**\n";
     let rules = parse_rules(&text(line)).expect("parses");
     assert_eq!(rules[0].measure, MeasureBuf::NoNumberedParts);
-    assert_eq!(rules[0].scope, ["**", "!**/*_mutation_hardening_tests/**"]);
+    assert_eq!(rules[0].scope, ["**", "!**/*_hardening_tests/**"]);
     assert_eq!(render_rules(&rules), text(line));
     for line in [
         "r\tno-numbered-parts\tdirs=a\n",
@@ -363,17 +363,17 @@ fn a_change_of_measure_is_one_knob_and_the_reach_is_still_compared() {
 #[test]
 fn adding_an_allowed_directory_to_the_numbered_parts_rule_loosens_it() {
     let numbered = |globs: &[&str]| Rule::new("r", MeasureBuf::NoNumberedParts).with_scope(globs);
-    let base = numbered(&["**", "!**/*_mutation_hardening_tests/**"]);
+    let base = numbered(&["**", "!**/*_hardening_tests/**"]);
     assert_eq!(
         knobs(
             &base,
-            &numbered(&["**", "!**/*_mutation_hardening_tests/**", "!src/legacy/**"])
+            &numbered(&["**", "!**/*_hardening_tests/**", "!src/legacy/**"])
         ),
         ["scope narrowed: added the exclusion `src/legacy/**`"]
     );
     assert_eq!(
         knobs(&Rule::new("r", MeasureBuf::NoNumberedParts), &base),
-        ["scope narrowed: every file -> `**`, `!**/*_mutation_hardening_tests/**`"]
+        ["scope narrowed: every file -> `**`, `!**/*_hardening_tests/**`"]
     );
     assert!(knobs(&base, &numbered(&["**"])).is_empty());
     assert_eq!(

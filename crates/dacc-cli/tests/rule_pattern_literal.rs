@@ -10,7 +10,7 @@ use common::{Run, TempRepo};
 /// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
 const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
 
-/// Правило `direct_env_guard`: литерал с началом `ANGARABASE_` после скобки или запятой.
+/// Правило `direct_env_guard`: литерал с началом `PILOT_A_` после скобки или запятой.
 fn record(pattern: &str) -> String {
     format!(
         "dacc_work::rule!(\"r-env\",\n    origin: crate::adr::adr_2026_068,\n    \
@@ -20,10 +20,10 @@ fn record(pattern: &str) -> String {
 }
 
 /// Запись из README: сырая строка, кавычки атома как есть.
-const RAW: &str = "r#\"( \"ANGARABASE_\"* | , \"ANGARABASE_\"*\"#";
+const RAW: &str = "r#\"( \"PILOT_A_\"* | , \"PILOT_A_\"*\"#";
 
 /// Тот же шаблон в обычной строке: кавычки атома экранированы.
-const COOKED: &str = "\"( \\\"ANGARABASE_\\\"* | , \\\"ANGARABASE_\\\"*\"";
+const COOKED: &str = "\"( \\\"PILOT_A_\\\"* | , \\\"PILOT_A_\\\"*\"";
 
 fn repo(name: &str, record_text: &str, bad: &str) -> TempRepo {
     let repo = TempRepo::new(name);
@@ -62,9 +62,9 @@ fn committed(repo: &TempRepo) {
 
 /// Два чтения (после скобки и после запятой) и четыре контрольные строки, что не ловятся: чужой
 /// префикс, сырая строка вне позиции аргумента, значение без префикса, символ.
-const BAD: &str = "pub fn f(a: u8) {\n    let _ = std::env::var(\"ANGARABASE_A\");\n    take(1, \"ANGARABASE_B\");\n    let _ = std::env::var(\"OTHER\");\n    let _ = r\"ANGARABASE_C\";\n    let _ = std::env::var('A');\n    let _ = a;\n}\n";
+const BAD: &str = "pub fn f(a: u8) {\n    let _ = std::env::var(\"PILOT_A_A\");\n    take(1, \"PILOT_A_B\");\n    let _ = std::env::var(\"OTHER\");\n    let _ = r\"PILOT_A_C\";\n    let _ = std::env::var('A');\n    let _ = a;\n}\n";
 
-const CLEAN: &str = "pub fn f(a: u8) {\n    let _ = std::env::var(\"OTHER\");\n    let _ = r\"ANGARABASE_C\";\n    let _ = [\"ANGARABASE_D\"];\n    let _ = a;\n}\n";
+const CLEAN: &str = "pub fn f(a: u8) {\n    let _ = std::env::var(\"OTHER\");\n    let _ = r\"PILOT_A_C\";\n    let _ = [\"PILOT_A_D\"];\n    let _ = a;\n}\n";
 
 /// Обе записи дают одну проекцию: атом как есть, запятая шаблона — `\,`.
 #[test]
@@ -76,7 +76,7 @@ fn both_spellings_of_the_record_give_the_same_projection() {
             assert_eq!(run.code, 0, "{}", run.output());
         }
     }
-    let want = "r-env\tforbidden-pattern\tpattern=( \"ANGARABASE_\"* | \\, \"ANGARABASE_\"*,scope=src/**,production_only=true\n";
+    let want = "r-env\tforbidden-pattern\tpattern=( \"PILOT_A_\"* | \\, \"PILOT_A_\"*,scope=src/**,production_only=true\n";
     for repo in [&raw, &cooked] {
         let projection = std::fs::read_to_string(repo.path("dacc.rules")).expect("dacc.rules");
         assert!(projection.ends_with(want), "{projection}");
@@ -90,7 +90,8 @@ fn every_call_argument_literal_is_judged_by_the_rules_command_and_the_gate() {
     for (name, literal) in [("lit-judged-raw", RAW), ("lit-judged-cooked", COOKED)] {
         let repo = repo(name, &record(literal), BAD);
         committed(&repo);
-        let line = "src/bad.rs: r-env: pattern `(\"ANGARABASE_\"* | ,\"ANGARABASE_\"*` forbidden at lines 2, 3";
+        let line =
+            "src/bad.rs: r-env: pattern `(\"PILOT_A_\"* | ,\"PILOT_A_\"*` forbidden at lines 2, 3";
         let rules = repo.tool(&["rules"]);
         assert_eq!(rules.code, 1, "{}", rules.output());
         assert!(rules.stdout.contains(line), "{}", rules.output());
@@ -152,13 +153,10 @@ fn a_tree_whose_record_and_projection_agree_on_a_bad_atom_is_refused_by_the_gate
         assert_eq!(run.code, 0, "{}", run.output());
     }
     let projection = std::fs::read_to_string(repo.path("dacc.rules")).expect("dacc.rules");
-    let bad = projection.replace(
-        "( \"ANGARABASE_\"* | \\, \"ANGARABASE_\"*",
-        "x\"ANGARABASE_\"*",
-    );
+    let bad = projection.replace("( \"PILOT_A_\"* | \\, \"PILOT_A_\"*", "x\"PILOT_A_\"*");
     assert_ne!(bad, projection);
     repo.write("dacc.rules", &bad);
-    repo.write("doc/rule/r-env.rs", &record("\"x\\\"ANGARABASE_\\\"*\""));
+    repo.write("doc/rule/r-env.rs", &record("\"x\\\"PILOT_A_\\\"*\""));
     repo.git(&["add", "-A"]);
     repo.git(&["commit", "-q", "-m", "[CHORE](cli): негодный атом в дереве"]);
     let gate = repo.tool(&["gate"]);

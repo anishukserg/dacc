@@ -21,15 +21,15 @@ fn rules(pattern: &str) -> String {
 fn a_prefix_instead_of_the_exact_value_needs_no_trailer_and_the_reverse_does() {
     tightens(
         "lit-prefix",
-        &rules("\"ANGARABASE_X\""),
-        &Change::Rules(&rules("\"ANGARABASE_\"*")),
+        &rules("\"PILOT_A_X\""),
+        &Change::Rules(&rules("\"PILOT_A_\"*")),
     );
     loosens(
         "lit-exact",
-        &rules("\"ANGARABASE_\"*"),
-        &Change::Rules(&rules("\"ANGARABASE_X\"")),
+        &rules("\"PILOT_A_\"*"),
+        &Change::Rules(&rules("\"PILOT_A_X\"")),
         "dacc.rules pattern changed",
-        &["r-env", "`\"ANGARABASE_\"*` -> `\"ANGARABASE_X\"`"],
+        &["r-env", "`\"PILOT_A_\"*` -> `\"PILOT_A_X\"`"],
     );
 }
 
@@ -53,17 +53,17 @@ fn a_folded_atom_instead_of_a_case_sensitive_one_needs_no_trailer_and_the_revers
 fn a_different_value_a_longer_prefix_and_an_atom_made_a_word_need_a_trailer() {
     loosens(
         "lit-other-value",
-        &rules("\"ANGARABASE_A\""),
-        &Change::Rules(&rules("\"ANGARABASE_B\"")),
+        &rules("\"PILOT_A_A\""),
+        &Change::Rules(&rules("\"PILOT_A_B\"")),
         "dacc.rules pattern changed",
-        &["r-env", "`\"ANGARABASE_A\"` -> `\"ANGARABASE_B\"`"],
+        &["r-env", "`\"PILOT_A_A\"` -> `\"PILOT_A_B\"`"],
     );
     loosens(
         "lit-longer-prefix",
-        &rules("\"ANGARA\"*"),
-        &Change::Rules(&rules("\"ANGARABASE_\"*")),
+        &rules("\"PILOT\"*"),
+        &Change::Rules(&rules("\"PILOT_A_\"*")),
         "dacc.rules pattern changed",
-        &["r-env", "`\"ANGARA\"*` -> `\"ANGARABASE_\"*`"],
+        &["r-env", "`\"PILOT\"*` -> `\"PILOT_A_\"*`"],
     );
     loosens(
         "lit-atom-to-word",
@@ -79,18 +79,15 @@ fn a_different_value_a_longer_prefix_and_an_atom_made_a_word_need_a_trailer() {
 fn a_pattern_with_a_comma_is_loosened_and_named_in_the_canonical_text() {
     loosens(
         "lit-comma",
-        &rules("( \"ANGARABASE_\"* | \\, \"ANGARABASE_\"*"),
-        &Change::Rules(&rules("( \"ANGARABASE_\"*")),
+        &rules("( \"PILOT_A_\"* | \\, \"PILOT_A_\"*"),
+        &Change::Rules(&rules("( \"PILOT_A_\"*")),
         "dacc.rules pattern changed",
-        &[
-            "r-env",
-            "not caught by the new pattern: `,\"ANGARABASE_\"*`",
-        ],
+        &["r-env", "not caught by the new pattern: `,\"PILOT_A_\"*`"],
     );
     tightens(
         "lit-comma-added",
-        &rules("( \"ANGARABASE_\"*"),
-        &Change::Rules(&rules("( \"ANGARABASE_\"* | \\, \"ANGARABASE_\"*")),
+        &rules("( \"PILOT_A_\"*"),
+        &Change::Rules(&rules("( \"PILOT_A_\"* | \\, \"PILOT_A_\"*")),
     );
 }
 

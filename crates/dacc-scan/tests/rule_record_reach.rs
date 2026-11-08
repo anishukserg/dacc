@@ -105,19 +105,19 @@ fn the_byte_measure_is_scanned_like_the_line_measure() {
 fn the_numbered_parts_rule_keeps_the_allowed_directory_as_a_scope_exclusion() {
     let text = record(
         "dacc_rules::Measure::NoNumberedParts",
-        ", scope: &[\"**\", \"!**/*_mutation_hardening_tests/**\"]",
+        ", scope: &[\"**\", \"!**/*_hardening_tests/**\"]",
     );
     let root = fixture("reach-numbered", &[("r-x.rs", &text)]);
     let rules = scan_rules(&root).expect("a numbered parts rule scans");
     assert_eq!(rules[0].measure_kind, "no-numbered-parts");
     assert_eq!(rules[0].measure_params, "");
-    assert_eq!(rules[0].scope, ["**", "!**/*_mutation_hardening_tests/**"]);
+    assert_eq!(rules[0].scope, ["**", "!**/*_hardening_tests/**"]);
     // Область без включающего шаблона пуста, и правило ничего бы не судило.
     assert_refused(
         "reach-numbered-empty",
         &record(
             "dacc_rules::Measure::NoNumberedParts",
-            ", scope: &[\"!**/*_mutation_hardening_tests/**\"]",
+            ", scope: &[\"!**/*_hardening_tests/**\"]",
         ),
         "no include glob",
     );

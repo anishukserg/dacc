@@ -50,5 +50,5 @@ fn an_overlap_must_be_shorter_than_both_variants() {
     // Короткий — часть длинного прежнего и концами с ним не пересекается.
     assert!(!takes("a b", "a b c"));
     assert!(!takes(".expect(", ".unwrap("));
-    assert!(!takes("angarabase::x::", "angarabase::y::"));
+    assert!(!takes("pilot_a::x::", "pilot_a::y::"));
 }

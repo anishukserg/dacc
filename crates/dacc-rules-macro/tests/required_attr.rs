@@ -14,7 +14,7 @@ use workspace::{
     write_workspace, HEADER,
 };
 
-/// Атрибут AngaraBase: 23 корня крейтов несут его, два — нет.
+/// Атрибут пилота A: 23 корня крейтов несут его, два — нет.
 const UNWRAP: &str = "#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]";
 const CALL: &str = "dacc_rules_macro::check_crate!();\n";
 

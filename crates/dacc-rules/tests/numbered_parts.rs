@@ -1,5 +1,5 @@
-//! Мера `NoNumberedParts` на раскладке AngaraBase (работа w-rule-part-numbered, ADR-2026-068):
-//! `part_<цифры>.rs` — нарушение везде, кроме каталогов `*_mutation_hardening_tests/`; разрешённый
+//! Мера `NoNumberedParts` на раскладке пилота A (работа w-rule-part-numbered, ADR-2026-068):
+//! `part_<цифры>.rs` — нарушение везде, кроме каталогов `*_hardening_tests/`; разрешённый
 //! каталог — исключение области правила, а не параметр меры; `part_<буква>.rs` по-прежнему
 //! запрещает `NoPartFiles` без исключений.
 
@@ -10,16 +10,16 @@ mod fixture;
 use fixture::Fixture;
 
 const ACTION: &str = "fix the violation or record known debt";
-const HARDENING: &str = "src/tx_overlay/engine/stats_mutation_hardening_tests";
+const HARDENING: &str = "src/store/engine/stats_hardening_tests";
 /// Область, как её пишет проект: все файлы, кроме семейства разрешённых каталогов.
-const CARVE_OUT: [&str; 2] = ["**", "!**/*_mutation_hardening_tests/**"];
+const CARVE_OUT: [&str; 2] = ["**", "!**/*_hardening_tests/**"];
 
 fn numbered() -> MeasureBuf {
     MeasureBuf::parse("no-numbered-parts", "").expect("a valid measure")
 }
 
-/// Правила проекта AngaraBase: `NoPartFiles` без охвата и `NoNumberedParts` с исключением.
-fn angara_rules() -> [Rule; 2] {
+/// Правила проекта пилота A: `NoPartFiles` без охвата и `NoNumberedParts` с исключением.
+fn pilot_a_rules() -> [Rule; 2] {
     [
         Rule::new("r-part", MeasureBuf::NoPartFiles),
         Rule::new("r-numbered", numbered()).with_scope(&CARVE_OUT),
@@ -28,7 +28,7 @@ fn angara_rules() -> [Rule; 2] {
 
 fn judge(f: &Fixture, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
     check_member(
-        Some("engine-mvcc"),
+        Some("engine-c"),
         &f.0,
         std::path::Path::new("src/lib.rs"),
         rules,
@@ -45,10 +45,10 @@ fn allow(rule: &str, path: &str) -> AllowEntry {
     }
 }
 
-/// Раскладка AngaraBase: `part_01.rs` в семействе разрешён, `part_02.rs` вне его — нарушение,
+/// Раскладка пилота A: `part_01.rs` в семействе разрешён, `part_02.rs` вне его — нарушение,
 /// `part_a.rs` в семействе — нарушение `NoPartFiles` (исключение области не покрывает буквы), а
 /// `part_1a.rs` и `apart_01.rs` не номерные части.
-fn angara_layout() -> Fixture {
+fn pilot_a_layout() -> Fixture {
     let f = Fixture::new();
     f.file("src/lib.rs", "")
         .file(&format!("{HARDENING}/part_01.rs"), "")
@@ -60,9 +60,9 @@ fn angara_layout() -> Fixture {
 }
 
 #[test]
-fn a_numbered_part_is_legal_only_under_a_mutation_hardening_tests_directory() {
-    let f = angara_layout();
-    let v = judge(&f, &angara_rules(), &[]);
+fn a_numbered_part_is_legal_only_under_a_hardening_tests_directory() {
+    let f = pilot_a_layout();
+    let v = judge(&f, &pilot_a_rules(), &[]);
     assert_eq!(
         v.errors,
         [
@@ -81,7 +81,7 @@ fn a_numbered_part_is_legal_only_under_a_mutation_hardening_tests_directory() {
 /// области правила, а не в мере.
 #[test]
 fn without_the_exclusion_the_family_directory_is_judged_too() {
-    let f = angara_layout();
+    let f = pilot_a_layout();
     let rules = [Rule::new("r-numbered", numbered())];
     assert_eq!(
         judge(&f, &rules, &[]).errors,
@@ -135,7 +135,7 @@ fn only_part_underscore_ascii_digits_dot_rs_is_a_numbered_part() {
 /// разрешённом каталоге — запись на файл, которого правило не сканирует.
 #[test]
 fn known_debt_covers_a_violation_and_cannot_hide_in_the_excluded_directory() {
-    let f = angara_layout();
+    let f = pilot_a_layout();
     let rules = [Rule::new("r-numbered", numbered()).with_scope(&CARVE_OUT)];
     assert!(judge(&f, &rules, &[allow("r-numbered", "src/query/part_02.rs")]).is_ok());
     assert_eq!(

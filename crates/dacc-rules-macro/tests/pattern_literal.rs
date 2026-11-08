@@ -1,6 +1,6 @@
 //! `check_crate!()` и атом шаблона на настоящем крейте-фикстуре (решение 70, работа
 //! w-pattern-string-literal): проекция со строкой в кавычках в шаблоне читается макросом, литерал,
-//! начинающийся с `ANGARABASE_`, в позиции аргумента роняет сборку с каноническим текстом шаблона;
+//! начинающийся с `PILOT_A_`, в позиции аргумента роняет сборку с каноническим текстом шаблона;
 //! файл без таких мест собирается тихо; негодный атом роняет сборку названной причиной, а не молча
 //! перестаёт что-либо ловить.
 
@@ -23,7 +23,7 @@ fn rules(pattern: &str) -> String {
     )
 }
 
-const PATTERN: &str = "( \"ANGARABASE_\"* | \\, \"ANGARABASE_\"*";
+const PATTERN: &str = "( \"PILOT_A_\"* | \\, \"PILOT_A_\"*";
 
 fn write_rules(root: &Path, text: &str) {
     fs::write(root.join("dacc.rules"), text).expect("dacc.rules записан");
@@ -35,9 +35,9 @@ fn write_bad(root: &Path, text: &str) {
 
 /// Строки 3 и 4 читают ключ (после скобки и после запятой); контроль: чужой префикс, сырая строка
 /// вне позиции аргумента и литерал в комментарии.
-const BAD: &str = "//! Reads.\npub fn f() {\n    let _ = std::env::var(\"ANGARABASE_A\");\n    take(1, \"ANGARABASE_B\");\n    let _ = std::env::var(\"OTHER\");\n    let _ = r\"ANGARABASE_C\";\n    // take(1, \"ANGARABASE_D\")\n}\npub fn take(_: u8, _: &str) {}\n";
+const BAD: &str = "//! Reads.\npub fn f() {\n    let _ = std::env::var(\"PILOT_A_A\");\n    take(1, \"PILOT_A_B\");\n    let _ = std::env::var(\"OTHER\");\n    let _ = r\"PILOT_A_C\";\n    // take(1, \"PILOT_A_D\")\n}\npub fn take(_: u8, _: &str) {}\n";
 
-const CLEAN: &str = "//! Calm.\npub fn f() {\n    let _ = std::env::var(\"OTHER\");\n    let _ = r\"ANGARABASE_C\";\n    let _ = [\"ANGARABASE_E\"];\n    // take(1, \"ANGARABASE_D\")\n}\n";
+const CLEAN: &str = "//! Calm.\npub fn f() {\n    let _ = std::env::var(\"OTHER\");\n    let _ = r\"PILOT_A_C\";\n    let _ = [\"PILOT_A_E\"];\n    // take(1, \"PILOT_A_D\")\n}\n";
 
 /// Атака: два чтения — сборка падает с текстом вердикта; контроль: чистый файл собирается тихо.
 #[test]
@@ -51,7 +51,7 @@ fn an_atom_in_a_call_argument_fails_the_build_and_a_clean_file_passes() {
     let expected = assert_refused_with_verdict(&root, &rules(PATTERN), &output);
     assert_eq!(
         expected,
-        ["src/bad.rs: r-env: pattern `(\"ANGARABASE_\"* | ,\"ANGARABASE_\"*` forbidden at lines 3, 4 — fix the violation or record known debt"]
+        ["src/bad.rs: r-env: pattern `(\"PILOT_A_\"* | ,\"PILOT_A_\"*` forbidden at lines 3, 4 — fix the violation or record known debt"]
     );
 
     write_bad(&root, CLEAN);

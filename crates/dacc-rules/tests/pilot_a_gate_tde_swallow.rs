@@ -1,14 +1,14 @@
-//! Гейт `tde_no_swallow_guard` AngaraBase на ограниченном разрыве шаблона (решение 70, работа
+//! Гейт `tde_no_swallow_guard` пилота A на ограниченном разрыве шаблона (решение 70, работа
 //! w-pattern-gap).
 //!
-//! Источник — раздел 7 PILOT-REPORT.md пилота, строка `| 20 | tde_no_swallow_guard`, и пункт X2
+//! Источник — раздел 7 отчёта пилота A, строка `| 20 | tde_no_swallow_guard`, и пункт X2
 //! раздела 2 («шаблон лексем с ограниченным разрывом внутри одного оператора»), а также сам скрипт
-//! `tools/lint/tde_no_swallow_guard.sh`. Условие гейта: за вызовом `load_profile_fail_closed()` в том
+//! `tde_no_swallow_guard.sh`. Условие гейта: за вызовом `load_guard_fail_closed()` в том
 //! же операторе не должно идти `.ok()` — молчаливое понижение защиты данных на диске. Правило:
-//! `load_profile_fail_closed ( ) ..64 . ok ( )`, `production_only`.
+//! `load_guard_fail_closed ( ) ..64 . ok ( )`, `production_only`.
 //!
 //! **Почему N = 64.** Цепочка между вызовом и `.ok()` — адаптеры вроде `.map_err(..)`, и её длина —
-//! токены `. map_err (` + тело замыкания + `)`. В настоящем дереве AngaraBase (замер 2026-11-02,
+//! токены `. map_err (` + тело замыкания + `)`. В настоящем дереве пилота A (замер 2026-11-02,
 //! 1978 файлов `.rs` в `crates/`) 841 вызов `.map_err(..)`, тело замыкания: медиана 12 токенов, 95%
 //! не больше 28, 99% не больше 39, самое длинное 62. Цепочка (тело и ещё 4 токена) умещается в N = 32
 //! у 800 из 841 (95%), в N = 48 у 834 (99,2%), в N = 64 у 840 (99,9%). Ложных срабатываний при
@@ -27,7 +27,7 @@
 //! - правило не смотрит тестовые модули и файлы `*_tests.rs`, скрипт смотрит всё, кроме `/tests/`;
 //! - оба слепы к `.ok()` после `;` внутри блока замыкания: разрыв, как и скрипт, кончается на `;`;
 //! - цепочка длиннее 64 токенов правилу недоступна, скрипту — пока укладывается в пять строк;
-//! - правило ищет вызов без аргументов (`load_profile_fail_closed ( )`), как сегодняшние три места
+//! - правило ищет вызов без аргументов (`load_guard_fail_closed ( )`), как сегодняшние три места
 //!   вызова; скрипт — любой вызов.
 
 use dacc_rules::{MeasureBuf, Rule};
@@ -39,12 +39,12 @@ mod gates;
 use fixture::Fixture;
 use gates::{expect, judge, places, text};
 
-const SYMBOL: &str = "load_profile_fail_closed";
+const SYMBOL: &str = "load_guard_fail_closed";
 
 /// Правило из строки отчёта: вызов без аргументов и `.ok()` в том же операторе, цепочка не длиннее 64.
 fn swallow_rule() -> Rule {
     Rule::new(
-        "r-tde-no-swallow",
+        "r-disk-no-swallow",
         MeasureBuf::ForbiddenPattern {
             pattern: format!("{SYMBOL} ( ) ..64 . ok ( )"),
             scope: vec!["src/**".to_owned()],
@@ -81,7 +81,7 @@ fn rule_lines(path: &str, files: &[(&str, &str)]) -> Vec<usize> {
     for (name, body) in files {
         f.file(name, body);
     }
-    let found = places(&judge(&f, "engine-sql", &[swallow_rule()], &[]));
+    let found = places(&judge(&f, "engine-g", &[swallow_rule()], &[]));
     found
         .into_iter()
         .filter(|(file, _)| file == path)
@@ -98,14 +98,14 @@ fn rule_lines(path: &str, files: &[(&str, &str)]) -> Vec<usize> {
 fn swallows() -> String {
     text(&[
         "pub fn a() {",
-        "    let p = crate::security::tde::load_profile_fail_closed().ok().flatten();",
-        "    let q = load_profile_fail_closed().map_err(|e| log(e)).ok();",
-        "    let r = crate::security::tde::load_profile_fail_closed()",
+        "    let p = crate::security::disk::load_guard_fail_closed().ok().flatten();",
+        "    let q = load_guard_fail_closed().map_err(|e| log(e)).ok();",
+        "    let r = crate::security::disk::load_guard_fail_closed()",
         "        .map_err(|e| {",
         "            log::warn!(\"{e}\")",
         "        })",
         "        .ok();",
-        "    let s = load_profile_fail_closed()",
+        "    let s = load_guard_fail_closed()",
         "        .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))",
         "        .ok()",
         "        .flatten();",
@@ -118,7 +118,7 @@ fn the_gate_names_every_swallow_form_at_the_line_of_the_call() {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! The engine.\n");
     f.file("src/swallows.rs", &swallows());
-    let errors = judge(&f, "engine-sql", &[swallow_rule()], &[]);
+    let errors = judge(&f, "engine-g", &[swallow_rule()], &[]);
     assert_eq!(
         places(&errors),
         expect(&[("src/swallows.rs", &[2, 3, 4, 9])]),
@@ -127,7 +127,7 @@ fn the_gate_names_every_swallow_form_at_the_line_of_the_call() {
     // Сообщение называет шаблон в каноническом виде.
     assert!(
         errors[0].contains(
-            "pattern `load_profile_fail_closed() ..64 .ok()` forbidden at lines 2, 3, 4, 9"
+            "pattern `load_guard_fail_closed() ..64 .ok()` forbidden at lines 2, 3, 4, 9"
         ),
         "{errors:#?}"
     );
@@ -157,22 +157,22 @@ fn a_chain_of_sixty_four_tokens_is_found_and_one_more_is_not() {
 fn handled() -> String {
     text(&[
         "pub fn b() -> std::io::Result<()> {",
-        "    let p = load_profile_fail_closed()?;",
-        "    let q = match crate::security::tde::load_profile_fail_closed() {",
+        "    let p = load_guard_fail_closed()?;",
+        "    let q = match crate::security::disk::load_guard_fail_closed() {",
         "        Ok(profile) => profile.map(|p| *p.wal_dek()),",
         "        Err(e) => return Err(e),",
         "    };",
-        "    let r = crate::security::tde::load_profile_fail_closed()",
+        "    let r = crate::security::disk::load_guard_fail_closed()",
         "        .map(|opt| opt.map(|profile| *profile.audit_dek()));",
-        "    let s = load_profile_fail_closed().expect(\"tde profile\");",
-        "    let t = load_profile_fail_closed(); let u = other().ok();",
-        "    let v = load_profile_fail_closed().map(|r| r.ok());",
-        "    // load_profile_fail_closed().ok().flatten()",
-        "    let w = \"load_profile_fail_closed().ok()\";",
+        "    let s = load_guard_fail_closed().expect(\"disk guard\");",
+        "    let t = load_guard_fail_closed(); let u = other().ok();",
+        "    let v = load_guard_fail_closed().map(|r| r.ok());",
+        "    // load_guard_fail_closed().ok().flatten()",
+        "    let w = \"load_guard_fail_closed().ok()\";",
         "    Ok(())",
         "}",
-        "/// Docs: `load_profile_fail_closed().ok()` swallows the Err.",
-        "pub fn load_profile_fail_closed() -> io::Result<Option<TdeProfile>> {",
+        "/// Docs: `load_guard_fail_closed().ok()` swallows the Err.",
+        "pub fn load_guard_fail_closed() -> io::Result<Option<DiskGuard>> {",
         "    let key = std::env::var(\"KEY\").ok();",
         "    Ok(None)",
         "}",
@@ -204,7 +204,7 @@ fn the_script_names_a_closure_a_string_and_the_definition_that_the_gate_leaves_a
 fn the_gate_sees_a_long_chain_that_the_script_window_of_five_lines_misses() {
     let long = text(&[
         "pub fn c() {",
-        "    let p = load_profile_fail_closed()",
+        "    let p = load_guard_fail_closed()",
         "        .map_err(|e| a(e))",
         "        .map_err(|e| b(e))",
         "        .map_err(|e| c(e))",
@@ -222,7 +222,7 @@ fn the_gate_sees_a_long_chain_that_the_script_window_of_five_lines_misses() {
 fn both_are_blind_to_an_ok_after_a_semicolon_inside_a_closure_block() {
     let hidden = text(&[
         "pub fn d() {",
-        "    let p = load_profile_fail_closed().map_err(|e| { log(e); e }).ok();",
+        "    let p = load_guard_fail_closed().map_err(|e| { log(e); e }).ok();",
         "}",
     ]);
     assert_eq!(
@@ -237,21 +237,21 @@ fn both_are_blind_to_an_ok_after_a_semicolon_inside_a_closure_block() {
 #[test]
 fn test_code_is_outside_the_gate_and_inside_the_script_except_the_tests_directory() {
     let inline = text(&[
-        "pub fn before() { load_profile_fail_closed().ok(); }",
+        "pub fn before() { load_guard_fail_closed().ok(); }",
         "#[cfg(test)]",
         "mod tests {",
-        "    fn t() { load_profile_fail_closed().ok(); }",
+        "    fn t() { load_guard_fail_closed().ok(); }",
         "}",
-        "pub fn after() { load_profile_fail_closed().ok(); }",
+        "pub fn after() { load_guard_fail_closed().ok(); }",
     ]);
-    let body = "fn t() { load_profile_fail_closed().ok(); }\n";
+    let body = "fn t() { load_guard_fail_closed().ok(); }\n";
     let f = Fixture::new();
     f.file("src/lib.rs", "//! The engine.\n");
     f.file("src/inline.rs", &inline);
     f.file("src/swallow_tests.rs", body);
     f.file("src/tests.rs", body);
     f.file("tests/it.rs", body);
-    let found = places(&judge(&f, "engine-sql", &[swallow_rule()], &[]));
+    let found = places(&judge(&f, "engine-g", &[swallow_rule()], &[]));
     assert_eq!(found, expect(&[("src/inline.rs", &[1, 6])]));
     // Скрипт называет и строку 4 в тестовом модуле, и `*_tests.rs`; `/tests/` отсекает путь.
     assert_eq!(script_hits(&inline), [1, 4, 6]);
@@ -261,7 +261,7 @@ fn test_code_is_outside_the_gate_and_inside_the_script_except_the_tests_director
 /// Вызов с аргументами правило не ищет: сегодняшние три места вызова без аргументов. Скрипт ловит любой.
 #[test]
 fn a_call_with_arguments_is_outside_the_pattern_and_inside_the_script() {
-    let args = "fn e() { let p = load_profile_fail_closed(key).ok(); }\n";
+    let args = "fn e() { let p = load_guard_fail_closed(key).ok(); }\n";
     assert_eq!(rule_lines("src/args.rs", &[("src/args.rs", args)]), []);
     assert_eq!(script_hits(args), [1]);
 }
@@ -275,19 +275,13 @@ fn known_debt_counts_swallows_per_file_with_the_strict_ratchet() {
     f.file("src/swallows.rs", &swallows());
     let debt = |count| {
         [AllowEntry {
-            rule: "r-tde-no-swallow".to_owned(),
+            rule: "r-disk-no-swallow".to_owned(),
             path: "src/swallows.rs".to_owned(),
             measure: count,
-            discharge: "w-tde-propagate".to_owned(),
+            discharge: "w-disk-propagate".to_owned(),
         }]
     };
-    assert!(judge(&f, "engine-sql", &[swallow_rule()], &debt(4)).is_empty());
-    assert_eq!(
-        judge(&f, "engine-sql", &[swallow_rule()], &debt(3)).len(),
-        1
-    );
-    assert_eq!(
-        judge(&f, "engine-sql", &[swallow_rule()], &debt(5)).len(),
-        1
-    );
+    assert!(judge(&f, "engine-g", &[swallow_rule()], &debt(4)).is_empty());
+    assert_eq!(judge(&f, "engine-g", &[swallow_rule()], &debt(3)).len(), 1);
+    assert_eq!(judge(&f, "engine-g", &[swallow_rule()], &debt(5)).len(), 1);
 }

@@ -1,6 +1,6 @@
-//! Гейт `pg_leak_deny` AngaraBase (строка 105 PILOT-REPORT.md) на атоме шаблона (работа w-pattern-string-literal).
+//! Гейт `pg_leak_deny` пилота A (строка 105 отчёта пилота A) на атоме шаблона (работа w-pattern-string-literal).
 //!
-//! Источник, правило и отличия от скрипта описаны в `angarabase_gate_direct_env.rs`; здесь — гейт
+//! Источник, правило и отличия от скрипта описаны в `pilot_a_gate_direct_env.rs`; здесь — гейт
 //! и его фикстура с положительными и отрицательными контролями.
 
 use dacc_rules::{MeasureBuf, Rule};
@@ -17,7 +17,7 @@ use gates::{expect, judge, places, text};
 // ---------------------------------------------------------------------------------------------
 
 /// Третья проверка скрипта: `pg_catalog.` в строках SQL ядра. Область — `src/` минус файлы
-/// адаптерного слоя (те же шесть масок, что у скрипта), члены `angarabase` и `engine-sql`,
+/// адаптерного слоя (те же шесть масок, что у скрипта), члены `pilot-a` и `engine-g`,
 /// `production_only` выключен: скрипт смотрит весь `src/`, в том числе тестовые модули.
 fn pg_rule() -> Rule {
     Rule::new(
@@ -38,7 +38,7 @@ fn pg_rule() -> Rule {
             production_only: false,
         },
     )
-    .with_members(&["angarabase", "engine-sql"])
+    .with_members(&["pilot-a", "engine-g"])
 }
 
 fn pg_fixture() -> Fixture {
@@ -73,7 +73,7 @@ fn pg_fixture() -> Fixture {
             "pub const A: &str = \"PG_CATALOG.pg_class\";",
             "pub const B: &str = \"pg_catalog\";",
             "pub const C: &str = \"pg_catalogue.x\";",
-            "pub const D: &str = \"angara_sys.pg_catalog.x\";",
+            "pub const D: &str = \"pilot_a_sys.pg_catalog.x\";",
             "// \"pg_catalog.pg_class\" in a comment",
         ]),
     );
@@ -94,7 +94,7 @@ fn pg_fixture() -> Fixture {
 #[test]
 fn pg_leak_deny_check_three_names_the_strings_that_start_with_the_schema() {
     let f = pg_fixture();
-    let errors = judge(&f, "engine-sql", &[pg_rule()], &[]);
+    let errors = judge(&f, "engine-g", &[pg_rule()], &[]);
     assert_eq!(
         places(&errors),
         expect(&[("src/query.rs", &[1, 2, 3, 5])]),
@@ -107,14 +107,14 @@ fn pg_leak_deny_check_three_names_the_strings_that_start_with_the_schema() {
         "{errors:#?}"
     );
     // Второй член списка действует так же, члены вне списка — нет.
-    assert_eq!(judge(&f, "angarabase", &[pg_rule()], &[]), errors);
-    assert!(judge(&f, "angara-cli", &[pg_rule()], &[]).is_empty());
+    assert_eq!(judge(&f, "pilot-a", &[pg_rule()], &[]), errors);
+    assert!(judge(&f, "app-cli", &[pg_rule()], &[]).is_empty());
 }
 
 #[test]
 fn pg_leak_deny_leaves_the_adapter_zone_and_the_near_misses_alone() {
     let f = pg_fixture();
-    let errors = judge(&f, "engine-sql", &[pg_rule()], &[]);
+    let errors = judge(&f, "engine-g", &[pg_rule()], &[]);
     let named: Vec<&str> = errors
         .iter()
         .map(|e| e.split(": ").next().unwrap())
@@ -129,7 +129,7 @@ fn pg_leak_deny_leaves_the_adapter_zone_and_the_near_misses_alone() {
             production_only: false,
         },
     );
-    let wide = places(&judge(&f, "engine-sql", &[flat], &[]));
+    let wide = places(&judge(&f, "engine-g", &[flat], &[]));
     for file in [
         "src/virtual_catalog/pg_catalog.rs",
         "src/virtual_catalog/pg_constraints.rs",
@@ -147,7 +147,7 @@ fn pg_leak_deny_leaves_the_adapter_zone_and_the_near_misses_alone() {
 #[test]
 fn pg_leak_deny_does_not_see_the_schema_in_the_middle_of_a_string() {
     let f = pg_fixture();
-    let found = places(&judge(&f, "engine-sql", &[pg_rule()], &[]));
+    let found = places(&judge(&f, "engine-g", &[pg_rule()], &[]));
     assert!(
         !found.iter().any(|(path, _)| path == "src/missed.rs"),
         "{found:?}"
@@ -161,6 +161,6 @@ fn pg_leak_deny_does_not_see_the_schema_in_the_middle_of_a_string() {
             production_only: false,
         },
     );
-    let one = places(&judge(&f, "engine-sql", &[exact], &[]));
+    let one = places(&judge(&f, "engine-g", &[exact], &[]));
     assert_eq!(one, expect(&[("src/missed.rs", &[1])]));
 }

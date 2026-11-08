@@ -1,5 +1,5 @@
 //! Сторона nextest разбора журнала (решение 71, работа w-digest-nextest): вывод
-//! `cargo nextest run`. Формы сняты с настоящих журналов AngaraBase и с
+//! `cargo nextest run`. Формы сняты с настоящих журналов пилота A и с
 //! `cargo nextest run` 0.9.137.
 //!
 //! Прогон открыт заголовком `Nextest run ID … with nextest profile: …` (либо
@@ -495,13 +495,13 @@ mod tests {
     #[test]
     fn status_lines_of_every_real_shape_are_read() {
         let pass =
-            status("        PASS [   0.564s] ( 1/31) angarabase-server::golden_harness dml_plan");
+            status("        PASS [   0.564s] ( 1/31) probe-server::golden_cases select_plan");
         assert_eq!(
             pass,
             Some((
                 "PASS".to_owned(),
                 true,
-                "angarabase-server::golden_harness dml_plan".to_owned()
+                "probe-server::golden_cases select_plan".to_owned()
             ))
         );
         // Попытка не последняя, SLOW, START: номера нет.

@@ -1,14 +1,14 @@
-//! Гейт `test_assert_quality` AngaraBase на ограниченном разрыве шаблона (решение 70, работа
+//! Гейт `test_assert_quality` пилота A на ограниченном разрыве шаблона (решение 70, работа
 //! w-pattern-gap).
 //!
-//! Источник — раздел 7 PILOT-REPORT.md пилота, строка `| 141 | test_assert_quality`, пункт X2 раздела 2
-//! (`assert ! ( <разрыв> . is_ok ( ) ) ;`) и сам скрипт `tools/lint/test_assert_quality.sh`. Условие
+//! Источник — раздел 7 отчёта пилота A, строка `| 141 | test_assert_quality`, пункт X2 раздела 2
+//! (`assert ! ( <разрыв> . is_ok ( ) ) ;`) и сам скрипт `test_assert_quality.sh`. Условие
 //! гейта: `assert!(<выражение>.is_ok());` без сообщения и без содержания — зелёный при любом значении.
 //! Правило: шесть вариантов `assert ! ( ..32 . is_ok ( ) ) ;` для `assert`/`debug_assert` и `is_ok`,
 //! `is_some`, `is_err`, без `production_only`: гейт смотрит и тесты. Исключение скрипта
 //! `// test-quality-ok: <причина>` в строке — мера `MarkerNear` с той же строкой (`window = 0`).
 //!
-//! **Почему N = 32.** Выражение между `assert!(` и `.is_ok()` в настоящем дереве AngaraBase (замер
+//! **Почему N = 32.** Выражение между `assert!(` и `.is_ok()` в настоящем дереве пилота A (замер
 //! 2026-11-02, 1978 файлов `.rs`): 245 вхождений в 90 файлах, разрыв — медиана 5 токенов, 95% не
 //! больше 14, 99% не больше 20, самый длинный 25. N = 24 берёт 243 из 245, N = 32 и любой выше — все
 //! 245. Взято 32: запас в 7 токенов над самым длинным, а число вхождений при N = 64 то же самое, так
@@ -123,7 +123,7 @@ fn rule_places(rule: &Rule, body: &str) -> Vec<usize> {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! The engine.\n");
     f.file("src/t.rs", body);
-    places(&judge(&f, "angarabase", std::slice::from_ref(rule), &[]))
+    places(&judge(&f, "pilot-a", std::slice::from_ref(rule), &[]))
         .into_iter()
         .map(|(_, line)| line)
         .collect()
@@ -166,7 +166,7 @@ fn the_message_names_the_six_alternatives_in_the_canonical_text() {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! The engine.\n");
     f.file("src/t.rs", &text(WEAK));
-    let errors = judge(&f, "angarabase", &[weak_rule()], &[]);
+    let errors = judge(&f, "pilot-a", &[weak_rule()], &[]);
     assert!(
         errors[0].contains("pattern `assert!( ..32 .is_ok()); | assert!( ..32 .is_some()); | assert!( ..32 .is_err());"),
         "{errors:#?}"
@@ -275,7 +275,7 @@ fn the_exemption_marker_is_a_marker_near_rule_on_the_same_line() {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! The engine.\n");
     f.file("src/t.rs", &source);
-    let errors = judge(&f, "angarabase", &[marked_rule()], &[]);
+    let errors = judge(&f, "pilot-a", &[marked_rule()], &[]);
     assert_eq!(errors.len(), 1, "{errors:#?}");
     assert!(
         errors[0].contains("without marker `test-quality-ok` within 0 lines at lines 3, 5 —"),
@@ -302,19 +302,13 @@ fn the_whole_tree_known_debt_replaces_the_diff_scope() {
             discharge: "w-assert-content".to_owned(),
         })
     };
-    assert!(judge(&f, "angarabase", &[weak_rule()], &debt(9, 2)).is_empty());
+    assert!(judge(&f, "pilot-a", &[weak_rule()], &debt(9, 2)).is_empty());
     // Лишнее слабое утверждение в src/a.rs сверх записи.
-    assert_eq!(
-        judge(&f, "angarabase", &[weak_rule()], &debt(8, 2)).len(),
-        1
-    );
+    assert_eq!(judge(&f, "pilot-a", &[weak_rule()], &debt(8, 2)).len(), 1);
     // Запись выше числа: устаревшая запись.
-    assert_eq!(
-        judge(&f, "angarabase", &[weak_rule()], &debt(9, 3)).len(),
-        1
-    );
+    assert_eq!(judge(&f, "pilot-a", &[weak_rule()], &debt(9, 3)).len(), 1);
     // Тестовый каталог гейт смотрит: правило без `production_only`.
-    let found = places(&judge(&f, "angarabase", &[weak_rule()], &[]));
+    let found = places(&judge(&f, "pilot-a", &[weak_rule()], &[]));
     assert!(
         found.iter().any(|(path, _)| path == "tests/b.rs"),
         "{found:?}"

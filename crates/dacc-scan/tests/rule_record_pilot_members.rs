@@ -1,6 +1,6 @@
-//! Записи правил пилота AngaraBase с членами-шаблонами через скан реестра (работа w-members-glob,
+//! Записи правил пилота A с членами-шаблонами через скан реестра (работа w-members-glob,
 //! ADR-2026-070, пункт E2 отчёта пилота): `r-sealed-engine-only` и `r-unwrap-expect-attr`, где
-//! список имён заменён шаблонами. Снимок — 21 член пилота. Скан принимает обе записи; когда крейты
+//! список имён заменён шаблонами. Снимок — 21 синтетический член той же формы, что у пилота. Скан принимает обе записи; когда крейты
 //! движка уходят из снимка или исчезает исключённый крейт, скан отказывает, называя правило и
 //! элемент, — запись, оставшаяся без предмета, не молчит.
 //!
@@ -17,26 +17,26 @@ mod rule_fixture;
 use rule_fixture::fixture;
 
 const SNAPSHOT: [&str; 21] = [
-    "angara-cdc",
-    "angara-cli",
-    "angara-metrics-dump",
-    "angara-registry-dump",
-    "angarabase",
-    "angarabase-admin",
-    "angarabase-pgwire-frame",
-    "angarabase-protocol-pg",
-    "angarabase-server",
-    "chaos-harness",
-    "engine-catalog",
-    "engine-core",
-    "engine-mvcc",
-    "engine-observability",
-    "engine-protocol-compat",
-    "engine-recovery",
-    "engine-sql",
-    "engine-storage",
-    "engine-utils",
-    "engine-wal",
+    "app-cdc",
+    "app-cli",
+    "app-metrics-dump",
+    "app-registry-dump",
+    "engine-a",
+    "engine-b",
+    "engine-c",
+    "engine-d",
+    "engine-e",
+    "engine-f",
+    "engine-g",
+    "engine-h",
+    "engine-i",
+    "engine-j",
+    "pilot-a",
+    "pilot-a-admin",
+    "pilot-a-protocol",
+    "pilot-a-server",
+    "pilot-a-wire-frame",
+    "stress-harness",
     "xtask",
 ];
 
@@ -54,7 +54,7 @@ dacc_work::rule!("r-unwrap-expect-attr",
     origin: crate::adr::adr_direct_plan,
     measure: dacc_rules::Measure::RequiredAttr { attr: "#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]" },
     known: &[],
-    members: &["*", "!angarabase", "!chaos-harness", "!xtask"],
+    members: &["*", "!pilot-a", "!stress-harness", "!xtask"],
 );
 "##;
 
@@ -89,7 +89,7 @@ fn the_two_pilot_records_with_patterns_scan_against_the_pilot_snapshot() {
     assert_eq!(by_id("r-sealed-engine-only").members, ["*", "!engine-*"]);
     assert_eq!(
         by_id("r-unwrap-expect-attr").members,
-        ["*", "!angarabase", "!chaos-harness", "!xtask"]
+        ["*", "!pilot-a", "!stress-harness", "!xtask"]
     );
 }
 

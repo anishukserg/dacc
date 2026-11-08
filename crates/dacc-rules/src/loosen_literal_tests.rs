@@ -211,10 +211,10 @@ fn the_measures_with_a_pattern_carry_the_knob_and_a_loosening_names_the_pair() {
         scope: vec!["src/**".to_owned()],
         production_only,
     };
-    let tight = forbidden(r#""ANGARABASE_"*"#, false);
-    let loose = forbidden(r#""ANGARABASE_X""#, false);
+    let tight = forbidden(r#""PILOT_A_"*"#, false);
+    let loose = forbidden(r#""PILOT_A_X""#, false);
     assert!(tight
-        .loosened_by(&forbidden(r#""ANGARA"*"#, false))
+        .loosened_by(&forbidden(r#""PILOT"*"#, false))
         .is_empty());
     let knobs = tight.loosened_by(&loose);
     assert_eq!(knobs.len(), 1, "{knobs:?}");
@@ -222,12 +222,12 @@ fn the_measures_with_a_pattern_carry_the_knob_and_a_loosening_names_the_pair() {
     assert!(
         knobs[0]
             .detail
-            .starts_with(r#"`"ANGARABASE_"*` -> `"ANGARABASE_X"`"#),
+            .starts_with(r#"`"PILOT_A_"*` -> `"PILOT_A_X"`"#),
         "{}",
         knobs[0].detail
     );
     // Вместе с флагом: обе ручки, как раньше.
-    let both = tight.loosened_by(&forbidden(r#""ANGARABASE_X""#, true));
+    let both = tight.loosened_by(&forbidden(r#""PILOT_A_X""#, true));
     assert_eq!(both.len(), 2, "{both:?}");
 
     let marker = |pattern: &str| MeasureBuf::MarkerNear {

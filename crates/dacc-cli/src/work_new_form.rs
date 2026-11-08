@@ -67,8 +67,8 @@ impl Form {
 /// перехода u-1-0-0-defect-origin, который читается один раз — во время
 /// миграции, — а выбор Divergence отказом не является и подсказки по коду
 /// отказа не имеет, поэтому критерий называется в ответе успешной команды:
-/// nerpa дважды за неделю завела limitation! с работой Divergence для чистых
-/// дефектов и обе починила в тот же день, оставив постоянные записи.
+/// пилот B дважды за неделю завёл limitation! с работой Divergence для чистых
+/// дефектов и обе починил в тот же день, оставив постоянные записи.
 pub(crate) fn divergence_note(rfc: &str, limitation: &str) -> String {
     format!(
         "note: this work declares the limitation {limitation} of {rfc}. Divergence is for a known limitation the project wants listed; to fix a defect, create the work with --origin defect --rfc <rfc-slug> --violated <the broken promise> instead (u-1-0-0-defect-origin): limitation! is for limitations you want to list, not the price of every fix"

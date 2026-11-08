@@ -375,16 +375,16 @@ const SKIPPED_FAIL: &str = r#"    Finished `test` profile [unoptimized + debugin
 ────────────
  Nextest run ID f4f9af81-dba5-41d4-861f-5f37cff3f9cf with nextest profile: quiet
     Starting 1 tests across 1 binary (708 tests skipped)
-        FAIL [   0.015s] (1/1) xtask::bin/health ratchet::tests::round_trip
+        FAIL [   0.015s] (1/1) helper::bin/audit decoder::tests::round_trip
   stderr ───
 
-    thread 'ratchet::tests::round_trip' (4111787) panicked at xtask/src/ratchet.rs:247:13:
+    thread 'decoder::tests::round_trip' (4111787) panicked at helper/src/decoder.rs:247:13:
     boom
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ────────────
      Summary [   0.023s] 1 tests run: 0 passed, 1 failed, 708 skipped
-        FAIL [   0.015s] (1/1) xtask::bin/health ratchet::tests::round_trip
+        FAIL [   0.015s] (1/1) helper::bin/audit decoder::tests::round_trip
 error: test run failed
 "#;
 

@@ -122,9 +122,9 @@ fn a_stale_or_misplaced_allow_entry_is_refused() {
 
 // --- правила проекта, из-за которых мера появилась ---
 
-/// Четыре скрипта, которые нашёл разбор AngaraBase, записываются параметрами меры.
+/// Четыре скрипта, которые нашёл разбор пилота A, записываются параметрами меры.
 #[test]
-fn the_angarabase_scripts_are_expressible() {
+fn the_pilot_a_scripts_are_expressible() {
     let cases = [
         (
             "#[allow(clippy",
@@ -145,10 +145,10 @@ fn the_angarabase_scripts_are_expressible() {
             "fn a() {\n    unreachable!()\n}\n",
         ),
         (
-            "let _ = wal.append(",
-            "WAL-APPEND-IGNORE-JUSTIFIED",
-            "fn a() {\n    // WAL-APPEND-IGNORE-JUSTIFIED: shutdown path\n    let _ = wal.append(r);\n}\n",
-            "fn a() {\n    let _ = wal.append(r);\n}\n",
+            "let _ = log.append(",
+            "LOG-APPEND-IGNORE-JUSTIFIED",
+            "fn a() {\n    // LOG-APPEND-IGNORE-JUSTIFIED: shutdown path\n    let _ = log.append(r);\n}\n",
+            "fn a() {\n    let _ = log.append(r);\n}\n",
         ),
     ];
     for (pattern, marker, marked, unmarked_text) in cases {
