@@ -124,15 +124,33 @@ pub(crate) fn unlanded_grant(
     Ok(None)
 }
 
-/// Коммиты из `commits`, которые вносят выдачу прав или перенос границы одобренных выдач
-/// ([`introduced`]), в том же порядке. Так приземление работы находит свои коммиты с выдачами:
-/// их судит оно само (`land_rights`), и права исполнителя читаются без них
-/// (`access::admission::rights_for_landing`).
-pub(crate) fn grant_commits(repo: &Repo, commits: &[String]) -> Result<Vec<String>, String> {
+/// Что вносит коммит работы: выдачи прав профилям и перенос границы одобренных выдач.
+pub(crate) struct Own {
+    pub(crate) commit: String,
+    /// Профиль и право, которые коммит выдаёт ([`introduced`]).
+    pub(crate) rights: Vec<(String, String)>,
+    /// Коммит переносит границу вперёд.
+    pub(crate) boundary: bool,
+}
+
+/// Коммиты из `commits`, которые вносят выдачу прав или перенос границы ([`introduced`]), и что
+/// именно, в том же порядке. Приземление работы читает права и границу так, как если бы этих
+/// коммитов не было (`landings::rights_for_landing`): их судит оно само (`land_rights`).
+pub(crate) fn work_grants(repo: &Repo, commits: &[String]) -> Result<Vec<Own>, String> {
     let mut found = Vec::new();
     for commit in commits {
-        if !introduced(repo.root.as_path(), commit, &repo.config)?.is_empty() {
-            found.push(commit.clone());
+        let knobs = introduced(repo.root.as_path(), commit, &repo.config)?;
+        let boundary = knobs.iter().any(|knob| knob.starts_with(cutoff::KEY));
+        let rights: Vec<(String, String)> = knobs
+            .iter()
+            .filter_map(|knob| admission::granted(knob))
+            .collect();
+        if boundary || !rights.is_empty() {
+            found.push(Own {
+                commit: commit.clone(),
+                rights,
+                boundary,
+            });
         }
     }
     Ok(found)

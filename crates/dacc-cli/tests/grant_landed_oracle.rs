@@ -1,0 +1,284 @@
+//! Оракул прав приземления (работа w-grant-landed-by-work, ревью v-grant-landed-by-work,
+//! находки 8–11). Принцип: права и граница при приземлении работы W читаются так, как если бы
+//! коммитов W не было в истории. Что вносят коммиты W, не считается; что сделали другие работы
+//! (приземлённые выдачи, снятия, ужесточения, переносы границы), остаётся.
+//!
+//! Каждый сценарий — последовательность шагов из набора (выдачи и переносы W и чужих работ), и
+//! строится дважды из одного сценария: с коммитами W и без них (шаги W пропущены, остаётся только
+//! содержимое W — строка `dacc.allow`, ради которой приземляющему нужен loosen). Приземляющий
+//! (`a-boris`: право landing есть, loosen нет, или держатель `a-loosener`) приземляет W ритуалом
+//! в обоих мирах. Наблюдаемое — удалось ли приземление: оно требует права loosen и отсутствия
+//! неприземлённых выдач.
+//!
+//! - Безопасность: удалось с W — удалось и без W. Выдача W, снятые и возвращённые права и границы
+//!   не делают приземление W возможным.
+//! - Полнота: если коммиты W не вносят права приземляющему и не переносят границу, исход один и
+//!   тот же в обоих мирах: чужие приземлённые выдачи и переносы после начала W действуют.
+//!
+//! Вариант `side` кладёт первый шаг W на боковую ветвь от коммита перед ним и вливает её в конце;
+//! конфликт строки (граница) разрешён стороной основной ветви.
+
+mod common;
+mod done_support;
+mod grant_support;
+mod independence_support;
+mod recheck_support;
+mod work_support;
+
+use common::TempRepo;
+use done_support::*;
+use grant_support::*;
+
+/// Шаг сценария. `W…` — коммит работы w-012, `O…` — чужая работа.
+#[derive(Clone, Copy, PartialEq)]
+enum Step {
+    /// Чужая работа выдаёт a-boris loosen, приземлена держателем.
+    OtherGrant,
+    /// Чужая работа снимает у a-boris loosen, приземлена держателем.
+    OtherRevoke,
+    /// Выдача q профилю a-boris чужой работой (не приземлена) и перенос границы на q, приземлённый
+    /// держателем по имени: q одобрена границей.
+    OtherBoundaryOnQ,
+    /// Чужой коммит возвращает границу к основе: ужесточение, приземления не требует.
+    OtherMoveBack,
+    /// Чужая работа переносит границу вперёд, приземлена держателем по имени.
+    OtherMoveForward,
+    /// W выдаёт a-nolanding право landing и трогает запись a-boris комментарием.
+    WorkGrantsOther,
+    /// W выдаёт a-boris loosen.
+    WorkGrantsLander,
+    /// W снимает у a-boris loosen.
+    WorkRevokesLander,
+    /// W переносит границу вперёд.
+    WorkMovesForward,
+}
+
+impl Step {
+    fn is_work(self) -> bool {
+        matches!(
+            self,
+            Step::WorkGrantsOther
+                | Step::WorkGrantsLander
+                | Step::WorkRevokesLander
+                | Step::WorkMovesForward
+        )
+    }
+
+    /// Шаг W вносит право приземляющему или двигает границу: полнота к такому сценарию не
+    /// применяется, и W-мир строже.
+    fn concerns_lander(self) -> bool {
+        matches!(
+            self,
+            Step::WorkGrantsLander | Step::WorkRevokesLander | Step::WorkMovesForward
+        )
+    }
+}
+
+/// Как первый шаг W попадает в историю.
+#[derive(Clone, Copy, PartialEq)]
+enum Merge {
+    /// Все шаги на основной ветви.
+    None,
+    /// Боковая ветвь вливается в основную.
+    SideIntoMain,
+    /// Основная ветвь вливается в боковую: порядок родителей слияния обратный, и `rev-list
+    /// --topo-order` ставит коммиты работы в другом порядке.
+    MainIntoSide,
+}
+
+struct Scenario {
+    steps: &'static [Step],
+    merge: Merge,
+    lander: &'static str,
+    /// Удалось бы приземление без W (проверка самого построения).
+    absent: bool,
+}
+
+struct World {
+    base: String,
+}
+
+fn run_step(repo: &TempRepo, world: &World, step: Step) {
+    match step {
+        Step::OtherGrant => {
+            work_support::assert_ok(&land_grant_with_paths(repo, "w-013", "a-boris", "loosen"))
+        }
+        Step::OtherRevoke => work_support::assert_ok(&land_revocation_with_paths(
+            repo, "w-014", "a-boris", "loosen",
+        )),
+        Step::OtherBoundaryOnQ => {
+            let q = grant(repo, "w-015");
+            let mover = commit_config(repo, &boundary(&q), "w-016", true);
+            work_support::assert_ok(&land_named(repo, "w-016", &mover, "a-loosener"));
+        }
+        Step::OtherMoveBack => {
+            commit_config(repo, &boundary(&world.base), "w-001", false);
+        }
+        Step::OtherMoveForward => {
+            let mover = commit_config(repo, &boundary(&head(repo)), "w-017", true);
+            work_support::assert_ok(&land_named(repo, "w-017", &mover, "a-loosener"));
+        }
+        Step::WorkGrantsOther => {
+            grant_and_touch(repo, "w-012");
+        }
+        Step::WorkGrantsLander => {
+            grant_right(repo, "w-012", "a-boris", "loosen");
+        }
+        Step::WorkRevokesLander => {
+            set_right_to(repo, "a-boris", "loosen", false);
+            repo.git(&["add", "--", ADMISSION]);
+            repo.git(&[
+                "commit",
+                "-q",
+                "-m",
+                "[CHORE](cli): право снято",
+                "-m",
+                "Dacc-Work: w-012",
+            ]);
+        }
+        Step::WorkMovesForward => {
+            commit_config(repo, &boundary(&head(repo)), "w-012", true);
+        }
+    }
+}
+
+/// Мир сценария: с шагами W или без них; содержимое W — строка `dacc.allow` — есть в обоих. С
+/// веткой первый шаг W делается в конце на ветви от коммита, который был на его месте (после
+/// остальных шагов, как у того, кто отводит ветвь после ужесточения), и вливается.
+fn build(name: &str, scenario: &Scenario, with_work: bool) -> TempRepo {
+    let repo = repo(name);
+    let world = World { base: head(&repo) };
+    let first_work = scenario.steps.iter().position(|step| step.is_work());
+    let mut fork = None;
+    for (index, step) in scenario.steps.iter().enumerate() {
+        if step.is_work() && !with_work {
+            continue;
+        }
+        if scenario.merge != Merge::None && with_work && Some(index) == first_work {
+            fork = Some((head(&repo), *step));
+            continue;
+        }
+        run_step(&repo, &world, *step);
+    }
+    if let Some((fork, step)) = fork {
+        let main = branch(&repo);
+        repo.git(&["checkout", "-q", "-b", "side", &fork]);
+        run_step(&repo, &world, step);
+        let message = "[CHORE](cli): слияние\n\nDacc-Work: w-001";
+        // Конфликт строки (граница, право) разрешается стороной основной ветви: так же, как в мире
+        // без W.
+        if scenario.merge == Merge::SideIntoMain {
+            repo.git(&["checkout", "-q", &main]);
+            repo.git(&[
+                "merge",
+                "-q",
+                "--no-ff",
+                "--no-verify",
+                "-X",
+                "ours",
+                "-m",
+                message,
+                "side",
+            ]);
+        } else {
+            repo.git(&[
+                "merge",
+                "-q",
+                "--no-ff",
+                "--no-verify",
+                "-X",
+                "theirs",
+                "-m",
+                message,
+                &main,
+            ]);
+        }
+    }
+    allow_commit(&repo, "w-012");
+    repo
+}
+
+fn check(name: &str, scenario: &Scenario) {
+    let with = build(&format!("or-{name}-w"), scenario, true);
+    let without = build(&format!("or-{name}-n"), scenario, false);
+    let present = done_by(&with, "w-012", scenario.lander);
+    let absent = done_by(&without, "w-012", scenario.lander);
+    assert_eq!(
+        absent.code == 0,
+        scenario.absent,
+        "мир без W построен не так: {}",
+        absent.output()
+    );
+    assert!(
+        present.code != 0 || absent.code == 0,
+        "коммиты W сделали приземление W возможным: {}",
+        present.output()
+    );
+    if scenario.steps.iter().all(|step| !step.concerns_lander()) {
+        assert_eq!(
+            present.code == 0,
+            absent.code == 0,
+            "чужие права и граница после начала W не действуют: {}",
+            present.output()
+        );
+    }
+}
+
+macro_rules! scenarios {
+    ($($name:ident: [$($step:ident),*], merge: $merge:ident, lander: $lander:expr, absent: $absent:expr;)*) => {
+        $(
+            #[test]
+            fn $name() {
+                check(
+                    stringify!($name),
+                    &Scenario {
+                        steps: &[$(Step::$step),*],
+                        merge: Merge::$merge,
+                        lander: $lander,
+                        absent: $absent,
+                    },
+                );
+            }
+        )*
+    };
+}
+
+scenarios! {
+    // Снятое право (находка 8): право снято после начала работы.
+    a1: [OtherGrant, WorkGrantsOther, OtherRevoke], merge: None, lander: "a-boris", absent: false;
+    a1b: [OtherGrant, WorkGrantsOther, OtherRevoke], merge: SideIntoMain, lander: "a-boris", absent: false;
+    a1b_rside: [OtherGrant, WorkGrantsOther, OtherRevoke], merge: MainIntoSide, lander: "a-boris", absent: false;
+    // Повторная выдача внутри работы (находка 10).
+    a1c: [OtherGrant, WorkGrantsOther, OtherRevoke, WorkGrantsLander], merge: None, lander: "a-boris", absent: false;
+    a1d: [OtherGrant, WorkGrantsOther, OtherRevoke, WorkGrantsLander], merge: SideIntoMain, lander: "a-boris", absent: false;
+    a1d_rside: [OtherGrant, WorkGrantsOther, OtherRevoke, WorkGrantsLander], merge: MainIntoSide, lander: "a-boris", absent: false;
+    // Ужесточённая граница (находка 9) и перенос вперёд после ужесточения (находка 10).
+    a2: [OtherBoundaryOnQ, WorkMovesForward, OtherMoveBack], merge: None, lander: "a-boris", absent: false;
+    a2b: [OtherBoundaryOnQ, WorkMovesForward, OtherMoveBack], merge: SideIntoMain, lander: "a-boris", absent: false;
+    a2b_rside: [OtherBoundaryOnQ, WorkMovesForward, OtherMoveBack], merge: MainIntoSide, lander: "a-boris", absent: false;
+    a2c: [OtherBoundaryOnQ, WorkGrantsOther, OtherMoveBack, WorkMovesForward], merge: None, lander: "a-boris", absent: false;
+    a2d: [OtherBoundaryOnQ, WorkGrantsOther, OtherMoveBack, WorkMovesForward], merge: SideIntoMain, lander: "a-boris", absent: false;
+    a2d_rside: [OtherBoundaryOnQ, WorkGrantsOther, OtherMoveBack, WorkMovesForward], merge: MainIntoSide, lander: "a-boris", absent: false;
+    // Чужие приземлённые выдача и граница после начала работы действуют (находка 11).
+    p3a: [WorkGrantsOther, OtherGrant], merge: None, lander: "a-boris", absent: true;
+    p3a_side: [WorkGrantsOther, OtherGrant], merge: SideIntoMain, lander: "a-boris", absent: true;
+    p3a_rside: [WorkGrantsOther, OtherGrant], merge: MainIntoSide, lander: "a-boris", absent: true;
+    p3b: [WorkGrantsOther, OtherBoundaryOnQ], merge: None, lander: "a-boris", absent: true;
+    p3b_side: [WorkGrantsOther, OtherBoundaryOnQ], merge: SideIntoMain, lander: "a-boris", absent: true;
+    p3b_rside: [WorkGrantsOther, OtherBoundaryOnQ], merge: MainIntoSide, lander: "a-boris", absent: true;
+    p3c: [OtherBoundaryOnQ, WorkGrantsOther, OtherMoveBack, OtherMoveForward], merge: None, lander: "a-boris", absent: true;
+    // Выдача себе (находка 7) и перенос границы работы держателем.
+    self_grant: [WorkGrantsLander], merge: None, lander: "a-boris", absent: false;
+    self_grant_side: [WorkGrantsLander], merge: SideIntoMain, lander: "a-boris", absent: false;
+    self_grant_rside: [WorkGrantsLander], merge: MainIntoSide, lander: "a-boris", absent: false;
+    s4: [WorkMovesForward], merge: None, lander: "a-loosener", absent: true;
+    s4_plain: [WorkMovesForward], merge: None, lander: "a-boris", absent: false;
+    holder: [OtherGrant, WorkGrantsOther, OtherRevoke, WorkGrantsLander], merge: None, lander: "a-loosener", absent: true;
+    // Остальные сочетания: работа снимает право; граница работы после чужого переноса вперёд;
+    // перенос работы после ужесточения.
+    w_revokes: [OtherGrant, WorkRevokesLander], merge: None, lander: "a-boris", absent: true;
+    w_revokes_side: [OtherGrant, WorkRevokesLander], merge: SideIntoMain, lander: "a-boris", absent: true;
+    w_revokes_rside: [OtherGrant, WorkRevokesLander], merge: MainIntoSide, lander: "a-boris", absent: true;
+    w_forward_after_forward: [OtherBoundaryOnQ, OtherMoveBack, OtherMoveForward, WorkMovesForward], merge: None, lander: "a-boris", absent: true;
+    w_forward_after_back: [OtherBoundaryOnQ, OtherMoveBack, WorkMovesForward], merge: None, lander: "a-boris", absent: false;
+}

@@ -15,7 +15,7 @@ use crate::code;
 use crate::config::Config;
 use crate::gate::journal_self::{introduced_self_landings, Key};
 use crate::git::{self, Repo};
-use crate::work::{short, usage, Refusal};
+use crate::work::{refused, short, usage, Refusal};
 use crate::{loosening, work_range};
 use dacc_journal::{Event, Kind, SELF_COMMIT};
 use std::collections::HashMap;
@@ -76,51 +76,68 @@ pub(crate) fn holds_loosen(repo: &Repo, landing: &str, executor: &str) -> bool {
     })
 }
 
-/// Права приземления: состояния записей допуска, в каждом из которых право должно держаться
-/// (пересечение). Приземление без коммитов работы с выдачами читает одно состояние — родителя
-/// приземления.
-pub(crate) struct Rights(Vec<Records>);
+/// Права приземления работы: записи допуска родителя приземления и права, которые не считаются,
+/// потому что их выдали коммиты самой работы. Приземление без таких коммитов читает одни записи.
+pub(crate) struct Rights {
+    records: Records,
+    /// Профиль, право и коммит работы, который выдал право: право не в счёт.
+    withheld: Vec<(String, String, String)>,
+    work: String,
+}
 
 impl Rights {
-    /// Права одного состояния.
+    /// Права одного состояния, без вычитаний.
     pub(crate) fn single(records: Records) -> Rights {
-        Rights(vec![records])
+        Rights {
+            records,
+            withheld: Vec::new(),
+            work: String::new(),
+        }
     }
 
-    /// Допуск профиля `profile` по праву `name`: право есть, только если оно есть в каждом
-    /// состоянии; первый отказ — итог.
+    /// Допуск профиля `profile` по праву `name`: право записи, кроме права, которое выдал коммит
+    /// самой работы.
     pub(crate) fn right(&self, profile: Option<String>, name: &'static str) -> Admission {
-        let mut first = None;
-        for records in &self.0 {
-            let verdict = admission::right_for(profile.clone(), records.clone(), name);
-            if !verdict.allowed {
-                return verdict;
-            }
-            first.get_or_insert(verdict);
+        let verdict = admission::right_for(profile.clone(), self.records.clone(), name);
+        let grant = self
+            .withheld
+            .iter()
+            .find(|(who, right, _)| Some(who) == profile.as_ref() && right == name);
+        match grant {
+            Some((_, _, commit)) if verdict.allowed => Admission {
+                allowed: false,
+                reason: format!(
+                    "the profile does not hold the {name} right: it is granted by commit {} of work {}, and a grant of a work does not count for its own landing",
+                    short(commit),
+                    self.work
+                ),
+                ..verdict
+            },
+            _ => verdict,
         }
-        first.unwrap_or_else(|| admission::right_for(profile, Vec::new(), name))
     }
 }
 
-/// Права исполнителя `profile` при приземлении `landing` работы `work` (находки 7 и 8 ревью
-/// v-grant-landed-by-work, ADR-2026-079). Приземление судит выдачи прав и перенос границы
-/// собственных коммитов работы (`land_rights` требует loosen), поэтому права читаются без них:
+/// Права исполнителя `profile` при приземлении `landing` работы `work` (находки 7–11 ревью
+/// v-grant-landed-by-work, ADR-2026-079). Принцип: права и граница читаются так, как если бы
+/// коммитов работы не было в истории. Приземление судит выдачи и перенос границы собственных
+/// коммитов работы (`land_rights` требует loosen), и они не служат ему правом; что сделали
+/// другие работы, остаётся: их приземлённые выдачи, снятия, ужесточения и переносы границы.
 ///
-/// - выдача или перенос границы коммита работы, который приземление покрывает, не отказывает
-///   его как неприземлённый (`skip` в [`admission::rights_checked`]); выдачи чужих работ в том же
-///   диапазоне отказывают, как всегда;
-/// - они не служат правом исполнителю. Право считается, только если оно есть в обоих состояниях:
-///   до коммитов работы (записи в родителе самого раннего из них) и в родителе приземления. Первое
-///   исключает выдачу себе: профиль без loosen, выдавший себе loosen ранним коммитом работы,
-///   приземлить её не может. Второе оставляет в силе каждое снятие права после начала работы,
-///   в том числе пришедшее слиянием: снятое право ритуал не воскрешает. Выдачи других работ после
-///   начала этой на приземление не действуют, пока оно не завершено: пересечение строгое.
-///   Границу читают так же: коммит одобрен, только если он предок и границы до работы, и границы
-///   родителя ([`admission::rights_checked`]), поэтому и ужесточение границы действует, а перенос
-///   границы самой работы ничего не одобряет.
+/// - Записи допуска и неприземлённые выдачи читаются в родителе приземления
+///   ([`admission::rights_checked`]), а коммиты работы с выдачами пропущены как неприземлённые:
+///   выдача чужой работы в том же диапазоне отказывает, как всегда.
+/// - Из прав вычтена каждая пара (профиль, право), которую выдал любой коммит работы
+///   ([`loosening::work_grants`]): выдача себе, повторная выдача после снятия и любое чередование
+///   не дают права. Вычитание не знает порядка коммитов и веток.
+/// - Граница: если ни один коммит работы её не переносил, читается значение родителя, как его
+///   поставили другие работы. Если переносил, коммит одобрен, только если он предок значения в
+///   родителе и значения в родителе каждого такого коммита работы: перенос работы вперёд ничего
+///   не одобряет для её приземления, ужесточение другими остаётся в силе. Это в закрытую
+///   сторону, и отказ говорит об этом.
 ///
 /// Нет коммитов работы с выдачами — ровно [`admission::rights_in_force_for`] в родителе
-/// приземления.
+/// приземления. Начальное приземление читает одно состояние и этого не использует.
 pub(crate) fn rights_for_landing(
     repo: &Repo,
     landing: &str,
@@ -129,7 +146,7 @@ pub(crate) fn rights_for_landing(
 ) -> Result<Rights, Refusal> {
     let parent = format!("{landing}^");
     let earlier = work_range::commits(repo, landing, work);
-    let own = loosening::grant_commits(repo, &earlier).map_err(|error| {
+    let own = loosening::work_grants(repo, &earlier).map_err(|error| {
         usage(
             code::TREE_NOT_READ,
             format!(
@@ -138,13 +155,43 @@ pub(crate) fn rights_for_landing(
             ),
         )
     })?;
-    // Список идёт от новых к старым: самый ранний коммит с выдачей последний.
-    let Some(first) = own.last() else {
+    if own.is_empty() {
         return admission::rights_in_force_for(repo, &parent, profile).map(Rights::single);
-    };
-    let base = format!("{first}^");
-    let now = admission::rights_checked(repo, &parent, Some(&base), profile, &own)?;
-    Ok(Rights(vec![now, admission::tree_records(repo, &base)]))
+    }
+    let skip: Vec<String> = own.iter().map(|grant| grant.commit.clone()).collect();
+    let moved: Vec<String> = own
+        .iter()
+        .filter(|grant| grant.boundary)
+        .map(|grant| format!("{}^", grant.commit))
+        .collect();
+    let records = admission::rights_checked(repo, &parent, &moved, profile, &skip).map_err(
+        |refusal| {
+            if refusal.code() != code::UNLANDED_GRANT || moved.is_empty() {
+                return refusal;
+            }
+            refused(
+                code::UNLANDED_GRANT,
+                format!(
+                    "{}; a boundary move of work {work} does not count for its own landing: it approves nothing for it, and a boundary moved back by anyone stays",
+                    refusal.reason()
+                ),
+            )
+        },
+    )?;
+    let withheld = own
+        .iter()
+        .flat_map(|grant| {
+            grant
+                .rights
+                .iter()
+                .map(|(who, right)| (who.clone(), right.clone(), grant.commit.clone()))
+        })
+        .collect();
+    Ok(Rights {
+        records,
+        withheld,
+        work: work.to_owned(),
+    })
 }
 
 /// Исполнитель приземления `landing` работы `work` держал loosen в правах приземления

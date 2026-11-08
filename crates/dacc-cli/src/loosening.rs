@@ -62,7 +62,7 @@ mod review_through;
 
 pub(crate) use cutoff::resolve as resolve_cutoff;
 pub(crate) use cutoff::KEY as CUTOFF_KEY;
-pub(crate) use grants::{grant_commits, journal_events, unlanded_grant};
+pub(crate) use grants::{journal_events, unlanded_grant, work_grants};
 pub(crate) use review_through::commit_knobs as review_through_knobs;
 
 use crate::code;

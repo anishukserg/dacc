@@ -1425,20 +1425,23 @@ around the block is yours.
   `admission_approved_through`. The rights of a landing used to be read at the
   parent of the landing, where the work's own grant is still unlanded, so a
   holder of `loosen` was refused `unlanded-grant` for the commit that the same
-  landing judges. The rights are now read without the grants and the boundary
-  moves of the work's own commits: they do not refuse the landing, and they do
-  not count as the executor's rights. A right counts for the landing only if it
-  is held both in the records before the first of those commits and in the
-  records at the parent of the landing, and the boundary approves a commit only
-  if the commit is an ancestor of the boundary before the work and of the
-  boundary at the parent (a boundary that is missing or does not resolve
-  approves nothing; the boundary move of the work approves nothing for its own
-  landing). So a right revoked or a boundary tightened by anyone after the work
-  began stays in effect, also when it arrives by a merge, and a right granted by
-  another work after the work began does not count for this landing. An
-  unlanded grant of another work in the same range still refuses. A profile
-  without `loosen` that grants itself `loosen` in an early commit of the work
-  cannot land the work, and the grant stays out of force.
+  landing judges. The rights and the boundary of a landing are read as if the
+  commits of the work were not in the history: whatever a commit of the work
+  introduced does not count for this landing, and whatever other works did stays.
+  The rights are the records at the parent of the landing, where the grants of the
+  work's own commits are skipped as unlanded, minus every (profile, right) that any
+  commit of the work grants, on any branch and in any order. So a profile without
+  `loosen` that grants itself `loosen`, or grants it again after a holder took it
+  away, cannot land the work, and the grant stays out of force; a right revoked by
+  anyone stays revoked, also when the revocation arrives by a merge; a right
+  granted by another landed work after the work began counts. The boundary is the
+  value at the parent of the landing when no commit of the work moved it. When the
+  work moved it, a commit is approved only if it is an ancestor of that value and
+  of the value at the parent of each commit of the work that moved it: the move of
+  the work approves nothing for its own landing and a move back by anyone stays
+  (a boundary that is missing or does not resolve approves nothing), and the
+  refusal says so. An unlanded grant of another work in the same range still
+  refuses.
 - A merge commit is judged for grants (before, `git log --no-merges` skipped it,
   and a landing of a merge never asked for `loosen`). A merge compares with each
   parent and brings a grant, or a move of the boundary, only if it widens the

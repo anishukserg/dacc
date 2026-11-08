@@ -25,6 +25,9 @@ pub fn repo(name: &str) -> TempRepo {
         ("w-012", None),
         ("w-013", None),
         ("w-014", None),
+        ("w-015", None),
+        ("w-016", None),
+        ("w-017", None),
     ];
     let repo = recheck_repo(name, &works);
     // a-holder держит loosen и не держит irreversible: ему есть что выдать себе.

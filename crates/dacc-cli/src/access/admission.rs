@@ -34,7 +34,7 @@ pub(crate) type Records = Vec<(String, String)>;
 /// судило (начальное, из истории, без исполнителя, от профиля без loosen), покрывает только
 /// названный коммит. Слияние вносит выдачу, лишь если расширяет права против каждого
 /// родителя, и приземляется `work land --commit <слияние>` держателем loosen. Приземление
-/// работы читает права без выдач и переноса границы её собственных коммитов
+/// работы читает права и границу так, как если бы коммитов работы не было в истории
 /// (`landings::rights_for_landing`). Настройка, которую нынешний разбор не принимает, границы не
 /// задаёт: «границы нет» не одобряет ничего. Иначе отказ
 /// `unlanded-grant` называет коммит, его работу и ручку: профиль не пользуется
@@ -63,19 +63,20 @@ pub(crate) fn rights_in_force_for(
     at: &str,
     profile: Option<&str>,
 ) -> Result<Records, Refusal> {
-    rights_checked(repo, at, None, profile, &[])
+    rights_checked(repo, at, &[], profile, &[])
 }
 
 /// Права в силе в `at` без суда над коммитами `skip`: приземление работы не судит выдачи и
 /// перенос границы её собственных коммитов как неприземлённые, их судит оно само
 /// (`landings::rights_for_landing`). Остальные неприземлённые выдачи отказывают, как везде.
-/// `before` — ревизия до коммитов работы: коммит одобрен границей, только если его одобряют обе
-/// границы, до работы и в `at` (ужесточение границы после начала работы не отменяется);
-/// граница `before`, которая не разрешается, ничего не одобряет.
+/// `before` — ревизии, в которых граница читается ещё: родители коммитов работы, переносивших
+/// её. Коммит одобрен границей, только если он предок границы в `at` и каждой из этих границ:
+/// перенос работы вперёд ничего не одобряет для её приземления, а ужесточение границы другими
+/// после него остаётся. Граница, которой нет или которая не разрешается, ничего не одобряет.
 pub(crate) fn rights_checked(
     repo: &Repo,
     at: &str,
-    before: Option<&str>,
+    before: &[String],
     profile: Option<&str>,
     skip: &[String],
 ) -> Result<Records, Refusal> {
@@ -85,8 +86,8 @@ pub(crate) fn rights_checked(
         return Ok(Vec::new());
     }
     let mut cutoffs = vec![approved_through(repo, at)?];
-    if let Some(before) = before {
-        cutoffs.push(approved_through(repo, before).unwrap_or(None));
+    for revision in before {
+        cutoffs.push(approved_through(repo, revision).unwrap_or(None));
     }
     match loosening::unlanded_grant(repo, at, &cutoffs, profile, skip) {
         Ok(None) => {}
