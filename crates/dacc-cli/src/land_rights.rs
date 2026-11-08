@@ -31,8 +31,9 @@
 //! держателем права, в силе не считается. Выдачи и перенос границы коммитов самой работы
 //! (находка 7 ревью v-grant-landed-by-work) судит это же приземление (`loosening_commits`):
 //! права читает `landings::rights_for_landing` без них. Они не отказывают приземление как
-//! неприземлённые и не служат исполнителю правом: записи допуска, которых они касались, и граница
-//! читаются в состоянии до первого такого коммита. Без этого ритуал решения 79 не приземлил бы
+//! неприземлённые и не служат исполнителю правом: право и граница считаются, только если держатся
+//! и до первого такого коммита, и в родителе приземления (пересечение: ужесточение после начала
+//! работы не отменяется). Без этого ритуал решения 79 не приземлил бы
 //! перенос границы своей работы (родитель приземления уже несёт его неприземлённым), а профиль
 //! без loosen, выдавший себе право ранним коммитом работы, приземлил бы её.
 //!
@@ -46,10 +47,11 @@
 //! кто исполнил. Подпись — единственная часть проверки, которую профиль не
 //! подделывает словом.
 
-use crate::access::admission::{self, Admission};
+use crate::access::admission::Admission;
 use crate::access::bootstrap;
 use crate::code;
 use crate::git::{self, Repo};
+use crate::landings::Rights;
 use crate::loosening;
 use crate::work::{refused, short, usage, Refusal};
 use std::path::Path;
@@ -106,7 +108,7 @@ pub(crate) fn check_as(
     let Some(own) = bootstrap::records(repo, commit, &parent)? else {
         return Err(refusal);
     };
-    match verify(repo, id, commit, profile, own, false) {
+    match verify(repo, id, commit, profile, Rights::single(own), false) {
         Ok(executor) => Ok(Landing {
             executor,
             bootstrap: true,
@@ -137,11 +139,11 @@ fn verify(
     id: &str,
     commit: &str,
     executor: Option<&str>,
-    before: admission::Records,
+    before: Rights,
     work_commits: bool,
 ) -> Result<String, Refusal> {
     let holder = || executor.map(str::to_owned);
-    let landing = admission::right_for(holder(), before.clone(), "landing");
+    let landing = before.right(holder(), "landing");
     if !landing.allowed {
         return Err(refused(
             code::LANDING_DENIED,
@@ -162,7 +164,7 @@ fn verify(
             knobs.push(knob.clone());
         }
     }
-    let loosen = admission::right_for(holder(), before, "loosen");
+    let loosen = before.right(holder(), "loosen");
     if !loosen.allowed {
         return Err(refused(
             code::LOOSEN_DENIED,

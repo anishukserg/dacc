@@ -48,11 +48,16 @@ pub fn repo(name: &str) -> TempRepo {
 
 /// Право `right` профиля `profile` в записи допуска, записано в рабочее дерево.
 pub fn set_right(repo: &TempRepo, profile: &str, right: &str) {
+    set_right_to(repo, profile, right, true);
+}
+
+/// Право `right` профиля `profile` в записи допуска принимает значение `value`.
+pub fn set_right_to(repo: &TempRepo, profile: &str, right: &str, value: bool) {
     let path = format!("doc/admission/{profile}.rs");
     let record = std::fs::read_to_string(repo.path(&path)).expect("запись профиля");
-    let off = format!("{right}: false");
-    assert!(record.contains(&off), "{record}");
-    repo.write(&path, &record.replace(&off, &format!("{right}: true")));
+    let (was, now) = (format!("{right}: {}", !value), format!("{right}: {value}"));
+    assert!(record.contains(&was), "{record}");
+    repo.write(&path, &record.replace(&was, &now));
 }
 
 /// Профиль a-boris с правом loosen, записан в рабочее дерево.
@@ -284,4 +289,62 @@ pub fn commit_config(repo: &TempRepo, text: &str, work: &str, loosen: bool) -> S
 /// Настройка, которая вводит границу на коммит `grant`.
 pub fn boundary(grant: &str) -> String {
     format!("doctest_floor = \"0\"\nadmission_approved_through = \"{grant}\"\n")
+}
+
+/// Приземление держателем работы `work`, которая снимает право `right` у профиля `profile`
+/// (`work done` с путём записи): снятие права — ужесточение, и Dacc-Loosen не нужен.
+pub fn land_revocation_with_paths(repo: &TempRepo, work: &str, profile: &str, right: &str) -> Run {
+    set_right_to(repo, profile, right, false);
+    repo.tool_env(
+        &[
+            "work",
+            "done",
+            work,
+            "-m",
+            "[CHORE](cli): право снято",
+            "--",
+            &format!("doc/admission/{profile}.rs"),
+        ],
+        &[("DACC_EXECUTOR", "a-loosener")],
+    )
+}
+
+/// Коммит работы `work`: профиль a-nolanding получает право landing, а в запись a-boris
+/// дописана строка-комментарий. Запись a-boris этим коммитом тронута, и права её не меняются.
+pub fn grant_and_touch(repo: &TempRepo, work: &str) -> String {
+    set_right(repo, "a-nolanding", "landing");
+    let path = "doc/admission/a-boris.rs";
+    let record = std::fs::read_to_string(repo.path(path)).expect("запись профиля");
+    repo.write(path, &format!("// правка\n{record}"));
+    repo.git(&["add", "--", path, "doc/admission/a-nolanding.rs"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "-m",
+        "[CHORE](cli): право профилю",
+        "-m",
+        &format!("Dacc-Work: {work}\n{LOOSEN}"),
+    ]);
+    head(repo)
+}
+
+/// Коммит работы `work` со строкой `dacc.allow`: ослабление храповика, которое приземляет
+/// приземление работы.
+pub fn allow_commit(repo: &TempRepo, work: &str) -> String {
+    repo.write("dacc.allow", "r-file-size\tsrc/big.rs\t600\tw-001\n");
+    repo.git(&["add", "--", "dacc.allow"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "-m",
+        "[CHORE](cli): долг",
+        "-m",
+        &format!("Dacc-Work: {work}\n{LOOSEN}"),
+    ]);
+    head(repo)
+}
+
+/// Файл `dacc.allow`, который оставил отказанный `loosen_done`, убран из рабочего дерева.
+pub fn drop_allow(repo: &TempRepo) {
+    let _ = std::fs::remove_file(repo.path("dacc.allow"));
 }

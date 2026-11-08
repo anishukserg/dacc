@@ -1427,13 +1427,18 @@ around the block is yours.
   holder of `loosen` was refused `unlanded-grant` for the commit that the same
   landing judges. The rights are now read without the grants and the boundary
   moves of the work's own commits: they do not refuse the landing, and they do
-  not count as the executor's rights. The admission records those commits
-  touched, and the boundary if they touched `dacc.toml`, are read as they were
-  before the first of them; everything else is read at the parent as before, so
-  rights granted or taken away by other works count, and an unlanded grant of
-  another work in the same range still refuses. A profile without `loosen` that
-  grants itself `loosen` in an early commit of the work cannot land the work, and
-  the grant stays out of force.
+  not count as the executor's rights. A right counts for the landing only if it
+  is held both in the records before the first of those commits and in the
+  records at the parent of the landing, and the boundary approves a commit only
+  if the commit is an ancestor of the boundary before the work and of the
+  boundary at the parent (a boundary that is missing or does not resolve
+  approves nothing; the boundary move of the work approves nothing for its own
+  landing). So a right revoked or a boundary tightened by anyone after the work
+  began stays in effect, also when it arrives by a merge, and a right granted by
+  another work after the work began does not count for this landing. An
+  unlanded grant of another work in the same range still refuses. A profile
+  without `loosen` that grants itself `loosen` in an early commit of the work
+  cannot land the work, and the grant stays out of force.
 - A merge commit is judged for grants (before, `git log --no-merges` skipped it,
   and a landing of a merge never asked for `loosen`). A merge compares with each
   parent and brings a grant, or a move of the boundary, only if it widens the

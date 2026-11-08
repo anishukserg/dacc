@@ -63,17 +63,19 @@ pub(crate) fn rights_in_force_for(
     at: &str,
     profile: Option<&str>,
 ) -> Result<Records, Refusal> {
-    rights_checked(repo, at, at, profile, &[])
+    rights_checked(repo, at, None, profile, &[])
 }
 
-/// Права в силе в `at` с границей из `cutoff_at` и без суда над коммитами `skip`: приземление
-/// работы не судит выдачи и перенос границы её собственных коммитов как неприземлённые, их судит
-/// оно само (`landings::rights_for_landing`). Остальные неприземлённые выдачи отказывают, как
-/// везде.
+/// Права в силе в `at` без суда над коммитами `skip`: приземление работы не судит выдачи и
+/// перенос границы её собственных коммитов как неприземлённые, их судит оно само
+/// (`landings::rights_for_landing`). Остальные неприземлённые выдачи отказывают, как везде.
+/// `before` — ревизия до коммитов работы: коммит одобрен границей, только если его одобряют обе
+/// границы, до работы и в `at` (ужесточение границы после начала работы не отменяется);
+/// граница `before`, которая не разрешается, ничего не одобряет.
 pub(crate) fn rights_checked(
     repo: &Repo,
     at: &str,
-    cutoff_at: &str,
+    before: Option<&str>,
     profile: Option<&str>,
     skip: &[String],
 ) -> Result<Records, Refusal> {
@@ -82,8 +84,11 @@ pub(crate) fn rights_checked(
     if !git::succeeds(root, &["rev-parse", "--verify", "-q", &exists]) {
         return Ok(Vec::new());
     }
-    let cutoff = approved_through(repo, cutoff_at)?;
-    match loosening::unlanded_grant(repo, at, cutoff.as_deref(), profile, skip) {
+    let mut cutoffs = vec![approved_through(repo, at)?];
+    if let Some(before) = before {
+        cutoffs.push(approved_through(repo, before).unwrap_or(None));
+    }
+    match loosening::unlanded_grant(repo, at, &cutoffs, profile, skip) {
         Ok(None) => {}
         Ok(Some(grant)) => {
             // Ключа нет ни в дереве, ни в истории и loosen не выдан никому: выдачу приземлять
@@ -91,7 +96,7 @@ pub(crate) fn rights_checked(
             // отличает его от приземления профилем с loosen. Ключ, снятый после того, как был,
             // начального приземления не открывает, а держатель loosen приземлит выдачу сам:
             // в обоих случаях причина молчит.
-            let unset = if cutoff.is_none()
+            let unset = if cutoffs.iter().all(Option::is_none)
                 && bootstrap::open(root, at).unwrap_or(false)
                 && !tree_records(repo, at).iter().any(|(_, text)| {
                     flag(

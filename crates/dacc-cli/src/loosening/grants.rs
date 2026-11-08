@@ -36,7 +36,9 @@ pub(crate) struct Unlanded {
 /// Самое раннее в истории `at` расширение прав, не одобренное приземлением
 /// (см. `access::admission::rights_in_force`). Одобрено: корневой коммит;
 /// коммит не младше того, что впервые внёс событие журнала (до журнала
-/// приземлять было нечем); коммит, равный границе `cutoff` или её предок;
+/// приземлять было нечем); коммит, равный каждой из границ `cutoffs` или её предок (граница
+/// одна, кроме приземления работы: оно читает границу до работы и в родителе приземления, и
+/// коммит должен быть предком обеих; нет границы — не одобряет ничего);
 /// коммит, покрытый приземлением в журнале дерева `at` ([`covered`]). Перенос самой
 /// границы — такая же выдача и одобряется так же, поэтому неприземлённый перенос
 /// ничего не одобряет.
@@ -56,7 +58,7 @@ pub(crate) struct Unlanded {
 pub(crate) fn unlanded_grant(
     repo: &Repo,
     at: &str,
-    cutoff: Option<&str>,
+    cutoffs: &[Option<String>],
     profile: Option<&str>,
     skip: &[String],
 ) -> Result<Option<Unlanded>, String> {
@@ -101,7 +103,11 @@ pub(crate) fn unlanded_grant(
                 git::succeeds(dir, &["merge-base", "--is-ancestor", commit, boundary])
             })
         };
-        if up_to(first_event.as_deref()) || up_to(cutoff) {
+        // Границ может быть несколько (приземление работы читает границу до работы и в родителе
+        // приземления): коммит одобрен, только если он предок каждой. Нет границы или она не
+        // разрешается — не одобряет ничего.
+        let approved = !cutoffs.is_empty() && cutoffs.iter().all(|cutoff| up_to(cutoff.as_deref()));
+        if up_to(first_event.as_deref()) || approved {
             continue;
         }
         let landings = landings.get_or_insert_with(|| Landings::read(dir, at, config));
