@@ -1435,7 +1435,15 @@ around the block is yours.
   away, cannot land the work, and the grant stays out of force; a right revoked by
   anyone stays revoked on a history without merges (a revocation that arrives by a
   merge resolved toward a side forked before it is not yet judged, see the merge
-  item below); a right granted by another landed work after the work began counts. The boundary is the
+  item below); a right granted by another landed work after the work began counts,
+  except a pair (profile, right) that the work itself granted: it stays out for
+  this landing even when another landed work revoked it and granted it again after
+  the grant of the work, which is stricter than a world without the work. The
+  refusal says so: the pair is not counted because the work itself granted it, and
+  a later grant of the same pair by another work does not restore it for this
+  landing; the way out is a holder landing the work, or the work dropping its own
+  grant of that pair (the commit that grants it leaves the history of the work).
+  The boundary is the
   value at the parent of the landing when no commit of the work moved it. When the
   work moved it, a commit is approved only if it is an ancestor of that value and
   of the value at the parent of each commit of the work that moved it: the move of
@@ -1487,8 +1495,11 @@ around the block is yours.
   commit that only added a space brought the right into force with no knob for
   any landing to judge. Spacing around the colon is now not significant for
   either, and a field part counts as a right only when it is `<right>: true` as
-  a whole. No action is needed; a record whose `loosen:true` a holder landed now
-  holds the right.
+  a whole; a leading `r#` of a field name is dropped, so `r#loosen: true`, which
+  the compiler reads as the field `loosen`, is the same right (before, it held the
+  right for the compiled registry and lost it for the tool). No action is needed;
+  a record whose `loosen:true` or `r#loosen: true` a holder landed now holds the
+  right.
 - A grant knob carries its profile and right as fields, produced where the knob
   is computed; the ritual no longer reads them back out of the knob text. The
   text was split at the first `: `, so a record `doc/admission/a-boris: x.rs` was

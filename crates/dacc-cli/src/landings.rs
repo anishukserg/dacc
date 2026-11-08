@@ -107,7 +107,7 @@ impl Rights {
             Some((_, _, commit)) if verdict.allowed => Admission {
                 allowed: false,
                 reason: format!(
-                    "the profile does not hold the {name} right: it is granted by commit {} of work {}, and a grant of a work does not count for its own landing",
+                    "the profile does not hold the {name} right: it is granted by commit {} of work {}, and a grant of a work does not count for its own landing; the work itself granted this pair (profile, right), so a later grant of the same pair by another work does not restore it for this landing; the way out is a profile that holds the {name} right landing the work, or the work dropping its own grant of this pair (the commit that grants it leaves the history of the work)",
                     short(commit),
                     self.work
                 ),
@@ -129,7 +129,11 @@ impl Rights {
 ///   выдача чужой работы в том же диапазоне отказывает, как всегда.
 /// - Из прав вычтена каждая пара (профиль, право), которую выдал любой коммит работы
 ///   ([`loosening::work_grants`]): выдача себе, повторная выдача после снятия и любое чередование
-///   не дают права. Вычитание не знает порядка коммитов и веток.
+///   не дают права. Вычитание не знает порядка коммитов и веток. Это второй случай, где модель
+///   строже мира без работы (после границы, находка 13): право, которое после выдачи работы
+///   сняла и выдала заново другая приземлённая работа, для этого приземления остаётся вычтенным;
+///   отказ говорит это и называет выход — приземление работы держателем права или работа без
+///   своей выдачи этой пары (находка 18).
 /// - Граница: если ни один коммит работы её не переносил, читается значение родителя, как его
 ///   поставили другие работы. Если переносил, коммит одобрен, только если он предок значения в
 ///   родителе и значения в родителе каждого такого коммита работы: перенос работы вперёд ничего

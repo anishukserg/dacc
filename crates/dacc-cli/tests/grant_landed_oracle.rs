@@ -15,7 +15,11 @@
 //! - Полнота: если коммиты W не вносят права приземляющему и не переносят границу, исход один и
 //!   тот же в обоих мирах: чужие приземлённые выдачи и переносы после начала W действуют.
 //! - Строгость: где модель намеренно строже мира без W (признак `stricter`), приземление с W
-//!   отказано, без W удаётся, и отказ называет коммит W.
+//!   отказано, без W удаётся, и отказ называет коммит W. Второй такой случай — право, которое W
+//!   выдала, а другая приземлённая работа сняла и выдала заново (находка 18), — таблицей не
+//!   выразить: в мире без W снимать нечего. Его закрывает тест
+//!   `a_regrant_by_another_work_does_not_restore_the_pair_the_work_granted_itself` в
+//!   grant_landed_by_ritual.
 //! - Одобрение: после удачного приземления W следующее ослабление a-boris не отказано
 //!   `unlanded-grant`: приземление одобряет ровно те коммиты, которые судило (слияния W тоже).
 //!
@@ -415,8 +419,7 @@ scenarios! {
     confusable: [WorkCreatesConfusable], merge: None, lander: "a-boris: x", absent: false;
     confusable_side: [WorkCreatesConfusable], merge: SideIntoMain, lander: "a-boris: x", absent: false;
     renamed_holder: [WorkRenamesHolder], merge: None, lander: "a-lo2", absent: false;
-    recreated_holder: [WorkRecreatesHolder], merge: None, lander: "a-loosener", absent: true, stricter: true;
-    // Слияние внутри работы (находка 14): его выдачу судит и покрывает приземление работы.
+    recreated_holder: [WorkRecreatesHolder], merge: None, lander: "a-loosener", absent: true, stricter: true;    // Слияние внутри работы (находка 14): его выдачу судит и покрывает приземление работы.
     merge_in_work: [WorkMergeGrantsLander], merge: None, lander: "a-loosener", absent: true;
     merge_in_work_plain: [WorkMergeGrantsLander], merge: None, lander: "a-boris", absent: false;
     // Перенос границы работы до чужого переноса вперёд (находка 13). Первый перенос работы на

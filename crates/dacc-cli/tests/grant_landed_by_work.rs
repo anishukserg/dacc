@@ -279,6 +279,20 @@ fn a_grant_written_without_a_space_is_in_force_once_a_holder_landed_it() {
     assert_lands(&loosen_done(&repo, "w-011", "a-boris"));
 }
 
+/// Право, записанное сырым идентификатором `r#loosen: true`, для компилятора то же поле `loosen`, и
+/// реестр держит право. Инструмент читает его так же: выдача, которую приземлил держатель, в силе.
+/// До правки разбор прав сравнивал часть поля с `loosen:true` целиком и терял приставку `r#`:
+/// запись приземлялась без ручки, а следующее ослабление a-boris отказывало `loosen-denied`
+/// (находка 17 ревью v-grant-landed-by-work).
+#[test]
+fn a_grant_written_as_a_raw_identifier_is_in_force_once_a_holder_landed_it() {
+    let repo = repo("grant-work-raw-ident");
+    replace_in(&repo, ADMISSION, "loosen: false", "r#loosen: true");
+    work_support::assert_ok(&land_record(&repo, "w-013", ADMISSION));
+
+    assert_lands(&loosen_done(&repo, "w-011", "a-boris"));
+}
+
 /// Профиль, чьё имя начинается с имени другого и продолжается «: », ограничивает только себя: его
 /// неприземлённая запись не мешает приземлять профилю a-boris. До правки ручка выдачи читалась
 /// обратно из текста по префиксу `admission a-boris:`, и запись «a-boris: x» считалась выдачей

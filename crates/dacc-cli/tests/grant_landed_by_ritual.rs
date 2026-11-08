@@ -86,6 +86,37 @@ fn a_profile_without_loosen_does_not_land_its_own_grant_through_the_ritual() {
     assert_unlanded(&repo, &next, &granted, "w-010", &before, &journal);
 }
 
+/// Второй случай, где модель строже мира без работы (находка 18, после границы): W выдаёт a-boris
+/// loosen, держатель снимает право работой w-014 и выдаёт снова работой w-013, и ритуал a-boris
+/// отказан, хотя без коммита W он удался бы. Пара (профиль, право), которую выдала W, вычтена для
+/// приземления W и после чужой повторной выдачи. Отказ говорит это: называет выдачу W, говорит, что
+/// чужая выдача той же пары права не возвращает, и называет выход. Держатель приземляет ту же работу.
+#[test]
+fn a_regrant_by_another_work_does_not_restore_the_pair_the_work_granted_itself() {
+    let repo = repo("ritual-regrant-after-work");
+    let granted = grant(&repo, "w-012");
+    work_support::assert_ok(&land_revocation_with_paths(
+        &repo, "w-014", "a-boris", "loosen",
+    ));
+    work_support::assert_ok(&land_grant_with_paths(&repo, "w-013", "a-boris", "loosen"));
+    allow_commit(&repo, "w-012");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+    let run = done_by(&repo, "w-012", "a-boris");
+    assert_refused(&run, "loosen-denied");
+    assert!(
+        run.stdout.contains(&format!(
+            "profile a-boris: the profile does not hold the loosen right: it is granted by commit {} of work w-012, and a grant of a work does not count for its own landing; the work itself granted this pair (profile, right), so a later grant of the same pair by another work does not restore it for this landing; the way out is a profile that holds the loosen right landing the work, or the work dropping its own grant of this pair",
+            &granted[..12]
+        )),
+        "{}",
+        run.output()
+    );
+    assert_refused_untouched(&repo, &run, &before, &journal);
+
+    work_support::assert_ok(&done_by(&repo, "w-012", "a-loosener"));
+}
+
 /// Перенос границы в работе, которую приземляет профиль без loosen, отказан: ручку судит
 /// приземление, и права читаются до работы.
 #[test]
