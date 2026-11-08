@@ -167,7 +167,9 @@ fn key_at(root: &std::path::Path, rev: &str) -> Option<String> {
     Config::read_tree(root, rev).ok()?.review_binding_through
 }
 
-/// Слияние `commit` наследует значение ключа: оно равно значению одного из родителей.
+/// Слияние `commit` наследует значение ключа: оно равно значению одного из родителей. Это тот же
+/// пробел, что у выдач прав: слияние, разрешённое в сторону, ответвлённую до переноса ключа назад,
+/// возвращает прежнее значение и не судится (работа w-merge-loosening).
 fn inherits_key(root: &std::path::Path, commit: &str) -> bool {
     let line = git::read(root, &["rev-list", "--parents", "-n", "1", commit]).unwrap_or_default();
     let parents: Vec<&str> = line.split_whitespace().skip(1).collect();

@@ -1433,8 +1433,9 @@ around the block is yours.
   commit of the work grants, on any branch and in any order. So a profile without
   `loosen` that grants itself `loosen`, or grants it again after a holder took it
   away, cannot land the work, and the grant stays out of force; a right revoked by
-  anyone stays revoked, also when the revocation arrives by a merge; a right
-  granted by another landed work after the work began counts. The boundary is the
+  anyone stays revoked on a history without merges (a revocation that arrives by a
+  merge resolved toward a side forked before it is not yet judged, see the merge
+  item below); a right granted by another landed work after the work began counts. The boundary is the
   value at the parent of the landing when no commit of the work moved it. When the
   work moved it, a commit is approved only if it is an ancestor of that value and
   of the value at the parent of each commit of the work that moved it: the move of
@@ -1469,6 +1470,16 @@ around the block is yours.
   trailer. No action is needed; a history with a merge that widened rights
   against every parent meets `unlanded-grant` at that merge unless its work was
   landed after it by a holder.
+
+  Known gap, to be closed by the planned work `w-merge-loosening`: a merge whose
+  value equals the value of one parent brings nothing, so a merge that is resolved
+  toward a side forked before a revocation of a right or a tightening of the
+  boundary (the record or `dacc.toml` taken from that side, `-X ours` or `-X
+  theirs`, an octopus) brings the right or the wider boundary back, and neither the
+  landing nor the journal recheck judges it. A revocation or a tightening does not
+  yet survive such a merge; the key `review_binding_through` is inherited the same
+  way. The planned work judges every merge three-way, against the merge base or the
+  automatic merge result, for every loosening knob.
 - The right in force and the knob of a grant read the `rights` field of an
   admission record with one parser. Before, the knob ignored whitespace and the
   right in force wanted the exact text `loosen: true`: a record written
