@@ -191,7 +191,10 @@ fn before_declaration(root: &std::path::Path, commit: &str, boundary: &str) -> b
 
 /// Коммит приземлён держателем loosen: событие landed (с доказательством калитки)
 /// называет его либо работу с его трейлером, чьи коммиты его содержат, а исполнитель
-/// события держит loosen в правах родителя приземляемого коммита.
+/// события держит loosen в правах родителя приземляемого коммита. Коммиты работы — те, которые
+/// приземление судит по ручкам и покрывает ([`work_range::covers`]): слияния с её трейлером тоже,
+/// иначе ритуал решения 79 не приземлил бы слияние работы, вернувшее границу, а `work land
+/// --commit <слияние>` после приземления работы отказан (находка 2 ревью v-merge-loosening).
 fn landed_by_holder(repo: &Repo, landings: &Landings, commit: &str) -> bool {
     let root = repo.root.as_path();
     let own = work_range::trailer_work(root, commit);

@@ -27,12 +27,25 @@
 //! раз за прогон: результат хранится по родителям слияния. Слияние, которое делается (индекс при
 //! `MERGE_HEAD`), сравнивает индекс с автоматическим слиянием `HEAD` и вершин из `MERGE_HEAD`.
 //!
-//! Известный предел: `git merge-tree` читает атрибуты слияния из дерева (`merge=union` в
-//! `.gitattributes`) и зовёт драйверы слияния из настройки (`merge.<имя>.driver`, например
-//! драйвер журнала, который ставит `hooks install`), как и сам `git merge`; автоматическое
-//! слияние, а значит и опорное дерево, зависит от них. Атрибуты — часть истории, и их правка не
-//! ручка. Настройка слияния, которая меняет результат (`merge.renames`, `merge.directoryRenames`,
-//! `merge.renormalize`), закреплена умолчаниями git ([`merge_tree`]).
+//! Атрибуты и драйверы слияния. Автоматическое слияние читается без них: `git merge-tree` берёт
+//! атрибут `merge` из выгрузки, `.git/info/attributes` и `core.attributesFile`, а драйвер по
+//! умолчанию из `merge.default`, и слияние с `merge=union` или `merge=ours` совпадало бы с опорным
+//! деревом, которое читало тот же атрибут: правка, внесённая атрибутом, ручки не давала, а вердикт
+//! о старом слиянии менялся с выгрузкой HEAD (находка 1 ревью v-merge-loosening, проба b1).
+//! Закреплено (`automatic::attribute_free`; значения измерены на git 2.55): `GIT_ATTR_SOURCE` —
+//! пустое дерево (выгрузка и `.gitattributes` в дереве не читаются; git с 2.41, прежний git
+//! переменную не знает), `-c core.attributesFile` — нулевое устройство, `-c merge.default=` —
+//! пустое имя вместо драйвера. `merge.default=text` не годится: драйвер `merge.text.driver` из
+//! настройки ищется прежде встроенного и перекрыл бы его. `.git/info/attributes` и системный файл
+//! атрибутов флагом не отключить: перед доверием к опорному дереву `git check-attr merge` с тем же
+//! закреплением ([`automatic::attributed`]) называет пути ручек, у которых атрибут задан (на любом
+//! git, а на git до 2.41 это видит и атрибуты выгрузки), и такой файл судится против каждого
+//! родителя, как файл в конфликте. Драйвер из настройки (`merge.<имя>.driver`), на который не
+//! указывает ни один атрибут, не вызывается. Вердикт о слиянии не зависит от выгрузки HEAD (на git
+//! до 2.41 — только в закрытую сторону: атрибут выгрузки переводит файл из опорного дерева в
+//! сравнение с родителями). Прочая настройка слияния, которая меняет результат (`merge.renames`,
+//! `merge.directoryRenames`, `merge.renormalize`), закреплена умолчаниями git
+//! ([`automatic::merge_tree`]).
 
 use super::{members, ALLOW_FILE, RULES_FILE};
 use crate::changelog_emit;
@@ -40,10 +53,11 @@ use crate::config::Config;
 use crate::git;
 use crate::layout;
 use crate::workspace;
-use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::{Mutex, OnceLock};
+use std::collections::BTreeSet;
+use std::path::Path;
+
+mod automatic;
+use automatic::{attributed, automatic_merge, is_oid, Merged};
 
 /// Какие пути части сравнения судятся.
 #[derive(Clone, Debug)]
@@ -134,6 +148,44 @@ impl Reference {
         }
     }
 
+    /// Опорного дерева нет: слияние родителей `parents` судится против каждого из них.
+    fn per_parent(parents: &[String]) -> Reference {
+        Reference {
+            parts: parents
+                .iter()
+                .map(|parent| Part {
+                    before: parent.clone(),
+                    paths: Paths::All,
+                })
+                .collect(),
+            per_parent: true,
+        }
+    }
+
+    /// Опорное дерево слияния родителей `parents`; файл в конфликте (или с атрибутом слияния) в нём
+    /// не значит ничего и сравнивается с каждым родителем.
+    fn automatic(parents: &[String], merged: Merged) -> Reference {
+        let Merged { tree, conflicts } = merged;
+        let mut parts = vec![Part {
+            before: tree,
+            paths: if conflicts.is_empty() {
+                Paths::All
+            } else {
+                Paths::Except(conflicts.clone())
+            },
+        }];
+        if !conflicts.is_empty() {
+            parts.extend(parents.iter().map(|parent| Part {
+                before: parent.clone(),
+                paths: Paths::Only(conflicts.clone()),
+            }));
+        }
+        Reference {
+            parts,
+            per_parent: false,
+        }
+    }
+
     /// Сравнения коммита `now` (пустая строка — индекс): что изменено против каждой части.
     /// Часть, против которой ничего не изменено, ручек не даёт и не возвращается.
     pub(super) fn compared(&self, dir: &Path, now: &str) -> Result<Vec<Compared>, String> {
@@ -214,178 +266,69 @@ fn merge_heads(dir: &Path) -> Result<Vec<String>, String> {
 
 /// Опорное состояние слияния `now` с родителями `parents`: считается, только если слияние трогает
 /// путь ручки `scope` против какого-нибудь родителя (файл, равный всем родителям, равен и их
-/// автоматическому слиянию), и хранится по родителям.
+/// автоматическому слиянию).
 fn merge(dir: &Path, now: &str, parents: Vec<String>, scope: &Scope) -> Result<Reference, String> {
-    if !touches(dir, &parents, now, scope)? {
+    let knobs = knob_paths(dir, &parents, now, scope)?;
+    if knobs.is_empty() {
         return Ok(Reference::default());
     }
-    let key = (dir.to_path_buf(), parents);
-    let cache = cache();
-    if let Some(hit) = cache.lock().ok().and_then(|map| map.get(&key).cloned()) {
-        return Ok(hit);
-    }
-    let made = merged(dir, &key.1);
-    if !made.per_parent {
-        if let Ok(mut map) = cache.lock() {
-            map.insert(key, made.clone());
-        }
-    }
-    Ok(made)
+    Ok(reference_of(dir, &parents, &knobs))
 }
 
-/// Репозиторий и родители слияния: по ним однозначно определено опорное состояние.
-type Key = (PathBuf, Vec<String>);
-
-/// Опорные состояния слияний, найденные один раз за прогон.
-fn cache() -> &'static Mutex<HashMap<Key, Reference>> {
-    static CACHE: OnceLock<Mutex<HashMap<Key, Reference>>> = OnceLock::new();
-    CACHE.get_or_init(Default::default)
+/// Опорное состояние слияния родителей `parents`, которое трогает пути ручек `knobs`: автоматическое
+/// слияние без атрибутов, а пути, у которых атрибут `merge` всё же задан, наравне с файлами в
+/// конфликте. Нет автоматического слияния или атрибуты не прочитаны — судится каждый родитель.
+fn reference_of(dir: &Path, parents: &[String], knobs: &BTreeSet<String>) -> Reference {
+    let Some(mut merged) = automatic_merge(dir, parents) else {
+        return Reference::per_parent(parents);
+    };
+    let Some(attributed) = attributed(dir, knobs) else {
+        return Reference::per_parent(parents);
+    };
+    merged.conflicts.extend(attributed);
+    Reference::automatic(parents, merged)
 }
 
-/// Слияние `now` отличается от какого-нибудь родителя по пути ручки `scope`.
-fn touches(dir: &Path, parents: &[String], now: &str, scope: &Scope) -> Result<bool, String> {
-    let mut seen = BTreeSet::new();
+/// Пути ручек `scope`, которые слияние `now` меняет против какого-нибудь родителя. Пусто — слияние
+/// ручек не трогает, и опорное дерево не нужно.
+fn knob_paths(
+    dir: &Path,
+    parents: &[String],
+    now: &str,
+    scope: &Scope,
+) -> Result<BTreeSet<String>, String> {
+    let (mut knobs, mut others) = (BTreeSet::new(), BTreeSet::new());
     for parent in parents {
         for path in changed_between(dir, parent, now)? {
             if scope.admits(&path) {
-                return Ok(true);
+                knobs.insert(path);
+            } else {
+                others.insert(path);
             }
-            seen.insert(path);
         }
     }
     // Вызов `check_crate!(` стоит в корне члена, а корни называет снимок рабочего пространства.
     let Scope::All(config) = scope else {
-        return Ok(false);
+        return Ok(knobs);
     };
-    if seen.is_empty() {
-        return Ok(false);
+    if others.is_empty() {
+        return Ok(knobs);
     }
     let snapshot = format!("{}/{}", config.doc, workspace::FILE);
     let mut revisions: Vec<&str> = parents.iter().map(String::as_str).collect();
     revisions.push(now);
-    Ok(revisions.iter().any(|revision| {
-        git::read(dir, &["show", &format!("{revision}:{snapshot}")]).is_some_and(|text| {
-            members(&text)
-                .iter()
-                .any(|(_, member, root)| seen.contains(&format!("{member}/{root}")))
-        })
-    }))
-}
-
-/// Опорное состояние слияния родителей `parents` (их не меньше двух).
-fn merged(dir: &Path, parents: &[String]) -> Reference {
-    let per_parent = || Reference {
-        parts: parents
-            .iter()
-            .map(|parent| Part {
-                before: parent.clone(),
-                paths: Paths::All,
-            })
-            .collect(),
-        per_parent: true,
-    };
-    let mut conflicts = BTreeSet::new();
-    let mut current = parents[0].clone();
-    let mut tree = String::new();
-    for (index, next) in parents.iter().enumerate().skip(1) {
-        let Some(step) = merge_tree(dir, &current, next) else {
-            return per_parent();
+    for revision in revisions {
+        let Some(text) = git::read(dir, &["show", &format!("{revision}:{snapshot}")]) else {
+            continue;
         };
-        conflicts.extend(step.conflicts);
-        tree = step.tree;
-        // Следующему слиянию нужен коммит: родители, слитые до сих пор.
-        if index + 1 < parents.len() {
-            let Some(commit) = commit_of(dir, &tree, &parents[..=index]) else {
-                return per_parent();
-            };
-            current = commit;
+        for (_, member, root) in members(&text) {
+            let path = format!("{member}/{root}");
+            if others.contains(&path) {
+                knobs.insert(path);
+            }
         }
     }
-    let mut parts = vec![Part {
-        before: tree,
-        paths: if conflicts.is_empty() {
-            Paths::All
-        } else {
-            Paths::Except(conflicts.clone())
-        },
-    }];
-    if !conflicts.is_empty() {
-        parts.extend(parents.iter().map(|parent| Part {
-            before: parent.clone(),
-            paths: Paths::Only(conflicts.clone()),
-        }));
-    }
-    Reference {
-        parts,
-        per_parent: false,
-    }
-}
-
-/// Итог слияния двух коммитов: дерево и файлы, которые git не слил сам.
-struct Merged {
-    tree: String,
-    conflicts: BTreeSet<String>,
-}
-
-/// Автоматическое слияние двух коммитов, `git merge-tree --write-tree`. Код 0 — чисто, 1 —
-/// конфликты, и при них первая строка вывода всё равно дерево, а следом идут имена файлов. Любой
-/// другой итог, вывод не той формы (при коде 1 git печатает отказ в stderr, а stdout пуст) или
-/// конфликт без имён — `None`: слияние судится против каждого родителя. Настройка слияния закреплена
-/// умолчаниями git, чтобы результат не зависел от настройки машины.
-fn merge_tree(dir: &Path, first: &str, second: &str) -> Option<Merged> {
-    let out = git::command(dir)
-        .args(["-c", "merge.renames=true"])
-        .args(["-c", "merge.directoryRenames=conflict"])
-        .args(["-c", "merge.renormalize=false"])
-        .args(["merge-tree", "--write-tree", "--name-only", "--no-messages"])
-        .args(["-z", first, second])
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    let code = out.status.code()?;
-    let mut fields = out.stdout.split(|byte| *byte == 0);
-    let tree = std::str::from_utf8(fields.next()?)
-        .ok()
-        .filter(|tree| is_oid(tree))?
-        .to_owned();
-    let conflicts: BTreeSet<String> = fields
-        .filter(|name| !name.is_empty())
-        .map(|name| String::from_utf8_lossy(name).into_owned())
-        .collect();
-    match (code, conflicts.is_empty()) {
-        (0, true) | (1, false) => Some(Merged { tree, conflicts }),
-        _ => None,
-    }
-}
-
-/// Коммит дерева `tree` с родителями `parents`: опора следующего шага октопуса. Без подписи (у
-/// `git commit-tree` она только по флагу), с постоянными именем и датой: тот же вход даёт тот же
-/// объект.
-fn commit_of(dir: &Path, tree: &str, parents: &[String]) -> Option<String> {
-    let mut cmd: Command = git::command(dir);
-    cmd.args(["commit-tree", tree, "-m", "dacc: automatic merge"]);
-    for parent in parents {
-        cmd.args(["-p", parent]);
-    }
-    let out = cmd
-        .envs([
-            ("GIT_AUTHOR_NAME", "dacc"),
-            ("GIT_AUTHOR_EMAIL", "dacc@localhost"),
-            ("GIT_AUTHOR_DATE", "@0 +0000"),
-            ("GIT_COMMITTER_NAME", "dacc"),
-            ("GIT_COMMITTER_EMAIL", "dacc@localhost"),
-            ("GIT_COMMITTER_DATE", "@0 +0000"),
-        ])
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    let hash = String::from_utf8(out.stdout).ok()?.trim().to_owned();
-    (out.status.success() && is_oid(&hash)).then_some(hash)
-}
-
-/// Хэш объекта: 40 (SHA-1) или 64 (SHA-256) шестнадцатеричные цифры.
-fn is_oid(text: &str) -> bool {
-    matches!(text.len(), 40 | 64) && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+    Ok(knobs)
 }
 
 /// Пути, которые `now` меняет против `before`; `now` пустая строка — индекс. `before` — коммит или

@@ -36,6 +36,13 @@ pub fn symlink(link: &Path, target: &Path) -> io::Result<()> {
     }
 }
 
+/// Устройство, которое git читает как пустой файл (`core.attributesFile`).
+#[cfg(not(windows))]
+pub const NULL_DEVICE: &str = "/dev/null";
+/// Устройство, которое git читает как пустой файл (`core.attributesFile`).
+#[cfg(windows)]
+pub const NULL_DEVICE: &str = "NUL";
+
 /// Нулевой id объекта: удаление ссылки или её отсутствие на удалённой
 /// стороне. В SHA-1 это 40 нулей, в SHA-256 — 64; длина не зашивается.
 pub fn is_null_id(id: &str) -> bool {

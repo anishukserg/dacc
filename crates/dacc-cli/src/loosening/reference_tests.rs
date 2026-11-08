@@ -1,5 +1,8 @@
 use super::super::grants::introduced;
+use super::automatic::merge_tree;
 use super::*;
+use std::path::PathBuf;
+use std::process::Command;
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
@@ -47,6 +50,11 @@ fn parents(dir: &Path) -> Vec<String> {
     git::parents(dir, "HEAD")
 }
 
+/// Опорное состояние слияния в `HEAD`, которое трогает файл `f`.
+fn reference_at(dir: &Path) -> Reference {
+    reference_of(dir, &parents(dir), &BTreeSet::from(["f".to_owned()]))
+}
+
 #[test]
 fn an_object_name_is_forty_or_sixty_four_hex_digits() {
     assert!(is_oid(&"a".repeat(40)));
@@ -92,7 +100,7 @@ fn a_clean_merge_has_no_difference_from_its_reference() {
     git(&dir, &["checkout", "-q", &main]);
     commit(&dir, &[("g", "y\n")], "основная");
     git(&dir, &["merge", "-q", "--no-ff", "-m", "слияние", "side"]);
-    let reference = merged(&dir, &parents(&dir));
+    let reference = reference_at(&dir);
     assert!(!reference.per_parent && reference.note().is_none());
     assert_eq!(reference.parts.len(), 1);
     assert!(reference
@@ -116,7 +124,7 @@ fn a_conflicting_file_is_compared_with_every_parent() {
         .expect("git");
     assert!(!status.status.success(), "контроль: конфликт");
     commit(&dir, &[("f", "a\nS\nM\nc\n"), ("h", "новый\n")], "слияние");
-    let reference = merged(&dir, &parents(&dir));
+    let reference = reference_at(&dir);
     let kinds: Vec<_> = reference.parts.iter().map(|part| &part.paths).collect();
     assert!(matches!(kinds[0], Paths::Except(set) if set.contains("f")));
     assert!(kinds[1..]
@@ -143,7 +151,7 @@ fn an_octopus_reference_folds_the_parents() {
     commit(&dir, &[("g", "y\n")], "основная");
     git(&dir, &["merge", "-q", "--no-edit", "side", "second"]);
     assert_eq!(parents(&dir).len(), 3);
-    let reference = merged(&dir, &parents(&dir));
+    let reference = reference_at(&dir);
     assert!(!reference.per_parent);
     assert!(reference
         .compared(&dir, "HEAD")
@@ -172,7 +180,7 @@ fn parents_without_a_base_are_compared_one_by_one() {
             "other",
         ],
     );
-    let reference = merged(&dir, &parents(&dir));
+    let reference = reference_at(&dir);
     assert!(reference.per_parent && reference.note().is_some());
     assert_eq!(reference.parts.len(), 2);
     assert!(merge_tree(&dir, "HEAD^", "nonexistent").is_none());
@@ -225,7 +233,12 @@ fn a_boundary_in_a_conflicting_merge_is_judged_against_each_parent() {
 }
 
 /// Настройка слияния машины результат не меняет: переименование с правкой на другой стороне —
-/// чистое слияние, хотя `merge.renames = false` сделал бы его конфликтом.
+/// чистое слияние, хотя `merge.renames = false` сделал бы его конфликтом. Атрибуты и драйверы слияния
+/// его тоже не меняют (находка 1 ревью v-merge-loosening): файл, который стороны правили в одном
+/// месте, остаётся в конфликте, что бы ни объявили атрибут `merge` в выгрузке, в коммите,
+/// `core.attributesFile`, `merge.default` и драйвер из настройки (`ours`, `text`). Атрибут из
+/// `.git/info/attributes` отключить нечем: его называет `git check-attr` ([`attributed`]), и
+/// опорное состояние такого файла судится против каждого родителя, как файла в конфликте.
 #[test]
 fn the_merge_settings_of_the_machine_do_not_change_the_reference() {
     let (dir, main) = forked("settings");
@@ -253,5 +266,79 @@ fn the_merge_settings_of_the_machine_do_not_change_the_reference() {
     git(&dir, &["config", "merge.renames", "false"]);
     let merged = merge_tree(&dir, "HEAD", "side").expect("слияние");
     assert!(merged.conflicts.is_empty(), "{:?}", merged.conflicts);
+    let _ = std::fs::remove_dir_all(&dir);
+    attributes_leave_the_reference_alone();
+}
+
+/// Тело теста настройки: файл `f` в конфликте при любом атрибуте и драйвере, `check-attr` называет
+/// путь с атрибутом в `.git/info/attributes`.
+fn attributes_leave_the_reference_alone() {
+    let (dir, main) = forked("attributes");
+    commit(&dir, &[("f", "a\nS\nc\n")], "сторона");
+    git(&dir, &["checkout", "-q", &main]);
+    commit(&dir, &[("f", "a\nM\nc\n")], "основная");
+    let conflicted = |label: &str| {
+        let merged = merge_tree(&dir, "HEAD", "side").expect(label);
+        let names: Vec<_> = merged.conflicts.iter().map(String::as_str).collect();
+        assert_eq!(names, ["f"], "{label}: файл слит не git, а настройкой");
+    };
+    conflicted("без атрибута");
+    let paths = BTreeSet::from(["f".to_owned()]);
+    assert_eq!(attributed(&dir, &paths), Some(BTreeSet::new()), "контроль");
+
+    let attributes = dir.join(".gitattributes");
+    for (label, line) in [
+        ("union в выгрузке", "f merge=union\n"),
+        ("ours в выгрузке", "f merge=ours\n"),
+    ] {
+        git(&dir, &["config", "merge.ours.driver", "true"]);
+        std::fs::write(&attributes, line).expect("атрибут");
+        conflicted(label);
+        git(&dir, &["add", ".gitattributes"]);
+        git(&dir, &["commit", "-q", "-m", "атрибут"]);
+        conflicted(&format!("{label}, в коммите"));
+        git(&dir, &["rm", "-q", ".gitattributes"]);
+        git(&dir, &["commit", "-q", "-m", "атрибут убран"]);
+        git(&dir, &["config", "--unset", "merge.ours.driver"]);
+    }
+
+    let global = dir.join("global-attributes");
+    std::fs::write(&global, "f merge=union\n").expect("атрибуты настройки");
+    let global = global.to_str().expect("UTF-8");
+    git(&dir, &["config", "core.attributesFile", global]);
+    conflicted("core.attributesFile");
+    assert_eq!(attributed(&dir, &paths), Some(BTreeSet::new()), "закреплён");
+    git(&dir, &["config", "--unset", "core.attributesFile"]);
+
+    git(&dir, &["config", "merge.default", "union"]);
+    conflicted("merge.default=union");
+    git(&dir, &["config", "merge.default", "text"]);
+    git(&dir, &["config", "merge.text.driver", "true"]);
+    conflicted("merge.text.driver при merge.default=text");
+    git(&dir, &["config", "--unset", "merge.default"]);
+    conflicted("merge.text.driver без merge.default");
+    git(&dir, &["config", "--unset", "merge.text.driver"]);
+
+    // `.git/info/attributes`: слияние читает его всегда, и опорное состояние пути не годится.
+    std::fs::write(
+        dir.join(".git/info/attributes"),
+        "f merge=union\ng merge=ours\n",
+    )
+    .expect("info/attributes");
+    let both = BTreeSet::from(["f".to_owned(), "g".to_owned(), "h".to_owned()]);
+    let named = attributed(&dir, &both).expect("check-attr");
+    assert_eq!(named, BTreeSet::from(["f".to_owned(), "g".to_owned()]));
+    let tips = vec![
+        git(&dir, &["rev-parse", "HEAD"]),
+        git(&dir, &["rev-parse", "side"]),
+    ];
+    let reference = reference_of(&dir, &tips, &paths);
+    assert!(!reference.per_parent);
+    let kinds: Vec<_> = reference.parts.iter().map(|part| &part.paths).collect();
+    assert!(
+        matches!(kinds[0], Paths::Except(set) if set.contains("f")),
+        "{kinds:?}"
+    );
+    assert_eq!(kinds.len(), 3, "{kinds:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }

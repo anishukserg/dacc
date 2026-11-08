@@ -96,6 +96,41 @@ fn a_merge_that_brings_back_a_tightened_boundary_is_judged() {
     assert_passes(&range_gate(&repo, &base));
 }
 
+/// Слияние работы приземляется ритуалом решения 79 (содержимое закоммичено, `work done` без путей):
+/// приземление судит слияние работы (`work_range::with_merges`) и покрывает его, и пересмотр границы
+/// считает его приземлённым держателем так же. Прежде пересмотр искал покрытие среди коммитов без
+/// слияний, держатель приземлял W ритуалом, а граница всё равно не была в силе и называла слияние:
+/// `work land --commit <слияние>` после этого отказан (работа приземлена), выхода не было.
+#[test]
+fn a_merge_of_the_work_landed_by_the_ritual_makes_the_boundary_hold() {
+    let (repo, base, merge) = tightened("through-ritual", true, 2);
+    let run = range_gate(&repo, &base);
+    let named = format!("commit {}, which introduced", &merge[..12]);
+    assert!(
+        run.stdout.contains(&named),
+        "до приземления: {}",
+        run.output()
+    );
+
+    repo.write("notes-w020.txt", "содержание\n");
+    repo.commit_work("[CHORE](cli): содержание", "w-020");
+    work_support::assert_ok(&land_work(&repo, "w-020", "a-loosener"));
+    assert_passes(&range_gate(&repo, &base));
+}
+
+/// Профиль без права loosen слияние ритуалом не приземляет: граница не в силе, как была.
+#[test]
+fn a_merge_of_the_work_landed_without_loosen_leaves_the_boundary_out() {
+    let (repo, base, merge) = tightened("through-ritual-denied", true, 2);
+    repo.write("notes-w020.txt", "содержание\n");
+    repo.commit_work("[CHORE](cli): содержание", "w-020");
+    let run = land_work(&repo, "w-020", "a-anna");
+    assert_ne!(run.code, 0, "{}", run.output());
+    let run = range_gate(&repo, &base);
+    assert_ne!(run.code, 0, "{}", run.output());
+    assert!(run.stdout.contains(&merge[..12]), "{}", run.output());
+}
+
 /// Октопус, который взял `dacc.toml` стороны: то же самое с тремя родителями.
 #[test]
 fn an_octopus_that_brings_back_a_tightened_boundary_is_judged() {

@@ -1501,7 +1501,14 @@ around the block is yours.
   journal recheck of `review_binding_through` (a merge that brings back the
   earlier value is a move forward and keeps the boundary out of force until a
   holder lands it). What a merge is judged for is what is covered: the grants
-  and the boundary of a merge are the same knobs that its landing judges.
+  and the boundary of a merge are the same knobs that its landing judges, and
+  the journal recheck of `review_binding_through` counts the merges of a work
+  among the commits that the landing of the work covers, as the approval of
+  grants does: a holder who lands a work by `work done` without paths lands its
+  merge that brought the boundary back, and the boundary holds (before, the
+  recheck looked among the commits without merges, kept naming the merge after
+  the landing, and `work land <w-slug> --commit <merge>` was refused because the
+  work was landed).
   A merge that carries the `Dacc-Work` trailer of a work and lies before its
   landing is a commit of that work: the landing judges it with the same knobs
   (the `loosen` right is needed for its edit) and covers it, so a holder lands
@@ -1515,11 +1522,27 @@ around the block is yours.
   brought back a right or a boundary that a side had taken away, meets
   `unlanded-grant` or `loosening-unstated` at that merge until its work was
   landed after it by a holder.
-  Known limit: `git merge-tree` reads the merge attributes of the tree
-  (`merge=union` in `.gitattributes`) and runs the merge drivers of the
-  configuration (the journal driver that `hooks install` writes), and so does
-  `git merge`; the attributes are part of the history and their change is not a
-  knob. The automatic merge is computed only for a merge that touches a path of a
+  Merge attributes and drivers do not decide the reference. `git merge-tree`
+  reads the `merge` attribute from the checkout, `.git/info/attributes` and
+  `core.attributesFile`, and the default driver from `merge.default`, and read
+  as it was a merge resolved by `merge=union`, or by `merge=ours` with a driver
+  of the configuration, was the reference itself and brought no knob: a right
+  that main had revoked, or a line of `dacc.allow` that main had removed, came
+  back unjudged (`msg-check` passed, and the profile landed a loosening), and the
+  verdict on an old merge changed with the checkout of `HEAD`. The reference is
+  read without them: `GIT_ATTR_SOURCE` is the empty tree (git 2.41 or later;
+  older git ignores the variable and reads the checkout), `core.attributesFile`
+  is the null device and `merge.default` is empty (`text` would let a
+  configured `merge.text.driver` take the place of the built-in merge; a driver
+  that no attribute names is not run). `.git/info/attributes` and the system
+  attributes file have no switch: before the reference is trusted for a path of
+  a knob, `git check-attr merge` under the same pins names the paths with a
+  `merge` attribute, and such a file is compared with each parent like a
+  conflicting file. This is closed on the safe side: a merge that united the
+  lines of both sides by `merge=union` needs a `Dacc-Loosen` reason and a landing
+  by a holder of `loosen`, and the verdict on a merge no longer depends on the
+  `.gitattributes` of `HEAD`.
+  The automatic merge is computed only for a merge that touches a path of a
   knob (the settings, the rules, a debt list, the records of admission,
   components, intakes and levels, the workspace snapshot, the changelog, a root
   file of a member), and once per run.

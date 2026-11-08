@@ -7,7 +7,7 @@
 //! w-grant-landed-by-work, ADR-2026-079): событие landed называет его хэшем; это
 //! приземление `self`, внесённое им самим; либо его трейлер `Dacc-Work` называет работу
 //! приземления держателем loosen, а он достижим из родителя приземляемого коммита
-//! ([`crate::work_range::covers_grants`]). Ритуал решения 79 кладёт выдачу в более ранний
+//! ([`crate::work_range::covers`]). Ритуал решения 79 кладёт выдачу в более ранний
 //! коммит работы, а приземление — в коммит одного журнала `commit = "self"`; `work land`
 //! называет коммит хэшем, и работа покрыта так же.
 //!
@@ -270,7 +270,7 @@ fn grant_knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<Knob> 
 
 /// Журнал покрывает коммит `commit` приземлением: событие landed называет его хэшем; это
 /// приземление `self`, внесённое им самим; либо он несёт трейлер работы приземления и лежит
-/// среди её коммитов до приземления, слияния с её трейлером тоже ([`work_range::covers_grants`]).
+/// среди её коммитов до приземления, слияния с её трейлером тоже ([`work_range::covers`]).
 ///
 /// Коммиты работы покрывает лишь приземление, судившее их все: с доказательством калитки, не
 /// начальное, с исполнителем, который держал loosen в правах приземления
@@ -310,7 +310,7 @@ fn covered(repo: &Repo, landings: &Landings, commit: &str) -> bool {
         }
         *evidence == Evidence::Gate
             && !event.bootstrap
-            && work_range::covers_grants(repo, &landing, work, commit, own.as_deref())
+            && work_range::covers(repo, &landing, work, commit, own.as_deref())
             && executor
                 .as_deref()
                 .is_some_and(|executor| held_loosen_at_landing(repo, &landing, work, executor))
