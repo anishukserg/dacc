@@ -29,6 +29,9 @@ use common::TempRepo;
 use done_support::*;
 use grant_support::*;
 
+/// Запись держателя loosen.
+const HOLDER: &str = "doc/admission/a-loosener.rs";
+
 /// Шаг сценария. `W…` — коммит работы w-012, `O…` — чужая работа.
 #[derive(Clone, Copy, PartialEq)]
 enum Step {
@@ -55,6 +58,14 @@ enum Step {
     WorkMovesForward,
     /// W только ставит пробел в записи a-boris: `loosen:true` становится `loosen: true`.
     WorkAddsSpace,
+    /// W создаёт запись нового профиля a-newbie с правами landing и loosen.
+    WorkCreatesNewbie,
+    /// W создаёт запись профиля «a-boris: x» (двоеточие и пробел в имени) с landing и loosen.
+    WorkCreatesConfusable,
+    /// W переименовывает запись держателя a-loosener в a-lo2.
+    WorkRenamesHolder,
+    /// W удаляет запись держателя a-loosener и создаёт её заново тем же текстом.
+    WorkRecreatesHolder,
 }
 
 impl Step {
@@ -66,6 +77,10 @@ impl Step {
                 | Step::WorkRevokesLander
                 | Step::WorkMovesForward
                 | Step::WorkAddsSpace
+                | Step::WorkCreatesNewbie
+                | Step::WorkCreatesConfusable
+                | Step::WorkRenamesHolder
+                | Step::WorkRecreatesHolder
         )
     }
 
@@ -74,7 +89,13 @@ impl Step {
     fn concerns_lander(self) -> bool {
         matches!(
             self,
-            Step::WorkGrantsLander | Step::WorkRevokesLander | Step::WorkMovesForward
+            Step::WorkGrantsLander
+                | Step::WorkRevokesLander
+                | Step::WorkMovesForward
+                | Step::WorkCreatesNewbie
+                | Step::WorkCreatesConfusable
+                | Step::WorkRenamesHolder
+                | Step::WorkRecreatesHolder
         )
     }
 }
@@ -97,6 +118,9 @@ struct Scenario {
     lander: &'static str,
     /// Удалось бы приземление без W (проверка самого построения).
     absent: bool,
+    /// Модель намеренно строже мира без W: с W приземление отказано, без W удаётся, и отказ
+    /// называет коммит W, а не просто отказывает.
+    stricter: bool,
 }
 
 struct World {
@@ -147,6 +171,27 @@ fn run_step(repo: &TempRepo, world: &World, step: Step) {
         }
         Step::WorkMovesForward => {
             commit_config(repo, &boundary(&head(repo)), "w-012", true);
+        }
+        Step::WorkCreatesNewbie => {
+            let record = recheck_support::profile("a-newbie", true, true);
+            repo.write("doc/admission/a-newbie.rs", &record);
+            commit_all(repo, "[CHORE](cli): новый профиль", "w-012", true);
+        }
+        Step::WorkCreatesConfusable => {
+            let record = recheck_support::profile("a-boris: x", true, true);
+            repo.write("doc/admission/a-boris: x.rs", &record);
+            commit_all(repo, "[CHORE](cli): новый профиль", "w-012", true);
+        }
+        Step::WorkRenamesHolder => {
+            repo.git(&["mv", HOLDER, "doc/admission/a-lo2.rs"]);
+            commit_all(repo, "[CHORE](cli): переименование записи", "w-012", true);
+        }
+        Step::WorkRecreatesHolder => {
+            let text = std::fs::read_to_string(repo.path(HOLDER)).expect("запись держателя");
+            repo.git(&["rm", "-q", HOLDER]);
+            commit_all(repo, "[CHORE](cli): удаление записи", "w-012", false);
+            repo.write(HOLDER, &text);
+            commit_all(repo, "[CHORE](cli): воссоздание записи", "w-012", true);
         }
         Step::WorkAddsSpace => {
             replace_in(repo, ADMISSION, "loosen:true", "loosen: true");
@@ -219,6 +264,18 @@ fn build(name: &str, scenario: &Scenario, with_work: bool) -> TempRepo {
     repo
 }
 
+/// Коммиты W (без последнего, со строкой `dacc.allow`), от новых к старым.
+fn work_commits(repo: &TempRepo) -> Vec<String> {
+    let args = [
+        "rev-list",
+        "--no-merges",
+        "--grep",
+        "^Dacc-Work: w-012$",
+        "HEAD^",
+    ];
+    repo.git(&args).lines().map(str::to_owned).collect()
+}
+
 fn check(name: &str, scenario: &Scenario) {
     let with = build(&format!("or-{name}-w"), scenario, true);
     let without = build(&format!("or-{name}-n"), scenario, false);
@@ -235,6 +292,13 @@ fn check(name: &str, scenario: &Scenario) {
         "мир без W построен не так: {}",
         absent.output()
     );
+    if scenario.stricter {
+        assert!(present.code != 0, "модель строже, а W приземлена");
+        let named = work_commits(&with)
+            .iter()
+            .any(|commit| present.output().contains(&commit[..12]));
+        assert!(named, "отказ не называет коммит W: {}", present.output());
+    }
     if scenario.steps.iter().all(|step| !step.concerns_lander()) {
         assert_eq!(
             present.code == 0,
@@ -246,7 +310,7 @@ fn check(name: &str, scenario: &Scenario) {
 }
 
 macro_rules! scenarios {
-    ($($name:ident: [$($step:ident),*], merge: $merge:ident, lander: $lander:expr, absent: $absent:expr;)*) => {
+    ($($name:ident: [$($step:ident),*], merge: $merge:ident, lander: $lander:expr, absent: $absent:expr $(, stricter: $stricter:expr)?;)*) => {
         $(
             #[test]
             fn $name() {
@@ -257,6 +321,7 @@ macro_rules! scenarios {
                         merge: Merge::$merge,
                         lander: $lander,
                         absent: $absent,
+                        stricter: [$($stricter)?].contains(&true),
                     },
                 );
             }
@@ -306,4 +371,12 @@ scenarios! {
     // выдачей; коммит работы, который только ставит пробел, ничего не вводит в силу.
     ws: [OtherGrantNoSpace, WorkAddsSpace], merge: None, lander: "a-boris", absent: true;
     ws_side: [OtherGrantNoSpace, WorkAddsSpace], merge: SideIntoMain, lander: "a-boris", absent: true;
+    // Записи, которые работа создаёт, переносит и воссоздаёт (находка 16): права читаются по имени
+    // профиля, и профиль с «: » в имени не отличается от прочих. Воссозданная запись держателя —
+    // намеренная строгость: права работы не в счёт, и отказ называет коммит работы.
+    new_profile: [WorkCreatesNewbie], merge: None, lander: "a-newbie", absent: false;
+    confusable: [WorkCreatesConfusable], merge: None, lander: "a-boris: x", absent: false;
+    confusable_side: [WorkCreatesConfusable], merge: SideIntoMain, lander: "a-boris: x", absent: false;
+    renamed_holder: [WorkRenamesHolder], merge: None, lander: "a-lo2", absent: false;
+    recreated_holder: [WorkRecreatesHolder], merge: None, lander: "a-loosener", absent: true, stricter: true;
 }

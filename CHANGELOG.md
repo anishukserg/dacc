@@ -1464,6 +1464,17 @@ around the block is yours.
   either, and a field part counts as a right only when it is `<right>: true` as
   a whole. No action is needed; a record whose `loosen:true` a holder landed now
   holds the right.
+- A grant knob carries its profile and right as fields, produced where the knob
+  is computed; the ritual no longer reads them back out of the knob text. The
+  text was split at the first `: `, so a record `doc/admission/a-boris: x.rs` was
+  read as the profile `a-boris` with the right `x: landing`, the pair that the
+  landing subtracts was wrong, and a work that created such a record landed
+  itself under that profile (the event then named an executor the journal does
+  not fold), and `a-boris`, whose name is a prefix of it, was refused for the
+  record. In a project with a registry the build already refuses such a file
+  name (the slug check of `dacc-scan` accepts only `a-z`, digits and a hyphen),
+  so this is a defence in depth: only a tree that is not built, such as a
+  journal-only recheck, reaches the case. No action is needed.
 
 ## 1.0.0 — 2026-10-18
 

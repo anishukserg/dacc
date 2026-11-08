@@ -140,10 +140,13 @@ pub(crate) fn work_grants(repo: &Repo, commits: &[String]) -> Result<Vec<Own>, S
     let mut found = Vec::new();
     for commit in commits {
         let knobs = introduced(repo.root.as_path(), commit, &repo.config)?;
-        let boundary = knobs.iter().any(|knob| knob.starts_with(cutoff::KEY));
+        let boundary = knobs.iter().any(|knob| matches!(knob, Knob::Boundary(_)));
         let rights: Vec<(String, String)> = knobs
             .iter()
-            .filter_map(|knob| admission::granted(knob))
+            .filter_map(|knob| match knob {
+                Knob::Right(grant) => Some((grant.profile.clone(), grant.right.to_owned())),
+                Knob::Boundary(_) => None,
+            })
             .collect();
         if boundary || !rights.is_empty() {
             found.push(Own {
@@ -165,17 +168,49 @@ fn journal_paths(config: &Config) -> Vec<String> {
 }
 
 /// Ручка, которой коммит расширяет права сам: перенос границы или право профиля `profile`
-/// ([`introduced`]).
+/// ([`introduced`]); профиль сверяется по полю ручки, а не по префиксу её текста.
 fn widened(
     dir: &Path,
     commit: &str,
     config: &Config,
     profile: Option<&str>,
 ) -> Result<Option<String>, String> {
-    let own = profile.map(|profile| format!("admission {profile}:"));
-    Ok(introduced(dir, commit, config)?.into_iter().find(|knob| {
-        knob.starts_with(cutoff::KEY) || own.as_deref().is_some_and(|own| knob.starts_with(own))
-    }))
+    Ok(introduced(dir, commit, config)?
+        .iter()
+        .find(|knob| match knob {
+            Knob::Boundary(_) => true,
+            Knob::Right(grant) => Some(grant.profile.as_str()) == profile,
+        })
+        .map(Knob::text))
+}
+
+/// Ручка выдачи: что именно коммит расширяет. Вид строится там, где ручка считается, и из текста
+/// не разбирается: по тексту нельзя отличить профиль «a-boris: x» от профиля «a-boris».
+#[derive(Clone, Debug)]
+pub(super) enum Knob {
+    /// Право профиля.
+    Right(admission::Grant),
+    /// Перенос границы одобренных выдач; текст называет прежнее и новое значение.
+    Boundary(String),
+}
+
+impl Knob {
+    /// Текст ручки для человека.
+    pub(super) fn text(&self) -> String {
+        match self {
+            Knob::Right(grant) => grant.text(),
+            Knob::Boundary(text) => text.clone(),
+        }
+    }
+
+    /// Ручка для сравнения против разных родителей слияния: перенос границы — по новому
+    /// значению ([`identity`]), право — по тексту.
+    fn identity(&self) -> String {
+        match self {
+            Knob::Right(grant) => grant.text(),
+            Knob::Boundary(text) => identity(text),
+        }
+    }
 }
 
 /// Расширения прав профилей и переносы границы одобренных выдач, которые коммит вносит сам.
@@ -190,7 +225,7 @@ fn widened(
 /// а коммит, внёсший это, судится сам (`--full-history`). Так слияние, которое объединяет
 /// выдачи сторон, ничего не вносит, а правка при разрешении слияния — выдача слияния. Ручки
 /// сравниваются по [`identity`].
-pub(super) fn introduced(dir: &Path, commit: &str, config: &Config) -> Result<Vec<String>, String> {
+pub(super) fn introduced(dir: &Path, commit: &str, config: &Config) -> Result<Vec<Knob>, String> {
     let mut sides = Vec::new();
     for parent in git::parents(dir, commit) {
         sides.push(grant_knobs(dir, commit, &parent, config)?);
@@ -202,15 +237,15 @@ pub(super) fn introduced(dir: &Path, commit: &str, config: &Config) -> Result<Ve
         .iter()
         .filter(|knob| {
             rest.iter()
-                .all(|other| other.iter().any(|same| identity(same) == identity(knob)))
+                .all(|other| other.iter().any(|same| same.identity() == knob.identity()))
         })
         .cloned()
         .collect())
 }
 
-/// Ручка без значения родителя: перенос границы называет прежнее значение (`moved (<было> →
+/// Текст ручки границы без значения родителя: перенос границы называет прежнее значение (`moved (<было> →
 /// <стало>)`), а у слияния оно своё против каждого родителя; ручка одна, если одно новое
-/// значение. Права профиля родителя не называют.
+/// значение.
 fn identity(knob: &str) -> String {
     match knob.split_once(" moved (") {
         Some((key, moved)) => {
@@ -229,19 +264,26 @@ fn grant_knobs(
     commit: &str,
     parent: &str,
     config: &Config,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<Knob>, String> {
     let sides = Sides {
         dir,
         now: commit,
         parent,
     };
     let changed = changed_between(dir, parent, commit)?;
-    let mut out = admission::knobs(&sides, config, &changed);
+    let mut out: Vec<Knob> = admission::knobs(&sides, config, &changed)
+        .into_iter()
+        .map(Knob::Right)
+        .collect();
     if changed.iter().any(|path| path == crate::layout::CONFIG) {
         // Настройка давней ревизии могла не разбираться (ключ, переименованный позже):
         // правило сторон — в `cutoff::sides`, то же, что у границы привязки ревью.
         if let Some((old, new)) = cutoff::sides(dir, parent, commit) {
-            out.extend(cutoff::knobs(dir, &old, &new));
+            out.extend(
+                cutoff::knobs(dir, &old, &new)
+                    .into_iter()
+                    .map(Knob::Boundary),
+            );
         }
     }
     Ok(out)
@@ -422,7 +464,7 @@ mod tests {
         let config = Config::read_tree(&dir, "HEAD").expect("настройка");
         let new_value = introduced(&dir, "HEAD", &config).expect("ручки");
         assert_eq!(new_value.len(), 1, "{new_value:?}");
-        assert!(new_value[0].ends_with("→ cccc333)"), "{new_value:?}");
+        assert!(new_value[0].text().ends_with("→ cccc333)"), "{new_value:?}");
 
         // Слияние берёт значение основной ветви: оно наследует его у родителя.
         assert!(git(&dir, &["checkout", "-q", "-b", "again", &main_tip]));

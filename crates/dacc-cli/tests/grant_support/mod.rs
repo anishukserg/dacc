@@ -354,6 +354,45 @@ pub fn replace_in(repo: &TempRepo, path: &str, was: &str, now: &str) {
     repo.write(path, &text.replacen(was, now, 1));
 }
 
+/// Коммит всего рабочего дерева работы `work` мимо хука (имена записей, которые хук не принял бы);
+/// `loosen` добавляет трейлер `Dacc-Loosen`.
+pub fn commit_all(repo: &TempRepo, subject: &str, work: &str, loosen: bool) -> String {
+    repo.git(&["add", "-A"]);
+    let trailers = if loosen {
+        format!("Dacc-Work: {work}\n{LOOSEN}")
+    } else {
+        format!("Dacc-Work: {work}")
+    };
+    repo.git(&[
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        subject,
+        "-m",
+        &trailers,
+    ]);
+    head(repo)
+}
+
+/// Приземление работы `work` профилем `executor` без ослабления: файл `note.txt` приземляется
+/// `work done` с путём.
+pub fn plain_done(repo: &TempRepo, work: &str, executor: &str) -> Run {
+    repo.write("note.txt", "заметка\n");
+    repo.tool_env(
+        &[
+            "work",
+            "done",
+            work,
+            "-m",
+            "[CHORE](cli): заметка",
+            "--",
+            "note.txt",
+        ],
+        &[("DACC_EXECUTOR", executor)],
+    )
+}
+
 /// Приземление держателем работы `work` с одним путём `path`: `work done` с путём записи
 /// допуска, выдача в записи судится ручкой и несёт `Dacc-Loosen`.
 pub fn land_record(repo: &TempRepo, work: &str, path: &str) -> Run {

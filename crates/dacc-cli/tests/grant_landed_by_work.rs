@@ -278,3 +278,20 @@ fn a_grant_written_without_a_space_is_in_force_once_a_holder_landed_it() {
 
     assert_lands(&loosen_done(&repo, "w-011", "a-boris"));
 }
+
+/// Профиль, чьё имя начинается с имени другого и продолжается «: », ограничивает только себя: его
+/// неприземлённая запись не мешает приземлять профилю a-boris. До правки ручка выдачи читалась
+/// обратно из текста по префиксу `admission a-boris:`, и запись «a-boris: x» считалась выдачей
+/// самому a-boris.
+#[test]
+fn a_record_of_a_profile_with_a_colon_in_its_name_does_not_restrict_another_profile() {
+    let repo = repo("grant-work-colon-prefix");
+    repo.write(
+        "doc/admission/a-boris: x.rs",
+        &recheck_support::profile("a-boris: x", true, true),
+    );
+    commit_all(&repo, "[CHORE](cli): запись профиля", "w-012", true);
+
+    let run = plain_done(&repo, "w-011", "a-boris");
+    assert_lands(&run);
+}

@@ -7,21 +7,29 @@ use super::Sides;
 use crate::config::Config;
 use crate::rights::held;
 
-/// Ручка выдачи права: профиль, право и файл записи.
-fn knob(profile: &str, right: &str, path: &str) -> String {
-    format!("admission {profile}: {right} granted ({path})")
+/// Выдача права: профиль, право и файл записи. Код читает эти поля, а не разбирает текст ручки
+/// обратно: имя профиля может содержать «: », и разбор по первому такому месту отдал бы другую
+/// пару (находка 16 ревью v-grant-landed-by-work).
+#[derive(Clone, Debug)]
+pub(super) struct Grant {
+    pub(super) profile: String,
+    pub(super) right: &'static str,
+    path: String,
 }
 
-/// Профиль и право ручки выдачи ([`knob`]); `None` — ручка другая.
-pub(super) fn granted(knob: &str) -> Option<(String, String)> {
-    let (profile, rest) = knob.strip_prefix("admission ")?.split_once(": ")?;
-    let (right, _) = rest.split_once(" granted (")?;
-    Some((profile.to_owned(), right.to_owned()))
+impl Grant {
+    /// Ручка для человека: `admission <профиль>: <право> granted (<файл записи>)`.
+    pub(super) fn text(&self) -> String {
+        format!(
+            "admission {}: {} granted ({})",
+            self.profile, self.right, self.path
+        )
+    }
 }
 
 /// Права, выданные коммитом сверх родителя: профиль — по файлу записи в
 /// каталоге `admission/` настройки; новая запись сравнивается с пустой.
-pub(super) fn knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<String> {
+pub(super) fn knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<Grant> {
     let prefix = format!("{}/admission/", config.doc);
     let mut out = Vec::new();
     for path in changed {
@@ -40,7 +48,11 @@ pub(super) fn knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<S
             .unwrap_or_default();
         for right in held(&after) {
             if !before.contains(&right) {
-                out.push(knob(profile, right, path));
+                out.push(Grant {
+                    profile: profile.to_owned(),
+                    right,
+                    path: path.clone(),
+                });
             }
         }
     }
@@ -51,15 +63,21 @@ pub(super) fn knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<S
 mod tests {
     use super::*;
 
-    /// Ручка выдачи читается обратно в профиль и право; чужая ручка — нет.
+    /// Ручка называет профиль, право и файл записи; поля хранят имя профиля с «: » целиком.
     #[test]
-    fn a_grant_knob_is_read_back_into_its_profile_and_right() {
-        let text = knob("a-boris", "loosen", "doc/admission/a-boris.rs");
+    fn a_grant_keeps_its_profile_and_right_whatever_the_name() {
+        let grant = Grant {
+            profile: "a-boris: x".to_owned(),
+            right: "loosen",
+            path: "doc/admission/a-boris: x.rs".to_owned(),
+        };
         assert_eq!(
-            granted(&text),
-            Some(("a-boris".to_owned(), "loosen".to_owned()))
+            grant.text(),
+            "admission a-boris: x: loosen granted (doc/admission/a-boris: x.rs)"
         );
-        assert_eq!(granted("admission_approved_through moved (none → a)"), None);
-        assert_eq!(granted("dacc.allow entry added: x"), None);
+        assert_eq!(
+            (grant.profile.as_str(), grant.right),
+            ("a-boris: x", "loosen")
+        );
     }
 }

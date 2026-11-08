@@ -118,7 +118,7 @@ pub fn problem(
         Some(parent) => knobs(dir, tree, &parent, config)?,
         // Индекс без HEAD: сравнивать не с чем. Ревизия — корень или слияние: выдачи слияния.
         None if tree.is_empty() => return Ok(None),
-        None => grants::introduced(dir, tree, config)?,
+        None => merge_knobs(dir, tree, config)?,
     };
     if knobs.is_empty() {
         return Ok(None);
@@ -158,10 +158,16 @@ pub fn commit_knobs(dir: &Path, commit: &str) -> Result<Vec<String>, String> {
         if git::parents(dir, commit).len() < 2 {
             return Ok(Vec::new());
         }
-        return grants::introduced(dir, commit, &Config::read_tree(dir, commit)?);
+        return merge_knobs(dir, commit, &Config::read_tree(dir, commit)?);
     };
     let config = Config::read_tree(dir, commit)?;
     knobs(dir, commit, &parent, &config)
+}
+
+/// Ручки слияния (или корня): выдачи прав и перенос границы, расширенные против всех родителей.
+fn merge_knobs(dir: &Path, commit: &str, config: &Config) -> Result<Vec<String>, String> {
+    let knobs = grants::introduced(dir, commit, config)?;
+    Ok(knobs.iter().map(grants::Knob::text).collect())
 }
 
 /// Ревизия родителя; `None` — сравнивать не с чем: нет родителя или коммит —
@@ -220,7 +226,11 @@ fn knobs(dir: &Path, tree: &str, parent: &str, config: &Config) -> Result<Vec<St
     }
     out.extend(component_knobs(&sides, config, &changed));
     out.extend(call_knobs(&sides, config, &changed));
-    out.extend(admission::knobs(&sides, config, &changed));
+    out.extend(
+        admission::knobs(&sides, config, &changed)
+            .iter()
+            .map(admission::Grant::text),
+    );
     out.extend(intake::knobs(&sides, config, &changed));
     out.extend(level::knobs(&sides, config, &changed));
     out.extend(changelog::knobs(&sides, &changed));
