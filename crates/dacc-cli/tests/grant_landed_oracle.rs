@@ -58,6 +58,9 @@ enum Step {
     WorkMovesForward,
     /// W только ставит пробел в записи a-boris: `loosen:true` становится `loosen: true`.
     WorkAddsSpace,
+    /// Слияние внутри W (две ветви с коммитами W, слияние с трейлером W) при разрешении выдаёт
+    /// a-boris loosen. Ветвь зовётся `side`, как у вариантов слияния: шаг идёт с `Merge::None`.
+    WorkMergeGrantsLander,
     /// W создаёт запись нового профиля a-newbie с правами landing и loosen.
     WorkCreatesNewbie,
     /// W создаёт запись профиля «a-boris: x» (двоеточие и пробел в имени) с landing и loosen.
@@ -77,6 +80,7 @@ impl Step {
                 | Step::WorkRevokesLander
                 | Step::WorkMovesForward
                 | Step::WorkAddsSpace
+                | Step::WorkMergeGrantsLander
                 | Step::WorkCreatesNewbie
                 | Step::WorkCreatesConfusable
                 | Step::WorkRenamesHolder
@@ -92,6 +96,7 @@ impl Step {
             Step::WorkGrantsLander
                 | Step::WorkRevokesLander
                 | Step::WorkMovesForward
+                | Step::WorkMergeGrantsLander
                 | Step::WorkCreatesNewbie
                 | Step::WorkCreatesConfusable
                 | Step::WorkRenamesHolder
@@ -171,6 +176,9 @@ fn run_step(repo: &TempRepo, world: &World, step: Step) {
         }
         Step::WorkMovesForward => {
             commit_config(repo, &boundary(&head(repo)), "w-012", true);
+        }
+        Step::WorkMergeGrantsLander => {
+            merge_granting(repo, "w-012");
         }
         Step::WorkCreatesNewbie => {
             let record = recheck_support::profile("a-newbie", true, true);
@@ -292,6 +300,16 @@ fn check(name: &str, scenario: &Scenario) {
         "мир без W построен не так: {}",
         absent.output()
     );
+    // Приземление одобряет ровно коммиты, которые судило: после удачного приземления W никакой коммит
+    // W не остаётся без одобрения, и следующее ослабление a-boris не отказано `unlanded-grant`.
+    if present.code == 0 {
+        let next = loosen_more(&with, "w-011", "a-boris");
+        assert!(
+            !next.output().contains("unlanded-grant"),
+            "приземление W оставило коммит W без одобрения: {}",
+            next.output()
+        );
+    }
     if scenario.stricter {
         assert!(present.code != 0, "модель строже, а W приземлена");
         let named = work_commits(&with)
@@ -379,4 +397,7 @@ scenarios! {
     confusable_side: [WorkCreatesConfusable], merge: SideIntoMain, lander: "a-boris: x", absent: false;
     renamed_holder: [WorkRenamesHolder], merge: None, lander: "a-lo2", absent: false;
     recreated_holder: [WorkRecreatesHolder], merge: None, lander: "a-loosener", absent: true, stricter: true;
+    // Слияние внутри работы (находка 14): его выдачу судит и покрывает приземление работы.
+    merge_in_work: [WorkMergeGrantsLander], merge: None, lander: "a-loosener", absent: true;
+    merge_in_work_plain: [WorkMergeGrantsLander], merge: None, lander: "a-boris", absent: false;
 }

@@ -34,8 +34,9 @@ pub(crate) type Records = Vec<(String, String)>;
 /// коммит работы, а `work land` называет хэшем один коммит). Приземление, которое права не
 /// судило (начальное, из истории, без исполнителя, от профиля без loosen), покрывает только
 /// названный коммит. Слияние вносит выдачу, лишь если расширяет права против каждого
-/// родителя, и приземляется `work land --commit <слияние>` держателем loosen. Приземление
-/// работы читает права и границу так, как если бы коммитов работы не было в истории
+/// родителя; слияние с трейлером работы до приземления судит и покрывает приземление самой
+/// работы, иное — `work land --commit <слияние>` держателем loosen. Приземление работы читает
+/// права и границу так, как если бы коммитов работы не было в истории
 /// (`landings::rights_for_landing`). Настройка, которую нынешний разбор не принимает, границы не
 /// задаёт: «границы нет» не одобряет ничего. Иначе отказ
 /// `unlanded-grant` называет коммит, его работу и ручку: профиль не пользуется
@@ -108,10 +109,15 @@ pub(crate) fn rights_checked(
             } else {
                 String::new()
             };
+            let landed = if grant.work_landed {
+                format!("; work {} {}", grant.work, crate::hint::WORK_LANDED)
+            } else {
+                String::new()
+            };
             return Err(refused(
                 code::UNLANDED_GRANT,
                 format!(
-                    "unlanded grant: {} {} of work {} widens {}: the rights it grants are not in force until a profile holding the right lands it{unset}",
+                    "unlanded grant: {} {} of work {} widens {}: the rights it grants are not in force until a profile holding the right lands it{landed}{unset}",
                     if grant.merge { "merge commit" } else { "commit" },
                     short(&grant.commit),
                     grant.work,

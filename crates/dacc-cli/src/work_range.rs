@@ -19,16 +19,27 @@ use std::path::Path;
 /// Коммиты работы `id` до приземляемого `landing` (его самого в списке нет), от
 /// новых к старым. Нет родителя — пусто.
 pub(crate) fn commits(repo: &Repo, landing: &str, id: &str) -> Vec<String> {
+    listing(repo, landing, id, false)
+}
+
+/// Коммиты работы `id`, которые приземление `landing` судит по выдачам прав и переносу границы и
+/// покрывает: [`commits`] и слияния с трейлером работы, достижимые из родителя приземления
+/// (находка 14 ревью v-grant-landed-by-work). Слияние внутри работы при разрешении выдаёт право, как
+/// всякий её коммит: его судят теми же ручками (`loosening::commit_knobs`), и приземление, которое
+/// его судило, его покрывает. Диапазон проверки тестов ([`crate::red_range`]) и привязка ревью
+/// (`gate::journal_through`) слияний по-прежнему не берут.
+pub(crate) fn with_merges(repo: &Repo, landing: &str, id: &str) -> Vec<String> {
+    listing(repo, landing, id, true)
+}
+
+fn listing(repo: &Repo, landing: &str, id: &str, merges: bool) -> Vec<String> {
     let trailer = format!("^Dacc-Work: {id}$");
     let from = format!("{landing}^");
-    let args = [
-        "rev-list",
-        "--topo-order",
-        "--no-merges",
-        "--grep",
-        &trailer,
-        &from,
-    ];
+    let mut args = vec!["rev-list", "--topo-order"];
+    if !merges {
+        args.push("--no-merges");
+    }
+    args.extend(["--grep", &trailer, &from]);
     git::read(&repo.root, &args)
         .map(|list| list.lines().map(str::to_owned).collect())
         .unwrap_or_default()
@@ -58,9 +69,32 @@ pub(crate) fn covers(
     commit: &str,
     own: Option<&str>,
 ) -> bool {
+    covers_among(repo, landing, work, commit, own, commits)
+}
+
+/// То же для выдач прав и переноса границы: среди коммитов работы покрыты и слияния с её
+/// трейлером ([`with_merges`]), потому что приземление судит их теми же ручками.
+pub(crate) fn covers_grants(
+    repo: &Repo,
+    landing: &str,
+    work: &str,
+    commit: &str,
+    own: Option<&str>,
+) -> bool {
+    covers_among(repo, landing, work, commit, own, with_merges)
+}
+
+fn covers_among(
+    repo: &Repo,
+    landing: &str,
+    work: &str,
+    commit: &str,
+    own: Option<&str>,
+    among: fn(&Repo, &str, &str) -> Vec<String>,
+) -> bool {
     landing == commit
         || (own == Some(work)
-            && commits(repo, landing, work)
+            && among(repo, landing, work)
                 .iter()
                 .any(|earlier| earlier == commit))
 }

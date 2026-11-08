@@ -138,3 +138,62 @@ fn msg_check_range_judges_a_merge_that_grants_a_right() {
     let run = repo.tool(&["msg-check", "--range", &range]);
     assert_eq!(run.code, 0, "{}", run.output());
 }
+
+/// Слияние внутри работы, которое при разрешении выдаёт право, судит и покрывает приземление
+/// самой работы: держатель приземляет её ритуалом, выдача слияния в силе, и профиль приземляет
+/// следующую работу сам. До правки слияние оставалось без приземления (коммиты работы слияний не
+/// содержат), а совет приземлить его по имени отказывал: работа уже приземлена.
+#[test]
+fn a_merge_inside_a_work_landed_by_the_ritual_is_judged_and_in_force() {
+    let repo = repo("grant-merge-in-work-ritual");
+    merge_granting(&repo, "w-012");
+    allow_commit(&repo, "w-012");
+
+    work_support::assert_ok(&done_by(&repo, "w-012", "a-loosener"));
+    assert_lands(&loosen_more(&repo, "w-011", "a-boris"));
+}
+
+/// Нападение: профиль без loosen приземляет работу, слияние которой выдаёт ему право. Слияние —
+/// коммит работы, его выдача не служит приземлению правом, и приземление отказано, называя
+/// слияние.
+#[test]
+fn a_profile_without_loosen_does_not_land_a_work_whose_merge_grants_it_the_right() {
+    let repo = repo("grant-merge-in-work-attack");
+    let merge = merge_granting(&repo, "w-012");
+    allow_commit(&repo, "w-012");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+    let run = done_by(&repo, "w-012", "a-boris");
+    assert_refused(&run, "loosen-denied");
+    assert!(
+        run.stdout
+            .contains(&format!("granted by commit {} of work w-012", &merge[..12])),
+        "{}",
+        run.output()
+    );
+    assert_refused_untouched(&repo, &run, &before, &journal);
+}
+
+/// Слияние с трейлером работы, которая уже приземлена, остаётся без приземления, и совет не
+/// называет команду, которая не пройдёт: `work land w-012 --commit <слияние>` отказана, работа
+/// приземлена один раз.
+#[test]
+fn the_advice_for_a_merge_of_a_landed_work_names_no_landing_that_cannot_succeed() {
+    let repo = repo("grant-merge-after-landing");
+    let content = content(&repo, "w-012");
+    work_support::assert_ok(&land(&repo, "w-012", &content));
+    let merge = merge_granting(&repo, "w-012");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+    let next = loosen_more(&repo, "w-011", "a-boris");
+    assert_unlanded(&repo, &next, &merge, "w-012", &before, &journal);
+    assert!(next.stdout.contains("already landed"), "{}", next.output());
+    assert!(
+        !next.stdout.contains("work land w-012"),
+        "{}",
+        next.output()
+    );
+    drop_allow(&repo);
+    let named = land_named(&repo, "w-012", &merge, "a-loosener");
+    assert_eq!(named.code, 1, "{}", named.output());
+}

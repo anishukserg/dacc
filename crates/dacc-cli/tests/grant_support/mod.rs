@@ -172,6 +172,44 @@ pub fn loosen_done(repo: &TempRepo, work: &str, executor: &str) -> Run {
     )
 }
 
+/// Следующее ослабление работы `work` профилем `executor`, когда строка `allow_commit` уже в
+/// дереве: добавляется вторая строка `dacc.allow`.
+pub fn loosen_more(repo: &TempRepo, work: &str, executor: &str) -> Run {
+    repo.write(
+        "dacc.allow",
+        "r-file-size\tsrc/big.rs\t600\tw-001\nr-file-size\tsrc/other.rs\t700\tw-001\n",
+    );
+    repo.tool_env(
+        &[
+            "work",
+            "done",
+            work,
+            "-m",
+            "[CHORE](cli): долг",
+            "--trailer",
+            LOOSEN,
+            "--",
+            "dacc.allow",
+        ],
+        &[("DACC_EXECUTOR", executor)],
+    )
+}
+
+/// Слияние внутри работы `work`: ветвь `side` и основная получают по коммиту работы, слияние
+/// несёт её трейлер и при разрешении выдаёт a-boris право loosen. Возвращает коммит слияния.
+pub fn merge_granting(repo: &TempRepo, work: &str) -> String {
+    let main = branch(repo);
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    repo.write("side.txt", "сторона\n");
+    commit_all(repo, "[CHORE](cli): сторона", work, false);
+    repo.git(&["checkout", "-q", &main]);
+    repo.write("main.txt", "основная\n");
+    commit_all(repo, "[CHORE](cli): основная", work, false);
+    merge_unfinished(repo);
+    widen(repo);
+    conclude_merge(repo, work)
+}
+
 /// Отказ `unlanded-grant`, который называет коммит выдачи и его работу; коммита
 /// нет, журнал нетронут.
 pub fn assert_unlanded(

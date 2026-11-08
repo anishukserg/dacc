@@ -378,17 +378,20 @@ fn normal_rules_hold_after_the_bootstrap() {
     let run = plain_done(&repo, "a-other", "w-005");
     assert_eq!(run.code, 1, "{}", run.output());
     assert!(run.stdout.contains("unlanded-grant"), "{}", run.output());
-    // Граница задана: причина этого не говорит, и совет прежний.
+    // Граница задана: причина этого не говорит. Работа w-001 приземлена, и совет не зовёт
+    // приземлить её второй раз: такая команда не пройдёт.
     assert!(
         !run.stdout
             .contains("has never set admission_approved_through"),
         "{}",
         run.output()
     );
-    assert_eq!(
-        fix_of(&run),
-        "land w-001 with a profile holding loosen, or revert the grant"
+    let advice = fix_of(&run);
+    assert!(
+        advice.starts_with("work w-001 is landed once and no landing of it reaches this commit"),
+        "{advice}"
     );
+    assert!(!advice.contains("work land w-001"), "{advice}");
     assert_eq!(head(&repo), before);
 }
 

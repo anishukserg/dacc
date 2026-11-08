@@ -288,6 +288,12 @@ fn claimed(reason: &str) -> Option<String> {
 pub(crate) const NO_BOUNDARY: &str =
     "dacc.toml has never set admission_approved_through and no admission record grants loosen";
 
+/// Конец причины `unlanded-grant`, когда работа коммита уже приземлена: приземлять её второй раз
+/// нечем, и ни `work land`, ни `work land --commit` до коммита не дотянется. Причину дописывает
+/// место отказа (`access::admission`); совет различает её по этому тексту и не называет команду,
+/// которая не пройдёт.
+pub(crate) const WORK_LANDED: &str = "is already landed, so no landing of it reaches this commit";
+
 /// Начальное приземление: запись `u-1-0-0-admission-approved-through` описывает, как задать
 /// границу и приземлить работу ей. `subject` называет, что приземляется. Одна строка для совета
 /// `unlanded-grant` и для `next:` после коммита работы.
@@ -304,15 +310,23 @@ fn unlanded_grant(reason: &str) -> Option<String> {
         return Some(initial_landing("one work"));
     }
     let work = word_after(reason, " of work ").unwrap_or("<w-slug>");
+    if reason.contains(WORK_LANDED) {
+        // Работа приземляется один раз. Остаётся перенос границы, который приземляет другая
+        // работа держателем loosen: он одобряет все выдачи до себя.
+        return Some(format!(
+            "work {work} is landed once and no landing of it reaches this commit: revert the commit before it is shared, or let a profile holding loosen land a move of admission_approved_through to a commit at or after it (cargo dacc work land <w-slug> --commit <move>; the move approves every grant up to it, so read what it covers)"
+        ));
+    }
     if let Some(merge) = word_after(reason, "unlanded grant: merge commit ") {
-        // Коммиты работы слияний не содержат: приземление работы слияние не покрывает.
+        // Приземление работы судит и покрывает её слияния до приземления; без трейлера слияние
+        // чужое для любой работы, и его надо переделать.
         if work == "<w-slug>" {
             return Some(format!(
-                "merge commit {merge} has no Dacc-Work trailer and the landing of a work does not reach a merge: redo the merge with a trailer, then land it with work land <w-slug> --commit <merge> under a profile holding loosen, or revert the grant"
+                "merge commit {merge} has no Dacc-Work trailer and no landing of a work reaches it: redo the merge with a trailer, then land it with work land <w-slug> --commit <merge> under a profile holding loosen, or revert the grant"
             ));
         }
         return Some(format!(
-            "land the merge itself: cargo dacc work land {work} --commit {merge} under a profile holding loosen (the landing of {work} does not reach a merge), or revert the grant"
+            "land the merge: cargo dacc work land {work} --commit {merge} under a profile holding loosen (the landing judges the merge for the loosen right and covers it), or revert the grant"
         ));
     }
     if reason.contains("widens admission_approved_through") {
@@ -575,15 +589,26 @@ mod tests {
             .as_deref(),
             Some("land w-grant with a profile holding loosen, or revert the grant")
         );
-        // Слияние приземляется само: коммиты работы слияний не содержат.
+        // Слияние судит и покрывает приземление своей работы.
         assert_eq!(
             fix(
                 code::UNLANDED_GRANT,
                 "unlanded grant: merge commit abc123 of work w-grant widens admission a-x: loosen granted (doc/admission/a-x.rs)"
             )
             .as_deref(),
-            Some("land the merge itself: cargo dacc work land w-grant --commit abc123 under a profile holding loosen (the landing of w-grant does not reach a merge), or revert the grant")
+            Some("land the merge: cargo dacc work land w-grant --commit abc123 under a profile holding loosen (the landing judges the merge for the loosen right and covers it), or revert the grant")
         );
+        // Работа приземлена: совет не называет её приземление, оно не пройдёт.
+        let landed = fix(
+            code::UNLANDED_GRANT,
+            &format!("unlanded grant: merge commit abc123 of work w-grant widens admission a-x: loosen granted (doc/admission/a-x.rs): the rights it grants are not in force until a profile holding the right lands it; work w-grant {WORK_LANDED}")
+        )
+        .expect("совет");
+        assert!(
+            landed.starts_with("work w-grant is landed once"),
+            "{landed}"
+        );
+        assert!(!landed.contains("work land w-grant"), "{landed}");
         assert!(fix(
             code::UNLANDED_GRANT,
             "unlanded grant: merge commit abc123 of work <w-slug> widens admission a-x: loosen granted (doc/admission/a-x.rs)"

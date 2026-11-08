@@ -7,13 +7,18 @@
 //! w-grant-landed-by-work, ADR-2026-079): событие landed называет его хэшем; это
 //! приземление `self`, внесённое им самим; либо его трейлер `Dacc-Work` называет работу
 //! приземления держателем loosen, а он достижим из родителя приземляемого коммита
-//! ([`crate::work_range::covers`]). Ритуал решения 79 кладёт выдачу в более ранний
+//! ([`crate::work_range::covers_grants`]). Ритуал решения 79 кладёт выдачу в более ранний
 //! коммит работы, а приземление — в коммит одного журнала `commit = "self"`; `work land`
 //! называет коммит хэшем, и работа покрыта так же.
 //!
 //! Слияние вносит выдачу, только если расширяет права против каждого родителя ([`introduced`]);
 //! приземление судит его теми же ручками (`loosening::commit_knobs`), и право loosen
-//! требуется ему, как любому коммиту с выдачей.
+//! требуется ему, как любому коммиту с выдачей. Слияние с трейлером работы до приземления судит
+//! и покрывает приземление самой работы: что оно судило, то оно и одобряет (находка 14).
+//!
+//! Известный пробел (работа w-merge-loosening): слияние, чьё значение равно значению одного из
+//! родителей, ничего не вносит, и слияние, разрешённое в сторону, ответвлённую до снятия права
+//! или ужесточения границы, возвращает снятое; трёхсторонний суд слияния — та работа.
 
 use super::{admission, cutoff, names, Sides};
 use crate::config::Config;
@@ -29,8 +34,12 @@ pub(crate) struct Unlanded {
     /// Работа по трейлеру `Dacc-Work` коммита; `<w-slug>`, если трейлера нет.
     pub(crate) work: String,
     pub(crate) knob: String,
-    /// Коммит — слияние: его приземляет `work land --commit`, а не приземление работы.
+    /// Коммит — слияние: у него та же работа по трейлеру, и приземление работы судит и покрывает
+    /// слияния своей работы до приземления.
     pub(crate) merge: bool,
+    /// Работа коммита уже приземлена в журнале: приземлять её второй раз нечем, и ни `work land`,
+    /// ни `work land --commit` до коммита не дотянется.
+    pub(crate) work_landed: bool,
 }
 
 /// Самое раннее в истории `at` расширение прав, не одобренное приземлением
@@ -114,11 +123,17 @@ pub(crate) fn unlanded_grant(
         if covered(repo, landings, commit) {
             continue;
         }
+        let work = work_range::trailer_work(dir, commit).unwrap_or_else(|| "<w-slug>".to_owned());
+        let work_landed = landings
+            .events()
+            .iter()
+            .any(|event| matches!(event.kind, Kind::Landed { .. }) && event.subject.id() == work);
         return Ok(Some(Unlanded {
             commit: commit.to_owned(),
-            work: work_range::trailer_work(dir, commit).unwrap_or_else(|| "<w-slug>".to_owned()),
+            work,
             knob,
             merge: git::parents(dir, commit).len() > 1,
+            work_landed,
         }));
     }
     Ok(None)
@@ -308,7 +323,7 @@ fn changed_between(dir: &Path, parent: &str, commit: &str) -> Result<Vec<String>
 
 /// Журнал покрывает коммит `commit` приземлением: событие landed называет его хэшем; это
 /// приземление `self`, внесённое им самим; либо он несёт трейлер работы приземления и лежит
-/// среди её коммитов до приземления ([`work_range::covers`]).
+/// среди её коммитов до приземления, слияния с её трейлером тоже ([`work_range::covers_grants`]).
 ///
 /// Коммиты работы покрывает лишь приземление, судившее их все: с доказательством калитки, не
 /// начальное, с исполнителем, который держал loosen в правах приземления
@@ -348,7 +363,7 @@ fn covered(repo: &Repo, landings: &Landings, commit: &str) -> bool {
         }
         *evidence == Evidence::Gate
             && !event.bootstrap
-            && work_range::covers(repo, &landing, work, commit, own.as_deref())
+            && work_range::covers_grants(repo, &landing, work, commit, own.as_deref())
             && executor
                 .as_deref()
                 .is_some_and(|executor| held_loosen_at_landing(repo, &landing, work, executor))

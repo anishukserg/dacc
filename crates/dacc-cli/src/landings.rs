@@ -145,7 +145,7 @@ pub(crate) fn rights_for_landing(
     profile: Option<&str>,
 ) -> Result<Rights, Refusal> {
     let parent = format!("{landing}^");
-    let earlier = work_range::commits(repo, landing, work);
+    let earlier = work_range::with_merges(repo, landing, work);
     let own = loosening::work_grants(repo, &earlier).map_err(|error| {
         usage(
             code::TREE_NOT_READ,

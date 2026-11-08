@@ -1448,13 +1448,22 @@ around the block is yours.
   same right (or sets the same boundary) against every parent: a merge that
   inherits a landed grant from one side, or only unites the grants of both sides,
   brings nothing, because the commit of each side is judged itself; a right
-  written by hand while resolving a merge is a grant like any other. A merge that
-  brings a grant is landed by `work land <w-slug> --commit <merge>` under a
-  profile that holds `loosen` (the commits of a work exclude merges, so landing
-  the work does not reach it), and `msg-check --range` asks it for a
-  `Dacc-Loosen` trailer. No action is needed; a history with a merge that
-  widened rights against every parent now meets `unlanded-grant` at that merge,
-  and the refusal names the command that lands it.
+  written by hand while resolving a merge is a grant like any other. A merge
+  that carries the `Dacc-Work` trailer of a work and lies before its landing is a
+  commit of that work: the landing judges it with the same knobs (the `loosen`
+  right is needed for its grant) and covers it, so a holder lands such a merge
+  with the work, `work done` without paths included, and a profile without
+  `loosen` that grants itself a right in the merge is refused naming it. Before,
+  the commits of a work excluded merges: the ritual left the merge unlanded, and
+  the advised `work land <w-slug> --commit <merge>` was refused
+  (`work-stage-invalid`, the work was landed), which locked the profile out. Any
+  other merge brings a grant that `work land <w-slug> --commit <merge>` lands
+  under a profile that holds `loosen`; when the work of the merge is already
+  landed, the refusal says so and names no landing, because none can reach it.
+  `msg-check --range` asks a merge that brings a grant for a `Dacc-Loosen`
+  trailer. No action is needed; a history with a merge that widened rights
+  against every parent meets `unlanded-grant` at that merge unless its work was
+  landed after it by a holder.
 - The right in force and the knob of a grant read the `rights` field of an
   admission record with one parser. Before, the knob ignored whitespace and the
   right in force wanted the exact text `loosen: true`: a record written
