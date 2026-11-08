@@ -233,6 +233,13 @@ fn approved_through(repo: &Repo, at: &str) -> Result<Option<String>, Refusal> {
         })
 }
 
+/// Граница одобренных выдач в дереве `at` как полный хэш; `None` — границы нет или она не
+/// разрешается: так её читают права ([`rights_checked`] читает границы переносов работы), и
+/// «границы нет» не одобряет ничего.
+pub(crate) fn boundary_at(repo: &Repo, at: &str) -> Option<String> {
+    approved_through(repo, at).unwrap_or(None)
+}
+
 /// Допуск по праву записи профиля исполнителя (работы w-loosen-right,
 /// w-landing-right-enforced): право `name` в `rights` — `landing` или `loosen`.
 /// Незаявленный профиль не получает ни одного. Записи — права в силе

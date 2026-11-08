@@ -140,3 +140,61 @@ fn a_boundary_move_of_the_work_does_not_approve_a_grant_of_the_lander() {
         run.output()
     );
 }
+
+/// Перенос границы работы на ветви, а после него — перенос границы другой работы, приземлённый
+/// держателем на основной: q одобрена границей основной, и без работы приземление проходит. С
+/// работой оно отказано, и отказ называет настоящую причину: перенос самой работы (его коммит) и
+/// значение границы до него, а не «границу, которую кто-то вернул назад»: назад никто не переносил.
+#[test]
+fn the_refusal_names_the_move_of_the_work_and_the_boundary_before_it() {
+    let repo = repo("ritual-boundary-before-the-move");
+    let fork = head(&repo);
+    let q = grant(&repo, "w-015");
+    let holder_move = commit_config(&repo, &boundary(&q), "w-016", true);
+    work_support::assert_ok(&land_named(&repo, "w-016", &holder_move, "a-loosener"));
+    let main = branch(&repo);
+    repo.git(&["checkout", "-q", "-b", "side", &fork]);
+    let own_move = commit_config(&repo, &boundary(&fork), "w-012", true);
+    repo.git(&["checkout", "-q", &main]);
+    repo.git(&[
+        "merge",
+        "-q",
+        "--no-ff",
+        "--no-verify",
+        "-X",
+        "ours",
+        "-m",
+        "[CHORE](cli): слияние\n\nDacc-Work: w-001",
+        "side",
+    ]);
+    allow_commit(&repo, "w-012");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+    let run = done_by(&repo, "w-012", "a-boris");
+    assert_unlanded(&repo, &run, &q, "w-015", &before, &journal);
+    assert!(
+        run.stdout
+            .contains("a boundary move of work w-012 does not count for its own landing"),
+        "{}",
+        run.output()
+    );
+    // Перенос работы назван коммитом, и сказано, какое значение границы было до него.
+    assert!(
+        run.stdout
+            .contains(&format!("move {}: none", &own_move[..12])),
+        "{}",
+        run.output()
+    );
+    // Значение в родителе приземления названо: до него одобряет граница основной ветви.
+    assert!(
+        run.stdout.contains(&format!("({})", &q[..12])),
+        "{}",
+        run.output()
+    );
+    assert!(
+        !run.stdout.contains("moved back by anyone"),
+        "{}",
+        run.output()
+    );
+    assert_refused_untouched(&repo, &run, &before, &journal);
+}

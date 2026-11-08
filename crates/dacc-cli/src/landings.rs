@@ -134,7 +134,9 @@ impl Rights {
 ///   поставили другие работы. Если переносил, коммит одобрен, только если он предок значения в
 ///   родителе и значения в родителе каждого такого коммита работы: перенос работы вперёд ничего
 ///   не одобряет для её приземления, ужесточение другими остаётся в силе. Это в закрытую
-///   сторону, и отказ говорит об этом.
+///   сторону и строже мира без работы: граница, которую другая работа перенесла вперёд после
+///   переноса работы (на другой ветви), одобряет для приземления работы только то, что
+///   одобрялось до переноса работы. Отказ называет перенос работы и значения границы.
 ///
 /// Нет коммитов работы с выдачами — ровно [`admission::rights_in_force_for`] в родителе
 /// приземления. Начальное приземление читает одно состояние и этого не использует.
@@ -172,8 +174,18 @@ pub(crate) fn rights_for_landing(
             refused(
                 code::UNLANDED_GRANT,
                 format!(
-                    "{}; a boundary move of work {work} does not count for its own landing: it approves nothing for it, and a boundary moved back by anyone stays",
-                    refusal.reason()
+                    "{}; a boundary move of work {work} does not count for its own landing: the boundary approves a grant for it only up to its value at the parent of the landing ({}) and up to its value before each move of the work ({}); a boundary that another work moved after the work began approves nothing past those values",
+                    refusal.reason(),
+                    boundary_value(repo, &parent),
+                    own.iter()
+                        .filter(|grant| grant.boundary)
+                        .map(|grant| format!(
+                            "move {}: {}",
+                            short(&grant.commit),
+                            boundary_value(repo, &format!("{}^", grant.commit))
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 ),
             )
         },
@@ -192,6 +204,13 @@ pub(crate) fn rights_for_landing(
         withheld,
         work: work.to_owned(),
     })
+}
+
+/// Граница одобренных выдач в дереве `revision` для текста отказа: короткий хэш, `none` — границы
+/// нет или она не разрешается (так её читают права).
+fn boundary_value(repo: &Repo, revision: &str) -> String {
+    admission::boundary_at(repo, revision)
+        .map_or_else(|| "none".to_owned(), |hash| short(&hash).to_owned())
 }
 
 /// Исполнитель приземления `landing` работы `work` держал loosen в правах приземления

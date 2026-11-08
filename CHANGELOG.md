@@ -1438,9 +1438,14 @@ around the block is yours.
   value at the parent of the landing when no commit of the work moved it. When the
   work moved it, a commit is approved only if it is an ancestor of that value and
   of the value at the parent of each commit of the work that moved it: the move of
-  the work approves nothing for its own landing and a move back by anyone stays
-  (a boundary that is missing or does not resolve approves nothing), and the
-  refusal says so. An unlanded grant of another work in the same range still
+  the work approves nothing for its own landing, a move back by anyone stays, and
+  a boundary that another work moved forward after the move of the work (on
+  another branch) approves for this landing only what was approved before the
+  move of the work, which is stricter than a world without the work (a boundary
+  that is missing or does not resolve approves nothing). The refusal names the
+  move of the work and the value of the boundary at the parent of the landing and
+  before each move; the way out is a holder landing the work, or the grant landed
+  by its own work. An unlanded grant of another work in the same range still
   refuses.
 - A merge commit is judged for grants (before, `git log --no-merges` skipped it,
   and a landing of a merge never asked for `loosen`). A merge compares with each

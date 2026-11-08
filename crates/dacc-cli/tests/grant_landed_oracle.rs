@@ -112,6 +112,9 @@ enum Merge {
     None,
     /// Боковая ветвь вливается в основную.
     SideIntoMain,
+    /// Как `SideIntoMain`, но конфликт строки разрешён стороной W (`-X theirs`). Только для строк,
+    /// где мир с W строже мира без W: слияние стороной W возвращает границу назад.
+    SideIntoMainTheirs,
     /// Основная ветвь вливается в боковую: порядок родителей слияния обратный, и `rev-list
     /// --topo-order` ставит коммиты работы в другом порядке.
     MainIntoSide,
@@ -241,7 +244,12 @@ fn build(name: &str, scenario: &Scenario, with_work: bool) -> TempRepo {
         let message = "[CHORE](cli): слияние\n\nDacc-Work: w-001";
         // Конфликт строки (граница, право) разрешается стороной основной ветви: так же, как в мире
         // без W.
-        if scenario.merge == Merge::SideIntoMain {
+        if scenario.merge == Merge::SideIntoMain || scenario.merge == Merge::SideIntoMainTheirs {
+            let side = if scenario.merge == Merge::SideIntoMain {
+                "ours"
+            } else {
+                "theirs"
+            };
             repo.git(&["checkout", "-q", &main]);
             repo.git(&[
                 "merge",
@@ -249,7 +257,7 @@ fn build(name: &str, scenario: &Scenario, with_work: bool) -> TempRepo {
                 "--no-ff",
                 "--no-verify",
                 "-X",
-                "ours",
+                side,
                 "-m",
                 message,
                 "side",
@@ -400,4 +408,13 @@ scenarios! {
     // Слияние внутри работы (находка 14): его выдачу судит и покрывает приземление работы.
     merge_in_work: [WorkMergeGrantsLander], merge: None, lander: "a-loosener", absent: true;
     merge_in_work_plain: [WorkMergeGrantsLander], merge: None, lander: "a-boris", absent: false;
+    // Перенос границы работы до чужого переноса вперёд (находка 13). Первый перенос работы на
+    // ветви от начала, держатель одобряет q на основной, слияние: граница работы для её приземления
+    // не в счёт, и q не одобрена ни её значением до переноса работы (нет границы), ни значением в
+    // родителе, когда слияние вернуло границу работы. Мир без W приземляет; модель строже, и отказ
+    // называет перенос работы.
+    b4: [WorkMovesForward, OtherBoundaryOnQ], merge: SideIntoMain, lander: "a-boris", absent: true, stricter: true;
+    b4_rside: [WorkMovesForward, OtherBoundaryOnQ], merge: MainIntoSide, lander: "a-boris", absent: true, stricter: true;
+    b1: [WorkMovesForward, OtherBoundaryOnQ], merge: SideIntoMainTheirs, lander: "a-boris", absent: true, stricter: true;
+    b2: [OtherMoveForward, WorkMovesForward, OtherBoundaryOnQ, WorkMovesForward], merge: SideIntoMain, lander: "a-boris", absent: true, stricter: true;
 }
