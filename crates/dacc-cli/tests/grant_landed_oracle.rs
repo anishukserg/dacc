@@ -419,7 +419,8 @@ scenarios! {
     confusable: [WorkCreatesConfusable], merge: None, lander: "a-boris: x", absent: false;
     confusable_side: [WorkCreatesConfusable], merge: SideIntoMain, lander: "a-boris: x", absent: false;
     renamed_holder: [WorkRenamesHolder], merge: None, lander: "a-lo2", absent: false;
-    recreated_holder: [WorkRecreatesHolder], merge: None, lander: "a-loosener", absent: true, stricter: true;    // Слияние внутри работы (находка 14): его выдачу судит и покрывает приземление работы.
+    recreated_holder: [WorkRecreatesHolder], merge: None, lander: "a-loosener", absent: true, stricter: true;
+    // Слияние внутри работы (находка 14): его выдачу судит и покрывает приземление работы.
     merge_in_work: [WorkMergeGrantsLander], merge: None, lander: "a-loosener", absent: true;
     merge_in_work_plain: [WorkMergeGrantsLander], merge: None, lander: "a-boris", absent: false;
     // Перенос границы работы до чужого переноса вперёд (находка 13). Первый перенос работы на

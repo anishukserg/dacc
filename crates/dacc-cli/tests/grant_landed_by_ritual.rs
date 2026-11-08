@@ -117,6 +117,52 @@ fn a_regrant_by_another_work_does_not_restore_the_pair_the_work_granted_itself()
     work_support::assert_ok(&done_by(&repo, "w-012", "a-loosener"));
 }
 
+/// Выход из отказа всегда называет держателя loosen, какое бы право ни было вычтено (находка 19).
+/// Запись, которую создаёт W, — выдача, и приземлить работу с выдачей может только держатель loosen,
+/// а не профиль с вычтенным правом: a-newbie по записи W получает landing, и ритуал отказан
+/// `landing-denied`. Профиль с landing без loosen (a-boris) тоже отказан, приземляет только
+/// держатель, и отказ называл бы его выходом даже для права landing.
+#[test]
+fn the_way_out_names_a_holder_of_loosen_for_a_withheld_landing_right() {
+    let repo = repo("ritual-withheld-landing-right");
+    repo.write(
+        "doc/admission/a-newbie.rs",
+        &recheck_support::profile("a-newbie", true, true),
+    );
+    commit_all(&repo, "[CHORE](cli): новый профиль", "w-012", true);
+    allow_commit(&repo, "w-012");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+    let run = done_by(&repo, "w-012", "a-newbie");
+    assert_refused(&run, "landing-denied");
+    assert!(
+        run.stdout
+            .contains("the profile does not hold the landing right: it is granted by commit"),
+        "{}",
+        run.output()
+    );
+    assert!(
+        run.stdout.contains(
+            "the work itself granted this pair (profile, right), so a later grant of the same pair by another work does not restore it for this landing; the way out is a profile that holds the loosen right landing the work, or the work dropping its own grant of this pair"
+        ),
+        "{}",
+        run.output()
+    );
+    assert!(
+        !run.stdout
+            .contains("a profile that holds the landing right"),
+        "{}",
+        run.output()
+    );
+    assert_refused_untouched(&repo, &run, &before, &journal);
+
+    let plain = done_by(&repo, "w-012", "a-boris");
+    assert_refused(&plain, "loosen-denied");
+    assert_refused_untouched(&repo, &plain, &before, &journal);
+
+    work_support::assert_ok(&done_by(&repo, "w-012", "a-loosener"));
+}
+
 /// Перенос границы в работе, которую приземляет профиль без loosen, отказан: ручку судит
 /// приземление, и права читаются до работы.
 #[test]

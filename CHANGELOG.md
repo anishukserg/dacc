@@ -1441,8 +1441,10 @@ around the block is yours.
   the grant of the work, which is stricter than a world without the work. The
   refusal says so: the pair is not counted because the work itself granted it, and
   a later grant of the same pair by another work does not restore it for this
-  landing; the way out is a holder landing the work, or the work dropping its own
-  grant of that pair (the commit that grants it leaves the history of the work).
+  landing; the way out is a profile holding `loosen` landing the work, whatever
+  right is withheld (only it lands a work whose commit grants a right), or the
+  work dropping its own grant of that pair (the commit that grants it leaves the
+  history of the work).
   The boundary is the
   value at the parent of the landing when no commit of the work moved it. When the
   work moved it, a commit is approved only if it is an ancestor of that value and
