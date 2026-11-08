@@ -195,12 +195,9 @@ fn grant_knobs(
     let changed = changed_between(dir, parent, commit)?;
     let mut out = admission::knobs(&sides, config, &changed);
     if changed.iter().any(|path| path == crate::layout::CONFIG) {
-        // Настройка давней ревизии могла не разбираться (ключ, переименованный
-        // позже): такая ревизия границы не задаёт.
-        if let (Ok(old), Ok(new)) = (
-            Config::read_tree(dir, parent),
-            Config::read_tree(dir, commit),
-        ) {
+        // Настройка давней ревизии могла не разбираться (ключ, переименованный позже):
+        // правило сторон — в `cutoff::sides`, то же, что у границы привязки ревью.
+        if let Some((old, new)) = cutoff::sides(dir, parent, commit) {
             out.extend(cutoff::knobs(dir, &old, &new));
         }
     }

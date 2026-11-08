@@ -1405,6 +1405,13 @@ around the block is yours.
   parent of the landing (a landing of 1.0 did not judge those commits). Any other
   landing, a landing restored from history and one with no executor cover only
   the commit they name.
+- A move of `admission_approved_through` right after a commit whose `dacc.toml` the
+  tool cannot read (a key renamed since) is a grant like any other. Before, an
+  unreadable parent gave no knob, so two commits, one that breaks the file and one
+  that repairs it and moves the boundary, led the boundary past the landing and
+  approved every grant before it. An unreadable parent now counts as "no key",
+  and an unreadable new side gives no knob: the next readable commit is judged
+  against it. The boundary of the review binding reads the sides the same way.
 - A merge commit is judged for grants (before, `git log --no-merges` skipped it,
   and a landing of a merge never asked for `loosen`). A merge compares with each
   parent and brings a grant, or a move of the boundary, only if it widens the
