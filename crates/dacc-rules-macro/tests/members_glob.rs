@@ -63,23 +63,23 @@ fn a_new_engine_crate_is_judged_by_an_engine_pattern_without_touching_the_rule()
     let root = fixture_root("glob-engine");
     write_workspace(&root, LIB);
     fs::write(root.join("member/src/big.rs"), FIVE_LINES).expect("big.rs записан");
-    add_long_member(&root, "core", "engine-core");
+    add_long_member(&root, "ghij", "engine-ghij");
     let rules = write_rules(&root, "engine-*");
 
     assert_skipped(&root, "fixture-member");
-    assert_judged(&root, "engine-core");
+    assert_judged(&root, "engine-ghij");
 
     add_long_member(&root, "new", "engine-new");
-    // Имя целиком, а не подстрока: `legacy-engine-core` содержит `engine-`, но крейтом движка не
+    // Имя целиком, а не подстрока: `legacy-engine-ghij` содержит `engine-`, но крейтом движка не
     // является.
-    add_long_member(&root, "legacy", "legacy-engine-core");
+    add_long_member(&root, "legacy", "legacy-engine-ghij");
     assert_eq!(
         fs::read_to_string(root.join("dacc.rules")).expect("dacc.rules"),
         rules,
         "правило менялось"
     );
     assert_judged(&root, "engine-new");
-    assert_skipped(&root, "legacy-engine-core");
+    assert_skipped(&root, "legacy-engine-ghij");
     assert_skipped(&root, "fixture-member");
     let _ = fs::remove_dir_all(&root);
 }
@@ -91,15 +91,15 @@ fn a_new_crate_is_judged_by_an_all_but_engine_rule_unless_it_is_an_engine_crate(
     let root = fixture_root("glob-all-but");
     write_workspace(&root, LIB);
     fs::write(root.join("member/src/big.rs"), FIVE_LINES).expect("big.rs записан");
-    add_long_member(&root, "core", "engine-core");
+    add_long_member(&root, "ghij", "engine-ghij");
     let rules = write_rules(&root, "*;!engine-*");
 
     assert_judged(&root, "fixture-member");
-    assert_skipped(&root, "engine-core");
+    assert_skipped(&root, "engine-ghij");
 
     add_long_member(&root, "new", "engine-new");
     add_long_member(&root, "app", "app-new");
-    add_long_member(&root, "legacy", "legacy-engine-core");
+    add_long_member(&root, "legacy", "legacy-engine-ghij");
     assert_eq!(
         fs::read_to_string(root.join("dacc.rules")).expect("dacc.rules"),
         rules,
@@ -107,25 +107,25 @@ fn a_new_crate_is_judged_by_an_all_but_engine_rule_unless_it_is_an_engine_crate(
     );
     assert_skipped(&root, "engine-new");
     assert_judged(&root, "app-new");
-    assert_judged(&root, "legacy-engine-core");
+    assert_judged(&root, "legacy-engine-ghij");
     assert_judged(&root, "fixture-member");
     let _ = fs::remove_dir_all(&root);
 }
 
-/// Шаблон с `?` и исключением: `engine-???` судит `engine-wal`, но не `engine-core`, а
+/// Шаблон с `?` и исключением: `engine-???` судит `engine-abc`, но не `engine-ghij`, а
 /// исключение главнее включения.
 #[test]
 fn a_question_mark_and_an_exclusion_pick_members_by_the_name_cargo_gives() {
     let root = fixture_root("glob-question");
     write_workspace(&root, LIB);
     fs::write(root.join("member/src/big.rs"), FIVE_LINES).expect("big.rs записан");
-    add_long_member(&root, "wal", "engine-wal");
-    add_long_member(&root, "core", "engine-core");
-    add_long_member(&root, "sql", "engine-sql");
-    write_rules(&root, "engine-???;engine-sql;!engine-sql");
-    assert_judged(&root, "engine-wal");
-    assert_skipped(&root, "engine-core");
-    assert_skipped(&root, "engine-sql");
+    add_long_member(&root, "abc", "engine-abc");
+    add_long_member(&root, "ghij", "engine-ghij");
+    add_long_member(&root, "def", "engine-def");
+    write_rules(&root, "engine-???;engine-def;!engine-def");
+    assert_judged(&root, "engine-abc");
+    assert_skipped(&root, "engine-ghij");
+    assert_skipped(&root, "engine-def");
     assert_skipped(&root, "fixture-member");
     let _ = fs::remove_dir_all(&root);
 }

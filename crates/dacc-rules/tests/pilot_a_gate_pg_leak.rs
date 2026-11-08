@@ -17,8 +17,10 @@ use gates::{expect, judge, places, text};
 // ---------------------------------------------------------------------------------------------
 
 /// Третья проверка скрипта: `pg_catalog.` в строках SQL ядра. Область — `src/` минус файлы
-/// адаптерного слоя (те же шесть масок, что у скрипта), члены `pilot-a` и `engine-g`,
-/// `production_only` выключен: скрипт смотрит весь `src/`, в том числе тестовые модули.
+/// адаптерного слоя: шесть синтетических масок, повторяющих форму исключений скрипта (два файла
+/// одного каталога, файл и одноимённый каталог, одиночный файл, каталог целиком; имена вымышлены),
+/// члены `pilot-a` и `engine-g`, `production_only` выключен: скрипт смотрит весь `src/`, в том
+/// числе тестовые модули.
 fn pg_rule() -> Rule {
     Rule::new(
         "r-pg-catalog",
@@ -26,12 +28,12 @@ fn pg_rule() -> Rule {
             pattern: r#""pg_catalog."*"#.to_owned(),
             scope: [
                 "src/**",
-                "!src/virtual_catalog/pg_catalog.rs",
-                "!src/virtual_catalog/pg_constraints.rs",
-                "!src/compat_semantic_map.rs",
-                "!src/compat_semantic_map/**",
-                "!src/protocol_error.rs",
-                "!src/core_api/**",
+                "!src/virtual_index/pg_cache.rs",
+                "!src/virtual_index/pg_checks.rs",
+                "!src/compat_map.rs",
+                "!src/compat_map/**",
+                "!src/wire_error.rs",
+                "!src/kernel_api/**",
             ]
             .map(str::to_owned)
             .to_vec(),
@@ -79,12 +81,12 @@ fn pg_fixture() -> Fixture {
     );
     // Адаптерный слой: тот же литерал, не судится.
     for path in [
-        "src/virtual_catalog/pg_catalog.rs",
-        "src/virtual_catalog/pg_constraints.rs",
-        "src/compat_semantic_map.rs",
-        "src/compat_semantic_map/tables.rs",
-        "src/protocol_error.rs",
-        "src/core_api/mod.rs",
+        "src/virtual_index/pg_cache.rs",
+        "src/virtual_index/pg_checks.rs",
+        "src/compat_map.rs",
+        "src/compat_map/tables.rs",
+        "src/wire_error.rs",
+        "src/kernel_api/mod.rs",
     ] {
         f.file(path, "pub const Q: &str = \"pg_catalog.pg_class\";\n");
     }
@@ -131,12 +133,12 @@ fn pg_leak_deny_leaves_the_adapter_zone_and_the_near_misses_alone() {
     );
     let wide = places(&judge(&f, "engine-g", &[flat], &[]));
     for file in [
-        "src/virtual_catalog/pg_catalog.rs",
-        "src/virtual_catalog/pg_constraints.rs",
-        "src/compat_semantic_map.rs",
-        "src/compat_semantic_map/tables.rs",
-        "src/protocol_error.rs",
-        "src/core_api/mod.rs",
+        "src/virtual_index/pg_cache.rs",
+        "src/virtual_index/pg_checks.rs",
+        "src/compat_map.rs",
+        "src/compat_map/tables.rs",
+        "src/wire_error.rs",
+        "src/kernel_api/mod.rs",
     ] {
         assert!(wide.contains(&(file.to_owned(), 1)), "{file}: {wide:?}");
     }

@@ -151,19 +151,19 @@ fn a_chain_of_sixty_four_tokens_is_found_and_one_more_is_not() {
 // отрицательные контроли: то, что гейт обязан не трогать
 // ---------------------------------------------------------------------------------------------
 
-/// Настоящие формы потребителей (`audit.rs`: `.map(..)` оставляет `Result`; `globals.rs`: `match`),
-/// `?`, `.expect`, `.ok()` в другом операторе и в замыкании, упоминания в комментарии, документации и
-/// строке, определение функции с `.ok()` в теле.
+/// Формы потребителей, как их воспроизводят два синтетических файла-потребителя (`trail.rs`:
+/// `.map(..)` оставляет `Result`; `registry.rs`: `match`), `?`, `.expect`, `.ok()` в другом операторе и
+/// в замыкании, упоминания в комментарии, документации и строке, определение функции с `.ok()` в теле.
 fn handled() -> String {
     text(&[
         "pub fn b() -> std::io::Result<()> {",
         "    let p = load_guard_fail_closed()?;",
         "    let q = match crate::security::disk::load_guard_fail_closed() {",
-        "        Ok(profile) => profile.map(|p| *p.wal_dek()),",
+        "        Ok(profile) => profile.map(|p| *p.log_key()),",
         "        Err(e) => return Err(e),",
         "    };",
         "    let r = crate::security::disk::load_guard_fail_closed()",
-        "        .map(|opt| opt.map(|profile| *profile.audit_dek()));",
+        "        .map(|opt| opt.map(|profile| *profile.audit_key()));",
         "    let s = load_guard_fail_closed().expect(\"disk guard\");",
         "    let t = load_guard_fail_closed(); let u = other().ok();",
         "    let v = load_guard_fail_closed().map(|r| r.ok());",

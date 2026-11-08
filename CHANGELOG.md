@@ -775,12 +775,12 @@ around the block is yours.
   &[]) and run cargo dacc emit rules; keep r-no-part-files beside it, because
   NoPartFiles judges part_<letter>.rs only. To allow numbered parts in one
   family of directories add scope as the last field: scope: &["**",
-  "!**/*_mutation_hardening_tests/**"] (an include glob is required, hence **);
-  the exclusion stands in this rule only. The measure takes the reach keys
-  members and scope. known is 1 per file and never names a file under an
-  excluded directory. Adding an exclusion narrows the rule (scope narrowed) and
-  needs a Dacc-Loosen trailer; removing one is free. Rust API: see
-  u-1-1-0-rules-api; see adr-2026-068
+  "!**/*_hardening_tests/**"] (an include glob is required, hence **); the
+  exclusion stands in this rule only. The measure takes the reach keys members
+  and scope. known is 1 per file and never names a file under an excluded
+  directory. Adding an exclusion narrows the rule (scope narrowed) and needs a
+  Dacc-Loosen trailer; removing one is free. Rust API: see u-1-1-0-rules-api;
+  see adr-2026-068
 - `a pattern of ForbiddenPattern, MarkerNear and PatternInventory takes
   alternatives separated by |, and the code sign | is written \|`: to forbid
   several spellings with one rule write alternatives separated by | in the

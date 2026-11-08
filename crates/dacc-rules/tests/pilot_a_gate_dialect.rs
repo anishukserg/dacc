@@ -16,14 +16,15 @@ use gates::{expect, judge, places, text};
 // dialect_governance (строка 121): точный литерал везде, кроме одного файла
 // ---------------------------------------------------------------------------------------------
 
-/// Правило из строки отчёта: литерал, равный имени переменной, нигде, кроме `ast_parser.rs`; тестовый
+/// Правило из строки отчёта: литерал, равный имени переменной, нигде, кроме одного файла (в фикстуре
+/// это синтетический `src/sql/grammar.rs` — замена исключённого файла скрипта той же глубины); тестовый
 /// код скрипт тоже смотрит, поэтому `production_only` выключен, а область — все файлы обхода.
 fn dialect_rule() -> Rule {
     Rule::new(
         "r-dialect",
         MeasureBuf::ForbiddenPattern {
             pattern: r#""PILOT_A_RUN_PROFILE""#.to_owned(),
-            scope: vec!["**".to_owned(), "!src/sql/ast_parser.rs".to_owned()],
+            scope: vec!["**".to_owned(), "!src/sql/grammar.rs".to_owned()],
             production_only: false,
         },
     )
@@ -35,10 +36,10 @@ fn dialect_fixture() -> Fixture {
     f.file("src/lib.rs", "//! The engine.\n");
     // Исключённый файл: объявление имени и чтение через константу.
     f.file(
-        "src/sql/ast_parser.rs",
+        "src/sql/grammar.rs",
         &text(&[
-            "pub const ENV_DIALECT_PROFILE: &str = \"PILOT_A_RUN_PROFILE\";",
-            "pub fn profile() -> Option<String> { std::env::var(ENV_DIALECT_PROFILE).ok() }",
+            "pub const ENV_RUN_PROFILE: &str = \"PILOT_A_RUN_PROFILE\";",
+            "pub fn profile() -> Option<String> { std::env::var(ENV_RUN_PROFILE).ok() }",
         ]),
     );
     // Положительные контроли: чтение по имени, константа, сырая строка, литерал в тестовом модуле
@@ -113,7 +114,7 @@ fn dialect_governance_differs_from_the_script_on_prose_and_longer_values() {
         .iter()
         .map(|e| e.split(": ").next().unwrap())
         .collect();
-    assert!(!named.contains(&"src/sql/ast_parser.rs"), "{errors:#?}");
+    assert!(!named.contains(&"src/sql/grammar.rs"), "{errors:#?}");
     assert!(!named.contains(&"src/sql/prose.rs"), "{errors:#?}");
     let without_exclusion = Rule::new(
         "r-dialect",
@@ -125,7 +126,7 @@ fn dialect_governance_differs_from_the_script_on_prose_and_longer_values() {
     );
     let wide = places(&judge(&f, "engine-g", &[without_exclusion], &[]));
     assert!(
-        wide.contains(&("src/sql/ast_parser.rs".to_owned(), 1)),
+        wide.contains(&("src/sql/grammar.rs".to_owned(), 1)),
         "{wide:?}"
     );
     assert!(
@@ -143,7 +144,7 @@ fn an_inventory_on_the_excluded_file_plays_the_role_of_the_scripts_anti_vacuity_
         "r-dialect-floor",
         MeasureBuf::PatternInventory {
             pattern: r#""PILOT_A_RUN_PROFILE""#.to_owned(),
-            scope: vec!["src/sql/ast_parser.rs".to_owned()],
+            scope: vec!["src/sql/grammar.rs".to_owned()],
             production_only: false,
             mode: "exact".to_owned(),
         },
@@ -151,17 +152,17 @@ fn an_inventory_on_the_excluded_file_plays_the_role_of_the_scripts_anti_vacuity_
     .with_members(&["engine-g"]);
     let pin = [AllowEntry {
         rule: "r-dialect-floor".to_owned(),
-        path: "src/sql/ast_parser.rs".to_owned(),
+        path: "src/sql/grammar.rs".to_owned(),
         measure: 1,
         discharge: "w-floor".to_owned(),
     }];
     let f = dialect_fixture();
     assert!(judge(&f, "engine-g", std::slice::from_ref(&inventory), &pin).is_empty());
-    f.file("src/sql/ast_parser.rs", "pub fn profile() {}\n");
+    f.file("src/sql/grammar.rs", "pub fn profile() {}\n");
     let vanished = judge(&f, "engine-g", std::slice::from_ref(&inventory), &pin);
     assert_eq!(vanished.len(), 1, "{vanished:#?}");
     f.file(
-        "src/sql/ast_parser.rs",
+        "src/sql/grammar.rs",
         "pub const A: &str = \"PILOT_A_RUN_PROFILE\";\npub const B: &str = \"PILOT_A_RUN_PROFILE\";\n",
     );
     let doubled = judge(&f, "engine-g", std::slice::from_ref(&inventory), &pin);
