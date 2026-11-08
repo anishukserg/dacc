@@ -14,7 +14,6 @@ mod common;
 mod loosening;
 #[path = "support/merge.rs"]
 mod merge;
-use common::TempRepo;
 use loosening::{allow, base, ALLOW_PATH, HEADER};
 use merge::*;
 
@@ -351,22 +350,6 @@ fn a_clean_merge_made_by_git_merge_passes_the_hook() {
     assert_eq!(parents.split_whitespace().count(), 3, "{parents}");
 }
 
-/// Каталог с `git`, который не знает `merge-tree` (git до 2.38), впереди пути. Возвращает значение
-/// `PATH` для инструмента.
-fn path_without_merge_tree(repo: &TempRepo) -> String {
-    let path = std::env::var("PATH").expect("PATH");
-    let real = std::env::split_paths(&path)
-        .map(|dir| dir.join("git"))
-        .find(|candidate| candidate.is_file())
-        .expect("git в PATH");
-    let script = format!(
-        "#!/bin/sh\nfor arg in \"$@\"; do\n  if [ \"$arg\" = merge-tree ]; then\n    exit 129\n  fi\ndone\nexec '{}' \"$@\"\n",
-        real.display()
-    );
-    repo.executable(".git/shim/git", &script);
-    format!("{}:{path}", repo.path(".git/shim").display())
-}
-
 /// Без `git merge-tree` слияние судится против каждого родителя и не наследует значение одной
 /// стороны: правка при разрешении ослабляет, как с ним, и отказ говорит, что опорного дерева нет.
 /// Слияние без правок, принёсшее ослабление стороны, строже: оно шире родителя без неё.
@@ -383,7 +366,7 @@ fn without_merge_tree_a_merge_is_judged_against_every_parent() {
     commit(&repo, "[CHORE](cli): основная", "");
     repo.git(&["merge", "-q", "--no-ff", "--no-commit", "side"]);
     conclude(&repo, "");
-    let path = path_without_merge_tree(&repo);
+    let path = path_without(&repo, "merge-tree");
     let run = repo.tool_env(
         &["msg-check", "--range", &format!("{start}..HEAD")],
         &[("PATH", &path)],

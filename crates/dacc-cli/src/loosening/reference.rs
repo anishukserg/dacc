@@ -20,8 +20,10 @@
 //! `git commit-tree`, без подписи и с постоянными именем и датой). Конфликт на любом шаге
 //! откладывает его файлы в список слияния, как у двух родителей. Если `git merge-tree
 //! --write-tree` недоступен (git до 2.38) или не дал результата (родители без общей основы, сбой),
-//! всё слияние судится против каждого родителя: ручки — объединение по родителям, отказ говорит об
-//! этом ([`Reference::note`]), и «наследует одну сторону — ничего» не применяется нигде.
+//! всё слияние судится против каждого родителя: ручки — объединение по родителям, отказ называет
+//! причину ([`Reference::note`]), и «наследует одну сторону — ничего» не применяется нигде. Так же
+//! судится слияние, если не ответили `git check-attr` и `git config --get merge..driver` или если
+//! в настройке есть драйвер с пустым именем (см. ниже).
 //!
 //! Опорное дерево считается только для слияния, которое трогает путь ручки ([`Scope`]), и один
 //! раз за прогон: результат хранится по родителям слияния. Слияние, которое делается (индекс при
@@ -41,11 +43,18 @@
 //! закреплением ([`automatic::attributed`]) называет пути ручек, у которых атрибут задан (на любом
 //! git, а на git до 2.41 это видит и атрибуты выгрузки), и такой файл судится против каждого
 //! родителя, как файл в конфликте. Драйвер из настройки (`merge.<имя>.driver`), на который не
-//! указывает ни один атрибут, не вызывается. Вердикт о слиянии не зависит от выгрузки HEAD (на git
-//! до 2.41 — только в закрытую сторону: атрибут выгрузки переводит файл из опорного дерева в
-//! сравнение с родителями). Прочая настройка слияния, которая меняет результат (`merge.renames`,
-//! `merge.directoryRenames`, `merge.renormalize`), закреплена умолчаниями git
-//! ([`automatic::merge_tree`]).
+//! указывает ни один атрибут, не вызывается, кроме одного: пустое имя из `merge.default=` git
+//! ищет среди драйверов настройки, как любое другое, и `merge..driver` (подсекция `[merge ""]` в
+//! файле, ключ `GIT_CONFIG_KEY_<n>` в окружении) решил бы файл без атрибута, мимо `git check-attr`.
+//! Имя, которого настройка не перекроет, выбрать нельзя, и снять ключ флагом нельзя: перед опорным
+//! деревом `git config --get merge..driver` ([`automatic::empty_named_driver`]) ищет такой драйвер,
+//! и слияние судится против каждого родителя; прочие настроенные драйверы (`merge.text.driver`,
+//! драйвер журнала проекта) без атрибута не выбираются, и запасного пути не дают. Вердикт о слиянии
+//! не зависит от выгрузки HEAD на git с 2.41; на git до 2.41, который `GIT_ATTR_SOURCE` не знает,
+//! зависит, но только в закрытую сторону: `git check-attr` видит атрибут выгрузки и переводит файл
+//! из опорного дерева в сравнение с родителями, а обратного перехода нет. Прочая настройка
+//! слияния, которая меняет результат (`merge.renames`, `merge.directoryRenames`,
+//! `merge.renormalize`), закреплена умолчаниями git ([`automatic::merge_tree`]).
 
 use super::{members, ALLOW_FILE, RULES_FILE};
 use crate::changelog_emit;
@@ -57,7 +66,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 mod automatic;
-use automatic::{attributed, automatic_merge, is_oid, Merged};
+use automatic::{attributed, automatic_merge, empty_named_driver, is_oid, Merged};
 
 /// Какие пути части сравнения судятся.
 #[derive(Clone, Debug)]
@@ -91,9 +100,17 @@ struct Part {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Reference {
     parts: Vec<Part>,
-    /// Опорного дерева нет: слияние судится против каждого родителя.
-    per_parent: bool,
+    /// Опорного дерева нет, слияние судится против каждого родителя; текст — причина для приписки.
+    per_parent: Option<&'static str>,
 }
+
+/// Причины, по которым опорного дерева нет (приписка к ручке, [`Reference::note`]).
+const NO_MERGE: &str =
+    " (judged against every parent: `git merge-tree --write-tree` gave no automatic merge)";
+const NO_ATTRIBUTES: &str = " (judged against every parent: `git check-attr merge` gave no answer)";
+const EMPTY_DRIVER: &str = " (judged against every parent: the configuration holds a merge driver with an empty name, `merge..driver`, which the automatic merge would run)";
+const NO_CONFIG: &str =
+    " (judged against every parent: `git config --get merge..driver` gave no answer)";
 
 /// Одно сравнение: что было до и какие пути против этого изменены.
 pub(super) struct Compared {
@@ -144,12 +161,13 @@ impl Reference {
                 before,
                 paths: Paths::All,
             }],
-            per_parent: false,
+            per_parent: None,
         }
     }
 
-    /// Опорного дерева нет: слияние родителей `parents` судится против каждого из них.
-    fn per_parent(parents: &[String]) -> Reference {
+    /// Опорного дерева нет по причине `cause`: слияние родителей `parents` судится против каждого
+    /// из них.
+    fn per_parent(parents: &[String], cause: &'static str) -> Reference {
         Reference {
             parts: parents
                 .iter()
@@ -158,7 +176,7 @@ impl Reference {
                     paths: Paths::All,
                 })
                 .collect(),
-            per_parent: true,
+            per_parent: Some(cause),
         }
     }
 
@@ -182,7 +200,7 @@ impl Reference {
         }
         Reference {
             parts,
-            per_parent: false,
+            per_parent: None,
         }
     }
 
@@ -205,9 +223,7 @@ impl Reference {
 
     /// Приписка к ручке, которую называют человеку, если опорного дерева нет.
     pub(super) fn note(&self) -> Option<&'static str> {
-        self.per_parent.then_some(
-            " (judged against every parent: `git merge-tree --write-tree` gave no automatic merge)",
-        )
+        self.per_parent
     }
 }
 
@@ -277,13 +293,20 @@ fn merge(dir: &Path, now: &str, parents: Vec<String>, scope: &Scope) -> Result<R
 
 /// Опорное состояние слияния родителей `parents`, которое трогает пути ручек `knobs`: автоматическое
 /// слияние без атрибутов, а пути, у которых атрибут `merge` всё же задан, наравне с файлами в
-/// конфликте. Нет автоматического слияния или атрибуты не прочитаны — судится каждый родитель.
+/// конфликте. Драйвер с пустым именем в настройке (его выбирает закреплённое пустое `merge.default`,
+/// а атрибута нет), нет автоматического слияния или не прочитаны настройка и атрибуты — судится
+/// каждый родитель.
 fn reference_of(dir: &Path, parents: &[String], knobs: &BTreeSet<String>) -> Reference {
+    match empty_named_driver(dir) {
+        Some(false) => {}
+        Some(true) => return Reference::per_parent(parents, EMPTY_DRIVER),
+        None => return Reference::per_parent(parents, NO_CONFIG),
+    }
     let Some(mut merged) = automatic_merge(dir, parents) else {
-        return Reference::per_parent(parents);
+        return Reference::per_parent(parents, NO_MERGE);
     };
     let Some(attributed) = attributed(dir, knobs) else {
-        return Reference::per_parent(parents);
+        return Reference::per_parent(parents, NO_ATTRIBUTES);
     };
     merged.conflicts.extend(attributed);
     Reference::automatic(parents, merged)

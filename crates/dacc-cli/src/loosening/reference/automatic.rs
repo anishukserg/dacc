@@ -1,6 +1,7 @@
 //! Автоматическое слияние родителей без атрибутов и драйверов (работа w-merge-loosening): запуск
-//! `git merge-tree`, коммит опоры шага октопуса, закрепление атрибутов и поиск путей, у которых
-//! атрибут `merge` всё же задан. Что из этого значит для сравнения — в [`super`].
+//! `git merge-tree`, коммит опоры шага октопуса, закрепление атрибутов, поиск путей, у которых
+//! атрибут `merge` всё же задан, и драйвера с пустым именем, который выберет закреплённое пустое
+//! `merge.default`. Что из этого значит для сравнения — в [`super`].
 
 use crate::git;
 use crate::platform;
@@ -111,8 +112,9 @@ fn commit_of(dir: &Path, tree: &str, parents: &[String]) -> Option<String> {
 
 /// Команда git, которая не читает атрибуты слияния и драйвер по умолчанию: `GIT_ATTR_SOURCE` —
 /// пустое дерево, `core.attributesFile` — нулевое устройство, `merge.default` — пустое имя (встроенное
-/// трёхстороннее слияние; `text` перекрыл бы драйвер `merge.text.driver` настройки). `None` — пустое
-/// дерево репозитория не названо.
+/// трёхстороннее слияние, пока в настройке нет драйвера с пустым именем: [`empty_named_driver`];
+/// `text` перекрыл бы драйвер `merge.text.driver` настройки). `None` — пустое дерево репозитория не
+/// названо.
 fn attribute_free(dir: &Path) -> Option<Command> {
     let mut cmd = git::command(dir);
     cmd.args([
@@ -122,6 +124,26 @@ fn attribute_free(dir: &Path) -> Option<Command> {
     .args(["-c", "merge.default="])
     .env("GIT_ATTR_SOURCE", empty_tree(dir)?);
     Some(cmd)
+}
+
+/// Есть ли в настройке драйвер с пустым именем (`merge..driver`, подсекция `[merge ""]`, ключ из
+/// окружения `GIT_CONFIG_KEY_<n>`): закреплённое пустое `merge.default` выбирает именно его, и он,
+/// а не встроенное слияние, сливает файлы без атрибута, мимо `git check-attr`. Прочие настроенные
+/// драйверы без атрибута не выбираются, и опорное дерево их не читает. `git config --get` отвечает
+/// кодом 0 (ключ есть, любое значение), 1 (нет); иной код (негодная настройка) или отказ запуска —
+/// `None`: настройку не прочитали, и слияние судится против каждого родителя.
+pub(super) fn empty_named_driver(dir: &Path) -> Option<bool> {
+    let out = attribute_free(dir)?
+        .args(["config", "--get", "merge..driver"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .ok()?;
+    match out.code()? {
+        0 => Some(true),
+        1 => Some(false),
+        _ => None,
+    }
 }
 
 /// Хэш пустого дерева репозитория: у SHA-1 и SHA-256 он свой.

@@ -87,3 +87,20 @@ pub fn state_reason(repo: &TempRepo) {
         &format!("Dacc-Work: w-dec\n{REASON}"),
     ]);
 }
+
+/// Каталог с `git`, который не знает подкоманду `subcommand` (отказывает кодом 129, как git, у
+/// которого её нет: `merge-tree` — git до 2.38), впереди пути; прочие вызовы идут к настоящему git.
+/// Возвращает значение `PATH` для инструмента.
+pub fn path_without(repo: &TempRepo, subcommand: &str) -> String {
+    let path = std::env::var("PATH").expect("PATH");
+    let real = std::env::split_paths(&path)
+        .map(|dir| dir.join("git"))
+        .find(|candidate| candidate.is_file())
+        .expect("git в PATH");
+    let script = format!(
+        "#!/bin/sh\nfor arg in \"$@\"; do\n  if [ \"$arg\" = {subcommand} ]; then\n    exit 129\n  fi\ndone\nexec '{}' \"$@\"\n",
+        real.display()
+    );
+    repo.executable(".git/shim/git", &script);
+    format!("{}:{path}", repo.path(".git/shim").display())
+}

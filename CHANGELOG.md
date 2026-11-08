@@ -1533,15 +1533,25 @@ around the block is yours.
   read without them: `GIT_ATTR_SOURCE` is the empty tree (git 2.41 or later;
   older git ignores the variable and reads the checkout), `core.attributesFile`
   is the null device and `merge.default` is empty (`text` would let a
-  configured `merge.text.driver` take the place of the built-in merge; a driver
-  that no attribute names is not run). `.git/info/attributes` and the system
+  configured `merge.text.driver` take the place of the built-in merge). A
+  configured driver that no attribute names is not run, with one exception: the
+  empty `merge.default` names the driver with an empty name, and a `merge..driver`
+  key in the configuration (a `[merge ""]` section, or `GIT_CONFIG_KEY_<n>` in the
+  environment) would settle a file with no attribute at all. `git config --get
+  merge..driver` finds it, and the merge is then compared with each parent; the
+  other configured drivers, such as `merge.text.driver` or the journal driver of
+  the project, change nothing. `.git/info/attributes` and the system
   attributes file have no switch: before the reference is trusted for a path of
   a knob, `git check-attr merge` under the same pins names the paths with a
   `merge` attribute, and such a file is compared with each parent like a
-  conflicting file. This is closed on the safe side: a merge that united the
+  conflicting file; so is the whole merge when `git check-attr` gives no
+  answer. This is closed on the safe side: a merge that united the
   lines of both sides by `merge=union` needs a `Dacc-Loosen` reason and a landing
-  by a holder of `loosen`, and the verdict on a merge no longer depends on the
-  `.gitattributes` of `HEAD`.
+  by a holder of `loosen`. With git 2.41 or later the verdict on a merge does not
+  depend on the `.gitattributes` of `HEAD`; older git ignores `GIT_ATTR_SOURCE`,
+  and there the checkout can still change the verdict, but only toward the
+  stricter side (a path whose attribute lies in the checkout is compared with each
+  parent).
   The automatic merge is computed only for a merge that touches a path of a
   knob (the settings, the rules, a debt list, the records of admission,
   components, intakes and levels, the workspace snapshot, the changelog, a root

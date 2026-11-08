@@ -1,5 +1,5 @@
 use super::super::grants::introduced;
-use super::automatic::merge_tree;
+use super::automatic::{empty_named_driver, merge_tree};
 use super::*;
 use std::path::PathBuf;
 use std::process::Command;
@@ -101,7 +101,7 @@ fn a_clean_merge_has_no_difference_from_its_reference() {
     commit(&dir, &[("g", "y\n")], "основная");
     git(&dir, &["merge", "-q", "--no-ff", "-m", "слияние", "side"]);
     let reference = reference_at(&dir);
-    assert!(!reference.per_parent && reference.note().is_none());
+    assert!(reference.note().is_none());
     assert_eq!(reference.parts.len(), 1);
     assert!(reference
         .compared(&dir, "HEAD")
@@ -152,7 +152,7 @@ fn an_octopus_reference_folds_the_parents() {
     git(&dir, &["merge", "-q", "--no-edit", "side", "second"]);
     assert_eq!(parents(&dir).len(), 3);
     let reference = reference_at(&dir);
-    assert!(!reference.per_parent);
+    assert!(reference.note().is_none());
     assert!(reference
         .compared(&dir, "HEAD")
         .expect("разность")
@@ -181,7 +181,9 @@ fn parents_without_a_base_are_compared_one_by_one() {
         ],
     );
     let reference = reference_at(&dir);
-    assert!(reference.per_parent && reference.note().is_some());
+    assert!(reference
+        .note()
+        .is_some_and(|note| note.contains("merge-tree")));
     assert_eq!(reference.parts.len(), 2);
     assert!(merge_tree(&dir, "HEAD^", "nonexistent").is_none());
     let _ = std::fs::remove_dir_all(&dir);
@@ -333,12 +335,35 @@ fn attributes_leave_the_reference_alone() {
         git(&dir, &["rev-parse", "side"]),
     ];
     let reference = reference_of(&dir, &tips, &paths);
-    assert!(!reference.per_parent);
+    assert!(reference.note().is_none());
     let kinds: Vec<_> = reference.parts.iter().map(|part| &part.paths).collect();
     assert!(
         matches!(kinds[0], Paths::Except(set) if set.contains("f")),
         "{kinds:?}"
     );
     assert_eq!(kinds.len(), 3, "{kinds:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Драйвер с пустым именем находит `git config --get merge..driver`; другие драйверы настройки без
+/// атрибута не выбираются и запасного пути не дают. Негодная настройка — не ответ.
+#[test]
+fn only_a_driver_with_an_empty_name_is_found_in_the_configuration() {
+    let (dir, _) = forked("empty-driver");
+    assert_eq!(empty_named_driver(&dir), Some(false), "контроль");
+    for key in [
+        "merge.text.driver",
+        "merge.dacc-journal.driver",
+        "merge.default",
+    ] {
+        git(&dir, &["config", key, "true"]);
+    }
+    assert_eq!(empty_named_driver(&dir), Some(false), "прочие драйверы");
+    git(&dir, &["config", "merge..driver", "true"]);
+    assert_eq!(empty_named_driver(&dir), Some(true), "[merge \"\"]");
+    git(&dir, &["config", "--unset", "merge..driver"]);
+    assert_eq!(empty_named_driver(&dir), Some(false), "снят");
+    std::fs::write(dir.join(".git/config"), "[core\n").expect("настройка");
+    assert_eq!(empty_named_driver(&dir), None, "негодная настройка");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -6,7 +6,11 @@
 //! давало. Опорное дерево читается без атрибутов и драйверов настройки, а путь ручки, у которого
 //! атрибут `merge` всё же задан (`.git/info/attributes` флагом не отключить), судится против каждого
 //! родителя, как файл в конфликте. Вердикт не зависит от выгрузки: старое слияние судится одинаково
-//! при любом HEAD. Выдачи прав — `merge_attributes_grants`.
+//! при любом HEAD. Закреплённое пустое `merge.default` выбирает драйвер с пустым именем
+//! (`merge..driver`), если он есть в настройке: такая настройка отправляет слияние к сравнению с
+//! каждым родителем (находка 5 второго чтения), а прочие драйверы без атрибута слияние не меняют.
+//! Если `git check-attr` не ответил, слияние судится так же (находка 6). Выдачи прав —
+//! `merge_attributes_grants`.
 
 mod common;
 
@@ -241,13 +245,10 @@ fn the_verdict_on_an_old_merge_does_not_depend_on_the_checkout() {
     }
 }
 
-/// То же для слияния без правок: стороны добавили строки долга в разных местах одного файла, git
-/// слил его чисто, и слияние ручек не даёт. Атрибут `merge=union` в выгрузке HEAD, закоммиченный или
-/// нет, и `core.attributesFile` машины этого вердикта не меняют: опорное дерево не читает их, а путь с
-/// атрибутом судился бы против каждого родителя, и объединённые строки сторон стали бы ручкой слияния.
-#[test]
-fn the_verdict_on_a_clean_merge_does_not_depend_on_the_checkout() {
-    let repo = base("ma-head-clean", &rules());
+/// Слияние без правок: стороны добавили строки долга в разных местах одного файла, git слил его
+/// чисто, и слияние ручек не даёт. Возвращает репозиторий, основу диапазона и слияние.
+fn clean_debt_merge(name: &str) -> (TempRepo, String, String) {
+    let repo = base(name, &rules());
     // Девять строк долга; `top` стоит перед ними, `bottom` после.
     let lines = |top: Option<&str>, bottom: Option<&str>| {
         let body: String = (0..9)
@@ -280,16 +281,27 @@ fn the_verdict_on_a_clean_merge_does_not_depend_on_the_checkout() {
         "{text}"
     );
     let merge = head(&repo);
-    let judge = |repo: &TempRepo| -> Run {
-        repo.tool(&["msg-check", "--range", &format!("{start}..{merge}")])
-    };
-    let before = judge(&repo);
+    (repo, start, merge)
+}
+
+/// Диапазонная проверка слияния `merge`.
+fn judge(repo: &TempRepo, start: &str, merge: &str) -> Run {
+    repo.tool(&["msg-check", "--range", &format!("{start}..{merge}")])
+}
+
+/// То же для слияния без правок: атрибут `merge=union` в выгрузке HEAD, закоммиченный или нет, и
+/// `core.attributesFile` машины этого вердикта не меняют: опорное дерево не читает их, а путь с
+/// атрибутом судился бы против каждого родителя, и объединённые строки сторон стали бы ручкой слияния.
+#[test]
+fn the_verdict_on_a_clean_merge_does_not_depend_on_the_checkout() {
+    let (repo, start, merge) = clean_debt_merge("ma-head-clean");
+    let before = judge(&repo, &start, &merge);
     assert_eq!(before.code, 0, "{}", before.output());
 
     repo.write(".gitattributes", UNION);
-    let dirty = judge(&repo);
+    let dirty = judge(&repo, &start, &merge);
     commit(&repo, "[CHORE](cli): атрибут в выгрузке", "");
-    let committed = judge(&repo);
+    let committed = judge(&repo, &start, &merge);
     // `core.attributesFile` машины тоже вердикта не меняет.
     let file = repo.outside("global-attributes", UNION);
     repo.git(&[
@@ -297,7 +309,7 @@ fn the_verdict_on_a_clean_merge_does_not_depend_on_the_checkout() {
         "core.attributesFile",
         file.to_str().expect("UTF-8"),
     ]);
-    let global = judge(&repo);
+    let global = judge(&repo, &start, &merge);
     for (label, run) in [
         ("грязный", &dirty),
         ("в коммите", &committed),
@@ -310,4 +322,103 @@ fn the_verdict_on_a_clean_merge_does_not_depend_on_the_checkout() {
             run.output()
         );
     }
+}
+
+/// Драйвер настройки, на который не указывает ни один атрибут, слияние не меняет: чистое слияние
+/// остаётся чистым при `merge.text.driver` и драйвере журнала проекта (`merge.dacc-journal.driver`).
+/// Запасной путь у драйвера с пустым именем, а не у настроенных драйверов вообще.
+#[test]
+fn other_drivers_of_the_configuration_leave_a_clean_merge_alone() {
+    let (repo, start, merge) = clean_debt_merge("ma-other-drivers");
+    let before = judge(&repo, &start, &merge);
+    assert_eq!(before.code, 0, "{}", before.output());
+    for key in [
+        "merge.text.driver",
+        "merge.dacc-journal.driver",
+        "merge.ours.driver",
+    ] {
+        repo.git(&["config", key, "false"]);
+        let run = judge(&repo, &start, &merge);
+        assert_eq!(run.code, 0, "{key} изменил вердикт: {}", run.output());
+        assert_eq!(run.output(), before.output(), "{key}");
+    }
+}
+
+/// Отказ называет драйвер с пустым именем: слияние судится против каждого родителя.
+fn empty_named_driver_note(run: &Run) {
+    assert!(run.output().contains("merge..driver"), "{}", run.output());
+}
+
+/// Слияние `diverged`, разрешённое в сторону без атрибута (долг стороны, который основная убрала),
+/// закоммиченное без причины. Контроль: без настройки оно отказано.
+fn resolved_to_the_side(name: &str) -> (TempRepo, String) {
+    let (repo, start, main) = diverged(name, |_| {});
+    let code = repo.git_code(&["merge", "-q", "--no-ff", "--no-commit", &main]);
+    assert_eq!(code, 1, "контроль: без атрибута конфликт");
+    repo.write(ALLOW_PATH, &allow(2));
+    conclude(&repo, "");
+    assert_unstated(&range(&repo, &start), KNOB);
+    (repo, start)
+}
+
+/// Драйвер с пустым именем: закреплённое пустое `merge.default` выбирает именно его, и `true` оставил
+/// бы файл стороны. Атрибута нет, `git check-attr` ничего не называет, и опорное дерево совпало бы со
+/// слиянием, вернувшим долг стороны. Здесь он задан `merge..driver` в `.git/config` (подсекция
+/// `[merge ""]`, которую git принимает).
+#[test]
+fn an_empty_named_driver_in_the_config_does_not_hide_a_widening_merge() {
+    let (repo, start) = resolved_to_the_side("ma-empty-config");
+    repo.git(&["config", "merge..driver", "true"]);
+    let run = range(&repo, &start);
+    assert_unstated(&run, KNOB);
+    empty_named_driver_note(&run);
+    state_reason(&repo);
+    let run = range(&repo, &start);
+    assert_eq!(run.code, 0, "{}", run.output());
+}
+
+/// То же ключом из окружения: `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0`, `GIT_CONFIG_VALUE_0`.
+#[test]
+fn an_empty_named_driver_in_the_environment_does_not_hide_a_widening_merge() {
+    let (repo, start) = resolved_to_the_side("ma-empty-env");
+    let env = [
+        ("GIT_CONFIG_COUNT", "1"),
+        ("GIT_CONFIG_KEY_0", "merge..driver"),
+        ("GIT_CONFIG_VALUE_0", "true"),
+    ];
+    let args = ["msg-check", "--range", &format!("{start}..HEAD")];
+    let run = repo.tool_env(&args, &env);
+    assert_unstated(&run, KNOB);
+    empty_named_driver_note(&run);
+    state_reason(&repo);
+    let run = repo.tool_env(&args, &env);
+    assert_eq!(run.code, 0, "{}", run.output());
+}
+
+/// Без ответа `git check-attr` слияние судится против каждого родителя, а не как без атрибутов:
+/// чистое слияние, принёсшее долг стороны, шире родителя без него, и отказ называет `check-attr`.
+/// (Тот же сбой даёт git, у которого нет `check-attr`, и слишком длинный список путей.)
+#[test]
+fn without_check_attr_a_merge_is_judged_against_every_parent() {
+    let repo = base("ma-no-check-attr", &rules());
+    let start = head(&repo);
+    let main = branch(&repo);
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    repo.write("crates/b/dacc.allow", &allow(1));
+    commit(&repo, "[CHORE](cli): долг стороны", REASON);
+    repo.git(&["checkout", "-q", &main]);
+    repo.write("main.txt", "основная\n");
+    commit(&repo, "[CHORE](cli): основная", "");
+    repo.git(&["merge", "-q", "--no-ff", "--no-commit", "side"]);
+    conclude(&repo, "");
+    let path = path_without(&repo, "check-attr");
+    let run = repo.tool_env(
+        &["msg-check", "--range", &format!("{start}..HEAD")],
+        &[("PATH", &path)],
+    );
+    assert_unstated(&run, "dacc.allow entry added: crates/b/dacc.allow");
+    assert!(run.output().contains("check-attr"), "{}", run.output());
+    // С git, который отвечает, то же слияние чисто.
+    let run = range(&repo, &start);
+    assert_eq!(run.code, 0, "{}", run.output());
 }
