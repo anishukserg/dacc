@@ -304,6 +304,17 @@ fn unlanded_grant(reason: &str) -> Option<String> {
         return Some(initial_landing("one work"));
     }
     let work = word_after(reason, " of work ").unwrap_or("<w-slug>");
+    if let Some(merge) = word_after(reason, "unlanded grant: merge commit ") {
+        // Коммиты работы слияний не содержат: приземление работы слияние не покрывает.
+        if work == "<w-slug>" {
+            return Some(format!(
+                "merge commit {merge} has no Dacc-Work trailer and the landing of a work does not reach a merge: redo the merge with a trailer, then land it with work land <w-slug> --commit <merge> under a profile holding loosen, or revert the grant"
+            ));
+        }
+        return Some(format!(
+            "land the merge itself: cargo dacc work land {work} --commit {merge} under a profile holding loosen (the landing of {work} does not reach a merge), or revert the grant"
+        ));
+    }
     Some(format!(
         "land {work} with a profile holding loosen, or revert the grant"
     ))
@@ -556,6 +567,20 @@ mod tests {
             .as_deref(),
             Some("land w-grant with a profile holding loosen, or revert the grant")
         );
+        // Слияние приземляется само: коммиты работы слияний не содержат.
+        assert_eq!(
+            fix(
+                code::UNLANDED_GRANT,
+                "unlanded grant: merge commit abc123 of work w-grant widens admission a-x: loosen granted (doc/admission/a-x.rs)"
+            )
+            .as_deref(),
+            Some("land the merge itself: cargo dacc work land w-grant --commit abc123 under a profile holding loosen (the landing of w-grant does not reach a merge), or revert the grant")
+        );
+        assert!(fix(
+            code::UNLANDED_GRANT,
+            "unlanded grant: merge commit abc123 of work <w-slug> widens admission a-x: loosen granted (doc/admission/a-x.rs)"
+        )
+        .is_some_and(|text| text.starts_with("merge commit abc123 has no Dacc-Work trailer")));
         // Дерево без границы: совет — начальное приземление, а не профиль с loosen.
         assert_eq!(
             fix(

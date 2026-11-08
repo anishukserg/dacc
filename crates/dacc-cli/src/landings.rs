@@ -2,16 +2,19 @@
 //! w-grant-landed-by-work). Событие landed называет приземлённый коммит хэшем, а
 //! приземление `work done` без путей — словом `self`: коммит, внёсший само событие,
 //! находится по истории журнала ([`introduced_self_landings`]). Такой коммит несёт один
-//! журнал, а содержимое работы лежит в её более ранних коммитах ([`crate::work_range`]).
+//! журнал, а содержимое работы лежит в её более ранних коммитах ([`crate::work_range`]);
+//! приземление `work land` называет хэшем коммит, а ранние коммиты работы лежат до него так же.
 //!
 //! Проверка, которая спрашивает «приземлён ли коммит», читает журнал этим модулем и
 //! знает обе формы события: калитка границы привязки ревью (`gate::journal_through`) и
 //! одобрение выдач прав (`loosening::unlanded_grant`). Сверка поля `commit` события с
-//! хэшем видела бы только приземление с путями.
+//! хэшем видела бы только приземлённый коммит, а не работу.
 
+use crate::access::admission;
 use crate::config::Config;
 use crate::gate::journal_self::{introduced_self_landings, Key};
-use crate::{git, loosening};
+use crate::git::{self, Repo};
+use crate::loosening;
 use dacc_journal::{Event, Kind, SELF_COMMIT};
 use std::collections::HashMap;
 use std::path::Path;
@@ -58,4 +61,15 @@ impl Landings {
             ],
         )
     }
+}
+
+/// Исполнитель приземления `landing` держал loosen в правах, действующих в его родителе. Так
+/// узнают, что приземление судило коммиты работы с выдачами прав: приземление 1.1 требует
+/// loosen для ослабления в любом коммите работы (`land_rights`), а по форме события
+/// приземление 1.0 неотличимо от него. Нет прав родителя — не держал.
+pub(crate) fn holds_loosen(repo: &Repo, landing: &str, executor: &str) -> bool {
+    let parent = format!("{landing}^");
+    admission::rights_in_force_for(repo, &parent, Some(executor)).is_ok_and(|records| {
+        admission::right_for(Some(executor.to_owned()), records, "loosen").allowed
+    })
 }

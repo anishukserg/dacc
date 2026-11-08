@@ -39,8 +39,10 @@
 //!
 //! Правило одно на оба пути: хук commit-msg сравнивает индекс с HEAD, а
 //! `msg-check --range` — каждый коммит диапазона с его родителем. Корневой
-//! коммит и слияние не ослабляют ничего: сравнивать не с чем (слияние
-//! сравнилось бы с одним из родителей и назвало бы чужие правки).
+//! коммит не ослабляет ничего: сравнивать не с чем. Слияние сравнилось бы с одним из
+//! родителей и назвало бы чужие правки, поэтому оно сравнивается с каждым родителем, и
+//! судятся только выдачи прав и перенос границы одобренных выдач, расширенные против
+//! всех (`grants::introduced`): правка при разрешении слияния. Прочие ручки слияния не судятся.
 //!
 //! Правило не судит историю задним числом: в диапазоне оно применяется к
 //! коммиту, чей Cargo.lock закрепляет dacc-work версии не ниже версии ввода
@@ -109,10 +111,12 @@ pub fn problem(
     if reasons.iter().any(|reason| !reason.is_empty()) {
         return Ok(None);
     }
-    let Some(parent) = parent_of(dir, tree) else {
-        return Ok(None);
+    let knobs = match parent_of(dir, tree) {
+        Some(parent) => knobs(dir, tree, &parent, config)?,
+        // Индекс без HEAD: сравнивать не с чем. Ревизия — корень или слияние: выдачи слияния.
+        None if tree.is_empty() => return Ok(None),
+        None => grants::introduced(dir, tree, config)?,
     };
-    let knobs = knobs(dir, tree, &parent, config)?;
     if knobs.is_empty() {
         return Ok(None);
     }
@@ -141,11 +145,17 @@ pub fn problem(
 
 /// Ручки, которые коммит ослабляет относительно первого родителя; приземление
 /// работы (`work land`) сверяет их с правом loosen профиля. Пусто — коммит
-/// ничего не ослабляет или сравнивать не с чем (корневой коммит, слияние).
-/// Дерево коммита читается вместе с его настройкой.
+/// ничего не ослабляет или сравнивать не с чем (корневой коммит). Слияние сравнивается с
+/// каждым родителем, и его ручки — выдачи прав и перенос границы одобренных выдач,
+/// расширенные против всех ([`grants::introduced`], те же, по которым `unlanded_grant` требует
+/// приземления слияния); прочие ручки слияния не судятся. Дерево коммита читается вместе с
+/// его настройкой.
 pub fn commit_knobs(dir: &Path, commit: &str) -> Result<Vec<String>, String> {
     let Some(parent) = parent_of(dir, commit) else {
-        return Ok(Vec::new());
+        if git::parents(dir, commit).len() < 2 {
+            return Ok(Vec::new());
+        }
+        return grants::introduced(dir, commit, &Config::read_tree(dir, commit)?);
     };
     let config = Config::read_tree(dir, commit)?;
     knobs(dir, commit, &parent, &config)
@@ -406,23 +416,6 @@ fn changed_paths(dir: &Path, tree: &str) -> Result<Vec<String>, String> {
         ]);
     }
     names(cmd, if tree.is_empty() { "the index" } else { tree })
-}
-
-/// Пути, которые коммит меняет против родителя `parent`: так сравнивается и слияние, у
-/// которого `diff-tree` одного коммита не печатает ничего (выдачи прав, `grants`).
-fn changed_between(dir: &Path, parent: &str, commit: &str) -> Result<Vec<String>, String> {
-    let mut cmd = git::command(dir);
-    cmd.args([
-        "diff-tree",
-        "--no-commit-id",
-        "--name-only",
-        "--no-renames",
-        "-r",
-        "-z",
-        parent,
-        commit,
-    ]);
-    names(cmd, commit)
 }
 
 /// Имена путей из вывода `git … -z`; `what` называет сравнение в тексте отказа.

@@ -1,0 +1,219 @@
+//! Общие помощники сценариев выдачи прав и её приземления (работа
+//! w-grant-landed-by-work): репозиторий с начатым журналом, выдача права профилю,
+//! приземление работы ритуалом решения 79 и приземление следующей работы профилем,
+//! получившим право, расхождение веток, дописанные руками события `self`.
+
+#![allow(dead_code)]
+
+use crate::common::{Run, TempRepo};
+use crate::done_support::*;
+use crate::independence_support::*;
+use crate::recheck_support::*;
+
+pub const ADMISSION: &str = "doc/admission/a-boris.rs";
+pub const LOOSEN: &str = "Dacc-Loosen: осознанное решение";
+
+/// Работы: w-010 радиуса Crate приземляется ритуалом решения 79, w-011 — следующая
+/// работа, которую приземляет профиль a-boris, получивший право, w-012 и w-013 —
+/// чужие работы и работы, приземляемые с путями или от других профилей, w-014
+/// начинает журнал. Выдача до первого события журнала — начало истории и одобрена
+/// без приземления, поэтому журнал начат захватом w-014 раньше всех выдач.
+pub fn repo(name: &str) -> TempRepo {
+    let works = [
+        ("w-010", Some("Crate")),
+        ("w-011", None),
+        ("w-012", None),
+        ("w-013", None),
+        ("w-014", None),
+    ];
+    let repo = recheck_repo(name, &works);
+    start(&repo, "w-014", "a-anna");
+    repo
+}
+
+/// Право `right` профиля `profile` в записи допуска, записано в рабочее дерево.
+pub fn set_right(repo: &TempRepo, profile: &str, right: &str) {
+    let path = format!("doc/admission/{profile}.rs");
+    let record = std::fs::read_to_string(repo.path(&path)).expect("запись профиля");
+    let off = format!("{right}: false");
+    assert!(record.contains(&off), "{record}");
+    repo.write(&path, &record.replace(&off, &format!("{right}: true")));
+}
+
+/// Профиль a-boris с правом loosen, записан в рабочее дерево.
+pub fn widen(repo: &TempRepo) {
+    set_right(repo, "a-boris", "loosen");
+}
+
+/// Коммит работы `work`: профиль `profile` получает право `right`.
+pub fn grant_right(repo: &TempRepo, work: &str, profile: &str, right: &str) -> String {
+    set_right(repo, profile, right);
+    let path = format!("doc/admission/{profile}.rs");
+    repo.git(&["add", "--", &path]);
+    let trailers = format!("Dacc-Work: {work}\n{LOOSEN}");
+    repo.git(&[
+        "commit",
+        "-q",
+        "-m",
+        "[CHORE](cli): право профилю",
+        "-m",
+        &trailers,
+    ]);
+    head(repo)
+}
+
+/// Коммит работы `work`: профиль a-boris получает право loosen.
+pub fn grant(repo: &TempRepo, work: &str) -> String {
+    grant_right(repo, work, "a-boris", "loosen")
+}
+
+/// Коммит содержимого работы `work`: функция и тест на неё.
+pub fn content(repo: &TempRepo, work: &str) -> String {
+    feature(repo);
+    repo.commit_work("[FEAT](cli): значение", work);
+    head(repo)
+}
+
+/// Приземление работы `work` ритуалом решения 79: ревью называет коммит содержимого
+/// `content`, `work done` без путей приземляет коммит одного журнала. Выдачу
+/// приземляет a-loosener: у него есть право loosen.
+pub fn land(repo: &TempRepo, work: &str, content: &str) -> Run {
+    let slug = format!("v-{}", &work[2..]);
+    add_review_naming(repo, &slug, work, "a-sonnet", &[RESOLVED], content);
+    repo.tool_env(
+        &["work", "done", work, "-m", "[FEAT](cli): приземление"],
+        &[("DACC_EXECUTOR", "a-loosener")],
+    )
+}
+
+/// Приземление работы `work`, выдающей право `right` профилю `profile`, вместе с
+/// содержанием: `work done` с путём записи профиля, коммит приземления несёт и
+/// выдачу, и `commit = "self"`.
+pub fn land_grant_with_paths(repo: &TempRepo, work: &str, profile: &str, right: &str) -> Run {
+    set_right(repo, profile, right);
+    repo.tool_env(
+        &[
+            "work",
+            "done",
+            work,
+            "-m",
+            "[CHORE](cli): право профилю",
+            "--trailer",
+            LOOSEN,
+            "--",
+            &format!("doc/admission/{profile}.rs"),
+        ],
+        &[("DACC_EXECUTOR", "a-loosener")],
+    )
+}
+
+/// Следующая работа `work`: ослабление, которое приземляет `executor`.
+pub fn loosen_done(repo: &TempRepo, work: &str, executor: &str) -> Run {
+    repo.write("dacc.allow", "r-file-size\tsrc/big.rs\t600\tw-001\n");
+    repo.tool_env(
+        &[
+            "work",
+            "done",
+            work,
+            "-m",
+            "[CHORE](cli): долг",
+            "--trailer",
+            LOOSEN,
+            "--",
+            "dacc.allow",
+        ],
+        &[("DACC_EXECUTOR", executor)],
+    )
+}
+
+/// Отказ `unlanded-grant`, который называет коммит выдачи и его работу; коммита
+/// нет, журнал нетронут.
+pub fn assert_unlanded(
+    repo: &TempRepo,
+    run: &Run,
+    grant: &str,
+    work: &str,
+    before: &str,
+    journal: &str,
+) {
+    assert_refused_untouched(repo, run, before, journal);
+    assert!(run.stdout.contains("unlanded-grant"), "{}", run.output());
+    assert!(run.stdout.contains(&grant[..12]), "{}", run.output());
+    assert!(run.stdout.contains(work), "{}", run.output());
+}
+
+/// Приземление следующей работы принято: нет `unlanded-grant`, коммит создан.
+pub fn assert_lands(run: &Run) {
+    assert!(!run.stdout.contains("unlanded-grant"), "{}", run.output());
+    crate::work_support::assert_ok(run);
+}
+
+pub fn branch(repo: &TempRepo) -> String {
+    repo.git(&["rev-parse", "--abbrev-ref", "HEAD"])
+        .trim()
+        .to_owned()
+}
+
+/// Ветка `side` и основная ветка расходятся: сторона получает коммиты `on_side`,
+/// основная — коммит `main.txt`. Возвращает имя основной ветки, репозиторий стоит
+/// на ней.
+pub fn diverge(repo: &TempRepo, on_side: impl FnOnce(&TempRepo)) -> String {
+    let main = branch(repo);
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    on_side(repo);
+    repo.git(&["checkout", "-q", &main]);
+    repo.write("main.txt", "основная\n");
+    repo.commit_work("[CHORE](cli): основная ветка", "w-001");
+    main
+}
+
+/// Слияние стороны без коммита: правки разрешения слияния пишутся поверх.
+pub fn merge_unfinished(repo: &TempRepo) {
+    repo.git(&["merge", "-q", "--no-ff", "--no-commit", "side"]);
+}
+
+/// Коммит слияния с трейлером работы `work`, мимо хука.
+pub fn conclude_merge(repo: &TempRepo, work: &str) -> String {
+    repo.git(&["add", "-A"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        "[CHORE](cli): слияние стороны",
+        "-m",
+        &format!("Dacc-Work: {work}"),
+    ]);
+    head(repo)
+}
+
+/// Журнал-только коммит с приземлением `self` работы `work` на дерево HEAD,
+/// написанным руками: `executor` — исполнитель событий (`None` — события прежней
+/// формы без исполнителя), `bootstrap` — пометка начального приземления.
+pub fn forge_self_landing(repo: &TempRepo, work: &str, executor: Option<&str>, bootstrap: bool) {
+    let tree = tree_of(repo, "HEAD");
+    let by = executor.map_or(String::new(), |profile| {
+        format!("executor = \"{profile}\"\n")
+    });
+    let mark = if bootstrap {
+        "bootstrap = \"true\"\n"
+    } else {
+        ""
+    };
+    forge(
+        repo,
+        &format!(
+            "[[events]]\nevent = \"started\"\nwork = \"{work}\"\n{AT}\n{by}[[events]]\nevent = \"gate\"\nwork = \"{work}\"\n{AT}\ngate = \"commit\"\ntree = \"{tree}\"\npassed = \"1\"\ntotal = \"1\"\nattacks = \"0\"\n{by}{mark}[[events]]\nevent = \"landed\"\nwork = \"{work}\"\n{AT}\ncommit = \"self\"\ntree = \"{tree}\"\n{by}{mark}"
+        ),
+    );
+    repo.git(&["add", "-A"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        "[PLAN](cli): журнал",
+        "-m",
+        "Dacc-Work: w-001",
+    ]);
+}

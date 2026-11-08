@@ -28,9 +28,12 @@ pub(crate) type Records = Vec<(String, String)>;
 /// приземлять было нечем: это начало истории), либо журнал в `at` содержит
 /// приземление, покрывающее X (`loosening::unlanded_grant`): событие называет X
 /// (`commit = <хэш>`), это приземление `commit = "self"`, внесённое самим X, либо X —
-/// коммит работы, приземлённой без путей (трейлер `Dacc-Work`, достижим из родителя
-/// приземления; ритуал решения 79 кладёт выдачу в более ранний коммит работы).
-/// Слияние судится, если расширяет права против каждого родителя. Иначе отказ
+/// коммит работы, приземлённой держателем loosen, с путями или без (трейлер `Dacc-Work`,
+/// достижим из родителя приземления; ритуал решения 79 кладёт выдачу в более ранний
+/// коммит работы, а `work land` называет хэшем один коммит). Приземление, которое права не
+/// судило (начальное, из истории, без исполнителя, от профиля без loosen), покрывает только
+/// названный коммит. Слияние вносит выдачу, лишь если расширяет права против каждого
+/// родителя, и приземляется `work land --commit <слияние>` держателем loosen. Иначе отказ
 /// `unlanded-grant` называет коммит, его работу и ручку: профиль не пользуется
 /// правом, которое не одобрил никто с правом, хотя бы коммит с ним уже в истории.
 ///
@@ -86,7 +89,8 @@ pub(crate) fn rights_in_force_for(
             return Err(refused(
                 code::UNLANDED_GRANT,
                 format!(
-                    "unlanded grant: commit {} of work {} widens {}: the rights it grants are not in force until a profile holding the right lands it{unset}",
+                    "unlanded grant: {} {} of work {} widens {}: the rights it grants are not in force until a profile holding the right lands it{unset}",
+                    if grant.merge { "merge commit" } else { "commit" },
                     short(&grant.commit),
                     grant.work,
                     grant.knob

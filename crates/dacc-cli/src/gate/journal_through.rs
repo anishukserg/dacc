@@ -27,10 +27,9 @@
 //! вперёд, которого никто с правом не приземлил, ничего не одобряет.
 
 use super::Gate;
-use crate::access::admission;
 use crate::config::Config;
 use crate::git::{self, Repo};
-use crate::landings::Landings;
+use crate::landings::{holds_loosen, Landings};
 use crate::work::short;
 use crate::{layout, loosening, work_range};
 use dacc_journal::{Evidence, Kind};
@@ -212,13 +211,5 @@ fn landed_by_holder(repo: &Repo, landings: &Landings, commit: &str) -> bool {
         };
         let covers = work_range::covers(repo, &landing, event.subject.id(), commit, own.as_deref());
         covers && holds_loosen(repo, &landing, executor)
-    })
-}
-
-/// Исполнитель держит loosen в правах, действующих в родителе приземляемого коммита.
-fn holds_loosen(repo: &Repo, landing: &str, executor: &str) -> bool {
-    let parent = format!("{landing}^");
-    admission::rights_in_force_for(repo, &parent, Some(executor)).is_ok_and(|records| {
-        admission::right_for(Some(executor.to_owned()), records, "loosen").allowed
     })
 }

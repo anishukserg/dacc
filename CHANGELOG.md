@@ -1396,15 +1396,28 @@ around the block is yours.
   with `unlanded-grant` for good. A grant, and a move of
   `admission_approved_through`, is now in force when a landing of the journal
   covers its commit: the event names the commit, the landing `self` was made by
-  the commit itself, or the commit has the `Dacc-Work` trailer of the landed
-  work and is reachable from the parent of the landing. A landing restored from
-  history, a landing with no executor and the initial landing cover only the
-  commit they name. A merge commit is judged too (before, `git log --no-merges`
-  skipped it): it widens the rights only if it widens them against every parent,
-  so a merge that inherits a landed grant from one side is not refused, and a
-  grant written by hand while resolving a merge is a grant like any other. No
-  action is needed; a history with a merge that widened rights against both
-  parents now meets `unlanded-grant` at that merge, and the refusal names it.
+  the commit itself, or the commit has the `Dacc-Work` trailer of the landed work
+  and is reachable from the parent of the landing, whether the work was landed
+  with or without paths (`work land` names one commit and covers the earlier
+  commits of its work the same way). A landing covers the earlier commits of its
+  work only if it can have judged them: it has the gate evidence, it is not the
+  initial landing, and its executor held `loosen` in the rights in force at the
+  parent of the landing (a landing of 1.0 did not judge those commits). Any other
+  landing, a landing restored from history and one with no executor cover only
+  the commit they name.
+- A merge commit is judged for grants (before, `git log --no-merges` skipped it,
+  and a landing of a merge never asked for `loosen`). A merge compares with each
+  parent and brings a grant, or a move of the boundary, only if it widens the
+  same right (or sets the same boundary) against every parent: a merge that
+  inherits a landed grant from one side, or only unites the grants of both sides,
+  brings nothing, because the commit of each side is judged itself; a right
+  written by hand while resolving a merge is a grant like any other. A merge that
+  brings a grant is landed by `work land <w-slug> --commit <merge>` under a
+  profile that holds `loosen` (the commits of a work exclude merges, so landing
+  the work does not reach it), and `msg-check --range` asks it for a
+  `Dacc-Loosen` trailer. No action is needed; a history with a merge that
+  widened rights against every parent now meets `unlanded-grant` at that merge,
+  and the refusal names the command that lands it.
 
 ## 1.0.0 — 2026-10-18
 
