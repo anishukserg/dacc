@@ -1387,6 +1387,25 @@ around the block is yours.
   tests: &["benches/**"] (Dacc-Loosen trailer)
 <!-- /dacc:upgrade-notes -->
 
+### Fixed
+
+- A grant of rights landed by the ritual of decision 79 is in force
+  (`unlanded-grant`). The ritual puts the grant into an earlier commit of the
+  work and lands the work with `work done` without paths, in a commit that
+  carries only the journal (`commit = "self"`); the next work then was refused
+  with `unlanded-grant` for good. A grant, and a move of
+  `admission_approved_through`, is now in force when a landing of the journal
+  covers its commit: the event names the commit, the landing `self` was made by
+  the commit itself, or the commit has the `Dacc-Work` trailer of the landed
+  work and is reachable from the parent of the landing. A landing restored from
+  history, a landing with no executor and the initial landing cover only the
+  commit they name. A merge commit is judged too (before, `git log --no-merges`
+  skipped it): it widens the rights only if it widens them against every parent,
+  so a merge that inherits a landed grant from one side is not refused, and a
+  grant written by hand while resolving a merge is a grant like any other. No
+  action is needed; a history with a merge that widened rights against both
+  parents now meets `unlanded-grant` at that merge, and the refusal names it.
+
 ## 1.0.0 — 2026-10-18
 
 There is no 0.7.0 release: everything prepared for it ships in 1.0.0, so the

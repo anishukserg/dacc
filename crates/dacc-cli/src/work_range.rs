@@ -14,6 +14,7 @@
 
 use crate::config::Config;
 use crate::git::{self, Repo};
+use std::path::Path;
 
 /// Коммиты работы `id` до приземляемого `landing` (его самого в списке нет), от
 /// новых к старым. Нет родителя — пусто.
@@ -31,6 +32,35 @@ pub(crate) fn commits(repo: &Repo, landing: &str, id: &str) -> Vec<String> {
     git::read(&repo.root, &args)
         .map(|list| list.lines().map(str::to_owned).collect())
         .unwrap_or_default()
+}
+
+/// Работа коммита по его трейлеру `Dacc-Work`; `None` — трейлера нет или он пуст.
+pub(crate) fn trailer_work(root: &Path, commit: &str) -> Option<String> {
+    let body = git::read(root, &["log", "-1", "--format=%B", commit])?;
+    body.lines().find_map(|line| {
+        line.strip_prefix("Dacc-Work:")
+            .map(|work| work.trim().to_owned())
+            .filter(|work| !work.is_empty())
+    })
+}
+
+/// Приземление `landing` работы `work` покрывает коммит `commit`: это сам приземляемый
+/// коммит либо коммит работы среди [`commits`] до него. `own` — работа трейлера `commit`;
+/// `None` отключает покрытие коммитами работы, и остаётся один приземляемый. Приземление
+/// без путей несёт один журнал, и покрытие коммитами работы делает его равноправным
+/// приземлению с путями (ADR-2026-079).
+pub(crate) fn covers(
+    repo: &Repo,
+    landing: &str,
+    work: &str,
+    commit: &str,
+    own: Option<&str>,
+) -> bool {
+    landing == commit
+        || (own == Some(work)
+            && commits(repo, landing, work)
+                .iter()
+                .any(|earlier| earlier == commit))
 }
 
 /// Пути коммита против его первого родителя: статус git (`A`, `M`, `D`) и путь.

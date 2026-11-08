@@ -72,6 +72,7 @@ use crate::record::{field_value, flat, record_fields};
 use crate::workspace;
 use dacc_rules::{AllowEntry, Rule};
 use std::path::Path;
+use std::process::Command;
 
 /// Сколько ручек называть в тексте отказа.
 const NAMED_KNOBS: usize = 5;
@@ -148,33 +149,6 @@ pub fn commit_knobs(dir: &Path, commit: &str) -> Result<Vec<String>, String> {
     };
     let config = Config::read_tree(dir, commit)?;
     knobs(dir, commit, &parent, &config)
-}
-
-/// Расширения прав профилей и переносы границы одобренных выдач в одном
-/// коммите относительно первого родителя; пусто — коммит права не расширяет или
-/// сравнивать не с чем (корень, слияние).
-fn grant_knobs(dir: &Path, commit: &str, config: &Config) -> Result<Vec<String>, String> {
-    let Some(parent) = parent_of(dir, commit) else {
-        return Ok(Vec::new());
-    };
-    let sides = Sides {
-        dir,
-        now: commit,
-        parent: &parent,
-    };
-    let changed = changed_paths(dir, commit)?;
-    let mut out = admission::knobs(&sides, config, &changed);
-    if changed.iter().any(|path| path == crate::layout::CONFIG) {
-        // Настройка давней ревизии могла не разбираться (ключ, переименованный
-        // позже): такая ревизия границы не задаёт.
-        if let (Ok(old), Ok(new)) = (
-            Config::read_tree(dir, &parent),
-            Config::read_tree(dir, commit),
-        ) {
-            out.extend(cutoff::knobs(dir, &old, &new));
-        }
-    }
-    Ok(out)
 }
 
 /// Ревизия родителя; `None` — сравнивать не с чем: нет родителя или коммит —
@@ -431,14 +405,33 @@ fn changed_paths(dir: &Path, tree: &str) -> Result<Vec<String>, String> {
             tree,
         ]);
     }
+    names(cmd, if tree.is_empty() { "the index" } else { tree })
+}
+
+/// Пути, которые коммит меняет против родителя `parent`: так сравнивается и слияние, у
+/// которого `diff-tree` одного коммита не печатает ничего (выдачи прав, `grants`).
+fn changed_between(dir: &Path, parent: &str, commit: &str) -> Result<Vec<String>, String> {
+    let mut cmd = git::command(dir);
+    cmd.args([
+        "diff-tree",
+        "--no-commit-id",
+        "--name-only",
+        "--no-renames",
+        "-r",
+        "-z",
+        parent,
+        commit,
+    ]);
+    names(cmd, commit)
+}
+
+/// Имена путей из вывода `git … -z`; `what` называет сравнение в тексте отказа.
+fn names(mut cmd: Command, what: &str) -> Result<Vec<String>, String> {
     let out = cmd
         .output()
         .map_err(|error| format!("git did not start: {error}"))?;
     if !out.status.success() {
-        return Err(format!(
-            "changed paths of {} cannot be read",
-            if tree.is_empty() { "the index" } else { tree }
-        ));
+        return Err(format!("changed paths of {what} cannot be read"));
     }
     Ok(out
         .stdout

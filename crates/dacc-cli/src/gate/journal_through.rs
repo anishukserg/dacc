@@ -26,16 +26,15 @@
 //! называет причину. Так же, как у границы одобренных выдач, перенос границы
 //! вперёд, которого никто с правом не приземлил, ничего не одобряет.
 
-use super::journal_self::{introduced_self_landings, Key};
 use super::Gate;
 use crate::access::admission;
 use crate::config::Config;
 use crate::git::{self, Repo};
+use crate::landings::Landings;
 use crate::work::short;
 use crate::{layout, loosening, work_range};
-use dacc_journal::{Event, Evidence, Kind, SELF_COMMIT};
+use dacc_journal::{Evidence, Kind};
 use std::cell::OnceCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 /// Граница, объявленная настройкой вершины пересмотра.
@@ -193,31 +192,14 @@ fn before_declaration(root: &std::path::Path, commit: &str, boundary: &str) -> b
     git::succeeds(root, &["merge-base", "--is-ancestor", boundary, &parent])
 }
 
-/// События журнала вершины и приземления `self`, найденные один раз за прогон.
-struct Landings {
-    events: Vec<Event>,
-    introduced: HashMap<Key, String>,
-}
-
-impl Landings {
-    fn read(root: &std::path::Path, tip: &str, config: &Config) -> Landings {
-        Landings {
-            events: loosening::journal_events(root, tip, config),
-            introduced: introduced_self_landings(root, tip, config),
-        }
-    }
-}
-
 /// Коммит приземлён держателем loosen: событие landed (с доказательством калитки)
 /// называет его либо работу с его трейлером, чьи коммиты его содержат, а исполнитель
 /// события держит loosen в правах родителя приземляемого коммита.
 fn landed_by_holder(repo: &Repo, landings: &Landings, commit: &str) -> bool {
     let root = repo.root.as_path();
-    let own = trailer_work(root, commit);
-    landings.events.iter().any(|event| {
+    let own = work_range::trailer_work(root, commit);
+    landings.events().iter().any(|event| {
         let Kind::Landed {
-            commit: named,
-            tree,
             evidence: Evidence::Gate,
             executor: Some(executor),
             ..
@@ -225,31 +207,10 @@ fn landed_by_holder(repo: &Repo, landings: &Landings, commit: &str) -> bool {
         else {
             return false;
         };
-        let work = event.subject.id();
-        let landing = if named == SELF_COMMIT {
-            landings
-                .introduced
-                .get(&(work.to_owned(), tree.clone()))
-                .cloned()
-        } else {
-            git::read(
-                root,
-                &[
-                    "rev-parse",
-                    "--verify",
-                    "-q",
-                    &format!("{named}^{{commit}}"),
-                ],
-            )
-        };
-        let Some(landing) = landing else {
+        let Some(landing) = landings.landing_of(root, event) else {
             return false;
         };
-        let covers = landing == commit
-            || (own.as_deref() == Some(work)
-                && work_range::commits(repo, &landing, work)
-                    .iter()
-                    .any(|earlier| earlier == commit));
+        let covers = work_range::covers(repo, &landing, event.subject.id(), commit, own.as_deref());
         covers && holds_loosen(repo, &landing, executor)
     })
 }
@@ -259,15 +220,5 @@ fn holds_loosen(repo: &Repo, landing: &str, executor: &str) -> bool {
     let parent = format!("{landing}^");
     admission::rights_in_force_for(repo, &parent, Some(executor)).is_ok_and(|records| {
         admission::right_for(Some(executor.to_owned()), records, "loosen").allowed
-    })
-}
-
-/// Работа коммита по его трейлеру `Dacc-Work`.
-fn trailer_work(root: &std::path::Path, commit: &str) -> Option<String> {
-    let body = git::read(root, &["log", "-1", "--format=%B", commit])?;
-    body.lines().find_map(|line| {
-        line.strip_prefix("Dacc-Work:")
-            .map(|work| work.trim().to_owned())
-            .filter(|work| !work.is_empty())
     })
 }

@@ -158,7 +158,7 @@ mod journal_executor;
 mod journal_history;
 mod journal_landing;
 mod journal_range;
-mod journal_self;
+pub(crate) mod journal_self;
 mod journal_through;
 mod levels;
 mod markdown;

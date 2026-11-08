@@ -27,7 +27,7 @@
 //! Драйвер textconv (`diff.<имя>.textconv` и атрибут `diff=<имя>`) ключом не закрепить: он
 //! приходит из `.gitattributes` и `.git/info/attributes`. Каждая команда, которая читает
 //! содержимое патча, получает `--no-textconv`: `git log -p` журнала
-//! (`gate/journal_self.rs`), `git show -U0` приземления `self` (`loosening/grants.rs`),
+//! (`gate/journal_self.rs`: им же находят приземление `self` выдачи прав, `loosening/grants.rs`),
 //! `git log -S` по ключу границы (`access/bootstrap.rs`) и `git diff --cached --quiet`
 //! перед коммитом (`commit/stage.rs`). `--no-ext-diff` textconv не отменяет.
 //!
@@ -72,6 +72,13 @@ pub fn read(dir: &Path, args: &[&str]) -> Option<String> {
         return None;
     }
     Some(String::from_utf8_lossy(&out.stdout).trim_end().to_owned())
+}
+
+/// Родители коммита `commit`; у корневого коммита их нет.
+pub(crate) fn parents(dir: &Path, commit: &str) -> Vec<String> {
+    read(dir, &["rev-list", "--parents", "-n", "1", commit])
+        .map(|line| line.split_whitespace().skip(1).map(str::to_owned).collect())
+        .unwrap_or_default()
 }
 
 /// Завершилась ли команда git успехом; вывод отбрасывается.

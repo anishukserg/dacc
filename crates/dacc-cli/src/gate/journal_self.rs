@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 /// Ключ `self`-приземления: работа и дерево события.
-pub(super) type Key = (String, String);
+pub(crate) type Key = (String, String);
 
 impl Gate {
     /// Проблемы приземлений `self` среди событий проверяемого дерева.
@@ -70,7 +70,7 @@ impl Gate {
 /// Приземления `self` истории ревизии `rev`: работа и дерево события — коммит,
 /// первым добавивший их в журнал. Журнал только дописывается, поэтому строки
 /// события появляются в одном коммите: `commit = "self"` и следом `tree`.
-pub(super) fn introduced_self_landings(
+pub(crate) fn introduced_self_landings(
     root: &Path,
     rev: &str,
     config: &Config,
