@@ -33,7 +33,10 @@ pub(crate) type Records = Vec<(String, String)>;
 /// коммит работы, а `work land` называет хэшем один коммит). Приземление, которое права не
 /// судило (начальное, из истории, без исполнителя, от профиля без loosen), покрывает только
 /// названный коммит. Слияние вносит выдачу, лишь если расширяет права против каждого
-/// родителя, и приземляется `work land --commit <слияние>` держателем loosen. Иначе отказ
+/// родителя, и приземляется `work land --commit <слияние>` держателем loosen. Приземление
+/// работы читает права без выдач и переноса границы её собственных коммитов
+/// (`landings::rights_for_landing`). Настройка, которую нынешний разбор не принимает, границы не
+/// задаёт: «границы нет» не одобряет ничего. Иначе отказ
 /// `unlanded-grant` называет коммит, его работу и ручку: профиль не пользуется
 /// правом, которое не одобрил никто с правом, хотя бы коммит с ним уже в истории.
 ///
@@ -60,13 +63,27 @@ pub(crate) fn rights_in_force_for(
     at: &str,
     profile: Option<&str>,
 ) -> Result<Records, Refusal> {
+    rights_checked(repo, at, at, profile, &[])
+}
+
+/// Права в силе в `at` с границей из `cutoff_at` и без суда над коммитами `skip`: приземление
+/// работы не судит выдачи и перенос границы её собственных коммитов как неприземлённые, их судит
+/// оно само (`landings::rights_for_landing`). Остальные неприземлённые выдачи отказывают, как
+/// везде.
+pub(crate) fn rights_checked(
+    repo: &Repo,
+    at: &str,
+    cutoff_at: &str,
+    profile: Option<&str>,
+    skip: &[String],
+) -> Result<Records, Refusal> {
     let root = repo.root.as_path();
     let exists = format!("{at}^{{commit}}");
     if !git::succeeds(root, &["rev-parse", "--verify", "-q", &exists]) {
         return Ok(Vec::new());
     }
-    let cutoff = approved_through(repo, at)?;
-    match loosening::unlanded_grant(repo, at, cutoff.as_deref(), profile) {
+    let cutoff = approved_through(repo, cutoff_at)?;
+    match loosening::unlanded_grant(repo, at, cutoff.as_deref(), profile, skip) {
         Ok(None) => {}
         Ok(Some(grant)) => {
             // Ключа нет ни в дереве, ни в истории и loosen не выдан никому: выдачу приземлять
@@ -181,16 +198,16 @@ fn required_right(radius: Option<&str>) -> &'static str {
 
 /// Граница одобренных выдач из `dacc.toml` дерева `at`, разрешённая в полный
 /// хэш; `None` — границы нет. Значение, которое не разрешается в коммит, —
-/// отказ со своим кодом: не «ничего не одобрено» и не «одобрено всё».
+/// отказ со своим кодом: не «ничего не одобрено» и не «одобрено всё». Настройка, которую
+/// нынешний разбор не принимает (ключ, переименованный позже), границы не задаёт: «границы
+/// нет» не одобряет ничего, это строгое чтение, и оно оставляет приземлимым коммит, который
+/// такую настройку чинит.
 fn approved_through(repo: &Repo, at: &str) -> Result<Option<String>, Refusal> {
     let root = repo.root.as_path();
-    let config = Config::read_tree(root, at).map_err(|error| {
-        usage(
-            code::TREE_NOT_READ,
-            format!("the settings at {at} cannot be read: {error}"),
-        )
-    })?;
-    let Some(value) = config.admission_approved_through else {
+    let Some(value) = Config::read_tree(root, at)
+        .ok()
+        .and_then(|config| config.admission_approved_through)
+    else {
         return Ok(None);
     };
     loosening::resolve_cutoff(root, &value)

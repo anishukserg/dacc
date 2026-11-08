@@ -27,6 +27,21 @@ pub fn repo(name: &str) -> TempRepo {
         ("w-014", None),
     ];
     let repo = recheck_repo(name, &works);
+    // a-holder держит loosen и не держит irreversible: ему есть что выдать себе.
+    repo.write(
+        "doc/admission/a-holder.rs",
+        &crate::recheck_support::profile("a-holder", true, true)
+            .replace("irreversible: true", "irreversible: false"),
+    );
+    repo.git(&["add", "-A"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "-m",
+        "[CHORE](cli): профиль держателя",
+        "-m",
+        &format!("Dacc-Work: w-001\n{LOOSEN}"),
+    ]);
     start(&repo, "w-014", "a-anna");
     repo
 }
@@ -78,11 +93,34 @@ pub fn content(repo: &TempRepo, work: &str) -> String {
 /// `content`, `work done` без путей приземляет коммит одного журнала. Выдачу
 /// приземляет a-loosener: у него есть право loosen.
 pub fn land(repo: &TempRepo, work: &str, content: &str) -> Run {
+    land_by(repo, work, content, "a-loosener")
+}
+
+/// То же под профилем `executor`.
+pub fn land_by(repo: &TempRepo, work: &str, content: &str, executor: &str) -> Run {
+    review_of(repo, work, content);
+    done_by(repo, work, executor)
+}
+
+/// Ревью работы `work`, прочитавшее коммит содержимого `content`, отдельным коммитом.
+pub fn review_of(repo: &TempRepo, work: &str, content: &str) {
     let slug = format!("v-{}", &work[2..]);
     add_review_naming(repo, &slug, work, "a-sonnet", &[RESOLVED], content);
+}
+
+/// `work done <work>` без путей под профилем `executor`.
+pub fn done_by(repo: &TempRepo, work: &str, executor: &str) -> Run {
     repo.tool_env(
         &["work", "done", work, "-m", "[FEAT](cli): приземление"],
-        &[("DACC_EXECUTOR", "a-loosener")],
+        &[("DACC_EXECUTOR", executor)],
+    )
+}
+
+/// `work land <work> --commit <commit>` под профилем `executor`: приземление по имени коммита.
+pub fn land_named(repo: &TempRepo, work: &str, commit: &str, executor: &str) -> Run {
+    repo.tool_env(
+        &["work", "land", work, "--commit", commit],
+        &[("DACC_EXECUTOR", executor)],
     )
 }
 
@@ -216,4 +254,34 @@ pub fn forge_self_landing(repo: &TempRepo, work: &str, executor: Option<&str>, b
         "-m",
         "Dacc-Work: w-001",
     ]);
+}
+
+/// Настройка, которую нынешний разбор не принимает: ключ переименован.
+pub const BROKEN: &str = "doctest_floor = \"0\"\nwip_limit = \"1\"\n";
+
+/// Коммит `dacc.toml` с текстом `text` мимо хука (хук отказал бы нечитаемой настройке);
+/// `loosen` добавляет трейлер `Dacc-Loosen`.
+pub fn commit_config(repo: &TempRepo, text: &str, work: &str, loosen: bool) -> String {
+    repo.write("dacc.toml", text);
+    repo.git(&["add", "--", "dacc.toml"]);
+    let trailers = if loosen {
+        format!("Dacc-Work: {work}\n{LOOSEN}")
+    } else {
+        format!("Dacc-Work: {work}")
+    };
+    repo.git(&[
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        "[CHORE](cli): настройка",
+        "-m",
+        &trailers,
+    ]);
+    head(repo)
+}
+
+/// Настройка, которая вводит границу на коммит `grant`.
+pub fn boundary(grant: &str) -> String {
+    format!("doctest_floor = \"0\"\nadmission_approved_through = \"{grant}\"\n")
 }

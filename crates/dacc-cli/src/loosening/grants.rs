@@ -18,7 +18,7 @@
 use super::{admission, cutoff, names, Sides};
 use crate::config::Config;
 use crate::git::{self, Repo};
-use crate::landings::{holds_loosen, Landings};
+use crate::landings::{held_loosen_at_landing, Landings};
 use crate::work_range;
 use dacc_journal::{format, Event, Evidence, Kind, SELF_COMMIT};
 use std::path::Path;
@@ -58,6 +58,7 @@ pub(crate) fn unlanded_grant(
     at: &str,
     cutoff: Option<&str>,
     profile: Option<&str>,
+    skip: &[String],
 ) -> Result<Option<Unlanded>, String> {
     let (dir, config) = (repo.root.as_path(), &repo.config);
     let records = format!("{}/admission/", config.doc);
@@ -88,6 +89,10 @@ pub(crate) fn unlanded_grant(
     // Журнал и приземления `self` читаются, когда до них дошёл первый неодобренный иначе коммит.
     let mut landings: Option<Landings> = None;
     for commit in commits {
+        // Коммиты работы, которую приземляют, судит само приземление (`skip`).
+        if skip.iter().any(|own| own == commit) {
+            continue;
+        }
         let Some(knob) = widened(dir, commit, config, profile)? else {
             continue;
         };
@@ -111,6 +116,20 @@ pub(crate) fn unlanded_grant(
         }));
     }
     Ok(None)
+}
+
+/// Коммиты из `commits`, которые вносят выдачу прав или перенос границы одобренных выдач
+/// ([`introduced`]), в том же порядке. Так приземление работы находит свои коммиты с выдачами:
+/// их судит оно само (`land_rights`), и права исполнителя читаются без них
+/// (`access::admission::rights_for_landing`).
+pub(crate) fn grant_commits(repo: &Repo, commits: &[String]) -> Result<Vec<String>, String> {
+    let mut found = Vec::new();
+    for commit in commits {
+        if !introduced(repo.root.as_path(), commit, &repo.config)?.is_empty() {
+            found.push(commit.clone());
+        }
+    }
+    Ok(found)
 }
 
 /// Пути журнала для истории: запись и файлы событий каталога.
@@ -226,8 +245,9 @@ fn changed_between(dir: &Path, parent: &str, commit: &str) -> Result<Vec<String>
 /// среди её коммитов до приземления ([`work_range::covers`]).
 ///
 /// Коммиты работы покрывает лишь приземление, судившее их все: с доказательством калитки, не
-/// начальное, с исполнителем, который держал loosen в правах родителя приземления
-/// ([`holds_loosen`], как в `gate::journal_through`). По полям события этого не узнать:
+/// начальное, с исполнителем, который держал loosen в правах приземления
+/// ([`held_loosen_at_landing`]: права читаются без выдач и переноса границы самой работы).
+/// По полям события этого не узнать:
 /// приземление 1.0 имеет ту же форму, а `work_commits` судит приземление лишь с 1.1;
 /// начальное судит ослабление одного приземляемого коммита, выдачи, которые оно утверждает,
 /// лежат до него и одобрены границей. Такие события покрывают коммит, который называют, и
@@ -265,7 +285,7 @@ fn covered(repo: &Repo, landings: &Landings, commit: &str) -> bool {
             && work_range::covers(repo, &landing, work, commit, own.as_deref())
             && executor
                 .as_deref()
-                .is_some_and(|executor| holds_loosen(repo, &landing, executor))
+                .is_some_and(|executor| held_loosen_at_landing(repo, &landing, work, executor))
     })
 }
 

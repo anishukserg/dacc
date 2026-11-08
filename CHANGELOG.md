@@ -1401,8 +1401,9 @@ around the block is yours.
   with or without paths (`work land` names one commit and covers the earlier
   commits of its work the same way). A landing covers the earlier commits of its
   work only if it can have judged them: it has the gate evidence, it is not the
-  initial landing, and its executor held `loosen` in the rights in force at the
-  parent of the landing (a landing of 1.0 did not judge those commits). Any other
+  initial landing, and its executor held `loosen` in the rights of the landing,
+  read at its parent as described below (a landing of 1.0 did not judge those
+  commits). Any other
   landing, a landing restored from history and one with no executor cover only
   the commit they name.
 - A move of `admission_approved_through` right after a commit whose `dacc.toml` the
@@ -1412,6 +1413,27 @@ around the block is yours.
   approved every grant before it. An unreadable parent now counts as "no key",
   and an unreadable new side gives no knob: the next readable commit is judged
   against it. The boundary of the review binding reads the sides the same way.
+  Such a commit can be landed: the rights at its parent read an unreadable
+  `dacc.toml` as "no boundary" (which approves nothing), and the loosening judge
+  (landing, the commit-msg hook, `msg-check --range`) counts an unreadable parent
+  as one loosening knob (`settings at the parent are not read`) instead of
+  refusing `tree-not-read`. It needs `Dacc-Loosen` and a profile holding `loosen`,
+  like a `doctest_floor` lowered behind it. A history that already holds such a
+  commit is cleared by `cargo dacc work land <w-slug> --commit <move>` under a
+  profile holding `loosen`; the `unlanded-grant` advice names it.
+- The ritual of decision 79 lands a work whose own commits grant rights or move
+  `admission_approved_through`. The rights of a landing used to be read at the
+  parent of the landing, where the work's own grant is still unlanded, so a
+  holder of `loosen` was refused `unlanded-grant` for the commit that the same
+  landing judges. The rights are now read without the grants and the boundary
+  moves of the work's own commits: they do not refuse the landing, and they do
+  not count as the executor's rights. The admission records those commits
+  touched, and the boundary if they touched `dacc.toml`, are read as they were
+  before the first of them; everything else is read at the parent as before, so
+  rights granted or taken away by other works count, and an unlanded grant of
+  another work in the same range still refuses. A profile without `loosen` that
+  grants itself `loosen` in an early commit of the work cannot land the work, and
+  the grant stays out of force.
 - A merge commit is judged for grants (before, `git log --no-merges` skipped it,
   and a landing of a merge never asked for `loosen`). A merge compares with each
   parent and brings a grant, or a move of the boundary, only if it widens the

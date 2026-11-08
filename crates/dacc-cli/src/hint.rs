@@ -315,6 +315,14 @@ fn unlanded_grant(reason: &str) -> Option<String> {
             "land the merge itself: cargo dacc work land {work} --commit {merge} under a profile holding loosen (the landing of {work} does not reach a merge), or revert the grant"
         ));
     }
+    if reason.contains("widens admission_approved_through") {
+        // Перенос границы касается всех профилей, и приземлить его можно по имени коммита: он
+        // судится правами своего родителя, даже если настройка родителя не разбирается.
+        let commit = word_after(reason, "unlanded grant: commit ").unwrap_or("<commit>");
+        return Some(format!(
+            "land the move itself: cargo dacc work land {work} --commit {commit} under a profile holding loosen (a move of the boundary concerns every profile), or revert the move"
+        ));
+    }
     Some(format!(
         "land {work} with a profile holding loosen, or revert the grant"
     ))
@@ -581,6 +589,15 @@ mod tests {
             "unlanded grant: merge commit abc123 of work <w-slug> widens admission a-x: loosen granted (doc/admission/a-x.rs)"
         )
         .is_some_and(|text| text.starts_with("merge commit abc123 has no Dacc-Work trailer")));
+        // Перенос границы приземляется по имени коммита.
+        assert_eq!(
+            fix(
+                code::UNLANDED_GRANT,
+                "unlanded grant: commit abc123 of work w-grant widens admission_approved_through moved (none → def456): the rights it grants are not in force until a profile holding the right lands it"
+            )
+            .as_deref(),
+            Some("land the move itself: cargo dacc work land w-grant --commit abc123 under a profile holding loosen (a move of the boundary concerns every profile), or revert the move")
+        );
         // Дерево без границы: совет — начальное приземление, а не профиль с loosen.
         assert_eq!(
             fix(

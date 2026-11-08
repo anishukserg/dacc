@@ -28,7 +28,13 @@
 //! HEAD, родителя будущего коммита; у корневого коммита родителя нет, и он не
 //! приземляется: доверять его собственному дереву нельзя. Что такое права в
 //! силе, решает `admission::rights_in_force`: выдача права, не приземлённая
-//! держателем права, в силе не считается.
+//! держателем права, в силе не считается. Выдачи и перенос границы коммитов самой работы
+//! (находка 7 ревью v-grant-landed-by-work) судит это же приземление (`loosening_commits`):
+//! права читает `landings::rights_for_landing` без них. Они не отказывают приземление как
+//! неприземлённые и не служат исполнителю правом: записи допуска, которых они касались, и граница
+//! читаются в состоянии до первого такого коммита. Без этого ритуал решения 79 не приземлил бы
+//! перенос границы своей работы (родитель приземления уже несёт его неприземлённым), а профиль
+//! без loosen, выдавший себе право ранним коммитом работы, приземлил бы её.
 //!
 //! Единственное исключение — начальное приземление (w-admission-bootstrap,
 //! `admission::bootstrap`): проект, у которого ключа `admission_approved_through`
@@ -85,7 +91,7 @@ pub(crate) fn check_as(
     profile: Option<&str>,
 ) -> Result<Landing, Refusal> {
     let parent = parent_of(repo, commit)?;
-    let normal = admission::rights_in_force_for(repo, &parent, profile)
+    let normal = crate::landings::rights_for_landing(repo, commit, id, profile)
         .and_then(|before| verify(repo, id, commit, profile, before, true));
     let refusal = match normal {
         Ok(executor) => {

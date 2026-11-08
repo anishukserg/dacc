@@ -62,7 +62,7 @@ mod review_through;
 
 pub(crate) use cutoff::resolve as resolve_cutoff;
 pub(crate) use cutoff::KEY as CUTOFF_KEY;
-pub(crate) use grants::{journal_events, unlanded_grant};
+pub(crate) use grants::{grant_commits, journal_events, unlanded_grant};
 pub(crate) use review_through::commit_knobs as review_through_knobs;
 
 use crate::code;
@@ -81,6 +81,9 @@ const NAMED_KNOBS: usize = 5;
 
 /// Ключ трейлера причины ослабления.
 const LOOSEN_TRAILER: &str = "Dacc-Loosen:";
+
+/// Ручка: настройка родителя не разбирается, и коммит, который её меняет, ослабляет неведомое.
+const UNREAD_PARENT: &str = "settings at the parent are not read (dacc.toml)";
 
 /// Проекция правил в корне дерева и список исключений в каталоге члена.
 const RULES_FILE: &str = "dacc.rules";
@@ -223,8 +226,14 @@ fn knobs(dir: &Path, tree: &str, parent: &str, config: &Config) -> Result<Vec<St
     out.extend(changelog::knobs(&sides, &changed));
     if changed.iter().any(|path| path == crate::layout::CONFIG) {
         // Пол родителя, не заданный явно, — умолчание, а не принятый предел:
-        // его первая явная запись ничего не снижает.
-        let old = Config::read_tree(dir, parent)?;
+        // его первая явная запись ничего не снижает. Настройка родителя, которую нынешний
+        // разбор не принимает (ключ, переименованный позже), — сама ручка: что она скрывает
+        // (пол, границу, ёмкость долга), не узнать, и коммит, который её чинит, требует
+        // `Dacc-Loosen` и держателя loosen, а не отказывает `tree-not-read`.
+        let old = Config::read_tree(dir, parent).unwrap_or_else(|_| {
+            out.push(UNREAD_PARENT.to_owned());
+            Config::default()
+        });
         if old.doctest_floor_exact && config.doctest_floor < old.doctest_floor {
             out.push(format!(
                 "doctest_floor lowered: {} -> {}",
