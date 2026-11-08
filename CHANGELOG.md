@@ -1433,9 +1433,10 @@ around the block is yours.
   commit of the work grants, on any branch and in any order. So a profile without
   `loosen` that grants itself `loosen`, or grants it again after a holder took it
   away, cannot land the work, and the grant stays out of force; a right revoked by
-  anyone stays revoked on a history without merges (a revocation that arrives by a
-  merge resolved toward a side forked before it is not yet judged, see the merge
-  item below); a right granted by another landed work after the work began counts,
+  anyone stays revoked, also when the revocation arrives by a merge (a merge
+  resolved toward a side forked before the revocation brings the right back, and
+  that is a grant of the merge, see the merge item below); a right granted by
+  another landed work after the work began counts,
   except a pair (profile, right) that the work itself granted: it stays out for
   this landing even when another landed work revoked it and granted it again after
   the grant of the work, which is stricter than a world without the work. The
@@ -1458,38 +1459,70 @@ around the block is yours.
   before each move; the way out is a holder landing the work, or the grant landed
   by its own work. An unlanded grant of another work in the same range still
   refuses.
-- A merge commit is judged for grants (before, `git log --no-merges` skipped it,
-  and a landing of a merge never asked for `loosen`). A merge compares with each
-  parent and brings a grant, or a move of the boundary, only if it widens the
-  same right (or sets the same boundary) against every parent: a merge that
-  inherits a landed grant from one side, or only unites the grants of both sides,
-  brings nothing, because the commit of each side is judged itself; a right
-  written by hand while resolving a merge is a grant like any other. A merge
-  that carries the `Dacc-Work` trailer of a work and lies before its landing is a
-  commit of that work: the landing judges it with the same knobs (the `loosen`
-  right is needed for its grant) and covers it, so a holder lands such a merge
-  with the work, `work done` without paths included, and a profile without
-  `loosen` that grants itself a right in the merge is refused naming it. Before,
-  the commits of a work excluded merges: the ritual left the merge unlanded, and
-  the advised `work land <w-slug> --commit <merge>` was refused
-  (`work-stage-invalid`, the work was landed), which locked the profile out. Any
-  other merge brings a grant that `work land <w-slug> --commit <merge>` lands
+- A merge commit is judged for every loosening knob, against the automatic merge
+  of its parents. Before, only grants of rights and moves of the boundary were
+  judged, and a merge that equalled one of its parents brought nothing: a line of
+  `dacc.allow` added while resolving a merge was accepted by `msg-check --range`,
+  landed by `work land --commit <merge>` under a profile without `loosen` and
+  passed by the journal recheck, and an ordinary commit with the same line was
+  refused; a right revoked, or the boundary (`admission_approved_through`,
+  `review_binding_through`) tightened, on one side came back by a merge resolved
+  toward the side forked before it (`-X ours`, `-X theirs`, a record taken from
+  the other branch, an octopus), and nothing judged what came back. The reference
+  of a merge is its automatic merge, `git merge-tree --write-tree` of its
+  parents (git 2.38 or later; an octopus folds the parents one by one), and the
+  knobs of a merge are what its tree loosens against the reference, computed by
+  the same functions as for an ordinary commit: a line of `dacc.allow`, a rule
+  of `dacc.rules` or its scope, `check_crate!(`, a component exempted,
+  `doctest_floor`, `debt_capacity`, `derived_paths`, a right granted, either
+  boundary moved forward, an intake, a level, a changelog block, a parent
+  setting the tool cannot read. A merge with no edit made while resolving it has
+  the reference as its tree and brings no knob, and what each side brought with
+  its own commits is judged in those commits and not again; a value the merge
+  took from one parent, which the other side had tightened, is a knob. A file the
+  sides edited so close that git cannot merge it (a conflict) has no automatic
+  result: it is compared with each parent in turn and the knobs are the union,
+  that is, wider than the narrower side. This is closed on the safe side, and a
+  merge that only united lines of a conflicting `dacc.allow` or a conflicting
+  admission record needs a `Dacc-Loosen` reason and a landing by a holder of
+  `loosen` like any other (a merge of the same edits in separate places of the
+  file is clean and free). If `git merge-tree --write-tree` is not available
+  (git older than 2.38) or gives no result (parents without a common base), the
+  whole merge is compared with each parent, the knobs are the union over the
+  parents, and the refusal says that the automatic merge was not available; the
+  value of one side is never taken as nothing.
+  The same judgement is made everywhere a commit is judged: the `commit-msg`
+  hook (the index of a merge being made is compared with the automatic merge of
+  `HEAD` and `MERGE_HEAD`, so a clean merge needs no trailer for what its sides
+  carried, and an edit made while resolving it needs one), `msg-check --range`,
+  the landing (`work land --commit <merge>`, the merges of a work that the
+  landing of the work judges and covers by the trailer), the approval of grants
+  (`unlanded-grant`), the rights and the boundary read for a landing, and the
+  journal recheck of `review_binding_through` (a merge that brings back the
+  earlier value is a move forward and keeps the boundary out of force until a
+  holder lands it). What a merge is judged for is what is covered: the grants
+  and the boundary of a merge are the same knobs that its landing judges.
+  A merge that carries the `Dacc-Work` trailer of a work and lies before its
+  landing is a commit of that work: the landing judges it with the same knobs
+  (the `loosen` right is needed for its edit) and covers it, so a holder lands
+  such a merge with the work, `work done` without paths included, and a profile
+  without `loosen` that grants itself a right in the merge is refused naming it. Any
+  other merge with a knob is landed by `work land <w-slug> --commit <merge>`
   under a profile that holds `loosen`; when the work of the merge is already
   landed, the refusal says so and names no landing, because none can reach it.
-  `msg-check --range` asks a merge that brings a grant for a `Dacc-Loosen`
-  trailer. No action is needed; a history with a merge that widened rights
-  against every parent meets `unlanded-grant` at that merge unless its work was
+  `msg-check --range` asks a merge with a knob for a `Dacc-Loosen` trailer. A
+  history that holds a merge which resolved a conflict toward a wider value, or
+  brought back a right or a boundary that a side had taken away, meets
+  `unlanded-grant` or `loosening-unstated` at that merge until its work was
   landed after it by a holder.
-
-  Known gap, to be closed by the planned work `w-merge-loosening`: a merge whose
-  value equals the value of one parent brings nothing, so a merge that is resolved
-  toward a side forked before a revocation of a right or a tightening of the
-  boundary (the record or `dacc.toml` taken from that side, `-X ours` or `-X
-  theirs`, an octopus) brings the right or the wider boundary back, and neither the
-  landing nor the journal recheck judges it. A revocation or a tightening does not
-  yet survive such a merge; the key `review_binding_through` is inherited the same
-  way. The planned work judges every merge three-way, against the merge base or the
-  automatic merge result, for every loosening knob.
+  Known limit: `git merge-tree` reads the merge attributes of the tree
+  (`merge=union` in `.gitattributes`) and runs the merge drivers of the
+  configuration (the journal driver that `hooks install` writes), and so does
+  `git merge`; the attributes are part of the history and their change is not a
+  knob. The automatic merge is computed only for a merge that touches a path of a
+  knob (the settings, the rules, a debt list, the records of admission,
+  components, intakes and levels, the workspace snapshot, the changelog, a root
+  file of a member), and once per run.
 - The right in force and the knob of a grant read the `rights` field of an
   admission record with one parser. Before, the knob ignored whitespace and the
   right in force wanted the exact text `loosen: true`: a record written

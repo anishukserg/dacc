@@ -37,15 +37,17 @@
 //! `Dacc-Loosen: <причина>`; без него (или с пустой причиной) — отказ
 //! `loosening-unstated`, который называет ручки.
 //!
-//! Правило одно на оба пути: хук commit-msg сравнивает индекс с HEAD, а
-//! `msg-check --range` — каждый коммит диапазона с его родителем. Корневой
-//! коммит не ослабляет ничего: сравнивать не с чем. Слияние сравнилось бы с одним из
-//! родителей и назвало бы чужие правки, поэтому оно сравнивается с каждым родителем, и
-//! судятся только выдачи прав и перенос границы одобренных выдач, расширенные против
-//! всех (`grants::introduced`): правка при разрешении слияния. Прочие ручки слияния не судятся, а
-//! слияние, равное значению одного из родителей, ничего не вносит: разрешение в сторону,
-//! ответвлённую до снятия права или ужесточения границы, возвращает снятое и не судится. Это
-//! пробел, который закрывает работа w-merge-loosening трёхсторонним судом слияния.
+//! Правило одно на все пути: хук commit-msg сравнивает индекс с HEAD, `msg-check --range` — каждый
+//! коммит диапазона с его родителем, приземление (`land_rights`) — приземляемый коммит и коммиты
+//! работы, пересмотр журнала — коммиты, внёсшие границу. Корневой коммит не ослабляет ничего:
+//! сравнивать не с чем. Слияние сравнивается не с одним из родителей, а с опорным деревом —
+//! автоматическим слиянием родителей ([`self::reference`], работа w-merge-loosening): ручки слияния —
+//! то, чем его дерево шире опорного, по каждой ручке перечня, теми же функциями, что у обычного
+//! коммита. Слияние без правок при разрешении ничего не даёт; что стороны внесли своими коммитами,
+//! судится в них; слияние, разрешённое в сторону, ответвлённую до снятия права или ужесточения
+//! границы, возвращает снятое, и это ручка слияния. Файл в конфликте сравнивается с каждым
+//! родителем (ручки — объединение), без `git merge-tree` — всё слияние (отказ это говорит).
+//! Слияние, которое делается (индекс при `MERGE_HEAD`), судит хук тем же правилом.
 //!
 //! Правило не судит историю задним числом: в диапазоне оно применяется к
 //! коммиту, чей Cargo.lock закрепляет dacc-work версии не ниже версии ввода
@@ -61,6 +63,7 @@ mod derived_paths;
 mod grants;
 mod intake;
 mod level;
+mod reference;
 mod review_through;
 
 pub(crate) use cutoff::resolve as resolve_cutoff;
@@ -76,8 +79,8 @@ use crate::message::Problem;
 use crate::record::{field_value, flat, record_fields};
 use crate::workspace;
 use dacc_rules::{AllowEntry, Rule};
+use reference::{Reference, Scope};
 use std::path::Path;
-use std::process::Command;
 
 /// Сколько ручек называть в тексте отказа.
 const NAMED_KNOBS: usize = 5;
@@ -117,12 +120,7 @@ pub fn problem(
     if reasons.iter().any(|reason| !reason.is_empty()) {
         return Ok(None);
     }
-    let knobs = match parent_of(dir, tree) {
-        Some(parent) => knobs(dir, tree, &parent, config)?,
-        // Индекс без HEAD: сравнивать не с чем. Ревизия — корень или слияние: выдачи слияния.
-        None if tree.is_empty() => return Ok(None),
-        None => merge_knobs(dir, tree, config)?,
-    };
+    let knobs = judged(dir, tree, config)?;
     if knobs.is_empty() {
         return Ok(None);
     }
@@ -149,53 +147,41 @@ pub fn problem(
     }))
 }
 
-/// Ручки, которые коммит ослабляет относительно первого родителя; приземление
-/// работы (`work land`) сверяет их с правом loosen профиля. Пусто — коммит
-/// ничего не ослабляет или сравнивать не с чем (корневой коммит). Слияние сравнивается с
-/// каждым родителем, и его ручки — выдачи прав и перенос границы одобренных выдач,
-/// расширенные против всех ([`grants::introduced`], те же, по которым `unlanded_grant` требует
-/// приземления слияния); прочие ручки слияния не судятся. Дерево коммита читается вместе с
-/// его настройкой.
+/// Ручки, которые коммит ослабляет; приземление работы (`work land`) сверяет их с правом loosen
+/// профиля. Обычный коммит сравнивается с родителем, слияние — с автоматическим слиянием родителей
+/// ([`self::reference`]). Пусто — коммит ничего не ослабляет или сравнивать не с чем (корневой коммит).
+/// Дерево коммита читается вместе с его настройкой.
 pub fn commit_knobs(dir: &Path, commit: &str) -> Result<Vec<String>, String> {
-    let Some(parent) = parent_of(dir, commit) else {
-        if git::parents(dir, commit).len() < 2 {
-            return Ok(Vec::new());
-        }
-        return merge_knobs(dir, commit, &Config::read_tree(dir, commit)?);
-    };
-    let config = Config::read_tree(dir, commit)?;
-    knobs(dir, commit, &parent, &config)
+    if git::parents(dir, commit).is_empty() {
+        return Ok(Vec::new());
+    }
+    judged(dir, commit, &Config::read_tree(dir, commit)?)
 }
 
-/// Ручки слияния (или корня): выдачи прав и перенос границы, расширенные против всех родителей.
-fn merge_knobs(dir: &Path, commit: &str, config: &Config) -> Result<Vec<String>, String> {
-    let knobs = grants::introduced(dir, commit, config)?;
-    Ok(knobs.iter().map(grants::Knob::text).collect())
-}
-
-/// Ревизия родителя; `None` — сравнивать не с чем: нет родителя или коммит —
-/// слияние.
-fn parent_of(dir: &Path, tree: &str) -> Option<String> {
-    let parent = if tree.is_empty() {
-        "HEAD".to_owned()
+/// Ручки дерева `tree` (пустая строка — индекс) против опорного состояния ([`self::reference`]). Единая
+/// функция суда: по ней судят хук, диапазонная проверка и приземление; выдачи прав и граница для
+/// покрытия приземлением (`grants::introduced`) считаются по тому же состоянию и тем же ручкам.
+fn judged(dir: &Path, tree: &str, config: &Config) -> Result<Vec<String>, String> {
+    let scope = Scope::All(config);
+    let reference = if tree.is_empty() {
+        reference::of_index(dir, &scope)?
     } else {
-        format!("{tree}^")
+        reference::of_commit(dir, tree, &scope)?
     };
-    let exists = |rev: &str| git::succeeds(dir, &["rev-parse", "--verify", "-q", rev]);
-    if !exists(&format!("{parent}^{{commit}}")) {
-        return None;
+    let mut out = knobs(dir, tree, &reference, config)?;
+    // Приписка одна и у первой ручки: отказ называет первые ручки, и она не потеряется.
+    if let (Some(note), Some(first)) = (reference.note(), out.first_mut()) {
+        first.push_str(note);
     }
-    if !tree.is_empty() && exists(&format!("{tree}^2^{{commit}}")) {
-        return None;
-    }
-    Some(parent)
+    Ok(out)
 }
 
-/// Сторона сравнения: дерево коммита (или индекс) и дерево родителя.
+/// Сторона сравнения: дерево коммита (или индекс) и состояние, с которым оно сравнивается.
 struct Sides<'a> {
     dir: &'a Path,
     /// Спецификация дерева коммита: пустая строка — индекс.
     now: &'a str,
+    /// Коммит или дерево «до»: родитель, опорное дерево слияния или родитель слияния.
     parent: &'a str,
 }
 
@@ -211,32 +197,51 @@ impl Sides<'_> {
     }
 }
 
-/// Все ослабленные ручки коммита, названные человеку.
-fn knobs(dir: &Path, tree: &str, parent: &str, config: &Config) -> Result<Vec<String>, String> {
-    let sides = Sides {
-        dir,
-        now: tree,
-        parent,
-    };
-    let changed = changed_paths(dir, tree)?;
-    let mut out = Vec::new();
-    for path in &changed {
-        if path == RULES_FILE {
-            out.extend(rules_knobs(&sides, path)?);
-        } else if path.rsplit('/').next() == Some(ALLOW_FILE) {
-            out.extend(allow_knobs(&sides, path)?);
+/// Все ослабленные ручки коммита, названные человеку: по каждому сравнению опорного состояния,
+/// без повторов.
+fn knobs(
+    dir: &Path,
+    tree: &str,
+    reference: &Reference,
+    config: &Config,
+) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for compared in reference.compared(dir, tree)? {
+        let sides = Sides {
+            dir,
+            now: tree,
+            parent: &compared.before,
+        };
+        for knob in knobs_in(&sides, config, &compared.changed)? {
+            if !out.contains(&knob) {
+                out.push(knob);
+            }
         }
     }
-    out.extend(component_knobs(&sides, config, &changed));
-    out.extend(call_knobs(&sides, config, &changed));
+    Ok(out)
+}
+
+/// Ручки одного сравнения: `changed` — изменённые пути.
+fn knobs_in(sides: &Sides, config: &Config, changed: &[String]) -> Result<Vec<String>, String> {
+    let (dir, parent) = (sides.dir, sides.parent);
+    let mut out = Vec::new();
+    for path in changed {
+        if path == RULES_FILE {
+            out.extend(rules_knobs(sides, path)?);
+        } else if path.rsplit('/').next() == Some(ALLOW_FILE) {
+            out.extend(allow_knobs(sides, path)?);
+        }
+    }
+    out.extend(component_knobs(sides, config, changed));
+    out.extend(call_knobs(sides, config, changed));
     out.extend(
-        admission::knobs(&sides, config, &changed)
+        admission::knobs(sides, config, changed)
             .iter()
             .map(admission::Grant::text),
     );
-    out.extend(intake::knobs(&sides, config, &changed));
-    out.extend(level::knobs(&sides, config, &changed));
-    out.extend(changelog::knobs(&sides, &changed));
+    out.extend(intake::knobs(sides, config, changed));
+    out.extend(level::knobs(sides, config, changed));
+    out.extend(changelog::knobs(sides, changed));
     if changed.iter().any(|path| path == crate::layout::CONFIG) {
         // Пол родителя, не заданный явно, — умолчание, а не принятый предел:
         // его первая явная запись ничего не снижает. Настройка родителя, которую нынешний
@@ -418,42 +423,6 @@ fn members(snapshot: &str) -> Vec<(String, String, String)> {
             (root != "-").then(|| (name.to_owned(), dir.to_owned(), root.to_owned()))
         })
         .collect()
-}
-
-/// Пути, которые меняет коммит: для индекса — против HEAD, для коммита — против
-/// родителя (корня и слияния здесь нет: их отсёк `parent_of`).
-fn changed_paths(dir: &Path, tree: &str) -> Result<Vec<String>, String> {
-    let mut cmd = git::command(dir);
-    if tree.is_empty() {
-        cmd.args(["diff", "--cached", "--name-only", "--no-renames", "-z"]);
-    } else {
-        cmd.args([
-            "diff-tree",
-            "--no-commit-id",
-            "--name-only",
-            "--no-renames",
-            "-r",
-            "-z",
-            tree,
-        ]);
-    }
-    names(cmd, if tree.is_empty() { "the index" } else { tree })
-}
-
-/// Имена путей из вывода `git … -z`; `what` называет сравнение в тексте отказа.
-fn names(mut cmd: Command, what: &str) -> Result<Vec<String>, String> {
-    let out = cmd
-        .output()
-        .map_err(|error| format!("git did not start: {error}"))?;
-    if !out.status.success() {
-        return Err(format!("changed paths of {what} cannot be read"));
-    }
-    Ok(out
-        .stdout
-        .split(|&byte| byte == 0)
-        .filter(|path| !path.is_empty())
-        .map(|path| String::from_utf8_lossy(path).into_owned())
-        .collect())
 }
 
 #[cfg(test)]

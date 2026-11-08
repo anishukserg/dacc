@@ -11,16 +11,16 @@
 //! коммит работы, а приземление — в коммит одного журнала `commit = "self"`; `work land`
 //! называет коммит хэшем, и работа покрыта так же.
 //!
-//! Слияние вносит выдачу, только если расширяет права против каждого родителя ([`introduced`]);
-//! приземление судит его теми же ручками (`loosening::commit_knobs`), и право loosen
-//! требуется ему, как любому коммиту с выдачей. Слияние с трейлером работы до приземления судит
-//! и покрывает приземление самой работы: что оно судило, то оно и одобряет (находка 14).
-//!
-//! Известный пробел (работа w-merge-loosening): слияние, чьё значение равно значению одного из
-//! родителей, ничего не вносит, и слияние, разрешённое в сторону, ответвлённую до снятия права
-//! или ужесточения границы, возвращает снятое; трёхсторонний суд слияния — та работа.
+//! Слияние вносит выдачу, если его дерево шире опорного — автоматического слияния родителей
+//! ([`introduced`], [`super::reference`]); приземление судит его теми же ручками
+//! (`loosening::commit_knobs`), и право loosen требуется ему, как любому коммиту с выдачей.
+//! Слияние с трейлером работы до приземления судит и покрывает приземление самой работы: что оно
+//! судило, то оно и одобряет (находка 14). Слияние, разрешённое в сторону, ответвлённую до снятия
+//! права или ужесточения границы, возвращает снятое, и это выдача слияния (работа
+//! w-merge-loosening); что стороны внесли каждая своим коммитом, судится в тех коммитах.
 
-use super::{admission, cutoff, names, Sides};
+use super::reference::{self, Scope};
+use super::{admission, cutoff, Sides};
 use crate::config::Config;
 use crate::git::{self, Repo};
 use crate::landings::{held_loosen_at_landing, Landings};
@@ -53,11 +53,10 @@ pub(crate) struct Unlanded {
 /// ничего не одобряет.
 ///
 /// Судится каждый коммит истории `at`, тронувший записи допуска или настройку,
-/// слияния тоже (`--full-history`, как у `gate::journal_through`). Слияние расширяет
-/// права, только если расширяет их против каждого из родителей: что есть в одном из
-/// них, слияние наследует, а коммит, внёсший это, судится сам. Поэтому слияние, чьё
-/// значение равно значению одного из родителей, ничего не вносит, а правка при
-/// разрешении слияния — выдача слияния.
+/// слияния тоже (`--full-history`, как у `gate::journal_through`). Обычный коммит
+/// расширяет права против родителя, слияние — против автоматического слияния родителей: что
+/// стороны внесли своими коммитами, судится в тех коммитах, а правка при разрешении слияния,
+/// в том числе возврат права или границы, снятых на стороне, — выдача слияния.
 ///
 /// Выдача прав профилю `profile` ограничивает только исполнителя этого
 /// профиля: право чужого профиля им не используется, и отказ по нему не
@@ -217,108 +216,56 @@ impl Knob {
             Knob::Boundary(text) => text.clone(),
         }
     }
-
-    /// Ручка для сравнения против разных родителей слияния: перенос границы — по новому
-    /// значению ([`identity`]), право — по тексту.
-    fn identity(&self) -> String {
-        match self {
-            Knob::Right(grant) => grant.text(),
-            Knob::Boundary(text) => identity(text),
-        }
-    }
 }
 
 /// Расширения прав профилей и переносы границы одобренных выдач, которые коммит вносит сам.
 /// Единственная функция ручек выдачи: по ней `unlanded_grant` решает, что коммит требует
-/// приземления, и по ней же приземление судит право loosen (`loosening::commit_knobs` для
-/// слияния) и диапазонная проверка сообщений (`loosening::problem`). Приземление, судившее
-/// другие ручки, выдачу не одобряло бы.
+/// приземления, и по ней же приземление судит право loosen (`loosening::commit_knobs`: те же
+/// сравнения опорного состояния, те же функции ручек) и диапазонная проверка сообщений
+/// (`loosening::problem`). Приземление, судившее другие ручки, выдачу не одобряло бы.
 ///
 /// У корневого коммита родителей нет, и расширять не с чем. Обычный коммит сравнивается со
-/// своим родителем. Слияние сравнивается с каждым родителем отдельно и вносит ручку, только
-/// если она расширяет права против каждого: что есть в одном из родителей, слияние наследует,
-/// а коммит, внёсший это, судится сам (`--full-history`). Так слияние, которое объединяет
-/// выдачи сторон, ничего не вносит, а правка при разрешении слияния — выдача слияния. Ручки
-/// сравниваются по [`identity`].
+/// своим родителем. Слияние сравнивается с автоматическим слиянием родителей, а файл в конфликте — с
+/// каждым родителем, и ручки — объединение: шире более узкой из сторон ([`super::reference`]). Слияние,
+/// которое лишь объединило выдачи сторон, ничего не вносит, а правка при разрешении слияния,
+/// даже взятая у одной из сторон, — выдача слияния.
 pub(super) fn introduced(dir: &Path, commit: &str, config: &Config) -> Result<Vec<Knob>, String> {
-    let mut sides = Vec::new();
-    for parent in git::parents(dir, commit) {
-        sides.push(grant_knobs(dir, commit, &parent, config)?);
-    }
-    let Some((first, rest)) = sides.split_first() else {
-        return Ok(Vec::new());
-    };
-    Ok(first
-        .iter()
-        .filter(|knob| {
-            rest.iter()
-                .all(|other| other.iter().any(|same| same.identity() == knob.identity()))
-        })
-        .cloned()
-        .collect())
-}
-
-/// Текст ручки границы без значения родителя: перенос границы называет прежнее значение (`moved (<было> →
-/// <стало>)`), а у слияния оно своё против каждого родителя; ручка одна, если одно новое
-/// значение.
-fn identity(knob: &str) -> String {
-    match knob.split_once(" moved (") {
-        Some((key, moved)) => {
-            let now = moved.rsplit_once(" → ").map_or(moved, |(_, now)| now);
-            format!("{key} moved to {now}")
+    let reference = reference::of_commit(dir, commit, &Scope::Grants(config))?;
+    let mut out: Vec<Knob> = Vec::new();
+    for compared in reference.compared(dir, commit)? {
+        let sides = Sides {
+            dir,
+            now: commit,
+            parent: &compared.before,
+        };
+        for knob in grant_knobs(&sides, config, &compared.changed) {
+            if !out.iter().any(|same| same.text() == knob.text()) {
+                out.push(knob);
+            }
         }
-        None => knob.to_owned(),
     }
+    Ok(out)
 }
 
-/// Расширения прав профилей и переносы границы одобренных выдач в коммите `commit`
-/// относительно его родителя `parent`; пусто — против этого родителя коммит права не
-/// расширяет.
-fn grant_knobs(
-    dir: &Path,
-    commit: &str,
-    parent: &str,
-    config: &Config,
-) -> Result<Vec<Knob>, String> {
-    let sides = Sides {
-        dir,
-        now: commit,
-        parent,
-    };
-    let changed = changed_between(dir, parent, commit)?;
-    let mut out: Vec<Knob> = admission::knobs(&sides, config, &changed)
+/// Расширения прав профилей и переносы границы одобренных выдач в одном сравнении `sides`;
+/// `changed` — изменённые пути. Пусто — против этого состояния коммит права не расширяет.
+fn grant_knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<Knob> {
+    let mut out: Vec<Knob> = admission::knobs(sides, config, changed)
         .into_iter()
         .map(Knob::Right)
         .collect();
     if changed.iter().any(|path| path == crate::layout::CONFIG) {
         // Настройка давней ревизии могла не разбираться (ключ, переименованный позже):
         // правило сторон — в `cutoff::sides`, то же, что у границы привязки ревью.
-        if let Some((old, new)) = cutoff::sides(dir, parent, commit) {
+        if let Some((old, new)) = cutoff::sides(sides.dir, sides.parent, sides.now) {
             out.extend(
-                cutoff::knobs(dir, &old, &new)
+                cutoff::knobs(sides.dir, &old, &new)
                     .into_iter()
                     .map(Knob::Boundary),
             );
         }
     }
-    Ok(out)
-}
-
-/// Пути, которые коммит меняет против родителя `parent`: так сравнивается и слияние, у
-/// которого `diff-tree` одного коммита не печатает ничего.
-fn changed_between(dir: &Path, parent: &str, commit: &str) -> Result<Vec<String>, String> {
-    let mut cmd = git::command(dir);
-    cmd.args([
-        "diff-tree",
-        "--no-commit-id",
-        "--name-only",
-        "--no-renames",
-        "-r",
-        "-z",
-        parent,
-        commit,
-    ]);
-    names(cmd, commit)
+    out
 }
 
 /// Журнал покрывает коммит `commit` приземлением: событие landed называет его хэшем; это
@@ -401,96 +348,4 @@ pub(crate) fn journal_events(dir: &Path, at: &str, config: &Config) -> Vec<Event
         }
     }
     events
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{identity, introduced};
-    use crate::config::Config;
-    use std::path::Path;
-    use std::process::Command;
-
-    fn git(dir: &Path, args: &[&str]) -> bool {
-        Command::new("git")
-            .current_dir(dir)
-            .args(args)
-            .output()
-            .expect("git")
-            .status
-            .success()
-    }
-
-    /// Перенос границы против разных родителей — одна ручка, если одно новое значение;
-    /// выдача права и прочие ручки сравниваются как текст.
-    #[test]
-    fn a_boundary_move_is_one_knob_whatever_the_parent_value() {
-        let key = "admission_approved_through";
-        let from_first = format!("{key} moved (aaa → ccc)");
-        let from_second = format!("{key} moved (none → ccc)");
-        let elsewhere = format!("{key} moved (aaa → ddd)");
-        assert_eq!(identity(&from_first), identity(&from_second));
-        assert_ne!(identity(&from_first), identity(&elsewhere));
-        let grant = "admission a-x: loosen granted (doc/admission/a-x.rs)";
-        assert_eq!(identity(grant), grant);
-    }
-
-    /// Слияние двух веток, каждая из которых перенесла границу на своё значение: значение,
-    /// которого нет ни у одного родителя, слияние вносит (ручка против каждого родителя
-    /// называет другое прежнее значение, но одно новое); значение одного из родителей оно
-    /// наследует.
-    #[test]
-    fn a_merge_moves_the_boundary_only_to_a_value_new_to_every_parent() {
-        let dir = std::env::temp_dir().join(format!("dacc-grants-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("каталог");
-        assert!(git(&dir, &["init", "-q"]));
-        for (key, value) in [("user.name", "t"), ("user.email", "t@t")] {
-            assert!(git(&dir, &["config", key, value]));
-        }
-        let write = |value: &str| {
-            let text = format!("doctest_floor = \"0\"\nadmission_approved_through = \"{value}\"\n");
-            std::fs::write(dir.join("dacc.toml"), text).expect("файл");
-            assert!(git(&dir, &["add", "-A"]));
-        };
-        let commit = |message: &str| assert!(git(&dir, &["commit", "-q", "-m", message]));
-        std::fs::write(dir.join("dacc.toml"), "doctest_floor = \"0\"\n").expect("файл");
-        assert!(git(&dir, &["add", "-A"]));
-        commit("корень");
-        assert!(git(&dir, &["checkout", "-q", "-b", "side"]));
-        write("aaaa111");
-        commit("сторона");
-        assert!(git(&dir, &["checkout", "-q", "-"]));
-        write("bbbb222");
-        commit("основная");
-        let main_tip = Command::new("git")
-            .current_dir(&dir)
-            .args(["rev-parse", "HEAD"])
-            .output()
-            .expect("git");
-        let main_tip = String::from_utf8_lossy(&main_tip.stdout).trim().to_owned();
-
-        // Конфликт строки: значение, которого нет ни у одного родителя.
-        assert!(!git(
-            &dir,
-            &["merge", "-q", "--no-ff", "--no-commit", "side"]
-        ));
-        write("cccc333");
-        commit("слияние с новым значением");
-        let config = Config::read_tree(&dir, "HEAD").expect("настройка");
-        let new_value = introduced(&dir, "HEAD", &config).expect("ручки");
-        assert_eq!(new_value.len(), 1, "{new_value:?}");
-        assert!(new_value[0].text().ends_with("→ cccc333)"), "{new_value:?}");
-
-        // Слияние берёт значение основной ветви: оно наследует его у родителя.
-        assert!(git(&dir, &["checkout", "-q", "-b", "again", &main_tip]));
-        assert!(!git(
-            &dir,
-            &["merge", "-q", "--no-ff", "--no-commit", "side"]
-        ));
-        write("bbbb222");
-        commit("слияние со значением родителя");
-        let inherited = introduced(&dir, "HEAD", &config).expect("ручки");
-        assert!(inherited.is_empty(), "{inherited:?}");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }

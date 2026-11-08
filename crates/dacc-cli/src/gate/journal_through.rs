@@ -115,11 +115,12 @@ fn judge(repo: &Repo, tip: &str) -> Option<Boundary> {
 ///
 /// Судится каждый коммит истории вершины, тронувший `dacc.toml`, слияния тоже
 /// (`--full-history`), и без выбора по тексту строки: разбор настройки обрезает пробелы,
-/// и ключ с отступом — ключ. Каждый коммит сравнивается со своим первым родителем
-/// ([`loosening::review_through_knobs`]) и называет коммит до себя своим значением, а не
-/// нынешней границей: второй перенос вперёд судится так же, как первый. Слияние,
-/// чьё значение равно значению одного из родителей, ключ не вносит, а наследует: его ввёл
-/// коммит истории, и тот судится сам.
+/// и ключ с отступом — ключ. Каждый коммит сравнивается со своим родителем
+/// ([`loosening::review_through_knobs`]: слияние — с автоматическим слиянием родителей) и
+/// называет коммит до себя своим значением, а не нынешней границей: второй перенос вперёд судится
+/// так же, как первый. Слияние, которое лишь объединило ключи сторон, ключ не вносит: коммит
+/// каждой стороны судится сам; значение, которое оно вернуло поверх переноса назад, — перенос
+/// вперёд, и слияние судится как всякий коммит (работа w-merge-loosening).
 fn unlanded(repo: &Repo, tip: &str, config: &Config) -> Option<String> {
     let root = repo.root.as_path();
     let log = git::read(
@@ -139,8 +140,15 @@ fn unlanded(repo: &Repo, tip: &str, config: &Config) -> Option<String> {
     };
     let mut landings: Option<Landings> = None;
     for commit in log.lines() {
-        if inherits_key(root, commit) || loosening::review_through_knobs(root, commit).is_empty() {
-            continue;
+        match loosening::review_through_knobs(root, commit) {
+            Ok(knobs) if knobs.is_empty() => continue,
+            Ok(_) => {}
+            Err(error) => {
+                return Some(format!(
+                    "the loosening of commit {} cannot be computed: {error}",
+                    short(commit)
+                ))
+            }
         }
         if let Some(declared) = declared_by(root, commit) {
             if !before_declaration(root, commit, &declared) {
@@ -167,30 +175,18 @@ fn key_at(root: &std::path::Path, rev: &str) -> Option<String> {
     Config::read_tree(root, rev).ok()?.review_binding_through
 }
 
-/// Слияние `commit` наследует значение ключа: оно равно значению одного из родителей. Это тот же
-/// пробел, что у выдач прав: слияние, разрешённое в сторону, ответвлённую до переноса ключа назад,
-/// возвращает прежнее значение и не судится (работа w-merge-loosening).
-fn inherits_key(root: &std::path::Path, commit: &str) -> bool {
-    let line = git::read(root, &["rev-list", "--parents", "-n", "1", commit]).unwrap_or_default();
-    let parents: Vec<&str> = line.split_whitespace().skip(1).collect();
-    let Some(value) = key_at(root, commit).filter(|_| parents.len() > 1) else {
-        return false;
-    };
-    parents
-        .iter()
-        .any(|parent| key_at(root, parent).as_deref() == Some(value.as_str()))
-}
-
 /// Коммит границы, который `commit` объявляет своей настройкой; `None` — значение не
 /// разрешается (граница, ничего не названная, ничего не прощала).
 fn declared_by(root: &std::path::Path, commit: &str) -> Option<String> {
     loosening::resolve_cutoff(root, &key_at(root, commit)?)
 }
 
-/// Граница — коммит, равный родителю ослабляющего коммита `commit` или его предок.
+/// Граница — коммит, равный родителю ослабляющего коммита `commit` или его предок; у слияния —
+/// любому из родителей: значение, которое слияние берёт у стороны, названо коммитом её истории.
 fn before_declaration(root: &std::path::Path, commit: &str, boundary: &str) -> bool {
-    let parent = format!("{commit}^");
-    git::succeeds(root, &["merge-base", "--is-ancestor", boundary, &parent])
+    git::parents(root, commit)
+        .iter()
+        .any(|parent| git::succeeds(root, &["merge-base", "--is-ancestor", boundary, parent]))
 }
 
 /// Коммит приземлён держателем loosen: событие landed (с доказательством калитки)

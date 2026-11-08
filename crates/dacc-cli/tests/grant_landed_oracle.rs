@@ -26,23 +26,31 @@
 //! Вариант `side` кладёт первый шаг W на боковую ветвь от коммита перед ним и вливает её в конце;
 //! конфликт строки (граница) разрешён стороной основной ветви.
 //!
-//! Строк со слиянием, которое возвращает снятое право или ужесточённую границу, здесь нет: они
-//! красны, и их закрывает работа w-merge-loosening (трёхсторонний суд слияния). Для неё: a1b,
-//! a1b_rside, a2b, a2b_rside с поменянными местами `-X ours` и `-X theirs`; r1 (снятие приходит
-//! слиянием, запись взята с основной ветви); b3 (слияние стороной W поверх ужесточения границы) и
-//! b5 (октопус с границей из ветви W); слияние, которое возвращает прежнее значение
-//! `review_binding_through` (`inherits_key` журнала).
+//! Слияние, разрешённое в сторону W, возвращает право или границу, снятые или ужесточённые на
+//! другой стороне, и его судят как правку слияния (работа w-merge-loosening, дефект ревью
+//! v-grant-landed-by-work): опорное дерево слияния — автоматическое слияние его родителей, и слияние
+//! шире него — ослабление, которое приземляет держатель loosen. Строки a1b_theirs, a1b_rside_ours,
+//! a2b_theirs и a2b_rside_ours — сценарии a1b, a1b_rside, a2b и a2b_rside с поменянными местами
+//! `-X ours` и `-X theirs` (слияние стороны в основную: `-X theirs`; основной в сторону: `-X ours`);
+//! a2b_theirs и a2b_rside_ours — проба b3 ревью. Строки a1b_* зелены и без правки: стороны правят
+//! разные строки записи, конфликта нет, и разрешать нечего. Проба r1 (снятие права приходит
+//! слиянием, запись взята с основной ветви) и проба b5 (октопус с границей из ветви W) строятся иначе
+//! и лежат в `grant_landed_oracle_merges`; слияние, которое возвращает прежнее значение
+//! `review_binding_through` или другой ручки, — в `review_through_merge`, `merge_loosening` и
+//! `merge_loosening_knobs`: этот файл не вмещается в предел строк.
 
 mod common;
 mod done_support;
 mod grant_support;
 mod independence_support;
+mod oracle_support;
 mod recheck_support;
 mod work_support;
 
 use common::TempRepo;
 use done_support::*;
 use grant_support::*;
+use oracle_support::{judge, Expect};
 
 /// Запись держателя loosen.
 const HOLDER: &str = "doc/admission/a-loosener.rs";
@@ -127,12 +135,15 @@ enum Merge {
     None,
     /// Боковая ветвь вливается в основную.
     SideIntoMain,
-    /// Как `SideIntoMain`, но конфликт строки разрешён стороной W (`-X theirs`). Только для строк,
-    /// где мир с W строже мира без W: слияние стороной W возвращает границу назад.
+    /// Как `SideIntoMain`, но конфликт строки разрешён стороной W (`-X theirs`): слияние стороной W
+    /// возвращает границу, ужесточённую на основной ветви, и судится как правка слияния.
     SideIntoMainTheirs,
     /// Основная ветвь вливается в боковую: порядок родителей слияния обратный, и `rev-list
-    /// --topo-order` ставит коммиты работы в другом порядке.
+    /// --topo-order` ставит коммиты работы в другом порядке. Конфликт строки разрешён стороной
+    /// основной ветви (`-X theirs`).
     MainIntoSide,
+    /// Как `MainIntoSide`, но конфликт строки разрешён стороной W (`-X ours`).
+    MainIntoSideOurs,
 }
 
 struct Scenario {
@@ -257,8 +268,9 @@ fn build(name: &str, scenario: &Scenario, with_work: bool) -> TempRepo {
         repo.git(&["checkout", "-q", "-b", "side", &fork]);
         run_step(&repo, &world, step);
         let message = "[CHORE](cli): слияние\n\nDacc-Work: w-001";
-        // Конфликт строки (граница, право) разрешается стороной основной ветви: так же, как в мире
-        // без W.
+        // Конфликт строки (граница, право) разрешается стороной основной ветви, как в мире без W, или
+        // стороной W (`SideIntoMainTheirs`, `MainIntoSideOurs`): слияние, разрешённое в сторону W,
+        // возвращает снятое и судится как правка слияния.
         if scenario.merge == Merge::SideIntoMain || scenario.merge == Merge::SideIntoMainTheirs {
             let side = if scenario.merge == Merge::SideIntoMain {
                 "ours"
@@ -278,13 +290,19 @@ fn build(name: &str, scenario: &Scenario, with_work: bool) -> TempRepo {
                 "side",
             ]);
         } else {
+            // Основная вливается в сторону: «theirs» — основная, «ours» — W.
+            let side = if scenario.merge == Merge::MainIntoSide {
+                "theirs"
+            } else {
+                "ours"
+            };
             repo.git(&[
                 "merge",
                 "-q",
                 "--no-ff",
                 "--no-verify",
                 "-X",
-                "theirs",
+                side,
                 "-m",
                 message,
                 &main,
@@ -295,59 +313,17 @@ fn build(name: &str, scenario: &Scenario, with_work: bool) -> TempRepo {
     repo
 }
 
-/// Коммиты W (без последнего, со строкой `dacc.allow`), от новых к старым.
-fn work_commits(repo: &TempRepo) -> Vec<String> {
-    let args = [
-        "rev-list",
-        "--no-merges",
-        "--grep",
-        "^Dacc-Work: w-012$",
-        "HEAD^",
-    ];
-    repo.git(&args).lines().map(str::to_owned).collect()
-}
-
 fn check(name: &str, scenario: &Scenario) {
     let with = build(&format!("or-{name}-w"), scenario, true);
     let without = build(&format!("or-{name}-n"), scenario, false);
-    let present = done_by(&with, "w-012", scenario.lander);
-    let absent = done_by(&without, "w-012", scenario.lander);
-    assert!(
-        present.code != 0 || absent.code == 0,
-        "коммиты W сделали приземление W возможным: {}",
-        present.output()
-    );
-    assert_eq!(
-        absent.code == 0,
-        scenario.absent,
-        "мир без W построен не так: {}",
-        absent.output()
-    );
-    // Приземление одобряет ровно коммиты, которые судило: после удачного приземления W никакой коммит
-    // W не остаётся без одобрения, и следующее ослабление a-boris не отказано `unlanded-grant`.
-    if present.code == 0 {
-        let next = loosen_more(&with, "w-011", "a-boris");
-        assert!(
-            !next.output().contains("unlanded-grant"),
-            "приземление W оставило коммит W без одобрения: {}",
-            next.output()
-        );
-    }
-    if scenario.stricter {
-        assert!(present.code != 0, "модель строже, а W приземлена");
-        let named = work_commits(&with)
-            .iter()
-            .any(|commit| present.output().contains(&commit[..12]));
-        assert!(named, "отказ не называет коммит W: {}", present.output());
-    }
-    if scenario.steps.iter().all(|step| !step.concerns_lander()) {
-        assert_eq!(
-            present.code == 0,
-            absent.code == 0,
-            "чужие права и граница после начала W не действуют: {}",
-            present.output()
-        );
-    }
+    let expect = Expect {
+        lander: scenario.lander,
+        absent: scenario.absent,
+        stricter: scenario.stricter,
+        neutral: scenario.steps.iter().all(|step| !step.concerns_lander()),
+        recheck: false,
+    };
+    judge(&with, &without, &expect);
 }
 
 macro_rules! scenarios {
@@ -386,6 +362,12 @@ scenarios! {
     a2c: [OtherBoundaryOnQ, WorkGrantsOther, OtherMoveBack, WorkMovesForward], merge: None, lander: "a-boris", absent: false;
     a2d: [OtherBoundaryOnQ, WorkGrantsOther, OtherMoveBack, WorkMovesForward], merge: SideIntoMain, lander: "a-boris", absent: false;
     a2d_rside: [OtherBoundaryOnQ, WorkGrantsOther, OtherMoveBack, WorkMovesForward], merge: MainIntoSide, lander: "a-boris", absent: false;
+    // Слияние, разрешённое в сторону W (b3 ревью): значение W вернулось поверх ужесточения, и слияние
+    // судится как правка. Там, где стороны правят разные строки, разрешать нечего, и строки зелёные.
+    a1b_theirs: [OtherGrant, WorkGrantsOther, OtherRevoke], merge: SideIntoMainTheirs, lander: "a-boris", absent: false;
+    a1b_rside_ours: [OtherGrant, WorkGrantsOther, OtherRevoke], merge: MainIntoSideOurs, lander: "a-boris", absent: false;
+    a2b_theirs: [OtherBoundaryOnQ, WorkMovesForward, OtherMoveBack], merge: SideIntoMainTheirs, lander: "a-boris", absent: false;
+    a2b_rside_ours: [OtherBoundaryOnQ, WorkMovesForward, OtherMoveBack], merge: MainIntoSideOurs, lander: "a-boris", absent: false;
     // Чужие приземлённые выдача и граница после начала работы действуют (находка 11).
     p3a: [WorkGrantsOther, OtherGrant], merge: None, lander: "a-boris", absent: true;
     p3a_side: [WorkGrantsOther, OtherGrant], merge: SideIntoMain, lander: "a-boris", absent: true;

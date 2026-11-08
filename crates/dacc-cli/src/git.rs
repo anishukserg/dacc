@@ -31,6 +31,14 @@
 //! `git log -S` по ключу границы (`access/bootstrap.rs`) и `git diff --cached --quiet`
 //! перед коммитом (`commit/stage.rs`). `--no-ext-diff` textconv не отменяет.
 //!
+//! Опорное дерево слияния (`loosening::reference`) читает `git merge-tree --write-tree`, и результат
+//! зависит от настройки слияния: ключи, которые его меняют, закреплены `-c` в самой команде
+//! (`reference::merge_tree`) умолчаниями git: `merge.renames=true` (без значения умолчание берёт
+//! `diff.renames`, то есть true; с `false` переименованный файл с правкой на другой стороне — конфликт),
+//! `merge.directoryRenames=conflict` и `merge.renormalize=false`. Разность путей читается с
+//! `--no-renames`, патчей слияние не читает, и `--no-textconv` ему не нужен. `git commit-tree` для
+//! шага октопуса получает имя и дату в окружении: подпись у него только по флагу.
+//!
 //! Проверено и не закреплено: `i18n.logOutputEncoding` вывод вызовов инструмента не меняет;
 //! `core.quotePath` меняет только не-ASCII имена в выводе без `-z`, а инструмент читает там
 //! имена реестра — ASCII. Цвет отключён флагом `--no-color` там, где читается diff.

@@ -1,10 +1,12 @@
 //! Слияние и выдача прав (работа w-grant-landed-by-work, ревью v-grant-landed-by-work).
-//! Слияние вносит выдачу права или перенос границы, если расширяет их против каждого
-//! родителя: правка при разрешении слияния. Такую выдачу одобряет приземление,
-//! которое названо её коммитом и судило её теми же ручками (`loosening::commit_knobs`,
-//! в нём слияние сравнивается с каждым родителем): право loosen обязательно, как у
-//! выдачи в обычном коммите. Слияние, которое лишь объединяет выдачи сторон, ничего
-//! не вносит: коммит каждой стороны судится сам.
+//! Слияние вносит выдачу права или перенос границы, если его дерево шире опорного —
+//! автоматического слияния родителей (работа w-merge-loosening): правка при разрешении слияния.
+//! Такую выдачу одобряет приземление, которое названо её коммитом и судило её теми же ручками
+//! (`loosening::commit_knobs`): право loosen обязательно, как у выдачи в обычном коммите. Слияние,
+//! которое лишь объединяет выдачи сторон там, где git слил их сам, ничего не вносит: коммит
+//! каждой стороны судится сам. Так же слияние судится по каждой прочей ручке: строка `dacc.allow`,
+//! добавленная при разрешении, требует loosen у приземляющего, как у обычного коммита
+//! (`merge_loosening` — прочие ручки и диапазонная проверка).
 
 mod common;
 mod done_support;
@@ -65,13 +67,43 @@ fn a_merge_that_grants_a_right_is_in_force_once_a_holder_lands_it() {
     assert_lands(&loosen_done(&repo, "w-011", "a-boris"));
 }
 
-/// Слияние объединяет две приземлённые выдачи одного профиля: сторона основной ветви выдала
-/// право landing, сторона `side` — loosen, слияние разрешает конфликт строки прав обоими.
-/// Против каждого родителя оно расширяет разное, одного и того же права нет, и слияние
-/// ничего не вносит: до правки оно отказывало `unlanded-grant`.
+/// Слияние объединяет две приземлённые выдачи в разных записях: сторона основной ветви выдала
+/// право landing профилю a-nolanding, сторона `side` — loosen профилю a-boris. Слияние чистое,
+/// опорное дерево — автоматическое слияние родителей, и слияние ничего не вносит: до правки оно
+/// отказывало `unlanded-grant`, а коммит каждой стороны судится сам.
 #[test]
-fn a_merge_that_only_unites_two_landed_grants_of_one_profile_is_not_judged() {
+fn a_merge_that_only_unites_two_landed_grants_is_not_judged() {
     let repo = repo("grant-merge-union");
+    let main = branch(&repo);
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    grant_right(&repo, "w-013", "a-boris", "loosen");
+    content(&repo, "w-013");
+    repo.git(&["checkout", "-q", &main]);
+    work_support::assert_ok(&land_grant_with_paths(
+        &repo,
+        "w-012",
+        "a-nolanding",
+        "landing",
+    ));
+
+    merge_unfinished(&repo);
+    conclude_merge(&repo, "w-001");
+    // Сторона приземлена после слияния: её коммит достижим из родителя приземления.
+    work_support::assert_ok(&repo.tool_env(
+        &["work", "done", "w-013", "-m", "[FEAT](cli): приземление"],
+        &[("DACC_EXECUTOR", "a-loosener")],
+    ));
+
+    assert_lands(&loosen_done(&repo, "w-011", "a-boris"));
+}
+
+/// То же в одной записи: обе стороны правят строку прав профиля, git не сливает её сам (конфликт), и
+/// слияние, объединившее права обеих сторон, шире каждой из них. Файл в конфликте сравнивается с
+/// каждым родителем, и слияние судится: выдача слияния не в силе, пока её не приземлил держатель
+/// loosen (отказ в закрытую сторону; прежде такое слияние ничего не вносило).
+#[test]
+fn a_merge_that_unites_two_grants_in_a_conflicting_record_is_judged() {
+    let repo = repo("grant-merge-union-conflict");
     let main = branch(&repo);
     repo.git(&["checkout", "-q", "-b", "side"]);
     grant_right(&repo, "w-013", "a-nolanding", "loosen");
@@ -91,18 +123,25 @@ fn a_merge_that_only_unites_two_landed_grants_of_one_profile_is_not_judged() {
         "doc/admission/a-nolanding.rs",
         &recheck_support::profile("a-nolanding", true, true),
     );
-    conclude_merge(&repo, "w-001");
-    // Сторона приземлена после слияния: её коммит достижим из родителя приземления.
+    let merge = conclude_merge(&repo, "w-001");
     work_support::assert_ok(&repo.tool_env(
         &["work", "done", "w-013", "-m", "[FEAT](cli): приземление"],
         &[("DACC_EXECUTOR", "a-loosener")],
     ));
 
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+    let next = loosen_done(&repo, "w-011", "a-nolanding");
+    assert_unlanded(&repo, &next, &merge, "w-001", &before, &journal);
+    drop_allow(&repo);
+
+    // Держатель приземляет слияние: выдача в силе.
+    work_support::assert_ok(&land_named(&repo, "w-001", &merge, "a-loosener"));
     assert_lands(&loosen_done(&repo, "w-011", "a-nolanding"));
 }
 
-/// Диапазонная проверка сообщений судит слияние, которое выдаёт право против каждого
-/// родителя: без `Dacc-Loosen` — `loosening-unstated`, как у обычного коммита.
+/// Диапазонная проверка сообщений судит слияние, которое выдаёт право сверх опорного дерева
+/// (автоматического слияния родителей): без `Dacc-Loosen` — `loosening-unstated`, как у обычного
+/// коммита.
 #[test]
 fn msg_check_range_judges_a_merge_that_grants_a_right() {
     let repo = repo("grant-merge-msg-check");
@@ -196,4 +235,82 @@ fn the_advice_for_a_merge_of_a_landed_work_names_no_landing_that_cannot_succeed(
     drop_allow(&repo);
     let named = land_named(&repo, "w-012", &merge, "a-loosener");
     assert_eq!(named.code, 1, "{}", named.output());
+}
+
+/// Строка долга, которую слияние добавляет при разрешении.
+const ALLOW: &str = "r-file-size\tsrc/big.rs\t600\tw-001\n";
+
+/// Слияние, правка которого при разрешении добавила строку `dacc.allow`, приземляется, как коммит
+/// с такой строкой: профиль с landing без loosen получает `loosen-denied`, и ручка названа. Прежде
+/// ручки слияния были пусты, и приземление «слияния без ослабления» завершалось успехом.
+#[test]
+fn a_merge_that_adds_an_allow_line_is_not_landed_by_a_profile_without_loosen() {
+    let repo = repo("allow-merge-denied");
+    unfinished_merge(&repo);
+    repo.write("dacc.allow", ALLOW);
+    conclude_merge(&repo, "w-012");
+    let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+    let run = land_as(&repo, "w-012", "a-boris");
+    assert_refused(&run, "loosen-denied");
+    assert!(
+        run.stdout.contains("dacc.allow entry added"),
+        "{}",
+        run.output()
+    );
+    assert_refused_untouched(&repo, &run, &before, &journal);
+}
+
+/// Держатель loosen приземляет такое слияние, названное работой.
+#[test]
+fn a_merge_that_adds_an_allow_line_is_landed_by_a_holder() {
+    let repo = repo("allow-merge-landed");
+    unfinished_merge(&repo);
+    repo.write("dacc.allow", ALLOW);
+    conclude_merge(&repo, "w-012");
+
+    work_support::assert_ok(&land_as(&repo, "w-012", "a-loosener"));
+}
+
+/// Слияние внутри работы, которое добавило строку `dacc.allow`, — коммит работы: приземление работы
+/// судит его теми же ручками и требует loosen, а слияние без правок ничего не требует.
+#[test]
+fn a_merge_inside_a_work_is_judged_for_an_allow_line() {
+    for (edit, lander, refused) in [
+        (true, "a-boris", true),
+        (true, "a-loosener", false),
+        (false, "a-boris", true),
+    ] {
+        let repo = repo(&format!("allow-merge-in-work-{edit}-{lander}"));
+        let main = branch(&repo);
+        repo.git(&["checkout", "-q", "-b", "side"]);
+        repo.write("side.txt", "сторона\n");
+        commit_all(&repo, "[CHORE](cli): сторона", "w-012", false);
+        repo.git(&["checkout", "-q", &main]);
+        repo.write("main.txt", "основная\n");
+        commit_all(&repo, "[CHORE](cli): основная", "w-012", false);
+        merge_unfinished(&repo);
+        if edit {
+            repo.write("dacc.allow", ALLOW);
+        }
+        let merge = conclude_merge(&repo, "w-012");
+        // Строка работы вне слияния: приземляющему без loosen отказано и без слияния, поэтому
+        // слияние без правок (последняя строка таблицы) судится по тому, что отказ не называет его.
+        if !edit {
+            allow_commit(&repo, "w-012");
+        }
+        let run = done_by(&repo, "w-012", lander);
+        assert_eq!(run.code != 0, refused, "{}", run.output());
+        if edit && refused {
+            assert!(run.stdout.contains("loosen-denied"), "{}", run.output());
+            assert!(
+                run.stdout.contains("dacc.allow entry added"),
+                "{}",
+                run.output()
+            );
+        }
+        if !edit {
+            assert!(!run.output().contains(&merge[..12]), "{}", run.output());
+        }
+    }
 }
