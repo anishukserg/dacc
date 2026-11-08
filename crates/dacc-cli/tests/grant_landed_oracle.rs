@@ -43,6 +43,8 @@ enum Step {
     OtherMoveBack,
     /// Чужая работа переносит границу вперёд, приземлена держателем по имени.
     OtherMoveForward,
+    /// Держатель приземляет выдачу a-boris loosen в записи без пробела: `loosen:true`.
+    OtherGrantNoSpace,
     /// W выдаёт a-nolanding право landing и трогает запись a-boris комментарием.
     WorkGrantsOther,
     /// W выдаёт a-boris loosen.
@@ -51,6 +53,8 @@ enum Step {
     WorkRevokesLander,
     /// W переносит границу вперёд.
     WorkMovesForward,
+    /// W только ставит пробел в записи a-boris: `loosen:true` становится `loosen: true`.
+    WorkAddsSpace,
 }
 
 impl Step {
@@ -61,6 +65,7 @@ impl Step {
                 | Step::WorkGrantsLander
                 | Step::WorkRevokesLander
                 | Step::WorkMovesForward
+                | Step::WorkAddsSpace
         )
     }
 
@@ -118,6 +123,10 @@ fn run_step(repo: &TempRepo, world: &World, step: Step) {
             let mover = commit_config(repo, &boundary(&head(repo)), "w-017", true);
             work_support::assert_ok(&land_named(repo, "w-017", &mover, "a-loosener"));
         }
+        Step::OtherGrantNoSpace => {
+            replace_in(repo, ADMISSION, "loosen: false", "loosen:true");
+            work_support::assert_ok(&land_record(repo, "w-013", ADMISSION));
+        }
         Step::WorkGrantsOther => {
             grant_and_touch(repo, "w-012");
         }
@@ -138,6 +147,18 @@ fn run_step(repo: &TempRepo, world: &World, step: Step) {
         }
         Step::WorkMovesForward => {
             commit_config(repo, &boundary(&head(repo)), "w-012", true);
+        }
+        Step::WorkAddsSpace => {
+            replace_in(repo, ADMISSION, "loosen:true", "loosen: true");
+            repo.git(&["add", "--", ADMISSION]);
+            repo.git(&[
+                "commit",
+                "-q",
+                "-m",
+                "[CHORE](cli): формат записи",
+                "-m",
+                "Dacc-Work: w-012",
+            ]);
         }
     }
 }
@@ -203,16 +224,16 @@ fn check(name: &str, scenario: &Scenario) {
     let without = build(&format!("or-{name}-n"), scenario, false);
     let present = done_by(&with, "w-012", scenario.lander);
     let absent = done_by(&without, "w-012", scenario.lander);
+    assert!(
+        present.code != 0 || absent.code == 0,
+        "коммиты W сделали приземление W возможным: {}",
+        present.output()
+    );
     assert_eq!(
         absent.code == 0,
         scenario.absent,
         "мир без W построен не так: {}",
         absent.output()
-    );
-    assert!(
-        present.code != 0 || absent.code == 0,
-        "коммиты W сделали приземление W возможным: {}",
-        present.output()
     );
     if scenario.steps.iter().all(|step| !step.concerns_lander()) {
         assert_eq!(
@@ -281,4 +302,8 @@ scenarios! {
     w_revokes_rside: [OtherGrant, WorkRevokesLander], merge: MainIntoSide, lander: "a-boris", absent: true;
     w_forward_after_forward: [OtherBoundaryOnQ, OtherMoveBack, OtherMoveForward, WorkMovesForward], merge: None, lander: "a-boris", absent: true;
     w_forward_after_back: [OtherBoundaryOnQ, OtherMoveBack, WorkMovesForward], merge: None, lander: "a-boris", absent: false;
+    // Пробел в записи (находка 15): право `loosen:true`, которое держатель одобрил, в силе с
+    // выдачей; коммит работы, который только ставит пробел, ничего не вводит в силу.
+    ws: [OtherGrantNoSpace, WorkAddsSpace], merge: None, lander: "a-boris", absent: true;
+    ws_side: [OtherGrantNoSpace, WorkAddsSpace], merge: SideIntoMain, lander: "a-boris", absent: true;
 }

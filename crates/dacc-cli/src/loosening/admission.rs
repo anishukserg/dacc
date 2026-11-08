@@ -5,24 +5,7 @@
 
 use super::Sides;
 use crate::config::Config;
-use crate::record::{field_text, strip_comments};
-
-/// Права записи `Rights`, каждое — отдельная ручка.
-const RIGHTS: [&str; 4] = ["authorship", "landing", "irreversible", "loosen"];
-
-/// Права, выданные записью: `name: true` в поле `rights`, пробелы не в счёт.
-/// Запись без читаемого поля прав не выдаёт ничего.
-fn held(record: &str) -> Vec<&'static str> {
-    let rights = field_text(record, "rights").unwrap_or_default();
-    let rights: String = strip_comments(&rights)
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect();
-    RIGHTS
-        .into_iter()
-        .filter(|name| rights.contains(&format!("{name}:true")))
-        .collect()
-}
+use crate::rights::held;
 
 /// Ручка выдачи права: профиль, право и файл записи.
 fn knob(profile: &str, right: &str, path: &str) -> String {
@@ -78,13 +61,5 @@ mod tests {
         );
         assert_eq!(granted("admission_approved_through moved (none → a)"), None);
         assert_eq!(granted("dacc.allow entry added: x"), None);
-    }
-
-    /// Права читаются по имени и значению, а не по тексту комментария.
-    #[test]
-    fn rights_are_read_by_name_and_value() {
-        let record = "admission!(\"a\",\n rights: Rights {\n authorship: true,\n landing : false,\n irreversible:true,\n // loosen: true\n loosen: false,\n },\n);";
-        assert_eq!(held(record), vec!["authorship", "irreversible"]);
-        assert!(held("admission!(\"a\")").is_empty());
     }
 }

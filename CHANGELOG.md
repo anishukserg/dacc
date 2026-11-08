@@ -1455,6 +1455,15 @@ around the block is yours.
   `Dacc-Loosen` trailer. No action is needed; a history with a merge that
   widened rights against every parent now meets `unlanded-grant` at that merge,
   and the refusal names the command that lands it.
+- The right in force and the knob of a grant read the `rights` field of an
+  admission record with one parser. Before, the knob ignored whitespace and the
+  right in force wanted the exact text `loosen: true`: a record written
+  `loosen:true` was a grant that a holder landed and still gave no right, and a
+  commit that only added a space brought the right into force with no knob for
+  any landing to judge. Spacing around the colon is now not significant for
+  either, and a field part counts as a right only when it is `<right>: true` as
+  a whole. No action is needed; a record whose `loosen:true` a holder landed now
+  holds the right.
 
 ## 1.0.0 — 2026-10-18
 

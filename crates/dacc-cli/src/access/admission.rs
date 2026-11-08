@@ -11,6 +11,7 @@ use crate::config::Config;
 use crate::git::{self, Repo};
 use crate::loosening;
 use crate::record;
+use crate::rights;
 use crate::work::{refused, short, usage, Refusal};
 use std::path::Path;
 
@@ -99,12 +100,10 @@ pub(crate) fn rights_checked(
             // в обоих случаях причина молчит.
             let unset = if cutoffs.iter().all(Option::is_none)
                 && bootstrap::open(root, at).unwrap_or(false)
-                && !tree_records(repo, at).iter().any(|(_, text)| {
-                    flag(
-                        &record::field_text(text, "rights").unwrap_or_default(),
-                        "loosen",
-                    )
-                }) {
+                && !tree_records(repo, at)
+                    .iter()
+                    .any(|(_, text)| rights::holds(text, "loosen"))
+            {
                 format!("; {}", crate::hint::NO_BOUNDARY)
             } else {
                 String::new()
@@ -282,8 +281,7 @@ pub(crate) fn right_for(
     } else {
         format!("human {}", names.first().map(String::as_str).unwrap_or("?"))
     };
-    let rights = record::field_text(&text, "rights").unwrap_or_default();
-    let held = flag(&rights, name);
+    let held = rights::holds(&text, name);
     Admission {
         declared: true,
         profile,
@@ -342,9 +340,8 @@ pub(super) fn verdict(doc: &Path, records: Records, works: &[Work]) -> Admission
     } else {
         format!("human {}", names.first().map(String::as_str).unwrap_or("?"))
     };
-    let rights = record::field_text(&text, "rights").unwrap_or_default();
-    let authorship = flag(&rights, "authorship");
-    let irreversible = flag(&rights, "irreversible");
+    let authorship = rights::holds(&text, "authorship");
+    let irreversible = rights::holds(&text, "irreversible");
 
     let rank = |radius: &str| match radius {
         "irreversible" => 3,
@@ -400,11 +397,6 @@ pub(super) fn verdict(doc: &Path, records: Records, works: &[Work]) -> Admission
             },
         }
     }
-}
-
-/// Право в записи `rights: Rights { … }`.
-fn flag(rights: &str, name: &str) -> bool {
-    rights.contains(&format!("{name}: true"))
 }
 
 /// Строка допуска в текстовом ответе: вердикт и причина.

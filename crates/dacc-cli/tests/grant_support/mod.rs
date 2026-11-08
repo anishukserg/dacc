@@ -347,6 +347,32 @@ pub fn allow_commit(repo: &TempRepo, work: &str) -> String {
     head(repo)
 }
 
+/// Текст `was` в файле `path` рабочего дерева заменён на `now`; `was` в файле обязан быть.
+pub fn replace_in(repo: &TempRepo, path: &str, was: &str, now: &str) {
+    let text = std::fs::read_to_string(repo.path(path)).expect("файл");
+    assert!(text.contains(was), "{text}");
+    repo.write(path, &text.replacen(was, now, 1));
+}
+
+/// Приземление держателем работы `work` с одним путём `path`: `work done` с путём записи
+/// допуска, выдача в записи судится ручкой и несёт `Dacc-Loosen`.
+pub fn land_record(repo: &TempRepo, work: &str, path: &str) -> Run {
+    repo.tool_env(
+        &[
+            "work",
+            "done",
+            work,
+            "-m",
+            "[CHORE](cli): право профилю",
+            "--trailer",
+            LOOSEN,
+            "--",
+            path,
+        ],
+        &[("DACC_EXECUTOR", "a-loosener")],
+    )
+}
+
 /// Файл `dacc.allow`, который оставил отказанный `loosen_done`, убран из рабочего дерева.
 pub fn drop_allow(repo: &TempRepo) {
     let _ = std::fs::remove_file(repo.path("dacc.allow"));
