@@ -36,7 +36,7 @@ dacc_knowledge::review!("v-digest-nextest",
             ),
             state: FindingState::Resolved {
                 note: NonEmptyStr::new(
-                    "Все 14 аргументов до -- отказывают кодом: --config-file, --tool-config-file, --archive-file, --binaries-metadata, --cargo-metadata, --debugger, --tracer, обе формы --cargo-message-format, --message-format, --config, -Z, --fix, --open. Слова list и archive становятся фильтром теста, а не подкомандой: cargo nextest run list даёт код 4, другие подкоманды недоступны. Без cargo-nextest отказ run-nextest-missing. Копия дерева пилота A, --offline --profile quiet -p engine-utils: passed 256, ignored 2, RUN OK за 63 с вместе со сборкой, журнал 67 КБ лёг в .cargo-target/dacc-run, то есть build.target-dir проекта уважен."
+                    "Все 14 аргументов до -- отказывают кодом: --config-file, --tool-config-file, --archive-file, --binaries-metadata, --cargo-metadata, --debugger, --tracer, обе формы --cargo-message-format, --message-format, --config, -Z, --fix, --open. Слова list и archive становятся фильтром теста, а не подкомандой: cargo nextest run list даёт код 4, другие подкоманды недоступны. Без cargo-nextest отказ run-nextest-missing. Копия дерева пилота A, --offline --profile quiet -p engine-i: passed 256, ignored 2, RUN OK за 63 с вместе со сборкой, журнал 67 КБ лёг в .cargo-target/dacc-run, то есть build.target-dir проекта уважен."
                 ),
             },
         },

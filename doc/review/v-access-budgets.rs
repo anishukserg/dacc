@@ -66,7 +66,7 @@ dacc_knowledge::review!("v-access-budgets",
             ),
             state: FindingState::Resolved {
                 note: NonEmptyStr::new(
-                    "Копия пилота A: run nextest --offline --profile quiet -p engine-utils дал passed 256, skipped 2, RUN OK. run check с внесёнными ошибками дал код E0425, места и подсказку places. Правка в копии откачена. Слово skipped у nextest и ignored у libtest печатаются верно, поля JSON те же."
+                    "Копия пилота A: run nextest --offline --profile quiet -p engine-i дал passed 256, skipped 2, RUN OK. run check с внесёнными ошибками дал код E0425, места и подсказку places. Правка в копии откачена. Слово skipped у nextest и ignored у libtest печатаются верно, поля JSON те же."
                 ),
             },
         },
