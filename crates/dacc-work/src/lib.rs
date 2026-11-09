@@ -29,6 +29,7 @@ pub mod intake_attacks;
 pub mod intake_outcome_attacks;
 mod optional;
 pub mod plan_record_attacks;
+mod refusal;
 pub mod registry_record_attacks;
 pub mod roadmap;
 mod rule;
@@ -50,6 +51,8 @@ pub use graph::{
 pub use intake::{
     due_not_before_opened, intakes_reconciled, Intake, IntakeKind, IntakeOutcome, KnowledgeRef,
 };
+#[doc(hidden)]
+pub use refusal::{__refusal, Refusal};
 pub use rule::{debt_is_open, rule_discharges_live, DebtDischarge, Known, Rule};
 
 pub use optional::{

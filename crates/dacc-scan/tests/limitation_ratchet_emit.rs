@@ -66,9 +66,13 @@ fn each_limitation_gets_one_lifecycle_check_naming_it() {
             "{live}"
         );
         for case in [
-            format!("the limitation {slug} is Live, but every work that declares it has landed: mark it Resolved"),
+            format!("the limitation {slug} is Live, but no work that declares it is in flight and at least one has landed: mark it Resolved"),
             format!("the limitation {slug} is Resolved by a work that has not landed"),
+            "cargo dacc journal import --work <the basis work> --land <that work>".to_owned(),
+            format!("the limitation {slug} is Resolved by a work that was abandoned"),
             format!("the limitation {slug} is Resolved by a work that does not declare it"),
+            // Имя работы в работе вклеивается при вычислении: сообщение — две части вокруг него.
+            format!("dacc_work::LimitationLifecycle::ResolvedWhileWorkInFlight(work) => panic!(\"{{}}\", dacc_work::__refusal(&[\"dacc: the limitation {slug} is Resolved, but the Divergence work \", work, \" that declares it is still Planned or Started: the record stays Live until that work lands or is abandoned\"]).as_str())"),
         ] {
             assert!(live.contains(&case), "{case}\n{live}");
         }
@@ -120,6 +124,8 @@ fn the_facade_mode_rewrites_the_lifecycle_check_like_the_others() {
         "::dacc::__layers::dacc_work::limitation_lifecycle(&l_x::LIMITATION, ALL_WORK, WORK_STATES)",
         "::dacc::__layers::dacc_work::LimitationLifecycle::Consistent",
         "::dacc::__layers::dacc_work::LimitationLifecycle::ResolvedByWrongOrigin",
+        "::dacc::__layers::dacc_work::LimitationLifecycle::ResolvedByAbandonedWork",
+        "::dacc::__layers::dacc_work::__refusal(&[",
     ] {
         assert!(plan.contains(name), "{name}\n{plan}");
     }

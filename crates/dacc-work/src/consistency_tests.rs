@@ -186,7 +186,13 @@ fn verdict(limitation: &Limitation, works: &[(&WorkItem, WorkState)]) -> Limitat
 const CLOSED: LimitationLifecycle = LimitationLifecycle::LiveYetEveryWorkLanded;
 const OPEN: LimitationLifecycle = LimitationLifecycle::Consistent;
 const UNLANDED: LimitationLifecycle = LimitationLifecycle::ResolvedByUnlandedWork;
+const ABANDONED: LimitationLifecycle = LimitationLifecycle::ResolvedByAbandonedWork;
 const WRONG: LimitationLifecycle = LimitationLifecycle::ResolvedByWrongOrigin;
+
+/// Приговор «пока записи объявляет работа Divergence в работе», называющий эту работу.
+const fn in_flight(work: &'static str) -> LimitationLifecycle {
+    LimitationLifecycle::ResolvedWhileWorkInFlight(work)
+}
 
 /// Живое ограничение закрыто, когда хотя бы одна объявляющая работа приземлена (в том числе из
 /// истории) и ни одна не запланирована и не начата; снятая работа в счёт не идёт ни за, ни против.
@@ -245,9 +251,10 @@ fn only_a_divergence_work_naming_the_limitation_closes_it() {
 }
 
 /// Состояние `Resolved(w)` судится по самой работе: Divergence с slug ограничения или Defect и
-/// приземление, в том числе из истории. Всё прочее — отказ, у каждого случая свой.
+/// приземление, в том числе из истории. Запланированная и начатая работа не приземлена, снятая
+/// не приземлится никогда, и у каждого из двух случаев свой приговор.
 #[test]
-fn a_resolved_limitation_needs_a_landed_declaring_work() {
+fn a_resolved_limitation_needs_a_landed_work_of_the_right_origin() {
     use WorkState::{Abandoned, Landed, LandedFromHistory, Planned, Started};
     let resolved = limitation(
         "l-x",
@@ -260,7 +267,7 @@ fn a_resolved_limitation_needs_a_landed_declaring_work() {
         (LandedFromHistory, OPEN),
         (Planned, UNLANDED),
         (Started, UNLANDED),
-        (Abandoned, UNLANDED),
+        (Abandoned, ABANDONED),
     ] {
         assert_eq!(
             verdict(&resolved, &[(&declaring, state)]),
@@ -273,11 +280,72 @@ fn a_resolved_limitation_needs_a_landed_declaring_work() {
             "Defect {state:?}"
         );
     }
-    // Работы нет в свёртке — не приземлена.
+    // Работы нет в свёртке — не приземлена, но и не снята.
     assert_eq!(
         limitation_lifecycle(&resolved, &[&declaring], &[]),
         UNLANDED
     );
+}
+
+/// Пока запись объявляет работа Divergence, запланированная или начатая, `Resolved` отказывает, и
+/// приговор называет эту работу: приземлённый Defect о другом обещании, приземлённая объявляющая
+/// работа рядом и любая цель судятся одинаково. Снятая и приземлённая объявляющие работы рядом не
+/// держат. Работа, которой нет в свёртке, не приземлена: запись остаётся за ней, как у Live.
+#[test]
+fn a_resolved_limitation_waits_for_a_declaring_work_in_flight() {
+    use WorkState::{Abandoned, Landed, LandedFromHistory, Planned, Started};
+    let resolved = limitation(
+        "l-x",
+        LimitationStatus::Resolved(WorkRef::__from_scan("w-001")),
+    );
+    let (unrelated, own, other) = (
+        defect("w-001"),
+        divergence("w-002", "l-x"),
+        divergence("w-003", "l-y"),
+    );
+    for state in [Planned, Started] {
+        assert_eq!(
+            verdict(&resolved, &[(&unrelated, Landed), (&own, state)]),
+            in_flight("w-002"),
+            "{state:?}"
+        );
+    }
+    for state in [Abandoned, Landed, LandedFromHistory] {
+        assert_eq!(
+            verdict(&resolved, &[(&unrelated, Landed), (&own, state)]),
+            OPEN,
+            "{state:?}"
+        );
+    }
+    // Объявляющая работа другого ограничения записи не держит.
+    assert_eq!(
+        verdict(&resolved, &[(&unrelated, Landed), (&other, Started)]),
+        OPEN
+    );
+    // Целевая работа Divergence приземлена, а вторая объявляющая в работе.
+    let target = divergence("w-001", "l-x");
+    assert_eq!(
+        verdict(&resolved, &[(&target, Landed), (&own, Started)]),
+        in_flight("w-002")
+    );
+    // Первая в работе названа, когда их две.
+    let second = divergence("w-004", "l-x");
+    assert_eq!(
+        verdict(
+            &resolved,
+            &[(&unrelated, Landed), (&own, Started), (&second, Planned)]
+        ),
+        in_flight("w-002")
+    );
+    // Нет в свёртке — держит.
+    let states = [(WorkRef::__from_scan("w-001"), Landed)];
+    assert_eq!(
+        limitation_lifecycle(&resolved, &[&unrelated, &own], &states),
+        in_flight("w-002")
+    );
+    // Не приземлённая цель судится раньше: она сама и есть работа в работе.
+    let target = divergence("w-001", "l-x");
+    assert_eq!(verdict(&resolved, &[(&target, Started)]), UNLANDED);
 }
 
 /// Работа чужого происхождения ограничение не снимает: Divergence другого ограничения, Toil, решение.

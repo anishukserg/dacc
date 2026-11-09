@@ -439,13 +439,18 @@ pub fn emit_limitation_lifecycle_checks(limitations: &[ScannedSlug]) -> String {
     for l in limitations {
         let ident = slug_ident(&l.slug);
         let slug = l.slug.as_str();
-        let live = format!("dacc: the limitation {slug} is Live, but every work that declares it has landed: mark it Resolved by adding `; status: LimitationStatus::Resolved(crate::work::<the landed work>)` to the record (cargo dacc refs {slug} names the works), or plan a new Divergence work if it is still open");
-        let unlanded = format!("dacc: the limitation {slug} is Resolved by a work that has not landed: land it, or name the work that did land in the status (cargo dacc refs {slug}), or restore Live while the work is in flight");
+        let live = format!("dacc: the limitation {slug} is Live, but no work that declares it is in flight and at least one has landed: mark it Resolved by adding `; status: LimitationStatus::Resolved(crate::work::<the landed work>)` to the record (cargo dacc refs {slug} names the declaring works), or plan a new Divergence work if it is still open");
+        let unlanded = format!("dacc: the limitation {slug} is Resolved by a work that has not landed: land the work if it is in flight; if it landed before the journal began, record the landing with cargo dacc journal import --work <the basis work> --land <that work>; or name the work that did land in the status (cargo dacc refs {slug})");
+        let abandoned = format!("dacc: the limitation {slug} is Resolved by a work that was abandoned: it can never land, so name the work that did land in the status (cargo dacc refs {slug}), or restore Live");
         let origin = format!("dacc: the limitation {slug} is Resolved by a work that does not declare it: the work must have the origin Divergence naming {slug}, or Defect (cargo dacc refs {slug} names the declaring works)");
+        // `panic!` в константе принимает только литерал или единственный `{}`: имя работы в
+        // работе вклеивает `__refusal` между двумя кусками.
+        let before = format!("dacc: the limitation {slug} is Resolved, but the Divergence work ");
+        let after = " that declares it is still Planned or Started: the record stays Live until that work lands or is abandoned";
         let unknown = format!("dacc: the limitation {slug} got a verdict this dacc-scan does not know: update dacc-scan to the version of dacc-work");
         let _ = writeln!(
             out,
-            "const _: () = match dacc_work::limitation_lifecycle(&{ident}::LIMITATION, ALL_WORK, WORK_STATES) {{\n    dacc_work::LimitationLifecycle::Consistent => {{}}\n    dacc_work::LimitationLifecycle::LiveYetEveryWorkLanded => panic!({live:?}),\n    dacc_work::LimitationLifecycle::ResolvedByUnlandedWork => panic!({unlanded:?}),\n    dacc_work::LimitationLifecycle::ResolvedByWrongOrigin => panic!({origin:?}),\n    _ => panic!({unknown:?}),\n}};",
+            "const _: () = match dacc_work::limitation_lifecycle(&{ident}::LIMITATION, ALL_WORK, WORK_STATES) {{\n    dacc_work::LimitationLifecycle::Consistent => {{}}\n    dacc_work::LimitationLifecycle::LiveYetEveryWorkLanded => panic!({live:?}),\n    dacc_work::LimitationLifecycle::ResolvedByUnlandedWork => panic!({unlanded:?}),\n    dacc_work::LimitationLifecycle::ResolvedByAbandonedWork => panic!({abandoned:?}),\n    dacc_work::LimitationLifecycle::ResolvedByWrongOrigin => panic!({origin:?}),\n    dacc_work::LimitationLifecycle::ResolvedWhileWorkInFlight(work) => panic!(\"{{}}\", dacc_work::__refusal(&[{before:?}, work, {after:?}]).as_str()),\n    _ => panic!({unknown:?}),\n}};",
         );
     }
     out

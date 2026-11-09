@@ -23,10 +23,18 @@ limitation was written `accepted: Some(NonEmptyStr::new("..."))`; the release
 you are moving to carries decision 78 (adr-2026-078): a limitation has a
 status — `status: LimitationStatus::Live`, `Accepted(reason)` or
 `Resolved(work)` — and the required step u-1-1-0-limitation-status asks a
-project whose live limitations are declared only by landed work to mark them
-`Resolved`; the build now refuses a `Live` limitation whose declaring works
-have all landed and a `Resolved(work)` whose work has not landed or does not
-declare it, naming the record. Accepting and
+project whose live limitations have a landed declaring work and none in flight
+to mark them `Resolved`. The build now judges the status against the journal and names the
+record it refuses: a `Live` limitation with a landed declaring Divergence work
+and none planned or started; a `Resolved(work)` whose work has not landed, was
+abandoned, or is neither a Divergence work naming the limitation nor a Defect;
+and a `Resolved(work)` while a declaring Divergence work is planned or started.
+A work that landed before the journal began has no events and counts as
+planned, so its stale `Live` record builds silently and marking it `Resolved`
+is refused: record the landing first with
+`cargo dacc journal import --work <basis> --land <work>`. A Defect names no
+limitation, so the build does not check that a landed Defect belongs to the
+record. Accepting and
 resolving were not exercised on the pilot B clones, and the numbers of section 9
 do not cover them. The re-rehearsal on the shipped form
 is tracked as the work w-guide-rehearsal (the limitation
