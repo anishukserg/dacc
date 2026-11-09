@@ -96,7 +96,7 @@ fn app_cli() -> Fixture {
          pub fn f(_: pilot_a::FieldDef) {}\n\
          use pilot_a::SysIndexView;\n\
          use other::ItemDef;\n\
-         use pilot_a::core_api::Handle;\n",
+         use pilot_a::kernel_api::Handle;\n",
     );
     f.file(
         "src/crowded.rs",
