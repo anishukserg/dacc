@@ -3,7 +3,7 @@ use dacc_knowledge::{CommitSha, Finding, FindingState, Reviewed, Reviewer};
 
 dacc_knowledge::review!("v-release-1-1-0",
     title: NonEmptyStr::new("Выпуск 1.1.0: руководство, CHANGELOG, исправленный шаг 1.0"),
-    angle: NonEmptyStr::new("Прочитал прозу CHANGELOG, правки записей u-1-0-0-emit-registry-entry и u-1-1-0-toil-landed-radius, начало и правленые места GUIDE.md, сообщение сверки образца. Руководство написано по второму пробному переводу nerpa на копии: его отчёт и итоги я прочитал, сами шаги не повторял. Прогоны делал автор; после последней, текстовой, правки он прогнал только ярус коммита, полный ярус проведёт посадка."),
+    angle: NonEmptyStr::new("Прочитал прозу CHANGELOG, правки записей u-1-0-0-emit-registry-entry и u-1-1-0-toil-landed-radius, начало и правленые места GUIDE.md, сообщение сверки образца. Руководство написано по второму пробному переводу пилота B на копии: его отчёт и итоги я прочитал, сами шаги не повторял. Прогоны делал автор; после последней, текстовой, правки он прогнал только ярус коммита, полный ярус проведёт посадка."),
     work: crate::work::w_release_1_1_0,
     reviewer: Reviewer::Profile(crate::admission::a_claude_opus),
     reviewed: Reviewed::Commit(CommitSha::new("36598db3ed2145138bba143f6a19b0f06ee51935")),

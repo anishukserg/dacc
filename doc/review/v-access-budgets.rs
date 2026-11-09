@@ -4,7 +4,7 @@ use dacc_knowledge::{CommitSha, Finding, FindingState, Reviewed, Reviewer};
 dacc_knowledge::review!("v-access-budgets",
     title: NonEmptyStr::new("Независимое ревью потолка ответов читающих команд и свёртки digest"),
     angle: NonEmptyStr::new(
-        "Два круга: снимок 1c1c1cc (две находки) и снимок 50d61c8 (обе закрыты). Снимок daed05e отличается от 50d61c8 одной строкой документации: ссылка в registry_view.rs, которую нашёл шаг cargo doc при приземлении; сверено git diff, автор прогнал cargo dacc gate --full. Чтение form.rs и digest_view.rs; собственный скрипт по всем 200 журналам AngaraBase; враждебные журналы; show, refs, find, brief и where на дереве DACC в тексте, JSON и XML; настоящая ошибка rustc и настоящий nextest через раннер на копии дерева AngaraBase. Порчи автора и полный прогон workspace ревьюер не повторял."
+        "Два круга: снимок 1c1c1cc (две находки) и снимок 50d61c8 (обе закрыты). Снимок daed05e отличается от 50d61c8 одной строкой документации: ссылка в registry_view.rs, которую нашёл шаг cargo doc при приземлении; сверено git diff, автор прогнал cargo dacc gate --full. Чтение form.rs и digest_view.rs; собственный скрипт по всем 200 журналам пилота A; враждебные журналы; show, refs, find, brief и where на дереве DACC в тексте, JSON и XML; настоящая ошибка rustc и настоящий nextest через раннер на копии дерева пилота A. Порчи автора и полный прогон workspace ревьюер не повторял."
     ),
     work: crate::work::w_access_budgets,
     reviewer: Reviewer::Profile(crate::admission::a_claude_opus),
@@ -66,7 +66,7 @@ dacc_knowledge::review!("v-access-budgets",
             ),
             state: FindingState::Resolved {
                 note: NonEmptyStr::new(
-                    "Копия AngaraBase: run nextest --offline --profile quiet -p engine-utils дал passed 256, skipped 2, RUN OK. run check с внесёнными ошибками дал код E0425, места и подсказку places. Правка в копии откачена. Слово skipped у nextest и ignored у libtest печатаются верно, поля JSON те же."
+                    "Копия пилота A: run nextest --offline --profile quiet -p engine-utils дал passed 256, skipped 2, RUN OK. run check с внесёнными ошибками дал код E0425, места и подсказку places. Правка в копии откачена. Слово skipped у nextest и ignored у libtest печатаются верно, поля JSON те же."
                 ),
             },
         },

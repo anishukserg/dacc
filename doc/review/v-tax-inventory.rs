@@ -2,7 +2,7 @@ use dacc_core::{nonempty_str, NonEmptyStr};
 use dacc_knowledge::{Finding, FindingState, Reviewed, Reviewer};
 
 dacc_knowledge::review!("v-tax-inventory",
-    title: NonEmptyStr::new("Восемь налогов пилота nerpa против механизмов DACC"),
+    title: NonEmptyStr::new("Восемь налогов пилота B против механизмов DACC"),
     angle: NonEmptyStr::new(
         "Снижение налога механизмом, а не советом: по каждому налогу пилота назван механизм и статус — снижен, частично снижен или не снижен."
     ),

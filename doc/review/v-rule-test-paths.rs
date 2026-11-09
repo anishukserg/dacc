@@ -15,7 +15,7 @@ dacc_knowledge::review!("v-rule-test-paths",
                 "Reach::is_test_path (встроенный test_path или шаблон поля tests) считается раз на файл и правило и питает все места суждения: меры формы (тестовый предел FileLines, TestLocality), фильтр production_only судей, применимость записей dacc.allow и счёт файлов rule-scope-empty. Перечень мер закрыт (tests_refusal): поле берут FileLines, TestLocality и меры с шаблоном только при production_only=true; бездейственное поле и исключение `!` — отказ, один и тот же в разборе проекции, Rule::validate, скане записи и check_member. Ручка: добавленный шаблон — tests widened, переписанный — tests changed, снятый бесплатен; production_only из true в false с полем tests отказывает, пока поле не снято, что бесплатно."
             ),
             state: FindingState::Resolved {
-                note: NonEmptyStr::new("Подтверждено чтением снимка c90752f (reach.rs, check.rs, shape.rs, loosen.rs, dacc-scan rules/reach.rs) и тестами test_paths, test_paths_tests, loosening_rule_tests, gate_rule_tests_field, rule_record_tests_field; 7 из 9 тестов раскладки AngaraBase красны до реализации."),
+                note: NonEmptyStr::new("Подтверждено чтением снимка c90752f (reach.rs, check.rs, shape.rs, loosen.rs, dacc-scan rules/reach.rs) и тестами test_paths, test_paths_tests, loosening_rule_tests, gate_rule_tests_field, rule_record_tests_field; 7 из 9 тестов раскладки пилота A красны до реализации."),
             },
         },
         Finding {
@@ -31,7 +31,7 @@ dacc_knowledge::review!("v-rule-test-paths",
                 "Классификация своя у правила, а скан читает только литералы: проект с общей раскладкой тестов повторяет один список tests в каждой записи rule!, что его различает; отказ rule-scope-empty, когда тестовые пути поглотили всю область правила с production_only, называет область, но не tests."
             ),
             state: FindingState::Resolved {
-                note: NonEmptyStr::new("Принято как цена решения 68 (параметр правила, не константа проекта); число повторов покажет пилот AngaraBase. Отказ при поглощённой области срабатывает, текст лишь не называет причину."),
+                note: NonEmptyStr::new("Принято как цена решения 68 (параметр правила, не константа проекта); число повторов покажет пилот A. Отказ при поглощённой области срабатывает, текст лишь не называет причину."),
             },
         },
     ],

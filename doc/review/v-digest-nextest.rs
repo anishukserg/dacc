@@ -4,7 +4,7 @@ use dacc_knowledge::{CommitSha, Finding, FindingState, Reviewed, Reviewer};
 dacc_knowledge::review!("v-digest-nextest",
     title: NonEmptyStr::new("Независимое ревью чтения short-формата и nextest и глагола nextest раннера"),
     angle: NonEmptyStr::new(
-        "Снимок fd0fb1a. Чтение разбора digest_nextest.rs и short_head, изменённых старых тестов; собственный скрипт сверки по всем 200 журналам AngaraBase; пробы бинарником на своём крейте с упавшим тестом, сегфолтом и пропущенным тестом; порченые журналы; настоящий прогон раннера на копии дерева AngaraBase с его профилем quiet; весь список отказываемых аргументов. Порчи автора и полный прогон workspace ревьюер не повторял."
+        "Снимок fd0fb1a. Чтение разбора digest_nextest.rs и short_head, изменённых старых тестов; собственный скрипт сверки по всем 200 журналам пилота A; пробы бинарником на своём крейте с упавшим тестом, сегфолтом и пропущенным тестом; порченые журналы; настоящий прогон раннера на копии дерева пилота A с его профилем quiet; весь список отказываемых аргументов. Порчи автора и полный прогон workspace ревьюер не повторял."
     ),
     work: crate::work::w_digest_nextest,
     reviewer: Reviewer::Profile(crate::admission::a_claude_opus),
@@ -12,7 +12,7 @@ dacc_knowledge::review!("v-digest-nextest",
     findings: &[
         Finding {
             text: NonEmptyStr::new(
-                "Настоящие журналы AngaraBase: нет ли ложных зелёных и совпадают ли имена."
+                "Настоящие журналы пилота A: нет ли ложных зелёных и совпадают ли имена."
             ),
             state: FindingState::Resolved {
                 note: NonEmptyStr::new(
@@ -36,7 +36,7 @@ dacc_knowledge::review!("v-digest-nextest",
             ),
             state: FindingState::Resolved {
                 note: NonEmptyStr::new(
-                    "Все 14 аргументов до -- отказывают кодом: --config-file, --tool-config-file, --archive-file, --binaries-metadata, --cargo-metadata, --debugger, --tracer, обе формы --cargo-message-format, --message-format, --config, -Z, --fix, --open. Слова list и archive становятся фильтром теста, а не подкомандой: cargo nextest run list даёт код 4, другие подкоманды недоступны. Без cargo-nextest отказ run-nextest-missing. Копия дерева AngaraBase, --offline --profile quiet -p engine-utils: passed 256, ignored 2, RUN OK за 63 с вместе со сборкой, журнал 67 КБ лёг в .cargo-target/dacc-run, то есть build.target-dir проекта уважен."
+                    "Все 14 аргументов до -- отказывают кодом: --config-file, --tool-config-file, --archive-file, --binaries-metadata, --cargo-metadata, --debugger, --tracer, обе формы --cargo-message-format, --message-format, --config, -Z, --fix, --open. Слова list и archive становятся фильтром теста, а не подкомандой: cargo nextest run list даёт код 4, другие подкоманды недоступны. Без cargo-nextest отказ run-nextest-missing. Копия дерева пилота A, --offline --profile quiet -p engine-utils: passed 256, ignored 2, RUN OK за 63 с вместе со сборкой, журнал 67 КБ лёг в .cargo-target/dacc-run, то есть build.target-dir проекта уважен."
                 ),
             },
         },
@@ -56,7 +56,7 @@ dacc_knowledge::review!("v-digest-nextest",
             ),
             state: FindingState::Resolved {
                 note: NonEmptyStr::new(
-                    "Не дефект этой работы: контракт решения 71 велит назвать каждое различное сообщение, и журнал больше ответа не становится. Но для цели проекта это главное слабое место раннера: агент, раньше резавший вывод head, получит 100 КБ в контекст. В журнале на 583 ошибки различных пар код и текст всего 79, а кодов 11, так что место в ключе свёртки завышает различие. Передано в w-access-budgets: свёртка по коду и тексту с числом и первым местом и потолок ответа. Эта работа должна идти раньше, чем раннер предложат AngaraBase."
+                    "Не дефект этой работы: контракт решения 71 велит назвать каждое различное сообщение, и журнал больше ответа не становится. Но для цели проекта это главное слабое место раннера: агент, раньше резавший вывод head, получит 100 КБ в контекст. В журнале на 583 ошибки различных пар код и текст всего 79, а кодов 11, так что место в ключе свёртки завышает различие. Передано в w-access-budgets: свёртка по коду и тексту с числом и первым местом и потолок ответа. Эта работа должна идти раньше, чем раннер предложат пилоту A."
                 ),
             },
         },

@@ -18,7 +18,7 @@ dacc_knowledge::review!("v-limitation-accepted",
         },
         Finding {
             text: NonEmptyStr::new("build.rs, собранный из отдельных функций скана, новой сверки не получает: она порождается только в emit_registry, потому что требует WORK_STATES. Такой проект может иметь причину вместе с живой работой, и сборка этого не заметит."),
-            state: FindingState::Resolved { note: NonEmptyStr::new("Принято и названо в комментарии функции: nerpa, единственный такой проект, при переводе переходит на emit_registry. Сам такой build.rs автор не собирал.") },
+            state: FindingState::Resolved { note: NonEmptyStr::new("Принято и названо в комментарии функции: пилот B, единственный такой проект, при переводе переходит на emit_registry. Сам такой build.rs автор не собирал.") },
         },
         Finding {
             text: NonEmptyStr::new("Причина по смыслу не проверяется: принять можно что угодно."),

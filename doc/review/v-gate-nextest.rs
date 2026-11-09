@@ -4,7 +4,7 @@ use dacc_knowledge::{CommitSha, Finding, FindingState, Reviewed, Reviewer};
 dacc_knowledge::review!("v-gate-nextest",
     title: NonEmptyStr::new("Независимое ревью шага тестов калитки через cargo nextest"),
     angle: NonEmptyStr::new(
-        "Два круга: снимок e121790 (один блокирующий регресс, две мелочи) и снимок 0a67f12 (закрыты). Чтение диффа шага, очистки окружения, digest списка и свидетельства итога, записей upgrade и limitation, workflow; собственная враждебная проба настоящей калиткой на проекте с падающим тестом и настройкой .cargo/config.toml, на обоих снимках. Поэлементная сверка дерева со снимком через write-tree. Порчи автора, замеры времени и памяти, пробы псевдонимов fmt, clippy и deny, настоящий бенч AngaraBase и полный прогон workspace ревьюер не повторял. Workflow на GitHub никто не запускал."
+        "Два круга: снимок e121790 (один блокирующий регресс, две мелочи) и снимок 0a67f12 (закрыты). Чтение диффа шага, очистки окружения, digest списка и свидетельства итога, записей upgrade и limitation, workflow; собственная враждебная проба настоящей калиткой на проекте с падающим тестом и настройкой .cargo/config.toml, на обоих снимках. Поэлементная сверка дерева со снимком через write-tree. Порчи автора, замеры времени и памяти, пробы псевдонимов fmt, clippy и deny, настоящий бенч пилота A и полный прогон workspace ревьюер не повторял. Workflow на GitHub никто не запускал."
     ),
     work: crate::work::w_gate_nextest,
     reviewer: Reviewer::Profile(crate::admission::a_claude_opus),
@@ -32,7 +32,7 @@ dacc_knowledge::review!("v-gate-nextest",
         },
         Finding {
             text: NonEmptyStr::new(
-                "Цель harness = false с main, молча отвечающим на --list и падающим при запуске, не исполняется и даёт зелёный шаг; прежний шаг её запускал. Запрет таких целей отказал бы главному потребителю: у AngaraBase их десять, все на criterion."
+                "Цель harness = false с main, молча отвечающим на --list и падающим при запуске, не исполняется и даёт зелёный шаг; прежний шаг её запускал. Запрет таких целей отказал бы главному потребителю: у пилота A их десять, все на criterion."
             ),
             state: FindingState::Resolved {
                 note: NonEmptyStr::new(
@@ -46,7 +46,7 @@ dacc_knowledge::review!("v-gate-nextest",
             ),
             state: FindingState::Resolved {
                 note: NonEmptyStr::new(
-                    "Настройка AngaraBase подтверждает выбор: в default у него retries = 0 и группы тестов, которые продолжают действовать, а default-filter стоит только в профиле fast. Остались политикой проекта и названы в upgrade: on-timeout = \"pass\" и nextest-version. Дерево DACC сверено со снимком, ни одного отличия."
+                    "Настройка пилота A подтверждает выбор: в default у него retries = 0 и группы тестов, которые продолжают действовать, а default-filter стоит только в профиле fast. Остались политикой проекта и названы в upgrade: on-timeout = \"pass\" и nextest-version. Дерево DACC сверено со снимком, ни одного отличия."
                 ),
             },
         },

@@ -96,7 +96,7 @@ dacc_knowledge::review!("v-dacc-run",
             ),
             state: FindingState::Resolved {
                 note: NonEmptyStr::new(
-                    "В AngaraBase 703 из 927 запусков cargo идут через nextest, cargo test — 9 раз, поэтому эта работа там почти ничего не даёт без w-digest-nextest. Upgrade называет границу. Не дефект работы, а порядок плана: следующая работа и есть эта."
+                    "В пилоте A 703 из 927 запусков cargo идут через nextest, cargo test — 9 раз, поэтому эта работа там почти ничего не даёт без w-digest-nextest. Upgrade называет границу. Не дефект работы, а порядок плана: следующая работа и есть эта."
                 ),
             },
         },

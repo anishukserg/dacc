@@ -3,7 +3,7 @@ use dacc_knowledge::{CommitSha, Finding, FindingState, Reviewed, Reviewer};
 
 dacc_knowledge::review!("v-upgrade-action",
     title: NonEmptyStr::new("Запись upgrade называет действие, ответ называет обязательное"),
-    angle: NonEmptyStr::new("Прочитал access/upgrade.rs целиком, поле и атаки в optional.rs, настоящий ответ upgrade 0.6.0 1.1.0, причины всех записей None в таблице автора. Тексты how сверил со старыми только на четырёх записях (gate-nextest, rule-scope, walk-all-targets, intake-outcomes): на них шаги и имена целы; остальные проверены по таблице, не по тексту. Проверил, что скрипты nerpa зовут только msg-check. Разметка на настоящем проекте не сверена: это делает пробный перевод nerpa. Прогоны и порчи делал автор, логи я читал дайджестом."),
+    angle: NonEmptyStr::new("Прочитал access/upgrade.rs целиком, поле и атаки в optional.rs, настоящий ответ upgrade 0.6.0 1.1.0, причины всех записей None в таблице автора. Тексты how сверил со старыми только на четырёх записях (gate-nextest, rule-scope, walk-all-targets, intake-outcomes): на них шаги и имена целы; остальные проверены по таблице, не по тексту. Проверил, что скрипты пилота B зовут только msg-check. Разметка на настоящем проекте не сверена: это делает пробный перевод пилота B. Прогоны и порчи делал автор, логи я читал дайджестом."),
     work: crate::work::w_upgrade_action,
     reviewer: Reviewer::Profile(crate::admission::a_claude_opus),
     reviewed: Reviewed::Commit(CommitSha::new("1d07b3ca5aed4eeb954b27043d07a701ebeaa151")),
@@ -22,7 +22,7 @@ dacc_knowledge::review!("v-upgrade-action",
         },
         Finding {
             text: NonEmptyStr::new("Список Required не сверен с настоящим проектом: ошибка в разметке означает шаг, которого проект не сделает, и ни один тест этого не видит."),
-            state: FindingState::Resolved { note: NonEmptyStr::new("Проверяет пробный перевод nerpa: всё, что там сломается и не названо, возвращается правкой записей до выпуска.") },
+            state: FindingState::Resolved { note: NonEmptyStr::new("Проверяет пробный перевод пилота B: всё, что там сломается и не названо, возвращается правкой записей до выпуска.") },
         },
         Finding {
             text: NonEmptyStr::new("Записи 1.0 остались длинными, у пяти условных условие стоит внутри фразы, а не в начале: правка пересоздала бы блок 1.0.0 уже выпущенного CHANGELOG."),
