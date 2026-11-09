@@ -3,7 +3,7 @@ use dacc_core::{taxon, BlastRadius, NonEmptyStr};
 use dacc_work::WorkOrigin;
 
 dacc_work::work!("w-pilot-verdict",
-    title: NonEmptyStr::new("Вердикт пилота nerpa — записью чтения в реестре"),
+    title: NonEmptyStr::new("Вердикт пилота B — записью чтения в реестре"),
     slice: crate::slice::s_pilot_verdict,
     origin: WorkOrigin::Toil {
         justification: NonEmptyStr::new(

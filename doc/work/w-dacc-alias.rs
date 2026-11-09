@@ -6,7 +6,7 @@ dacc_work::work!("w-dacc-alias",
     title: NonEmptyStr::new("Алиас cargo dacc в дереве вместо cargo run и глобальной установки"),
     slice: crate::slice::s_ceremony_friction,
     origin: WorkOrigin::Toil {
-        justification: NonEmptyStr::new("один глобальный бинарарь cargo-dacc служит всем проектам с разными закреплёнными версиями: в дереве dacc инструмент зовётся алиасом .cargo/config.toml, глобальная установка из дерева ломает nerpa с её закреплённой версией"),
+        justification: NonEmptyStr::new("один глобальный бинарарь cargo-dacc служит всем проектам с разными закреплёнными версиями: в дереве dacc инструмент зовётся алиасом .cargo/config.toml, глобальная установка из дерева ломает проект пилота B с его закреплённой версией"),
     },
     taxon: taxon!(Subsystem, Cli),
     radius: BlastRadius::Local,

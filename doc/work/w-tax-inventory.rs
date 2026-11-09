@@ -4,11 +4,11 @@ use dacc_work::{InquiryOutcome, WorkOrigin};
 use std::num::NonZeroU16;
 
 dacc_work::work!("w-tax-inventory",
-    title: NonEmptyStr::new("Инвентаризация восьми налогов пилота nerpa"),
+    title: NonEmptyStr::new("Инвентаризация восьми налогов пилота B"),
     slice: crate::slice::s_tax_inventory,
     origin: WorkOrigin::Inquiry {
         question: NonEmptyStr::new(
-            "Какие из восьми налогов пилота nerpa снижены механизмом, а какие остаются налогом?"
+            "Какие из восьми налогов пилота B снижены механизмом, а какие остаются налогом?"
         ),
         produces: InquiryOutcome::Measurement,
         timebox_days: NonZeroU16::new(2).unwrap(),

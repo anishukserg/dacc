@@ -6,7 +6,7 @@ dacc_work::work!("w-trial-refusals",
     title: NonEmptyStr::new("Находки пробного перевода: инструмент называет следующий шаг"),
     slice: crate::slice::s_release_1_1_0,
     origin: WorkOrigin::Toil {
-        justification: NonEmptyStr::new("пробный перевод nerpa потратил около 8 минут из 39 на разбор отказов, которые называли не тот шаг, и коммит с работой в закрытом срезе сломал сборку незаметно для commit и status"),
+        justification: NonEmptyStr::new("пробный перевод пилота B потратил около 8 минут из 39 на разбор отказов, которые называли не тот шаг, и коммит с работой в закрытом срезе сломал сборку незаметно для commit и status"),
     },
     taxon: taxon!(Subsystem, Cli),
     radius: BlastRadius::Local,

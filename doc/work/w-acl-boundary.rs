@@ -8,7 +8,7 @@ dacc_work::work!("w-acl-boundary",
     slice: crate::slice::s_typed_checks,
     origin: WorkOrigin::Inquiry {
         question: NonEmptyStr::new(
-            "Как выразить границу «этот слой не импортирует тот» и «реализация типа только в этих крейтах» типом, чтобы нарушение невыразимо, а не поймано grep'ом (как pg_leak_deny у AngaraBase)?"
+            "Как выразить границу «этот слой не импортирует тот» и «реализация типа только в этих крейтах» типом, чтобы нарушение невыразимо, а не поймано grep'ом (как pg_leak_deny у пилота A)?"
         ),
         produces: InquiryOutcome::Adr,
         timebox_days: NonZeroU16::new(2).unwrap(),

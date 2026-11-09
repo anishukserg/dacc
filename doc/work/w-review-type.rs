@@ -8,7 +8,7 @@ dacc_work::work!("w-review-type",
     slice: crate::slice::s_equivalents,
     origin: WorkOrigin::Inquiry {
         question: NonEmptyStr::new(
-            "Как выразить независимое чтение (angle, findings, authors, decided_at) типом, чтобы локальный review! nerpa можно было удалить?"
+            "Как выразить независимое чтение (angle, findings, authors, decided_at) типом, чтобы локальный review! пилота B можно было удалить?"
         ),
         produces: InquiryOutcome::Adr,
         timebox_days: NonZeroU16::new(2).unwrap(),

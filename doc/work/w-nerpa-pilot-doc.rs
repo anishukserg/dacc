@@ -3,11 +3,11 @@ use dacc_core::{taxon, BlastRadius, NonEmptyStr};
 use dacc_work::WorkOrigin;
 
 dacc_work::work!("w-nerpa-pilot-doc",
-    title: NonEmptyStr::new("Записать пилот nerpa в DACC.md и объявить зазор"),
+    title: NonEmptyStr::new("Записать пилот B в DACC.md и объявить зазор"),
     slice: crate::slice::s_nerpa_pilot_doc,
     origin: WorkOrigin::Toil {
         justification: NonEmptyStr::new(
-            "Пилот nerpa (волна 3) прошёл слой знания: компиляция ловит переименования и удаления, но не семантические расхождения; зазор «пределы проверок наблюдаемы» не закрыт ни одним срезом."
+            "Пилот B (волна 3) прошёл слой знания: компиляция ловит переименования и удаления, но не семантические расхождения; зазор «пределы проверок наблюдаемы» не закрыт ни одним срезом."
         ),
     },
     taxon: taxon!(Subsystem, Methodology),

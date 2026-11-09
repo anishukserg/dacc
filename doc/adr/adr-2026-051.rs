@@ -9,7 +9,7 @@ dacc_knowledge::adr!(
     channel: channel::Public,
     subsystems: &[taxon!(Subsystem, Cli), taxon!(Subsystem, Methodology)],
     context: r"
-        Находка пилота nerpa: при заданном gate_command команда проекта заново
+        Находка пилота B: при заданном gate_command команда проекта заново
         выражает состав fmt/clippy/test, который калитка и так знает. Решение 28
         заменило стандартные шаги cargo командой проекта; вопрос — не сделать ли
         команду проекта дополнением к шагам калитки.

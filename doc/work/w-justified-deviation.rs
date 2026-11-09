@@ -8,7 +8,7 @@ dacc_work::work!("w-justified-deviation",
     slice: crate::slice::s_registry_hygiene,
     origin: WorkOrigin::Inquiry {
         question: NonEmptyStr::new(
-            "Как выразить «осознанное отклонение от правила» типом с обязательной причиной и владельцем, отделив его от молчаливого обхода (как contract_allow_justified у AngaraBase)?"
+            "Как выразить «осознанное отклонение от правила» типом с обязательной причиной и владельцем, отделив его от молчаливого обхода (как contract_allow_justified у пилота A)?"
         ),
         produces: InquiryOutcome::Adr,
         timebox_days: NonZeroU16::new(2).unwrap(),

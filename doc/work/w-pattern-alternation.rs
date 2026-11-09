@@ -8,5 +8,5 @@ dacc_work::work!("w-pattern-alternation",
     origin: WorkOrigin::Decision(crate::adr::adr_2026_070),
     taxon: taxon!(Subsystem, Scan),
     radius: BlastRadius::Crate,
-    outcome: NonEmptyStr::new("Шаблон — варианты через | верхнего уровня, \\| — знак кода; самый длинный вариант в позиции, без перекрытий; ручка pattern changed, если какой-то прежний вариант не ловится новым; тест на layering AngaraBase одним правилом."),
+    outcome: NonEmptyStr::new("Шаблон — варианты через | верхнего уровня, \\| — знак кода; самый длинный вариант в позиции, без перекрытий; ручка pattern changed, если какой-то прежний вариант не ловится новым; тест на layering пилота A одним правилом."),
 );

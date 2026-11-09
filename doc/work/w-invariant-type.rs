@@ -8,7 +8,7 @@ dacc_work::work!("w-invariant-type",
     slice: crate::slice::s_equivalents,
     origin: WorkOrigin::Inquiry {
         question: NonEmptyStr::new(
-            "Как выразить инвариант с его статусом (Planned/Claimed/Enforced), описанным bypass и атакующими тестами типом, чтобы локальный тип nerpa можно было удалить?"
+            "Как выразить инвариант с его статусом (Planned/Claimed/Enforced), описанным bypass и атакующими тестами типом, чтобы локальный тип пилота B можно было удалить?"
         ),
         produces: InquiryOutcome::Adr,
         timebox_days: NonZeroU16::new(2).unwrap(),

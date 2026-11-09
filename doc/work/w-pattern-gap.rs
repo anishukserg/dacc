@@ -8,5 +8,5 @@ dacc_work::work!("w-pattern-gap",
     origin: WorkOrigin::Decision(crate::adr::adr_2026_070),
     taxon: taxon!(Subsystem, Scan),
     radius: BlastRadius::Crate,
-    outcome: NonEmptyStr::new("Не больше N токенов между частями шаблона, запись ..N, N обязателен, от 1 до 64; разрыв не пересекает ; и сбалансирован по скобкам; храповик: любое изменение разрыва — ручка pattern changed, потому что более длинный разрыв забирает позицию; тест на двух гейтах AngaraBase (tde_no_swallow_guard, test_assert_quality)."),
+    outcome: NonEmptyStr::new("Не больше N токенов между частями шаблона, запись ..N, N обязателен, от 1 до 64; разрыв не пересекает ; и сбалансирован по скобкам; храповик: любое изменение разрыва — ручка pattern changed, потому что более длинный разрыв забирает позицию; тест на двух гейтах пилота A (tde_no_swallow_guard, test_assert_quality)."),
 );

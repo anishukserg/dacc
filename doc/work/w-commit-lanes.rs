@@ -8,7 +8,7 @@ dacc_work::work!("w-commit-lanes",
     slice: crate::slice::s_registry_hygiene,
     origin: WorkOrigin::Inquiry {
         question: NonEmptyStr::new(
-            "Как различать коммит «правка инструмента» и «правка реестра/продукта» лейном, влияющим на выбор яруса калитки (как commit_lane у AngaraBase)?"
+            "Как различать коммит «правка инструмента» и «правка реестра/продукта» лейном, влияющим на выбор яруса калитки (как commit_lane у пилота A)?"
         ),
         produces: InquiryOutcome::Adr,
         timebox_days: NonZeroU16::new(2).unwrap(),
