@@ -2,7 +2,7 @@
 //!
 //! Источник — строка `| 2 | layering` таблицы раздела 7 отчёта пилота A и пункты E1 и D7: проверка
 //! (1) там записана как «16 модулей `pilot_a::<m>::` и идентификаторы
-//! `pilot_a::SysIndex\|ItemDef\|FieldDef` (3 правила)» в членах `app-cli`, область
+//! `pilot_a::SysIndex\|ItemDef\|FieldDef` (3 правила)» в членах `app-axe`, область
 //! `src/**`, `production_only=false`. Без альтернатив это 19 правил. Тест — дифференциальный: на
 //! одной фикстуре одно правило с 19 вариантами и 19 отдельных правил находят одни и те же места,
 //! и эти места названы по строкам, а не «что-то нашлось».
@@ -59,7 +59,7 @@ fn rule(id: &str, pattern: &str) -> Rule {
             production_only: false,
         },
     )
-    .with_members(&["app-cli"])
+    .with_members(&["app-axe"])
 }
 
 /// Одно правило: все варианты через `|`.
@@ -77,7 +77,7 @@ fn nineteen_rules() -> Vec<Rule> {
 }
 
 /// Фикстура: каждая строка названа в ожидаемом перечне ниже, остальные — контроль.
-fn app_cli() -> Fixture {
+fn app_axe() -> Fixture {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! The CLI.\n");
     // Шестнадцать модулей, по одному пути в строке, в двух файлах: сообщение называет не больше
@@ -177,9 +177,9 @@ fn judge(f: &Fixture, member: &str, rules: &[Rule]) -> Vec<String> {
 
 #[test]
 fn nineteen_rules_become_one_and_find_the_same_places() {
-    let f = app_cli();
-    let one = places(&judge(&f, "app-cli", &one_rule()));
-    let nineteen = places(&judge(&f, "app-cli", &nineteen_rules()));
+    let f = app_axe();
+    let one = places(&judge(&f, "app-axe", &one_rule()));
+    let nineteen = places(&judge(&f, "app-axe", &nineteen_rules()));
     // Дифференциальная часть: множества находок равны.
     assert_eq!(one, nineteen);
     // Не пусто и не случайно: места названы поимённо, их 25.
@@ -191,19 +191,19 @@ fn nineteen_rules_become_one_and_find_the_same_places() {
 /// объединённого правила не мёртв, и равенство выше не держится на трёх живых.
 #[test]
 fn every_one_of_the_nineteen_old_patterns_finds_something_on_the_fixture() {
-    let f = app_cli();
+    let f = app_axe();
     let rules = nineteen_rules();
     assert_eq!(rules.len(), 19);
     for rule in &rules {
-        let errors = judge(&f, "app-cli", std::slice::from_ref(rule));
+        let errors = judge(&f, "app-axe", std::slice::from_ref(rule));
         assert!(!errors.is_empty(), "{} finds nothing", rule.id);
     }
 }
 
 #[test]
 fn the_single_rule_names_its_nineteen_alternatives_in_the_canonical_text() {
-    let f = app_cli();
-    let errors = judge(&f, "app-cli", &one_rule());
+    let f = app_axe();
+    let errors = judge(&f, "app-axe", &one_rule());
     let head = format!(
         "src/idents.rs: r-layering: pattern `{}` forbidden at lines 1, 2, 3",
         variants().join(" | ")
@@ -214,10 +214,10 @@ fn the_single_rule_names_its_nineteen_alternatives_in_the_canonical_text() {
     );
 }
 
-/// Правило действует в `app-cli`, и только там: в другом члене оба вида правил молчат.
+/// Правило действует в `app-axe`, и только там: в другом члене оба вида правил молчат.
 #[test]
 fn both_forms_stay_inside_their_member() {
-    let f = app_cli();
+    let f = app_axe();
     assert!(judge(&f, "engine-g", &one_rule()).is_empty());
     assert!(judge(&f, "engine-g", &nineteen_rules()).is_empty());
 }
@@ -227,9 +227,9 @@ fn both_forms_stay_inside_their_member() {
 /// прежний гейт не ловил. Группа в языке не нужна и не существует; пишут три полных варианта.
 #[test]
 fn the_grouped_shorthand_of_the_report_row_is_not_the_pattern() {
-    let f = app_cli();
+    let f = app_axe();
     let shorthand = [rule("r-shorthand", "pilot_a::SysIndex|ItemDef|FieldDef")];
-    let found = places(&judge(&f, "app-cli", &shorthand));
+    let found = places(&judge(&f, "app-axe", &shorthand));
     assert!(
         found.contains(&("src/idents.rs".to_owned(), 5)),
         "the bare ItemDef is caught: {found:?}"
@@ -238,7 +238,7 @@ fn the_grouped_shorthand_of_the_report_row_is_not_the_pattern() {
         "r-full",
         "pilot_a::SysIndex | pilot_a::ItemDef | pilot_a::FieldDef",
     )];
-    let found = places(&judge(&f, "app-cli", &full));
+    let found = places(&judge(&f, "app-axe", &full));
     assert!(
         !found.contains(&("src/idents.rs".to_owned(), 5)),
         "the full form does not catch it: {found:?}"
@@ -249,15 +249,15 @@ fn the_grouped_shorthand_of_the_report_row_is_not_the_pattern() {
 /// только код `pilot_a::SysIndex | ItemDef | FieldDef`, то есть почти никогда ничего.
 #[test]
 fn the_cell_escape_copied_into_a_pattern_is_a_code_sign_and_catches_almost_nothing() {
-    let f = app_cli();
+    let f = app_axe();
     let copied = [rule("r-copied", "pilot_a::SysIndex\\|ItemDef\\|FieldDef")];
-    assert!(judge(&f, "app-cli", &copied).is_empty());
+    assert!(judge(&f, "app-axe", &copied).is_empty());
     f.file(
         "src/bits.rs",
         "pub const M: u8 = pilot_a::SysIndex | ItemDef | FieldDef;\n",
     );
     assert_eq!(
-        places(&judge(&f, "app-cli", &copied)),
+        places(&judge(&f, "app-axe", &copied)),
         [("src/bits.rs".to_owned(), 1)]
     );
 }

@@ -110,7 +110,7 @@ fn pg_leak_deny_check_three_names_the_strings_that_start_with_the_schema() {
     );
     // Второй член списка действует так же, члены вне списка — нет.
     assert_eq!(judge(&f, "pilot-a", &[pg_rule()], &[]), errors);
-    assert!(judge(&f, "app-cli", &[pg_rule()], &[]).is_empty());
+    assert!(judge(&f, "app-axe", &[pg_rule()], &[]).is_empty());
 }
 
 #[test]

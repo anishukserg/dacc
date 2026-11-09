@@ -3,7 +3,9 @@
 //!
 //! Имена членов синтетические, а числа и отношения префиксов те же, что у снимка пилота
 //! `doc/workspace.tsv` (21 член, 2026-11-02) и у прежних списков записей `r-sealed-engine-only` и
-//! `r-unwrap-expect-attr`. Тест берёт мерам их настоящие параметры и судит каждого члена снимка настоящим `check_member`: правило
+//! `r-unwrap-expect-attr`: окончания в группах `app-*` и `pilot-a-*` выдуманы, порядок членов и
+//! порядок окончаний внутри группы прежние, голое `pilot-a` — сам алиас. Тест берёт мерам их
+//! настоящие параметры и судит каждого члена снимка настоящим `check_member`: правило
 //! действует — крейт-проба даёт нарушение, не действует — молчит. Так множество членов, которых
 //! правило судит, сравнивается по поведению, а не по тексту шаблона.
 //!
@@ -20,10 +22,10 @@ use fixture::Fixture;
 
 /// Члены снимка пилота.
 const SNAPSHOT: [&str; 21] = [
-    "app-cdc",
-    "app-cli",
-    "app-metrics-dump",
-    "app-registry-dump",
+    "app-ant",
+    "app-axe",
+    "app-mint-dump",
+    "app-rune-dump",
     "engine-a",
     "engine-b",
     "engine-c",
@@ -35,10 +37,10 @@ const SNAPSHOT: [&str; 21] = [
     "engine-i",
     "engine-j",
     "pilot-a",
-    "pilot-a-admin",
-    "pilot-a-protocol",
-    "pilot-a-server",
-    "pilot-a-wire-frame",
+    "pilot-a-acorn",
+    "pilot-a-pearl",
+    "pilot-a-sierra",
+    "pilot-a-wool-mesh",
     "stress-harness",
     "xtask",
 ];
@@ -46,28 +48,28 @@ const SNAPSHOT: [&str; 21] = [
 /// Прежний список `r-sealed-engine-only`: 11 имён.
 const SEALED_LIST: [&str; 11] = [
     "pilot-a",
-    "pilot-a-server",
-    "app-cli",
-    "pilot-a-admin",
-    "pilot-a-protocol",
-    "pilot-a-wire-frame",
-    "app-cdc",
+    "pilot-a-sierra",
+    "app-axe",
+    "pilot-a-acorn",
+    "pilot-a-pearl",
+    "pilot-a-wool-mesh",
+    "app-ant",
     "stress-harness",
-    "app-registry-dump",
-    "app-metrics-dump",
+    "app-rune-dump",
+    "app-mint-dump",
     "xtask",
 ];
 
 /// Прежний список `r-unwrap-expect-attr`: 18 имён.
 const UNWRAP_LIST: [&str; 18] = [
-    "app-cdc",
-    "app-cli",
-    "app-metrics-dump",
-    "app-registry-dump",
-    "pilot-a-admin",
-    "pilot-a-wire-frame",
-    "pilot-a-protocol",
-    "pilot-a-server",
+    "app-ant",
+    "app-axe",
+    "app-mint-dump",
+    "app-rune-dump",
+    "pilot-a-acorn",
+    "pilot-a-wool-mesh",
+    "pilot-a-pearl",
+    "pilot-a-sierra",
     "engine-a",
     "engine-b",
     "engine-c",

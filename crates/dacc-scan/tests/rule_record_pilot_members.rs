@@ -1,6 +1,7 @@
 //! Записи правил пилота A с членами-шаблонами через скан реестра (работа w-members-glob,
 //! ADR-2026-070, пункт E2 отчёта пилота): `r-sealed-engine-only` и `r-unwrap-expect-attr`, где
-//! список имён заменён шаблонами. Снимок — 21 синтетический член той же формы, что у пилота. Скан принимает обе записи; когда крейты
+//! список имён заменён шаблонами. Снимок — 21 синтетический член той же формы, что у пилота
+//! (окончания в группах `app-*` и `pilot-a-*` выдуманы, порядок прежний). Скан принимает обе записи; когда крейты
 //! движка уходят из снимка или исчезает исключённый крейт, скан отказывает, называя правило и
 //! элемент, — запись, оставшаяся без предмета, не молчит.
 //!
@@ -17,10 +18,10 @@ mod rule_fixture;
 use rule_fixture::fixture;
 
 const SNAPSHOT: [&str; 21] = [
-    "app-cdc",
-    "app-cli",
-    "app-metrics-dump",
-    "app-registry-dump",
+    "app-ant",
+    "app-axe",
+    "app-mint-dump",
+    "app-rune-dump",
     "engine-a",
     "engine-b",
     "engine-c",
@@ -32,10 +33,10 @@ const SNAPSHOT: [&str; 21] = [
     "engine-i",
     "engine-j",
     "pilot-a",
-    "pilot-a-admin",
-    "pilot-a-protocol",
-    "pilot-a-server",
-    "pilot-a-wire-frame",
+    "pilot-a-acorn",
+    "pilot-a-pearl",
+    "pilot-a-sierra",
+    "pilot-a-wool-mesh",
     "stress-harness",
     "xtask",
 ];
