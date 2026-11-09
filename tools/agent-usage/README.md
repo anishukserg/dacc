@@ -43,9 +43,9 @@ What reproduces from the archive made on 2026-10-28:
 
 | group | result |
 |---|---|
-| `dacc/claude`, `nerpa/claude`, `nerpa/qwen` | every field identical to the recorded results |
+| `dacc/claude`, `pilot-b/claude`, `pilot-b/qwen` | every field identical to the recorded results |
 | `dacc/qwen` | sessions, prompts, tool-result bytes identical; one assistant turn (two shell-navigation calls) fewer than recorded — the archive was copied while a session was still writing |
-| `AngaraBase/*` | not archived, so not reproducible; the live directories have grown since |
+| `pilot-a/*` | not archived, so not reproducible; the live directories have grown since |
 
 The analyzer itself is not the source of that difference: the original script and
 this one return byte-identical JSON on the same archived directories.
@@ -99,7 +99,7 @@ patterns: a project's read-only git wrapper counts as navigation only with
 share is lower. Commands are split by a quote-aware scanner: an operator, `<<` or
 `$(` inside quotes does not count, and only the first command of a pipeline is
 classified. A limit: `sed -i` is counted as a read, like the other forms of `sed`;
-on AngaraBase that is 0.9% of the Bash calls since 2026-10-18.
+at pilot A that is 0.9% of the Bash calls since 2026-10-18.
 
 ## Tests
 

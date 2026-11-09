@@ -1,6 +1,6 @@
 # Moving a project from DACC 0.6.0 to 1.1.0
 
-Rehearsed twice on clones of the nerpa pilot, from the commit where it stood on
+Rehearsed twice on clones of pilot B, from the commit where it stood on
 0.6.0 (75f6e9b), with the DACC tree standing in for the unpublished 1.1.0 (a
 `[patch.crates-io]` over the DACC crates, one line of scaffolding that is not
 part of the move). The first run found what the tool did not say: the steps of
@@ -8,7 +8,7 @@ the move were not shipped with it, the norm of the Toil radius asked for 48
 landed works to be rewritten, a work could be declared in a closed slice and
 broke the build unseen, and several refusals named the wrong next step. DACC
 fixed those (646b36c). The second run, at that commit, followed only what
-`cargo dacc upgrade` prints and the draft of this page. It ended with nerpa's
+`cargo dacc upgrade` prints and the draft of this page. It ended with pilot B's
 own gate green in both tiers, the bootstrap landing done and the move landed
 with `work done`, in six commits (section 9).
 
@@ -26,7 +26,7 @@ status — `status: LimitationStatus::Live`, `Accepted(reason)` or
 project whose live limitations are declared only by landed work to mark them
 `Resolved`. `Resolved(work)` is not yet checked against the journal: the
 check is introduced by the ratchet work of the release. Accepting and
-resolving were not exercised on the nerpa clones, and the numbers of section 9
+resolving were not exercised on the pilot B clones, and the numbers of section 9
 do not cover them. The re-rehearsal on the shipped form
 is tracked as the work w-guide-rehearsal (the limitation
 l-guide-rehearsal-pre-d1) and runs after this release.
@@ -46,7 +46,7 @@ l-guide-rehearsal-pre-d1) and runs after this release.
    `gate` were tried; `commit` and `work done` do the same by their record)
    until the pin moves (section 2, step 2).
 3. Disk. A gate run builds in `target/gate-tree*` of the repository besides the
-   project's own target directory; nerpa took about 8 GB for the two. A full
+   project's own target directory; pilot B took about 8 GB for the two. A full
    disk during a gate run fails it in ways that look like test failures.
 
 ## 1. Get the steps
@@ -113,18 +113,18 @@ them keeps none (section 2, step 6).
    * every `review!`: `work:`, `reviewer:`, `reviewed:` and the findings as
      `Finding` values. This is judgement, because the old text does not say
      which work a reading belongs to, who held the profile or whether a finding
-     is still open. nerpa mapped the ten oldest readings to the work that
+     is still open. Pilot B mapped the ten oldest readings to the work that
      introduced the review type and the other four to their own works, the
      reader to `Reviewer::Outside { name }` with the first author, every
      finding to `Resolved` with the note that its state was not tracked, and
      every review to `reviewed: Reviewed::Unbound` (an old reading names no
      commit, so it counts for no new landing).
 
-   The two scripts of nerpa are in section 8; they produce the same files on a
+   The two scripts of pilot B are in section 8; they produce the same files on a
    second run unchanged.
 4. `doc/build.rs` and `doc/lib.rs`. The scan is two calls, `emit_registry` and
-   `emit_markup`; the rest of the script is what nerpa needs around them. This is
-   nerpa's file as it was landed, less one comment that 1.1 made false (the
+   `emit_markup`; the rest of the script is what pilot B needs around them. This is
+   pilot B's file as it was landed, less one comment that 1.1 made false (the
    strict lint profile of the registry crate is why the `allow` is there):
 
    ```rust
@@ -234,7 +234,7 @@ them keeps none (section 2, step 6).
 
 5. The build loop. `cargo dacc run check -p <registry crate>`, then when it
    refuses `cargo dacc digest <log> --full`: the `run` answer cuts a long line,
-   and the cut can fall inside the advice. nerpa needed four turns; what the
+   and the cut can fall inside the advice. Pilot B needed four turns; what the
    scan refuses, in the order it met it, is section 3. The scan stops at its
    first error (`#[path]`, then a prose link, one at a time); the contiguity of
    the decisions and the type errors of the records then come together, in one
@@ -245,15 +245,15 @@ them keeps none (section 2, step 6).
    Do not run `cargo dacc emit workspace` for the sake of
    `workspace-components`: once the
    snapshot exists, every member needs a `component!` record, or the registry
-   does not build (`member nerpa has no component! record`). The gate then
+   does not build (`member pilot-b has no component! record`). The gate then
    marks the steps `workspace`, `rules projections`, `rules` and `changelog` as
    not run, which is right for a project without rules.
 7. The gate. `cargo dacc gate --commit-tier`, then `cargo dacc gate --full`.
-   nerpa's came out `GATE OK (6 of 13, 7 not run; attacks 0)` and `GATE OK (7 of
+   Pilot B's came out `GATE OK (6 of 13, 7 not run; attacks 0)` and `GATE OK (7 of
    14, 7 not run)` with the project's own `gate_command = "cargo xtask ci"` in
    the middle of both. A project without a `gate_command` installs
    `cargo install --locked cargo-nextest` first; without it the gate refuses
-   with `start-error` before `fmt` (from the step; nerpa sets one).
+   with `start-error` before `fmt` (from the step; pilot B sets one).
 8. Plan the move. Executor first: `git config dacc.executor <profile>` (the
    profile is a record in `doc/admission/`). The slice is written by hand
    (`doc/slice/s-<slug>.rs`, a thrust of the project, `max_radius`); the work is
@@ -277,24 +277,24 @@ them keeps none (section 2, step 6).
 
 ## 3. What the scan and the build refuse
 
-In the order nerpa met them. The text is the tool's; the fix is what nerpa did.
+In the order pilot B met them. The text is the tool's; the fix is what pilot B did.
 
 * ``doc/proposal/mod.rs: `#[path]` imports code into the registry crate outside
   the scan``. The tool: remove the construct; where the file name equals the
   default path of the module, removing the attribute is enough, "but such a
-  module stays outside the scan, and the tool does not see it". nerpa removed
+  module stays outside the scan, and the tool does not see it". Pilot B removed
   the four attributes. The proposals remain a local type of the project, outside
   the scan; whether they become `intake!` records of kind `Proposal` is a decision
   of the project, not of the move.
 * ``inline link: prose link `[grants]` references an anchor that is not marked
   with #[doc_anchor]``. The tool: if it is not a link (a TOML table name in a
-  code span, for example), write the word without the brackets. nerpa had two,
+  code span, for example), write the word without the brackets. Pilot B had two,
   `[grants]` and `[approval]` in `adr-2026-072`; look for the rest with
   `rg '\[[a-z_-]+\]' doc/adr doc/rfc`.
 * ``dacc-scan: the adr-2026 series of ordinal numbers is not contiguous``
-  (E0080; it names the series, not the number). nerpa went from 0048 to 050. A
+  (E0080; it names the series, not the number). Pilot B went from 0048 to 050. A
   record with status `Deprecated` fills the gap, and a project check of its own
-  may ask the record to name a cost, as nerpa's `xtask docs` does: give it a
+  may ask the record to name a cost, as pilot B's `xtask docs` does: give it a
   `trade_offs` entry.
 * ``mismatched types`` (E0308, 80 places): `tests: nonempty![..]`.
   `` missing fields `reviewed`, `reviewer` and `work` in initializer of `Review` ``
@@ -305,7 +305,7 @@ What the build did not refuse; the text of the step
 `u-1-0-0-emit-registry-entry` as 1.1.0 prints it says the same
 (`u-1-1-0-toil-landed-radius` and decision 75):
 
-* A Toil work above Local that is landed no longer fails the build. nerpa has
+* A Toil work above Local that is landed no longer fails the build. Pilot B has
   48; none was touched. Do not lower the radius of landed works and do not give
   them another origin. A new Toil work above Local is refused, by `work new`
   before it writes (`toil-above-local`) and by the build.
@@ -322,7 +322,7 @@ of the profile are read from the tree of the PARENT of the landed commit.
 
 Since 1.0.0 a grant of rights counts only when a profile holding `loosen` has
 landed it, and a project that never set `admission_approved_through` has no such
-profile. nerpa's history holds an old grant (`authorship` of `a-maintainer`,
+profile. Pilot B's history holds an old grant (`authorship` of `a-maintainer`,
 commit 4a77530 of `w-dacc-060`) that nobody landed, so a landing is refused with
 `unlanded-grant` until the boundary exists (observed with `work land`). After the plan commit, with the
 executor set, `cargo dacc commit` prints the way out as its `next:` line
@@ -363,7 +363,7 @@ The order that worked:
    <it>` reads the rights from the parent of that commit, where the boundary does
    not exist: `unlanded-grant`, whose printed advice still says to do the initial
    landing, which is done. Ignore it. Give the work one more commit, the one it
-   owes anyway (nerpa: the changelog entry), and land that:
+   owes anyway (pilot B: the changelog entry), and land that:
    `cargo dacc work done w-dacc-110 -F <message> -- CHANGELOG.md`. The slice
    closes when its last work lands (`slice s-dacc-110 is closed by this commit`).
 5. `work done` without paths and without changed tracked files refuses with
@@ -382,37 +382,37 @@ landed by a profile holding `loosen`; a boundary that names no commit is
 
 ## 5. Hooks
 
-At 0.6.0 nerpa has one hand-written hook, `.githooks/commit-msg`, which calls
+At 0.6.0 pilot B has one hand-written hook, `.githooks/commit-msg`, which calls
 `cargo dacc hook commit-msg "$1"`. No gate runs on a commit, and `cargo dacc
 commit` took 1.6 s.
 
 `cargo dacc hooks install` writes `commit-msg`, `pre-commit` and `pre-push` to
 `.githooks/`, points `core.hooksPath` there, and writes the merge driver of the
 journal (a line in `.gitattributes`, two keys in the local git config: every
-clone repeats the command). On nerpa:
+clone repeats the command). On pilot B:
 
 * without a flag it refuses, exit 1: `.githooks/commit-msg is not written by
   dacc — nothing is installed`. It is all or nothing and recognises its own file
   by a marker line, so a hand-written file is foreign even when it makes the same
   call. Nothing is damaged.
 * with `--force` it replaces `commit-msg` by the standard text (the same call,
-  without nerpa's comment), writes `pre-commit` and `pre-push` and
+  without pilot B's comment), writes `pre-commit` and `pre-push` and
   `.gitattributes`. Commit the four files.
 * to keep the hand-written file, add `.githooks/pre-commit` with
   `exec cargo dacc hook pre-commit` and `.githooks/pre-push` with
   `exec cargo dacc hook pre-push "$@"` yourself.
 
 The cost is the point of the decision. With `pre-commit` every commit, `git commit`
-too, runs the commit tier of the gate before it exists: nerpa sets
+too, runs the commit tier of the gate before it exists: pilot B sets
 `gate_command`, so the tier is `cargo xtask ci` (the records tier is for projects
 without one). 112 s in the rehearsal with a warm build. `--no-verify` skips it;
 `pre-push` re-checks the landings in the journal of the pushed commits and runs
 the dependency policy (read, not run in the rehearsal). Without the hook the gate
-runs at landing and in CI only, which is where nerpa stands today.
+runs at landing and in CI only, which is where pilot B stands today.
 
 ## 6. CI
 
-nerpa's job installs the tool from the pin: `sed -n 's/^dacc-core = "\([0-9.]*\)".*/\1/p'
+Pilot B's job installs the tool from the pin: `sed -n 's/^dacc-core = "\([0-9.]*\)".*/\1/p'
 Cargo.toml`, then `cargo install --locked dacc-cli --version "$DACC_VERSION"`. After
 the move it reads `1.1.0` unchanged. In the second stage (section 7) the line
 changes to `^dacc = `. `cargo dacc msg-check --range <base>..<tip>` over the
@@ -424,7 +424,7 @@ so `rust-toolchain.toml` decides it.
 `u-1-1-0-registry-one-include`: the registry depends on `dacc` alone and the
 `include!` list is one line. The old form builds as before; this is a choice. It
 is a work of its own, in a new slice (the slice of the move is closed), and it
-touched 405 files in nerpa, 400 of them records.
+touched 405 files in pilot B, 400 of them records.
 
 * `Cargo.toml`: `dacc = "1.1.0"` replaces core, knowledge, work, scan and journal;
   `dacc-derive` stays, product crates use it. `doc/Cargo.toml`: `dacc` and `chrono`
@@ -447,7 +447,7 @@ The gate was green in 51 s.
 Decisions that stay with the project: `doc/proposal` (section 3), the hooks
 (section 5) and whether to take this stage at all.
 
-## 8. The scripts of nerpa
+## 8. The scripts of pilot B
 
 ```python
 #!/usr/bin/env python3
@@ -499,7 +499,7 @@ for path in sorted(pathlib.Path(root).glob('doc/review/*.rs')):
     path.write_text(text)
 ```
 
-For nerpa: `reviews.py . w_review_type v0011=w_pilot_measured v0012=w_pilot_verdict
+For pilot B: `reviews.py . w_review_type v0011=w_pilot_measured v0012=w_pilot_verdict
 v0013=w_independent_review_0013 v0014=w_invariants_second_read`. A new review
 after the move names the commit it read:
 `reviewed: Reviewed::Commit(CommitSha::new("<sha>"))`, and

@@ -34,8 +34,8 @@ What the release gives:
 - The steps ship with the tool: the `upgrade!` records of DACC are built into
   the binary, so `cargo dacc upgrade` answers in any project without a
   `doc/upgrade/` of its own (`--registry` reads the project's own); the route
-  from 0.6.0 is `doc/upgrade/GUIDE.md`, rehearsed twice on a clone of the nerpa
-  pilot, before the limitation status of decision 78, which the rehearsals do
+  from 0.6.0 is `doc/upgrade/GUIDE.md`, rehearsed twice on a clone of pilot B,
+  before the limitation status of decision 78, which the rehearsals do
   not cover (the page says so).
 - Answers within a ceiling (decision 73): the reading commands answer with at
   most 8 KB and name the cut, `cargo dacc run` runs cargo and answers with the
