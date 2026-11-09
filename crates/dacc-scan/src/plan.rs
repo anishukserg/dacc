@@ -420,6 +420,37 @@ pub fn emit_accepted_limitation_checks(limitations: &[ScannedSlug]) -> String {
     out
 }
 
+/// Утверждения «состояние ограничения не расходится с журналом» (храповик ADR-2026-078, работа
+/// w-1-1-0-limitation-ratchet), по одному на каждое ограничение: приговор `limitation_lifecycle`
+/// и сообщение у каждого случая своё, называющее slug и следующий шаг. Скан не читает поле
+/// `status` и состояния работ, поэтому утверждение порождается для каждой записи, а честное
+/// состояние компилятор пропускает. Утверждение читает `WORK_STATES`, которое порождает скан
+/// журнала. Зовёт эту функцию только `emit_registry`: `build.rs`, собранный из отдельных
+/// функций, может не порождать `WORK_STATES` там, где зовёт [`emit_limitation_checks`], и новое
+/// имя не должно его ломать, поэтому [`emit_limitation_checks`] остался прежним, а такой `build.rs`
+/// этой сверки не получает. Запасная ветвь закрывает перечень приговоров, открытый у `dacc-work`.
+pub fn emit_limitation_lifecycle_checks(limitations: &[ScannedSlug]) -> String {
+    if limitations.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "// A limitation state agrees with the journal: Live is not closed by landed works, Resolved names a landed declaring work — the compiler evaluates it.\n",
+    );
+    for l in limitations {
+        let ident = slug_ident(&l.slug);
+        let slug = l.slug.as_str();
+        let live = format!("dacc: the limitation {slug} is Live, but every work that declares it has landed: mark it Resolved by adding `; status: LimitationStatus::Resolved(crate::work::<the landed work>)` to the record (cargo dacc refs {slug} names the works), or plan a new Divergence work if it is still open");
+        let unlanded = format!("dacc: the limitation {slug} is Resolved by a work that has not landed: land it, or name the work that did land in the status (cargo dacc refs {slug}), or restore Live while the work is in flight");
+        let origin = format!("dacc: the limitation {slug} is Resolved by a work that does not declare it: the work must have the origin Divergence naming {slug}, or Defect (cargo dacc refs {slug} names the declaring works)");
+        let unknown = format!("dacc: the limitation {slug} got a verdict this dacc-scan does not know: update dacc-scan to the version of dacc-work");
+        let _ = writeln!(
+            out,
+            "const _: () = match dacc_work::limitation_lifecycle(&{ident}::LIMITATION, ALL_WORK, WORK_STATES) {{\n    dacc_work::LimitationLifecycle::Consistent => {{}}\n    dacc_work::LimitationLifecycle::LiveYetEveryWorkLanded => panic!({live:?}),\n    dacc_work::LimitationLifecycle::ResolvedByUnlandedWork => panic!({unlanded:?}),\n    dacc_work::LimitationLifecycle::ResolvedByWrongOrigin => panic!({origin:?}),\n    _ => panic!({unknown:?}),\n}};",
+        );
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -210,8 +210,10 @@ const fn norm_has_executor(
 /// Каждое живое ограничение объявлено работой с происхождением
 /// [`WorkOrigin::Divergence`], ссылающейся на него путём; принятое и снятое
 /// работа не обязана объявлять (ADR-2026-078), а что принятому не мешает живая
-/// работа, судит [`accepted_limitation_unclaimed`]. Функция `const`: скан
-/// порождает утверждение, и необъявленное живое ограничение — ошибка
+/// работа, судит [`accepted_limitation_unclaimed`]. Сверка не знает состояний работ и судит
+/// наличие объявления, а не устаревшее состояние записи: живое ограничение, все объявляющие
+/// работы которого приземлены, и ссылку `Resolved` судит [`limitation_lifecycle`]. Функция
+/// `const`: скан порождает утверждение, и необъявленное живое ограничение — ошибка
 /// вычисления константы, а не находка валидатора.
 pub const fn limitations_declared(limitations: &[&Limitation], work: &[&WorkItem]) -> bool {
     let mut i = 0;
@@ -256,6 +258,129 @@ pub const fn accepted_limitation_unclaimed(
         j += 1;
     }
     true
+}
+
+/// Приговор сверки состояния одного ограничения с журналом ([`limitation_lifecycle`]).
+///
+/// Перечень открыт, как у [`LimitationStatus`]: следующий выпуск 1.x может назвать ещё один
+/// случай, и код вне реестра, сопоставляющий приговор, держит запасную ветвь. Скан порождает
+/// из приговора утверждение на запись, у каждого случая своё сообщение.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LimitationLifecycle {
+    /// Состояние записи журнал не опровергает: честно живое, принятое или снятое.
+    Consistent,
+    /// Ограничение Live, а все работы, что его объявляют, приземлены (снятые не в счёт) и ни одна
+    /// не запланирована и не начата: его пора отметить `Resolved`.
+    LiveYetEveryWorkLanded,
+    /// `Resolved(w)`, а работа `w` не приземлена: запланирована, начата или снята.
+    ResolvedByUnlandedWork,
+    /// `Resolved(w)`, а происхождение `w` не объявляет это ограничение: не Divergence с его slug
+    /// и не Defect. Приземление такого отказа не лечит, поэтому случай судится раньше приземления.
+    ResolvedByWrongOrigin,
+}
+
+/// Состояние ограничения не расходится с журналом: храповик ADR-2026-078, один приговор на запись
+/// (работа w-1-1-0-limitation-ratchet). Функция `const`: скан порождает утверждение на каждое
+/// ограничение, называющее его slug, и расхождение — ошибка вычисления константы.
+///
+/// Судятся два состояния:
+///
+/// - `Live`: приговор [`LiveYetEveryWorkLanded`](LimitationLifecycle::LiveYetEveryWorkLanded),
+///   когда работа Divergence, объявляющая ограничение, приземлилась, а запланированной и
+///   начатой среди них нет. Приземление `LandedFromHistory` — приземление. Снятая работа не
+///   в счёт: она о починке не говорит, поэтому ограничение со снятыми работами одними живо
+///   честно, а приземлённая работа рядом со снятой его закрывает. Ограничение без объявляющей
+///   работы приговор не получает: «все приземлены» верно для пустого набора, а следующий шаг у такой
+///   записи другой, и её отказывает [`limitations_declared`]. Работа, которой нет в свёртке
+///   `states`, не приземлена: ограничение с ней остаётся живым.
+/// - `Resolved(w)`: работа `w` обязана объявлять ограничение — иметь происхождение Divergence с
+///   его slug или Defect, у которого записи ограничения нет — и быть приземлена. Происхождение
+///   судится первым: приземление чужую работу не исправит. Работа, которой нет среди `work`,
+///   ограничения не объявляет.
+///
+/// `Accepted` приговора не получает: принятое судит [`accepted_limitation_unclaimed`].
+pub const fn limitation_lifecycle(
+    limitation: &Limitation,
+    work: &[&WorkItem],
+    states: &[(WorkRef, WorkState)],
+) -> LimitationLifecycle {
+    match limitation.optional.status {
+        LimitationStatus::Live => {
+            if live_is_closed(limitation.id, work, states) {
+                LimitationLifecycle::LiveYetEveryWorkLanded
+            } else {
+                LimitationLifecycle::Consistent
+            }
+        }
+        LimitationStatus::Resolved(by) => resolved_verdict(limitation.id, by, work, states),
+        LimitationStatus::Accepted(_) => LimitationLifecycle::Consistent,
+    }
+}
+
+/// Хотя бы одна объявляющая работа приземлена и ни одна не в работе.
+const fn live_is_closed(slug: &str, work: &[&WorkItem], states: &[(WorkRef, WorkState)]) -> bool {
+    let mut landed = false;
+    let mut j = 0;
+    while j < work.len() {
+        if let WorkOrigin::Divergence { limitation, .. } = work[j].origin {
+            if slug_eq(slug, limitation.as_str()) {
+                match state_of(work[j].id, states) {
+                    Some(WorkState::Landed | WorkState::LandedFromHistory) => landed = true,
+                    Some(WorkState::Abandoned) => {}
+                    Some(WorkState::Planned | WorkState::Started) | None => return false,
+                }
+            }
+        }
+        j += 1;
+    }
+    landed
+}
+
+const fn resolved_verdict(
+    slug: &str,
+    by: WorkRef,
+    work: &[&WorkItem],
+    states: &[(WorkRef, WorkState)],
+) -> LimitationLifecycle {
+    let mut j = 0;
+    while j < work.len() {
+        if slug_eq(work[j].id, by.as_str()) {
+            if !origin_resolves(slug, work[j].origin) {
+                return LimitationLifecycle::ResolvedByWrongOrigin;
+            }
+            return match state_of(by.as_str(), states) {
+                Some(WorkState::Landed | WorkState::LandedFromHistory) => {
+                    LimitationLifecycle::Consistent
+                }
+                _ => LimitationLifecycle::ResolvedByUnlandedWork,
+            };
+        }
+        j += 1;
+    }
+    LimitationLifecycle::ResolvedByWrongOrigin
+}
+
+/// Может ли работа с этим происхождением снять ограничение `slug`: Divergence, названная его slug,
+/// или Defect (ADR-2026-078) — у Defect записи ограничения нет, и назвать её нечем.
+const fn origin_resolves(slug: &str, origin: WorkOrigin) -> bool {
+    match origin {
+        WorkOrigin::Divergence { limitation, .. } => slug_eq(slug, limitation.as_str()),
+        WorkOrigin::Defect { .. } => true,
+        _ => false,
+    }
+}
+
+/// Состояние работы по свёртке журнала; `None` — работы нет в свёртке.
+const fn state_of(id: &str, states: &[(WorkRef, WorkState)]) -> Option<WorkState> {
+    let mut k = 0;
+    while k < states.len() {
+        if slug_eq(id, states[k].0.as_str()) {
+            return Some(states[k].1);
+        }
+        k += 1;
+    }
+    None
 }
 
 const fn declared(slug: &str, work: &[&WorkItem]) -> bool {

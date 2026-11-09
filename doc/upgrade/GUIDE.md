@@ -24,8 +24,9 @@ you are moving to carries decision 78 (adr-2026-078): a limitation has a
 status — `status: LimitationStatus::Live`, `Accepted(reason)` or
 `Resolved(work)` — and the required step u-1-1-0-limitation-status asks a
 project whose live limitations are declared only by landed work to mark them
-`Resolved`. `Resolved(work)` is not yet checked against the journal: the
-check is introduced by the ratchet work of the release. Accepting and
+`Resolved`; the build now refuses a `Live` limitation whose declaring works
+have all landed and a `Resolved(work)` whose work has not landed or does not
+declare it, naming the record. Accepting and
 resolving were not exercised on the pilot B clones, and the numbers of section 9
 do not cover them. The re-rehearsal on the shipped form
 is tracked as the work w-guide-rehearsal (the limitation

@@ -52,9 +52,9 @@ What the release gives:
   `limitation!` record is `Live` (the default), `Accepted(reason)`, which needs
   no Divergence work and holds no slice, or `Resolved(work)`, which names the
   work that removed the divergence; `cargo dacc status` counts the accepted
-  ones and `cargo dacc ls limitation` shows the status. `Resolved(w)` is not
-  yet checked against the journal: the check is introduced by the ratchet work
-  of the release.
+  ones and `cargo dacc ls limitation` shows the status. The build of the
+  registry judges the status against the journal (the ratchet of the Fixed
+  section below).
 - `cargo dacc emit all` (decision 77) regenerates everything generated:
   `AGENTS.md`, the workspace snapshot, the rule projections, the upgrade-notes
   blocks of this file and then `regen_command`; `--check` judges them at once.
@@ -607,11 +607,13 @@ around the block is yours.
   LimitationStatus::Live, LimitationStatus::Accepted(NonEmptyStr) or
   LimitationStatus::Resolved(WorkRef), default Live) is the one state of the
   record, Resolved names the work that removed the divergence, and cargo dacc ls
-  limitation shows the three states. Resolved(w) is not yet checked against the
-  journal: the check is introduced by the ratchet work of the release`: for
-  every live limitation (no section or status: LimitationStatus::Live) whose
-  declaring Divergence works are all landed, add the section naming the work
-  that removed it: limitation!("l-x", title: ..., violated: ...; status:
+  limitation shows the three states. The registry build checks it against the
+  journal, one assertion per limitation: a Live limitation whose declaring works
+  have all landed is refused (mark it Resolved), and so is Resolved(w) when w
+  has not landed or does not declare the limitation`: for every live limitation
+  (no section or status: LimitationStatus::Live) whose declaring Divergence
+  works are all landed, add the section naming the work that removed it:
+  limitation!("l-x", title: ..., violated: ...; status:
   LimitationStatus::Resolved(crate::work::w_fix_x)); —
   dacc_work::LimitationStatus with the layers, dacc::LimitationStatus on the
   facade. Name a work landed with the Divergence or Defect origin: landing those
@@ -619,9 +621,8 @@ around the block is yours.
   not say. A limitation fixed before the journal has no proof to name: mark it
   by the landed work if its record exists, else declare the gap or accept it.
   One still waiting for work stays Live; one never to be fixed is Accepted
-  (u-1-1-0-limitation-accepted). Resolved(w) is not yet checked against the
-  journal: the check is introduced by the ratchet work of the release. See
-  adr-2026-078
+  (u-1-1-0-limitation-accepted). Without it the build refuses each stale record
+  by name. See adr-2026-078
 - `a rule! record can require every member of the workspace snapshot to inherit
   the workspace lints: dacc_rules::Measure has a new variant LintsInherited, a
   graph measure with no parameters and no scope (the measure in dacc.rules is
@@ -1579,6 +1580,26 @@ around the block is yours.
   name (the slug check of `dacc-scan` accepts only `a-z`, digits and a hyphen),
   so this is a defence in depth: only a tree that is not built, such as a
   journal-only recheck, reaches the case. No action is needed.
+- A limitation record whose state the journal contradicts no longer builds, and
+  the refusal names the record and the next step. Before, a `Live` limitation
+  stayed open on paper once every work that declares it had landed (70 records
+  of the registry of DACC itself), and `Resolved(w)` was never checked. The scan now
+  generates one check per limitation, evaluated by the compiler, with three
+  refusals: the limitation is `Live` while the works that declare it have
+  landed and none is planned or started (a landed work beside a dropped one
+  counts, a dropped one alone does not): mark it `Resolved`; the limitation is
+  `Resolved(w)` and `w` has not landed (landed from history counts): land it or
+  name the work that did; the limitation is `Resolved(w)` and `w` does not
+  declare it: `w` must be a Divergence work naming this limitation, or a Defect
+  work. A `Live` limitation with no declaring work still gets the old, aggregate
+  message, and an `Accepted` one is judged as before. Only `emit_registry`
+  generates the check, so a `build.rs` built from the separate `emit_*`
+  functions, which may not generate `WORK_STATES`, keeps building; it gets the
+  check when it moves to `emit_registry`. New public API: the const function
+  `dacc_work::limitation_lifecycle` and the enum `LimitationLifecycle`
+  (re-exported by `dacc`); `limitations_declared` is unchanged. A registry that
+  kept its `Live` limitations after their works landed must mark them `Resolved`
+  (u-1-1-0-limitation-status).
 
 ## 1.0.0 — 2026-10-18
 

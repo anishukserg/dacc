@@ -1,9 +1,10 @@
 //! Тесты сверок записей между собой: норма о радиусе Toil и состояние работы (дефект, работа
-//! w-toil-landed-radius).
+//! w-toil-landed-radius) и храповик состояний ограничений (дефект, работа
+//! w-1-1-0-limitation-ratchet).
 
 use super::*;
-use crate::optional::WorkItemOptional;
-use dacc_core::{AdrRef, NonEmptyStr, SliceRef};
+use crate::optional::{LimitationOptional, WorkItemOptional};
+use dacc_core::{AdrRef, LimitationRef, NonEmptyStr, RfcRef, SliceRef};
 
 dacc_core::declare_taxonomy! { Subsystem => [Core] }
 
@@ -140,4 +141,206 @@ fn the_stateless_check_is_unchanged() {
             radius == BlastRadius::Local
         );
     }
+}
+
+fn limitation(id: &'static str, status: LimitationStatus) -> Limitation {
+    Limitation {
+        id,
+        title: NonEmptyStr::new("ограничение"),
+        violated: NonEmptyStr::new("расхождение"),
+        optional: LimitationOptional { status },
+    }
+}
+
+/// Работа Divergence, объявляющая ограничение `limitation`.
+fn divergence(id: &'static str, limitation: &'static str) -> WorkItem {
+    WorkItem {
+        origin: WorkOrigin::Divergence {
+            specification: RfcRef::__from_scan("rfc-2026-002"),
+            limitation: LimitationRef::__from_scan(limitation),
+        },
+        ..toil(id, BlastRadius::Crate)
+    }
+}
+
+fn defect(id: &'static str) -> WorkItem {
+    WorkItem {
+        origin: WorkOrigin::Defect {
+            specification: RfcRef::__from_scan("rfc-2026-002"),
+            violated: NonEmptyStr::new("нарушенное"),
+        },
+        ..toil(id, BlastRadius::Crate)
+    }
+}
+
+/// Приговор для ограничения при работах и их состояниях в свёртке журнала.
+fn verdict(limitation: &Limitation, works: &[(&WorkItem, WorkState)]) -> LimitationLifecycle {
+    let items: Vec<&WorkItem> = works.iter().map(|(work, _)| *work).collect();
+    let states: Vec<(WorkRef, WorkState)> = works
+        .iter()
+        .map(|(work, state)| (WorkRef::__from_scan(work.id), *state))
+        .collect();
+    limitation_lifecycle(limitation, &items, &states)
+}
+
+const CLOSED: LimitationLifecycle = LimitationLifecycle::LiveYetEveryWorkLanded;
+const OPEN: LimitationLifecycle = LimitationLifecycle::Consistent;
+const UNLANDED: LimitationLifecycle = LimitationLifecycle::ResolvedByUnlandedWork;
+const WRONG: LimitationLifecycle = LimitationLifecycle::ResolvedByWrongOrigin;
+
+/// Живое ограничение закрыто, когда хотя бы одна объявляющая работа приземлена (в том числе из
+/// истории) и ни одна не запланирована и не начата; снятая работа в счёт не идёт ни за, ни против.
+/// Без объявляющих работ, с одними снятыми, запланированной или начатой — ограничение честно живо.
+#[test]
+fn a_live_limitation_is_closed_by_landed_works_alone() {
+    use WorkState::{Abandoned, Landed, LandedFromHistory, Planned, Started};
+    let live = limitation("l-x", LimitationStatus::Live);
+    let (one, two) = (divergence("w-001", "l-x"), divergence("w-002", "l-x"));
+    assert_eq!(verdict(&live, &[]), OPEN, "ни одной объявляющей работы");
+    for (first, expected) in [
+        (Landed, CLOSED),
+        (LandedFromHistory, CLOSED),
+        (Abandoned, OPEN),
+        (Planned, OPEN),
+        (Started, OPEN),
+    ] {
+        assert_eq!(verdict(&live, &[(&one, first)]), expected, "{first:?}");
+    }
+    // Две работы: порядок не важен, а работа в работе держит ограничение живым.
+    for (first, second, expected) in [
+        (Landed, Landed, CLOSED),
+        (Landed, LandedFromHistory, CLOSED),
+        (Landed, Abandoned, CLOSED),
+        (Abandoned, Landed, CLOSED),
+        (Abandoned, Abandoned, OPEN),
+        (Landed, Started, OPEN),
+        (Started, Landed, OPEN),
+        (Landed, Planned, OPEN),
+        (Planned, LandedFromHistory, OPEN),
+    ] {
+        assert_eq!(
+            verdict(&live, &[(&one, first), (&two, second)]),
+            expected,
+            "{first:?} и {second:?}"
+        );
+    }
+}
+
+/// Объявляет ограничение только Divergence с его slug: приземлённая работа другого ограничения,
+/// работа Defect и работа без объявления ограничение не закрывают. Работа, которой нет в свёртке,
+/// не приземлена: ограничение остаётся живым.
+#[test]
+fn only_a_divergence_work_naming_the_limitation_closes_it() {
+    let live = limitation("l-x", LimitationStatus::Live);
+    let (other, bare, own) = (
+        divergence("w-001", "l-y"),
+        defect("w-002"),
+        divergence("w-003", "l-x"),
+    );
+    let landed = WorkState::Landed;
+    assert_eq!(verdict(&live, &[(&other, landed)]), OPEN);
+    assert_eq!(verdict(&live, &[(&bare, landed)]), OPEN);
+    assert_eq!(verdict(&live, &[(&own, landed), (&other, landed)]), CLOSED);
+    assert_eq!(limitation_lifecycle(&live, &[&own], &[]), OPEN);
+}
+
+/// Состояние `Resolved(w)` судится по самой работе: Divergence с slug ограничения или Defect и
+/// приземление, в том числе из истории. Всё прочее — отказ, у каждого случая свой.
+#[test]
+fn a_resolved_limitation_needs_a_landed_declaring_work() {
+    use WorkState::{Abandoned, Landed, LandedFromHistory, Planned, Started};
+    let resolved = limitation(
+        "l-x",
+        LimitationStatus::Resolved(WorkRef::__from_scan("w-001")),
+    );
+    let declaring = divergence("w-001", "l-x");
+    let defect = defect("w-001");
+    for (state, expected) in [
+        (Landed, OPEN),
+        (LandedFromHistory, OPEN),
+        (Planned, UNLANDED),
+        (Started, UNLANDED),
+        (Abandoned, UNLANDED),
+    ] {
+        assert_eq!(
+            verdict(&resolved, &[(&declaring, state)]),
+            expected,
+            "{state:?}"
+        );
+        assert_eq!(
+            verdict(&resolved, &[(&defect, state)]),
+            expected,
+            "Defect {state:?}"
+        );
+    }
+    // Работы нет в свёртке — не приземлена.
+    assert_eq!(
+        limitation_lifecycle(&resolved, &[&declaring], &[]),
+        UNLANDED
+    );
+}
+
+/// Работа чужого происхождения ограничение не снимает: Divergence другого ограничения, Toil, решение.
+/// Приземление этого не лечит, и случай судится раньше приземления: он тот же в любом состоянии.
+/// Работы нет среди записей — она ничего не объявляет.
+#[test]
+fn a_resolved_limitation_by_a_work_that_does_not_declare_it_is_wrong_origin() {
+    let resolved = limitation(
+        "l-x",
+        LimitationStatus::Resolved(WorkRef::__from_scan("w-001")),
+    );
+    let foreign = [
+        divergence("w-001", "l-y"),
+        divergence("w-001", "l-xx"),
+        toil("w-001", BlastRadius::Local),
+        decision("w-001", BlastRadius::Local),
+    ];
+    for work in &foreign {
+        for state in STATES {
+            assert_eq!(verdict(&resolved, &[(work, state)]), WRONG, "{state:?}");
+        }
+    }
+    assert_eq!(limitation_lifecycle(&resolved, &[], &[]), WRONG);
+}
+
+/// Состояние берётся у самой названной работы: приземлённая соседка её не освобождает, и
+/// идентификатор, который лишь начинается так же, — другая работа.
+#[test]
+fn the_named_work_is_read_by_its_own_id() {
+    let resolved = limitation(
+        "l-x",
+        LimitationStatus::Resolved(WorkRef::__from_scan("w-001")),
+    );
+    let named = divergence("w-001", "l-x");
+    let neighbour = divergence("w-0010", "l-x");
+    let works: [&WorkItem; 2] = [&neighbour, &named];
+    let states = [
+        (WorkRef::__from_scan("w-0010"), WorkState::Landed),
+        (WorkRef::__from_scan("w-001"), WorkState::Started),
+    ];
+    assert_eq!(limitation_lifecycle(&resolved, &works, &states), UNLANDED);
+}
+
+/// Принятое храповик не судит, какие бы работы его ни объявляли: у принятого свой судья.
+#[test]
+fn an_accepted_limitation_gets_no_verdict() {
+    let accepted = limitation(
+        "l-x",
+        LimitationStatus::Accepted(NonEmptyStr::new("не чиним")),
+    );
+    let landed = divergence("w-001", "l-x");
+    for state in STATES {
+        assert_eq!(verdict(&accepted, &[(&landed, state)]), OPEN, "{state:?}");
+    }
+    assert_eq!(verdict(&accepted, &[]), OPEN);
+}
+
+/// Прежняя сверка цела: `limitations_declared` по-прежнему не знает состояний, живое ограничение
+/// с приземлённой работой для неё объявлено, а ограничение без работы — нет.
+#[test]
+fn the_stateless_declaration_check_is_unchanged() {
+    let live = limitation("l-x", LimitationStatus::Live);
+    let landed = divergence("w-001", "l-x");
+    assert!(limitations_declared(&[&live], &[&landed]));
+    assert!(!limitations_declared(&[&live], &[]));
 }

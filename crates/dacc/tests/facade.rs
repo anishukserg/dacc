@@ -94,6 +94,8 @@ fn facade_names_remaining_work_items() {
     let _: Option<dacc::Discharge> = None;
     let _ = dacc::limitations_declared;
     let _ = dacc::accepted_limitation_unclaimed;
+    let _ = dacc::limitation_lifecycle;
+    let _: Option<dacc::LimitationLifecycle> = None;
     let _ = dacc::norms_reconciled;
 }
 
