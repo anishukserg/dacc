@@ -232,6 +232,12 @@ impl TempRepo {
         self.tool_run(args, input, &[])
     }
 
+    /// Инструмент в корне репозитория со стандартным вводом и явным окружением
+    /// ребёнка, например `("LC_ALL", "C")` для хука.
+    pub fn tool_with_input_env(&self, args: &[&str], input: &str, env: &[(&str, &str)]) -> Run {
+        self.tool_run(args, input, env)
+    }
+
     /// Инструмент в корне репозитория с явным окружением ребёнка: `env`
     /// перекрывает умолчания, например `("DACC_EXECUTOR", "a-full")`.
     pub fn tool_env(&self, args: &[&str], env: &[(&str, &str)]) -> Run {

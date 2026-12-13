@@ -31,19 +31,75 @@ pub fn parse_boundary(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Файл поиска имён не касается: он назван перечнем границы или сам перечень.
-pub fn is_excepted(boundary: &BTreeSet<String>, path: &str) -> bool {
-    path == layout::NAMES_BOUNDARY || boundary.contains(path)
+/// Что поиск имён судит в файле дерева или коммита.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Scope {
+    /// Файл целиком: обычный файл.
+    Whole,
+    /// Только строки-комментарии `#`: сам перечень границы.
+    Comments,
+    /// Ничего: файл назван перечнем границы.
+    Nothing,
+}
+
+/// Область поиска имён для файла с путём `path` (от корня, через `/`). Перечень
+/// границы судится по комментариям, строки его путей не судятся; файл, названный
+/// в перечне, не судится вовсе. Перечень проверяется первым: строка с его же
+/// путём не освобождает его комментарии.
+pub fn scope_of(boundary: &BTreeSet<String>, path: &str) -> Scope {
+    if path == layout::NAMES_BOUNDARY {
+        Scope::Comments
+    } else if boundary.contains(path) {
+        Scope::Nothing
+    } else {
+        Scope::Whole
+    }
+}
+
+/// Имена в нижнем регистре для `has_external_name`.
+pub fn lowercase_names(names: &[String]) -> Vec<String> {
+    names.iter().map(|name| name.to_lowercase()).collect()
+}
+
+/// Число байт в начале файла, где ищется нулевой байт двоичного файла.
+const BINARY_PROBE: usize = 8000;
+
+/// Стоит ли в содержимом файла одно из имён `lowered` (в нижнем регистре). Одно
+/// сравнение на шаг калитки и pre-push, в Rust, без `git grep`: git сворачивает
+/// регистр не-ASCII образца по локали процесса, а здесь регистр не зависит от
+/// окружения. Двоичный файл — нулевой байт среди первых `BINARY_PROBE` —
+/// пропускается.
+pub fn has_external_name(bytes: &[u8], lowered: &[String], scope: Scope) -> bool {
+    if scope == Scope::Nothing || bytes.iter().take(BINARY_PROBE).any(|&b| b == 0) {
+        return false;
+    }
+    let text = String::from_utf8_lossy(bytes).to_lowercase();
+    let found = |part: &str| lowered.iter().any(|name| part.contains(name.as_str()));
+    match scope {
+        Scope::Whole => found(&text),
+        Scope::Comments => text
+            .lines()
+            .filter(|line| line.trim().starts_with('#'))
+            .any(found),
+        Scope::Nothing => false,
+    }
+}
+
+/// Путь для сравнения с перечнем: разделитель `\\` заменяется только там, где он
+/// разделитель (Windows). В Unix это обычный символ имени файла.
+fn listed_path(relative: String) -> String {
+    if cfg!(windows) {
+        relative.replace('\\', "/")
+    } else {
+        relative
+    }
 }
 
 impl Gate {
     /// Шаг 1: имена внешних проектов не встречаются в файлах дерева.
     pub(super) fn external_names(&mut self) -> Result<(), Fail> {
         let list = self.common_dir.join("info").join(layout::EXTERNAL_NAMES);
-        let patterns: Vec<String> = read_external_names(&list)
-            .iter()
-            .map(|name| name.to_lowercase())
-            .collect();
+        let patterns = lowercase_names(&read_external_names(&list));
         if patterns.is_empty() {
             println!(
                 "external names: list {} is empty or not set — step not run",
@@ -61,17 +117,12 @@ impl Gate {
             .unwrap_or_default();
         let mut hits = Vec::new();
         for file in walk(&self.tree, &self.root).map_err(broken)? {
-            // Файл границы пропускается целиком, без чтения.
-            if is_excepted(&boundary, &relative(&self.tree, &file).replace('\\', "/")) {
+            let scope = scope_of(&boundary, &listed_path(relative(&self.tree, &file)));
+            if scope == Scope::Nothing {
                 continue;
             }
             let bytes = fs::read(&file).map_err(broken)?;
-            // Двоичный файл пропускается, как у grep -I.
-            if bytes.iter().take(8000).any(|&b| b == 0) {
-                continue;
-            }
-            let text = String::from_utf8_lossy(&bytes).to_lowercase();
-            if patterns.iter().any(|name| text.contains(name.as_str())) {
+            if has_external_name(&bytes, &patterns, scope) {
                 hits.push(relative(&self.tree, &file));
             }
         }

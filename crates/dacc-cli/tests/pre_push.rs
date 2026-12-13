@@ -80,9 +80,10 @@ fn clean_history_is_published() {
 }
 
 #[test]
-fn unknown_remote_tip_checks_the_whole_history() {
+fn unknown_remote_tip_without_remote_refs_checks_the_whole_history() {
     // Удалённой вершины нет локально: диапазон не строится, и это не должно
-    // превращаться в «нечего проверять».
+    // превращаться в «нечего проверять». Ссылок удалённого репозитория в этом
+    // репозитории нет, поэтому судится вся история.
     let (repo, _, leak) = history_with_leak("push-unknown-remote");
     let unknown = "1111111111111111111111111111111111111111";
     let run = push(&repo, &[("refs/heads/master", leak.as_str(), unknown)]);
@@ -92,6 +93,38 @@ fn unknown_remote_tip_checks_the_whole_history() {
         "{}",
         run.output()
     );
+}
+
+#[test]
+fn unknown_remote_tip_skips_commits_on_remote_refs() {
+    // Неизвестная вершина при существующих ссылках удалённого: коммиты на них
+    // не судятся (там они уже лежат), остальные судятся.
+    let (repo, _, leak) = history_with_leak("push-unknown-with-remote-refs");
+    repo.git(&["update-ref", "refs/remotes/origin/master", &leak]);
+    repo.git(&["rm", "-q", "leak.txt"]);
+    repo.git(&["commit", "-q", "-m", "след убран"]);
+    let clean = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    let unknown = "1111111111111111111111111111111111111111";
+    let run = push(&repo, &[("refs/heads/master", clean.as_str(), unknown)]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert!(!run.stderr.contains("external name"), "{}", run.output());
+
+    repo.write("again.txt", "снова ZZVneshniy\n");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "снова"]);
+    let again = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    let run = push(&repo, &[("refs/heads/master", again.as_str(), unknown)]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(run.stderr.contains("  file: again.txt"), "{}", run.output());
+    // Названа одна вершина: коммит на ссылке удалённого не судится.
+    let on_remote = repo.git(&["rev-parse", "--short", &leak]);
+    assert_eq!(
+        run.stderr.matches("contains an external name").count(),
+        1,
+        "{}",
+        run.output()
+    );
+    assert!(!run.stderr.contains(on_remote.trim()), "{}", run.output());
 }
 
 #[test]

@@ -187,7 +187,9 @@ use std::path::{Path, PathBuf};
 pub(crate) use self::export_lock::ExportLock;
 pub use self::runner::{cargo_command, installed, read_lossy};
 pub(crate) use self::runner::{run_logged, tree_command};
-pub use self::tree::{is_excepted, parse_boundary, read_external_names};
+pub use self::tree::{
+    has_external_name, lowercase_names, parse_boundary, read_external_names, scope_of, Scope,
+};
 pub(crate) use self::verdict::Fail;
 pub use self::verdict::Verdict;
 

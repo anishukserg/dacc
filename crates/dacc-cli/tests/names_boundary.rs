@@ -268,3 +268,90 @@ fn new_branch_is_judged_by_commits_missing_on_the_remote() {
     let short = repo.git(&["rev-parse", "--short", &old]);
     assert!(!run.stderr.contains(short.trim()), "{}", run.output());
 }
+
+#[test]
+fn push_under_the_c_locale_refuses_an_uppercase_cyrillic_name() {
+    // `git grep -i` сворачивает регистр не-ASCII по локали процесса: под
+    // `LC_ALL=C` заглавная форма проходила. Сравнение в Rust от локали не
+    // зависит. Имя синтетическое.
+    let repo = TempRepo::new("names-push-c-locale");
+    fs::write(repo.path(".git/info/dacc-external-names"), "яяявнешний\n").expect("список записан");
+    repo.write("leak.txt", "след ЯЯЯВНЕШНИЙ внутри\n");
+    let tip = commit(&repo, "заглавная форма");
+    let input = format!("refs/heads/master {tip} refs/heads/master {ZERO}\n");
+    let args = ["hook", "pre-push", "origin", "selftest"];
+    let run = repo.tool_with_input_env(&args, &input, &[("LC_ALL", "C")]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert_eq!(files_in(&run), ["leak.txt"], "{}", run.output());
+}
+
+#[test]
+fn push_reads_blobs_larger_than_the_pipe_and_shared_between_commits() {
+    // Ответ cat-file больше буфера pipe (8 КБ у пользователя): запрос — ответ
+    // по одному блобу не должен вставать. Блоб общий для двух коммитов.
+    let repo = TempRepo::new("names-push-big-blob");
+    with_external_names(&repo);
+    let filler = "строка без имён\n".repeat(20_000);
+    repo.write("big.txt", &filler);
+    repo.write("other.txt", &format!("{filler}{LEAK}"));
+    let first = commit(&repo, "большие файлы");
+    repo.write("third.txt", "ещё\n");
+    let second = commit(&repo, "ещё файл");
+    let run = push(&repo, &second, ZERO);
+    assert_eq!(run.code, 1, "{}", run.output());
+    // Один и тот же блоб назван в каждом из двух коммитов.
+    assert_eq!(
+        files_in(&run),
+        ["other.txt", "other.txt"],
+        "{}",
+        run.output()
+    );
+    let run = push(&repo, &first, ZERO);
+    assert_eq!(files_in(&run), ["other.txt"], "{}", run.output());
+}
+
+#[test]
+fn a_unix_file_with_a_backslash_is_not_the_listed_path() {
+    // В Unix `\` — символ имени файла, а не разделитель: `doc\journal.toml` не
+    // путь `doc/journal.toml` перечня.
+    let repo = TempRepo::new("names-backslash");
+    with_external_names(&repo);
+    repo.write("doc/names-boundary.txt", BOUNDARY);
+    repo.write("doc\\journal.toml", LEAK);
+    let run = repo.tool(&["gate"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert_eq!(gate_hits(&run), ["doc\\journal.toml"], "{}", run.output());
+    let tip = commit(&repo, "обратная косая");
+    let run = push(&repo, &tip, ZERO);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert_eq!(files_in(&run), ["doc\\journal.toml"], "{}", run.output());
+}
+
+#[test]
+fn a_name_in_a_comment_of_the_listing_is_judged_in_both_places() {
+    // Перечень судится по строкам `#`; строки путей, где имя стоит в названии,
+    // не судятся.
+    let repo = TempRepo::new("names-listing-comment");
+    with_external_names(&repo);
+    repo.write(
+        "doc/names-boundary.txt",
+        "# граница ZZVneshniy\ndoc/work/w-zzvneshniy-doc.rs\n",
+    );
+    let run = repo.tool(&["gate"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert_eq!(
+        gate_hits(&run),
+        ["doc/names-boundary.txt"],
+        "{}",
+        run.output()
+    );
+    let tip = commit(&repo, "имя в комментарии перечня");
+    let run = push(&repo, &tip, ZERO);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert_eq!(
+        files_in(&run),
+        ["doc/names-boundary.txt"],
+        "{}",
+        run.output()
+    );
+}
