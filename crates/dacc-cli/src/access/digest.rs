@@ -94,7 +94,8 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
                 format!("digest: {} not read: {error}", file.display()),
             )
         })?;
-        let one = digest_parse::parse(&String::from_utf8_lossy(&text));
+        let one =
+            digest_parse::parse_named(&String::from_utf8_lossy(&text), &file.display().to_string());
         if !one.understood && one.suppressed > 0 {
             unread.push(file.display().to_string());
         }

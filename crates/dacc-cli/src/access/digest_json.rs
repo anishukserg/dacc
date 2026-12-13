@@ -32,14 +32,15 @@ fn number(value: &Value) -> Option<usize> {
 /// либо свёрнутый артефакт.
 impl Digest {
     /// Строка в форме сообщения cargo, которую читатель отверг: ошибка с местом
-    /// `<log>:номер`, а не молчаливая чистота.
-    pub(super) fn unreadable_line(&mut self, number: usize) {
+    /// `<файл>:номер:1` (объект начинается с первого столбца), а не молчаливая
+    /// чистота. Имя файла делает места разных журналов каталога различными.
+    pub(super) fn unreadable_line(&mut self, name: &str, number: usize) {
         self.understood = true;
         let head = format!(
             "unreadable cargo JSON line (deeper than {} levels, cut or not JSON): its message is lost",
             json_read::MAX_DEPTH
         );
-        self.fold(true, None, "<log>".to_owned(), number, 0, &head);
+        self.fold(true, None, name.to_owned(), number, 1, &head);
     }
 
     /// Строка-объект cargo: сообщение компилятора либо свёрнутый артефакт.

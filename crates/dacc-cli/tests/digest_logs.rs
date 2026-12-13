@@ -209,7 +209,7 @@ fn a_cargo_line_deeper_than_the_reader_limit_is_not_read_as_clean() {
         run.output()
     );
     assert!(
-        run.output().contains("<log>:1 unreadable"),
+        run.output().contains("deep.json:1 unreadable"),
         "{}",
         run.output()
     );
@@ -407,4 +407,41 @@ fn a_progress_bar_repaint_does_not_hide_the_error_after_it() {
         "{}",
         run.output()
     );
+}
+
+#[test]
+fn a_green_run_with_nocapture_output_that_looks_like_cargo_json_is_clean() {
+    let repo = TempRepo::new("digest-nocapture-json");
+    // `cargo test -- --nocapture`: тест печатает в stdout строку с началом
+    // `{"reason":`, которая не разбирается. Внутри прогона libtest это вывод
+    // теста, а не сообщение cargo: прогон зелёный, и digest тоже.
+    repo.write(
+        "nocap.log",
+        "running 2 tests\n\
+         {\"reason\":\"oops\n\
+         test a ... ok\n\
+         test b ... ok\n\
+         \n\
+         test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n",
+    );
+    let run = repo.tool(&["digest", "nocap.log"]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert!(run.verdict().starts_with("DIGEST OK"), "{}", run.output());
+    assert!(!run.output().contains("unreadable"), "{}", run.output());
+}
+
+#[test]
+fn an_unreadable_cargo_line_names_its_file_in_directory_mode() {
+    let repo = TempRepo::new("digest-unreadable-dir");
+    // Одна и та же строка N в двух файлах каталога: места разные, имя файла в
+    // месте есть, и две строки не сливаются в одно место.
+    let cut = "{\"reason\":\"compiler-message\",\"message\":{\"level\":\n";
+    repo.write("reports/a.json", &format!("note\n{cut}"));
+    repo.write("reports/b.json", &format!("note\n{cut}"));
+    let run = repo.tool(&["digest", "reports"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    let out = run.output();
+    assert!(out.contains("a.json:2:1"), "{out}");
+    assert!(out.contains("b.json:2:1"), "{out}");
+    assert!(!out.contains("<log>"), "{out}");
 }
