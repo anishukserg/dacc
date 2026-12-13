@@ -112,3 +112,28 @@ fn red_before_proves_a_test_not_a_function_name() {
     );
     assert_ok(&repo.tool(&["work", "land", "w-003", "--red-before", "probe_was_red"]));
 }
+
+/// Флаг `--mutation-proof` пишет в журнал ключ `mutation_proof` с названным
+/// предметом, а не ключ другого вида доказательства (работа w-api-lints-1-1-0:
+/// `Proof::MutationProof` стал `Proof::Mutation`, ключ журнала остался).
+#[test]
+fn mutation_proof_flag_writes_its_own_key() {
+    let repo = planned_repo("work-mutation-proof-key");
+    minimal_crate(&repo);
+    repo.commit_work("[CHORE](cli): минимальный крейт", "w-001");
+
+    assert_ok(&repo.tool(&[
+        "work",
+        "land",
+        "w-001",
+        "--mutation-proof",
+        "gate step tests",
+    ]));
+    let journal = repo.git(&["show", "HEAD:doc/journal.toml"]);
+    assert!(
+        journal.contains("mutation_proof = \"gate step tests\""),
+        "{journal}"
+    );
+    assert!(!journal.contains("anti_vacuum = "), "{journal}");
+    assert!(!journal.contains("red_before = "), "{journal}");
+}

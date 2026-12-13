@@ -235,8 +235,9 @@ around the block is yours.
   dacc_journal::Proof::MutationProof -> Proof::Mutation in Rust code; the
   journal, the key mutation_proof and the flag --mutation-proof are unchanged.
   (3) dacc_scan::check_inline_links is generic over S: BuildHasher: a call with
-  a std HashSet compiles as before, code that names the signature (fn pointer,
-  wrapper) takes the same S
+  a std HashSet compiles as before, but a set built in the call
+  (&v.iter().copied().collect()) now needs its type named (HashSet<&str>), else
+  E0283; code that names the signature (fn pointer, wrapper) takes the same S
 - `a rule! record can ban a dependency edge between two members of the workspace
   snapshot: dacc_rules::Measure has a new variant BannedEdges { from, to, kinds,
   reason }, a graph measure (dacc_rules::MeasureOf::is_graph is true for it, as
