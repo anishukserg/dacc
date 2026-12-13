@@ -4,7 +4,7 @@ use dacc_work::WorkOrigin;
 
 dacc_work::work!("w-limitation-status-agreement",
     title: NonEmptyStr::new("Статус ограничения, прочитанный из текста, сверяется со значением компилятора"),
-    slice: crate::slice::s_1_1_0_limitation_lifecycle,
+    slice: crate::slice::s_1_2_0_limitation_agreement,
     origin: WorkOrigin::Divergence { specification: crate::rfc::rfc_2026_003, limitation: crate::limitation::l_status_read_from_text },
     taxon: taxon!(Subsystem, Access),
     radius: BlastRadius::Crate,
