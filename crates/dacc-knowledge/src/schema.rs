@@ -114,6 +114,21 @@ mod tests {
         let s = DocStatus::SupersededBy(AdrRef::__from_scan("adr-2026-007"));
         assert!(matches!(s, DocStatus::SupersededBy(r) if r.as_str() == "adr-2026-007"));
     }
+
+    /// Имя статуса — часть вывода всех форматов и обещание внешнему коду:
+    /// каждый вариант назван, замещение — `superseded` без замещающего.
+    #[test]
+    fn every_status_has_its_name() {
+        let successor = AdrRef::__from_scan("adr-2026-007");
+        for (status, name) in [
+            (DocStatus::Draft, "draft"),
+            (DocStatus::Active, "active"),
+            (DocStatus::Deprecated, "deprecated"),
+            (DocStatus::SupersededBy(successor), "superseded"),
+        ] {
+            assert_eq!(status.name(), name);
+        }
+    }
 }
 
 /// Доменная спецификация: что требуется, в отличие от решения — как сделано.

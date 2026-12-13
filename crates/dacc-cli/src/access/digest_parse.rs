@@ -17,6 +17,14 @@
 //! `reason` — тест, печатающий JSON в свой stdout, от сообщения cargo
 //! неотличим; сырой текст судится по строкам.
 //!
+//! Граница читателя: строка, начинающаяся с `{"reason":` (так cargo пишет каждое
+//! своё сообщение), но не разобранная `json_read` — глубже 1024 уровней (цепочка
+//! из сотен разных макросов), оборвана или не JSON, — не подавляется, а
+//! становится ошибкой «unreadable cargo JSON line» с номером строки (место
+//! `<log>:N`) и выводом FAILED, exit 1: журнал, потерявший сообщение cargo,
+//! чистым назвать нельзя. Строка с `{` без такого начала — текст теста, и судится
+//! как текст.
+//!
 //! Прогон libtest открыт заголовком «running N tests» и закрыт сводкой «test
 //! result:». Всё внутри него, кроме структуры libtest, — вывод теста: заголовки
 //! «error…»/«warning…» (`--nocapture`, ожидаемые «error[…]» `compile_fail`
@@ -51,7 +59,7 @@
 //! тестовый бинарник, упавший по сигналу, без блока `---- stdout ----`) сами
 //! служат свидетельством провала и идут в ошибки.
 
-use super::digest_json::parse_line;
+use super::digest_json::{is_cargo_shaped, parse_line};
 use super::digest_list;
 pub(crate) use super::digest_msg::Msg;
 use super::digest_msg::Spot;
@@ -192,11 +200,18 @@ pub(crate) fn parse(text: &str) -> Digest {
         }
         // Сообщение cargo: строка-объект JSON с полем reason.
         if line.starts_with('{') {
-            if let Some(value) = parse_line(line) {
-                if value.get("reason").and_then(Value::as_str).is_some() {
+            match parse_line(line) {
+                Some(value) if value.get("reason").and_then(Value::as_str).is_some() => {
                     digest.cargo_line(&value);
                     continue;
                 }
+                // Строка в форме сообщения cargo, которую читатель отверг, не
+                // выпадает молча.
+                None if is_cargo_shaped(line) => {
+                    digest.unreadable_line(at);
+                    continue;
+                }
+                _ => {}
             }
         }
         let trimmed = line.trim();

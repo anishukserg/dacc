@@ -186,6 +186,36 @@ fn a_failed_build_finished_message_is_not_read_as_clean() {
 }
 
 #[test]
+fn a_cargo_line_deeper_than_the_reader_limit_is_not_read_as_clean() {
+    let repo = TempRepo::new("digest-deep-line");
+    // Ошибка из цепочки сотен разных макросов: JSON глубже 1024 уровней, а
+    // build-finished вырезан (только stdout). Прежде: DIGEST OK, exit 0.
+    let deep = format!(
+        "{{\"reason\":\"compiler-message\",\"message\":{}1{}}}\n",
+        "{\"a\":".repeat(1100),
+        "}".repeat(1100)
+    );
+    repo.write("deep.json", &deep);
+    let run = repo.tool(&["digest", "deep.json"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.verdict().starts_with("DIGEST FAILED: 1 error"),
+        "{}",
+        run.output()
+    );
+    assert!(
+        run.output().contains("unreadable cargo JSON line"),
+        "{}",
+        run.output()
+    );
+    assert!(
+        run.output().contains("<log>:1 unreadable"),
+        "{}",
+        run.output()
+    );
+}
+
+#[test]
 fn an_unread_file_in_a_directory_is_never_folded_into_clean() {
     let repo = TempRepo::new("digest-unread-file");
     // Чистая сборка и журнал постороннего скрипта без единой структуры cargo.

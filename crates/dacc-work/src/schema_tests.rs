@@ -413,4 +413,19 @@ mod cases {
         };
         assert!(toil_within_local_radius(&decision));
     }
+
+    /// Имя состояния — часть вывода и обещание внешнему коду: каждый вариант
+    /// назван, `LandedFromHistory` называется как `Landed`.
+    #[test]
+    fn every_state_has_its_name() {
+        for (state, name) in [
+            (WorkState::Planned, "planned"),
+            (WorkState::Started, "started"),
+            (WorkState::Landed, "landed"),
+            (WorkState::LandedFromHistory, "landed"),
+            (WorkState::Abandoned, "abandoned"),
+        ] {
+            assert_eq!(state.name(), name);
+        }
+    }
 }

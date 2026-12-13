@@ -43,7 +43,7 @@ impl Boundary {
     pub fn history_boundary(&self) -> Result<Option<&str>, String> {
         match self.history.as_slice() {
             [] => Ok(None),
-            [id] if dacc_journal::format::is_hash(id) => Ok(Some(id)),
+            [id] if dacc_journal::format::is_full_object_id(id) => Ok(Some(id)),
             [id] => Err(format!(
                 "{HISTORY_DIRECTIVE} wants a full lowercase commit sha, got `{id}`"
             )),

@@ -13,6 +13,13 @@ pub(super) fn parse_line(line: &str) -> Option<Value> {
     json_read::parse(line).ok()
 }
 
+/// Строка в форме сообщения cargo: объект, чьё первое поле — `reason` (cargo
+/// пишет его первым). Нужна, чтобы отвергнутая читателем строка не пропадала
+/// молча (см. границу в документации `digest_parse`).
+pub(super) fn is_cargo_shaped(line: &str) -> bool {
+    line.starts_with("{\"reason\":")
+}
+
 /// Число-неотрицательное целое поля (`line_start` и подобные).
 fn number(value: &Value) -> Option<usize> {
     match value {
@@ -24,6 +31,17 @@ fn number(value: &Value) -> Option<usize> {
 /// Разбор строки-объекта cargo в digest: сообщение компилятора, `build-finished`
 /// либо свёрнутый артефакт.
 impl Digest {
+    /// Строка в форме сообщения cargo, которую читатель отверг: ошибка с местом
+    /// `<log>:номер`, а не молчаливая чистота.
+    pub(super) fn unreadable_line(&mut self, number: usize) {
+        self.understood = true;
+        let head = format!(
+            "unreadable cargo JSON line (deeper than {} levels, cut or not JSON): its message is lost",
+            json_read::MAX_DEPTH
+        );
+        self.fold(true, None, "<log>".to_owned(), number, 0, &head);
+    }
+
     /// Строка-объект cargo: сообщение компилятора либо свёрнутый артефакт.
     pub(super) fn cargo_line(&mut self, value: &Value) {
         // Строка-объект cargo с полем reason — распознанная структура, даже
@@ -208,7 +226,7 @@ mod tests {
 
     #[test]
     fn a_message_from_a_deep_macro_is_still_a_message() {
-        // recursion_limit 128: до 130 ступеней, около 260 уровней JSON.
+        // Цепочка из 130 разных макросов: около 260 уровней JSON, предел не задет.
         let digest = crate::access::digest_parse::parse(&macro_message(130));
         assert_eq!(digest.errors.len(), 1);
         let msg = &digest.errors[0];
@@ -222,10 +240,55 @@ mod tests {
 
     #[test]
     fn a_line_deeper_than_the_limit_is_no_message() {
-        // 600 ступеней — около 1200 уровней, глубже предела читателя.
+        // 600 ступеней — около 1200 уровней, глубже предела читателя: сообщением
+        // она не читается, но и молча не пропадает.
         let line = macro_message(600);
         assert!(parse_line(&line).is_none());
         let digest = crate::access::digest_parse::parse(&line);
-        assert!(digest.errors.is_empty());
+        assert_eq!(digest.errors.len(), 1);
+    }
+
+    #[test]
+    fn a_cargo_line_beyond_the_limit_is_an_error_not_silence() {
+        // 1048 уровней, как у цепочки из 520 разных макросов, и без build-finished.
+        let digest = crate::access::digest_parse::parse(&macro_message(520));
+        assert_eq!(digest.errors.len(), 1);
+        let msg = &digest.errors[0];
+        assert!(
+            msg.head.starts_with("unreadable cargo JSON line"),
+            "{}",
+            msg.head
+        );
+        assert_eq!((msg.file.as_str(), msg.line), ("<log>", 1));
+        // Номер строки — настоящий, а чужой текст рядом читается как прежде.
+        let text = format!("note\n{}\n{}\n", macro_message(520), macro_message(520));
+        let digest = crate::access::digest_parse::parse(&text);
+        assert_eq!(digest.errors.len(), 1);
+        assert_eq!(digest.errors[0].count, 2);
+        assert_eq!(
+            digest.errors[0]
+                .spots
+                .iter()
+                .map(|s| s.line)
+                .collect::<Vec<_>>(),
+            [2, 3]
+        );
+    }
+
+    #[test]
+    fn a_cut_cargo_line_is_an_error_but_a_brace_text_line_is_not() {
+        let cut = &macro_message(2)[..40];
+        assert_eq!(crate::access::digest_parse::parse(cut).errors.len(), 1);
+        // Тест, печатающий JSON или скобки без `"reason"` в начале, — текст.
+        for text in [
+            "{\"a\":",
+            "{broken",
+            "{ \"reason\": 1",
+            "{}",
+            "{\"type\":\"test\"}",
+        ] {
+            let digest = crate::access::digest_parse::parse(&format!("{text}\n"));
+            assert!(digest.errors.is_empty(), "{text}");
+        }
     }
 }

@@ -22,7 +22,7 @@ impl Record {
 /// Строка — полный id объекта git: 40 (SHA-1) или 64 (SHA-256) шестнадцатеричных
 /// знака в нижнем регистре.
 #[must_use]
-pub fn is_hash(text: &str) -> bool {
+pub fn is_full_object_id(text: &str) -> bool {
     matches!(text.len(), 40 | 64)
         && text
             .bytes()
@@ -164,6 +164,29 @@ fn parse_string(text: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_object_id_is_40_or_64_lowercase_hex_digits() {
+        let hex = |n: usize| {
+            "0123456789abcdef"
+                .chars()
+                .cycle()
+                .take(n)
+                .collect::<String>()
+        };
+        for n in [40, 64] {
+            assert!(is_full_object_id(&hex(n)), "{n}");
+        }
+        for n in [0, 1, 39, 41, 63, 65, 128] {
+            assert!(!is_full_object_id(&hex(n)), "{n}");
+        }
+        assert!(!is_full_object_id(&hex(40).to_uppercase()));
+        assert!(!is_full_object_id(&format!("A{}", hex(39))));
+        assert!(!is_full_object_id(&format!("g{}", hex(39))));
+        assert!(!is_full_object_id(&format!("{} ", hex(39))));
+        assert!(!is_full_object_id(&format!("{}я", hex(38))));
+        assert!(!is_full_object_id(""));
+    }
 
     #[test]
     fn pairs_and_comments_are_read_in_order() {

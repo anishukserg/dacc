@@ -2,7 +2,7 @@
 //! каждого вида (вынесено из `event`, чтобы файл не рос за предел формы).
 
 use crate::event::{Evidence, GateVerdict, Kind, Proof, Subject, SELF_COMMIT};
-use crate::format::{is_hash, Record};
+use crate::format::{is_full_object_id, Record};
 use crate::time;
 
 /// Поля события из записи: (subject, at, kind). Имя файла не участвует — его
@@ -104,7 +104,7 @@ pub(crate) fn parse_fields(record: &Record) -> Result<(Subject, String, Kind, bo
     };
     let hash = |key: &str| {
         let value = required(key)?;
-        if is_hash(&value) {
+        if is_full_object_id(&value) {
             Ok(value)
         } else {
             Err(format!(
