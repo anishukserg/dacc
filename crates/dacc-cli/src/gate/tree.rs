@@ -20,15 +20,71 @@ pub fn read_external_names(list: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Пути файлов границы из текста перечня (`layout::NAMES_BOUNDARY`): по пути в
-/// строке, без пустых строк и комментариев `#`. Путь совпадает целиком, не по
-/// маске и не по префиксу.
-pub fn parse_boundary(text: &str) -> BTreeSet<String> {
-    text.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(str::to_owned)
-        .collect()
+/// Директива перечня: граница истории для pre-push. Строка
+/// `@history-boundary <полный sha коммита>`.
+pub const HISTORY_DIRECTIVE: &str = "@history-boundary";
+
+/// Разобранный перечень границы (`layout::NAMES_BOUNDARY`).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Boundary {
+    /// Пути файлов границы: по пути в строке. Путь совпадает целиком, не по
+    /// маске и не по префиксу.
+    pub paths: BTreeSet<String>,
+    /// Аргументы директив `@history-boundary` в порядке строк, как записаны.
+    /// Допустима ровно одна директива с полным sha (`history_boundary`).
+    pub history: Vec<String>,
+}
+
+impl Boundary {
+    /// Граница истории: `Ok(None)` — директивы нет, `Ok(Some(sha))` — одна
+    /// директива с полным sha в нижнем регистре, `Err` — директива записана
+    /// неверно (не sha, не полный, их несколько): pre-push отказывает, а не
+    /// судит историю без границы по догадке.
+    pub fn history_boundary(&self) -> Result<Option<&str>, String> {
+        match self.history.as_slice() {
+            [] => Ok(None),
+            [id] if is_full_id(id) => Ok(Some(id)),
+            [id] => Err(format!(
+                "{HISTORY_DIRECTIVE} wants a full lowercase commit sha, got `{id}`"
+            )),
+            many => Err(format!(
+                "{} {HISTORY_DIRECTIVE} lines, one is allowed",
+                many.len()
+            )),
+        }
+    }
+}
+
+/// Полный id объекта git: 40 (SHA-1) или 64 (SHA-256) шестнадцатеричных знака в
+/// нижнем регистре.
+fn is_full_id(text: &str) -> bool {
+    matches!(text.len(), 40 | 64)
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// Строка перечня, которая не путь: комментарий `#` или директива `@`. Такие
+/// строки поиск имён судит (`Scope::Comments`) и не принимает за путь.
+fn is_not_path(line: &str) -> bool {
+    line.starts_with('#') || line.starts_with('@')
+}
+
+/// Разбирает текст перечня: пути, без пустых строк, комментариев `#` и
+/// директив `@`; директивы `@history-boundary` — в `Boundary::history`.
+pub fn parse_boundary(text: &str) -> Boundary {
+    let mut boundary = Boundary::default();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if let Some(rest) = line.strip_prefix(HISTORY_DIRECTIVE) {
+            // `@history-boundaryX` — другая, неизвестная директива, не эта.
+            if rest.is_empty() || rest.starts_with(char::is_whitespace) {
+                boundary.history.push(rest.trim().to_owned());
+            }
+        } else if !is_not_path(line) {
+            boundary.paths.insert(line.to_owned());
+        }
+    }
+    boundary
 }
 
 /// Что поиск имён судит в файле дерева или коммита.
@@ -36,20 +92,21 @@ pub fn parse_boundary(text: &str) -> BTreeSet<String> {
 pub enum Scope {
     /// Файл целиком: обычный файл.
     Whole,
-    /// Только строки-комментарии `#`: сам перечень границы.
+    /// Только строки, которые не пути (комментарии `#` и директивы `@`): сам
+    /// перечень границы.
     Comments,
     /// Ничего: файл назван перечнем границы.
     Nothing,
 }
 
 /// Область поиска имён для файла с путём `path` (от корня, через `/`). Перечень
-/// границы судится по комментариям, строки его путей не судятся; файл, названный
-/// в перечне, не судится вовсе. Перечень проверяется первым: строка с его же
-/// путём не освобождает его комментарии.
-pub fn scope_of(boundary: &BTreeSet<String>, path: &str) -> Scope {
+/// границы судится по комментариям и директивам, строки его путей не судятся;
+/// файл, названный в перечне, не судится вовсе. Перечень проверяется первым:
+/// строка с его же путём не освобождает его комментарии.
+pub fn scope_of(boundary: &Boundary, path: &str) -> Scope {
     if path == layout::NAMES_BOUNDARY {
         Scope::Comments
-    } else if boundary.contains(path) {
+    } else if boundary.paths.contains(path) {
         Scope::Nothing
     } else {
         Scope::Whole
@@ -79,7 +136,7 @@ pub fn has_external_name(bytes: &[u8], lowered: &[String], scope: Scope) -> bool
         Scope::Whole => found(&text),
         Scope::Comments => text
             .lines()
-            .filter(|line| line.trim().starts_with('#'))
+            .filter(|line| is_not_path(line.trim()))
             .any(found),
         Scope::Nothing => false,
     }

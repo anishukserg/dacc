@@ -138,12 +138,44 @@ fn files_with_names(
     Some(found)
 }
 
+/// Граница истории отправляемой вершины: директива `@history-boundary`
+/// перечня `local:doc/names-boundary.txt`. `Ok(None)` — перечня или директивы
+/// нет, история судится вся. Граница, которая записана неверно, не коммит этого
+/// репозитория или не предок вершины, — `Err`: отказ, а не пропуск.
+fn history_boundary(repo: &git::Repo, local: &str) -> Result<Option<String>, String> {
+    let file = format!("{local}:{}", layout::NAMES_BOUNDARY);
+    if !git::succeeds(&repo.root, &["cat-file", "-e", &file]) {
+        return Ok(None);
+    }
+    let text = git::read(&repo.root, &["show", &file])
+        .ok_or_else(|| format!("{} of {local} cannot be read", layout::NAMES_BOUNDARY))?;
+    let parsed = gate::parse_boundary(&text);
+    let Some(id) = parsed.history_boundary()? else {
+        return Ok(None);
+    };
+    if !git::succeeds(&repo.root, &["cat-file", "-e", &format!("{id}^{{commit}}")]) {
+        return Err(format!(
+            "history boundary {id} is not a commit of this repository"
+        ));
+    }
+    if !git::succeeds(&repo.root, &["merge-base", "--is-ancestor", id, local]) {
+        return Err(format!(
+            "history boundary {id} is not in the history of {local}"
+        ));
+    }
+    Ok(Some(id.to_owned()))
+}
+
 /// История отправляемых коммитов без внешних имён в файлах и сообщениях.
 /// Судятся коммиты, которых у удалённого репозитория ещё нет
 /// (`pushed_range`). Файлы судит `gate::has_external_name` — тот же код, что у
 /// шага калитки, независимый от локали и от атрибутов: `git grep -I` объявлял
 /// двоичным всё, что помечено `-diff`, а `git grep -i` сворачивал регистр
 /// не-ASCII по локали процесса (работа w-names-guard). Сбой чтения — отказ.
+///
+/// Перечень отправляемой вершины может задать границу истории (работа
+/// w-names-history-boundary): предки границы, как и всё, что уже на удалённом,
+/// не судятся; судятся коммиты после неё.
 pub(super) fn history_is_clean(
     repo: &git::Repo,
     remote: Option<&str>,
@@ -151,13 +183,35 @@ pub(super) fn history_is_clean(
     remote_sha: &str,
     names: &[String],
 ) -> bool {
+    let boundary = match history_boundary(repo, local) {
+        Ok(boundary) => boundary,
+        Err(problem) => {
+            eprintln!("pre-push: {problem} — external names not checked");
+            return false;
+        }
+    };
     let mut args = vec!["rev-list".to_owned()];
     args.extend(pushed_range(repo, remote, local, remote_sha));
+    if let Some(id) = &boundary {
+        // Диапазон новой ссылки уже содержит `--not`: после него граница
+        // идёт как есть, второй `--not` вернул бы её в положительные.
+        if !args.iter().any(|arg| arg == "--not") {
+            args.push("--not".to_owned());
+        }
+        args.push(id.clone());
+    }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let Some(commits) = git::read(&repo.root, &args) else {
         eprintln!("pre-push: history of {local} cannot be read — external names not checked");
         return false;
     };
+    if let Some(id) = &boundary {
+        eprintln!(
+            "pre-push: external names: {} commit(s) after the history boundary {}",
+            commits.lines().count(),
+            id.get(..12).unwrap_or(id)
+        );
+    }
     let Some(mut reader) = BlobReader::start(repo) else {
         eprintln!("pre-push: git cat-file did not start — external names not checked");
         return false;
