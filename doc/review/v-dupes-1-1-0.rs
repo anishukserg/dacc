@@ -1,0 +1,30 @@
+use dacc_core::{nonempty_str, NonEmptyStr};
+use dacc_knowledge::{CommitSha, Finding, FindingState, Reviewed, Reviewer};
+
+dacc_knowledge::review!("v-dupes-1-1-0",
+    title: NonEmptyStr::new("Копии вне тестов сведены к одной без смены вывода и поведения: имена статусов и состояний побайтно прежние, is_hash и is_full_id были тождественны, with_index, refused и find_macro_call равносильны прежним; строгий json_read для реальных строк cargo ничего не теряет, кроме строки глубже 1024 уровней, которая теперь молча выпадает"),
+    angle: NonEmptyStr::new("Содержание — 148b7a2, запись названа им. Читано: git show 148b7a2 по всем 21 файлу против 148b7a2^, постановка штаба (бриф d008, «Замер дублей перед 1.1»), записи w-dupes-1-1-0, s-1-1-0-dupes, i-dupes-1-1-0 и u-1-1-0-dupes-names, json_read.rs целиком. Сверено: три status_name и два state_name против DocStatus::name и WorkState::name по каждому варианту (SupersededBy — superseded, LandedFromHistory — landed); тела is_hash и is_full_id побайтно; refused против замыкания step; succeeds_with_index против двух замыканий; find_macro_call против двух find_map. Старый читатель digest против json_read: escape \\b и \\f прежний отвергал, новый принимает; сырые управляющие знаки, ведущие нули, одинокий суррогат и вложенность глубже 1024 новый отвергает, а serde_json, которым пишут cargo и rustc, ни одного из них не порождает. Пробы в /tmp: rustc 1.98 nightly — рекурсивный макрос в 600 ступеней даёт глубину JSON 12 (rustc сворачивает рекурсию с тем же местом вызова), цепочка 200 разных макросов — 408, цепочка 520 — 1048; target/debug/cargo-dacc собран из 148b7a2 и прогнан cargo dacc digest на этих логах и на логе 200000 строк (RSS около размера файла: дерево Value живёт одну строку). cargo dupes 0.2.1 с флагами брифа на git archive 148b7a2 и адаптер /tmp/dacc-agent/parse.py — одна группа, is_finished; все 43 файла *_tests.rs подключены под #[cfg(test)] либо лежат в tests/ (crates/dacc-cli/tests/loosening_rule_tests.rs — интеграционный тест), кода вне тестов в каталогах tests нет. Файлы doc/names-boundary.txt не тронуты. Тесты: tools/agent/test digest, budget, json_read, history_boundary (dacc-cli) и roadmap, json, xml, markdown (dacc-access, dacc-work) — OK 57, 6, 6, 5, 1, 3, 2, 1. cargo semver-checks не запускал: добавлены только метод, метод и функция, удалений и смен сигнатур нет."),
+    work: crate::work::w_dupes_1_1_0,
+    reviewer: Reviewer::Profile(crate::admission::a_claude_opus),
+    reviewed: Reviewed::Commit(CommitSha::new("148b7a2569abc35d02d96d685f0f2ade97e5cd34")),
+    findings: &[
+        Finding {
+            text: NonEmptyStr::new("[низкая] Строка cargo глубже предела json_read выпадает из digest молча (crates/dacc-cli/src/access/digest_parse.rs:194-201, crates/dacc-cli/src/json_read.rs:20). Прежний читатель предела не имел и такую строку читал. Проба: 520 вложенных разных макросов, cargo check --message-format=json даёт строку error E0425 глубиной 1048. С build-finished digest пишет «the build failed (build-finished success:false)», код и место потеряны. Без строки build-finished (вырезанный журнал, только stdout) ответ — «DIGEST OK (no errors)», «suppressed 2 of 2 lines», exit 0: ошибка прочитана как чистый журнал. Для этого нужно больше 500 разных вложенных макросов, поэтому уровень низкий. Предел нигде не назван: ни в документации модуля digest_parse, ни в README. Предложение: строку с `{`, которую читатель отверг (хотя бы по глубине), считать нераспознанной (unread, exit 2) или ошибкой без места, а не подавленной; предел назвать в документации модуля среди границ ридера."),
+            state: FindingState::Open,
+        },
+        Finding {
+            text: NonEmptyStr::new("[низкая] Публичные DocStatus::name (crates/dacc-knowledge/src/schema.rs:32) и WorkState::name (crates/dacc-work/src/schema.rs:310) не закреплены тестом по вариантам. Вывод держат только три строки: active (xml.rs:158), started (roadmap.rs:125) и landed у Landed (json.rs:286). Draft, deprecated, superseded, planned и abandoned не проверены. LandedFromHistory → landed и SupersededBy → superseded — ровно то, что Upgrade notes обещают внешнему коду. Сейчас таблицы верны (сверено с 148b7a2^ побайтно), но обещание API ничем не держится. Предложение: тест-таблица по всем вариантам в schema_tests обоих крейтов."),
+            state: FindingState::Open,
+        },
+        Finding {
+            text: NonEmptyStr::new("[низкая] dacc_journal::format::is_hash (crates/dacc-journal/src/format.rs:25) стала публичной без собственного теста. Её договор: 40 или 64 знака, только 0-9a-f; заглавные, пустая строка и 41 знак — ложь. Держат его только тесты history_boundary в dacc-cli и разбор журнала. Имя после выпуска заморожено. «hash» не говорит, что это полный id объекта git в нижнем регистре, а модуль format — формат записи журнала, а не git. Предложение: unit-тест на границы (39/40/41/63/64/65, заглавные, пусто, не-hex). До публикации взвесить имя is_full_object_id; переименование сейчас стоит одной правки Upgrade notes."),
+            state: FindingState::Open,
+        },
+        Finding {
+            text: NonEmptyStr::new("[низкая] Обоснование предела в crates/dacc-cli/src/json_read.rs:14-19 и в тесте crates/dacc-cli/src/access/digest_json.rs:211: «при recursion_limit 128 глубина доходит до 260». Пробой на rustc 1.98 это не подтверждается. Рекурсивный макрос в 600 ступеней даёт глубину 12: rustc сворачивает рекурсию с тем же местом вызова. Глубина растёт только с цепочкой разных макросов (200 — 408, 520 — 1048) и с recursion_limit не связана. Фраза «кадр … не более пары сотен байт» тестом a_line_beyond_the_limit_is_refused_without_overflow не доказана: тест показывает лишь, что 1025 уровней помещаются в 2 МБ (меньше 2 КБ на уровень). Предел 1024 при этом достаточен. Предложение: переписать обоснование — глубину задаёт длина цепочки разных макросов, рекурсия одного макроса сворачивается."),
+            state: FindingState::Open,
+        },
+    ],
+    authors: nonempty_str!["Claude Opus"],
+    decided_at: dacc_core::date!(2026, 12, 14),
+);
