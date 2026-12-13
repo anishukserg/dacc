@@ -20,6 +20,8 @@ dacc-core = { workspace = true }
 dacc-rules = { workspace = true }
 
 [dev-dependencies]
-# Только тесты и атаки: `date!` раскрывается в `chrono::NaiveDate` в крейте
-# вызывающего. Типа `NaiveDate` в схеме нет, потребителей зависимость не касается.
+# Только тесты и атаки этого крейта: `intake!` зовёт `date!`, а он раскрывается в
+# `chrono::NaiveDate` в крейте вызывающего. `NaiveDate` — в публичном API (поле
+# `decided_at` схемы dacc-knowledge, раскрытие `date!` из dacc-core), поэтому
+# реестр-потребитель зависит от chrono сам (решение 76).
 chrono = { workspace = true }
