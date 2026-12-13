@@ -157,7 +157,7 @@ pub(crate) fn parse_fields(record: &Record) -> Result<(Subject, String, Kind, bo
             let mut proofs = Vec::new();
             for (key, build) in [
                 ("red_before", Proof::RedBefore as fn(String) -> Proof),
-                ("mutation_proof", Proof::MutationProof),
+                ("mutation_proof", Proof::Mutation),
                 ("anti_vacuum", Proof::AntiVacuum),
             ] {
                 // Вид без предмета невыразим: присутствующий ключ обязан нести

@@ -50,8 +50,8 @@ pub(crate) struct Parsed<'a> {
     pub toks: Vec<Token<'a>>,
     /// Комментарии файла в порядке следования; строка в комментарии — не токен.
     pub comments: Vec<Comment<'a>>,
-    /// `skip[i]` — токен `i` внутри элемента под `#[cfg(test)]`.
-    skip: Vec<bool>,
+    /// `skip[i]` — токен `i` внутри элемента под `#[cfg(test)]`; читать через `is_test`.
+    pub skip: Vec<bool>,
 }
 
 impl Parsed<'_> {

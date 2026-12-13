@@ -549,7 +549,7 @@ mod tests {
             evidence: Evidence::Gate,
             proofs: vec![
                 Proof::RedBefore("tests::refused_before_the_fix".to_owned()),
-                Proof::MutationProof("gate step tests".to_owned()),
+                Proof::Mutation("gate step tests".to_owned()),
                 Proof::AntiVacuum("27 attacks found a subject".to_owned()),
             ],
             executor: None,

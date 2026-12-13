@@ -95,24 +95,24 @@
 //! Контроль:
 //!
 //! ```
-//! { dacc_work::obligation!("o-x", title: dacc_core::NonEmptyStr::new("o"), discharge: dacc_work::Discharge::ByObligation, criteria: dacc_core::nonempty_str!["мера"]); }
-//! { dacc_work::obligation!("o-x", title: dacc_core::NonEmptyStr::new("o"), discharge: dacc_work::Discharge::ByObligation, criteria: dacc_core::nonempty_str!["мера"];); }
+//! { dacc_work::obligation!("o-x", title: dacc_core::NonEmptyStr::new("o"), discharge: dacc_work::Discharge::Obligation, criteria: dacc_core::nonempty_str!["мера"]); }
+//! { dacc_work::obligation!("o-x", title: dacc_core::NonEmptyStr::new("o"), discharge: dacc_work::Discharge::Obligation, criteria: dacc_core::nonempty_str!["мера"];); }
 //! ```
 //!
 //! Пропущенное обязательное поле `criteria`:
 //!
 //! ```compile_fail,E0063
-//! dacc_work::obligation!("o-x", title: dacc_core::NonEmptyStr::new("o"), discharge: dacc_work::Discharge::ByObligation);
+//! dacc_work::obligation!("o-x", title: dacc_core::NonEmptyStr::new("o"), discharge: dacc_work::Discharge::Obligation);
 //! ```
 //!
 //! Неизвестное поле в литерале:
 //!
 //! ```compile_fail,E0560
-//! dacc_work::obligation!("o-x", title: dacc_core::NonEmptyStr::new("o"), discharge: dacc_work::Discharge::ByObligation, criteria: dacc_core::nonempty_str!["мера"], no_such_field: 1);
+//! dacc_work::obligation!("o-x", title: dacc_core::NonEmptyStr::new("o"), discharge: dacc_work::Discharge::Obligation, criteria: dacc_core::nonempty_str!["мера"], no_such_field: 1);
 //! ```
 //!
 //! Неизвестное поле в секции необязательных:
 //!
 //! ```compile_fail,E0609
-//! dacc_work::obligation!("o-x", title: dacc_core::NonEmptyStr::new("o"), discharge: dacc_work::Discharge::ByObligation, criteria: dacc_core::nonempty_str!["мера"]; no_such_field: 1);
+//! dacc_work::obligation!("o-x", title: dacc_core::NonEmptyStr::new("o"), discharge: dacc_work::Discharge::Obligation, criteria: dacc_core::nonempty_str!["мера"]; no_such_field: 1);
 //! ```

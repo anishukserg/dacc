@@ -150,7 +150,7 @@ pub(crate) fn structured(verdict: &gate::Verdict) -> GateVerdict {
 pub(crate) fn proof_flag(proofs: &mut Vec<Proof>, flag: &str, value: &str) -> Result<(), Refusal> {
     let build: fn(String) -> Proof = match flag {
         "--red-before" => Proof::RedBefore,
-        "--mutation-proof" => Proof::MutationProof,
+        "--mutation-proof" => Proof::Mutation,
         _ => Proof::AntiVacuum,
     };
     let subject = value.trim().to_owned();

@@ -10,7 +10,7 @@ pub enum Proof {
     /// Тест или сценарий падал до починки — предмет именует его.
     RedBefore(String),
     /// Проверка ловит внесённые поломки — предмет именует проверку.
-    MutationProof(String),
+    Mutation(String),
     /// Проверка нашла предмет: «ничего не найдено» не засчитывается успехом.
     AntiVacuum(String),
 }
@@ -20,7 +20,7 @@ impl Proof {
     pub fn key(&self) -> &'static str {
         match self {
             Self::RedBefore(_) => "red_before",
-            Self::MutationProof(_) => "mutation_proof",
+            Self::Mutation(_) => "mutation_proof",
             Self::AntiVacuum(_) => "anti_vacuum",
         }
     }
@@ -28,7 +28,7 @@ impl Proof {
     /// Предмет вида.
     pub fn subject(&self) -> &str {
         match self {
-            Self::RedBefore(subject) | Self::MutationProof(subject) | Self::AntiVacuum(subject) => {
+            Self::RedBefore(subject) | Self::Mutation(subject) | Self::AntiVacuum(subject) => {
                 subject
             }
         }

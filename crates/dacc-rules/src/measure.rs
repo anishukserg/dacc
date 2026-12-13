@@ -372,14 +372,14 @@ impl MeasureOf<Owned> {
     pub fn parse(kind: &str, params: &str) -> Result<MeasureBuf, String> {
         let schema =
             MeasureSchema::by_kind(kind).ok_or_else(|| format!("unknown measure `{kind}`"))?;
-        let measure = Self::assemble(schema, schema.parse(params)?)?;
+        let measure = Self::assemble(schema, &schema.parse(params)?)?;
         measure.validate()?;
         Ok(measure)
     }
 
     /// Собирает меру из значений в порядке схемы.
-    fn assemble(schema: &MeasureSchema, values: Vec<Value>) -> Result<MeasureBuf, String> {
-        match (schema.kind, values.as_slice()) {
+    fn assemble(schema: &MeasureSchema, values: &[Value]) -> Result<MeasureBuf, String> {
+        match (schema.kind, values) {
             ("file-lines", [Value::Num(limit), Value::Num(test_limit)]) => {
                 Ok(MeasureOf::FileLines {
                     limit: *limit,

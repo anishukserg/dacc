@@ -62,13 +62,13 @@ pub struct WorkItem {
 pub enum Discharge {
     /// Погашается приземлённой работой, ссылающейся на само обязательство как
     /// на основание ([`WorkOrigin::Obligation`]).
-    ByObligation,
+    Obligation,
     /// Погашается любой приземлённой работой, реализующей это решение
     /// ([`WorkOrigin::Decision`]).
-    ByDecision(AdrRef),
+    Decision(AdrRef),
     /// Погашается любой приземлённой работой, реализующей эту спецификацию
     /// ([`WorkOrigin::Specification`]).
-    BySpecification(RfcRef),
+    Specification(RfcRef),
 }
 
 /// Обязательство: норма без исполнителя или открытый вопрос (решение 35).
@@ -190,6 +190,10 @@ pub enum Identity {
 /// необратимое исполнение. Права независимы: агент может авторить, но не
 /// приземлять, и это два разных права, а не одна ступень потолка.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "API-2.0: четыре права — четыре bool в литерале `Rights {..}` записей допуска чужих реестров (форма записи заморожена, решение 76); набор прав вместо bool — перепроектирование записи, не механическая правка"
+)]
 pub struct Rights {
     /// Право авторить изменения в пределах радиуса места.
     pub authorship: bool,

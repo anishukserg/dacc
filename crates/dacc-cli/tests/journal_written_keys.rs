@@ -113,7 +113,7 @@ fn written() -> Vec<(&'static str, Event, &'static [&'static str])> {
                     Evidence::History,
                     vec![
                         Proof::RedBefore("t".to_owned()),
-                        Proof::MutationProof("m".to_owned()),
+                        Proof::Mutation("m".to_owned()),
                         Proof::AntiVacuum("a".to_owned()),
                     ],
                 ),

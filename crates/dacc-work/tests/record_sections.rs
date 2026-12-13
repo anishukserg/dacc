@@ -77,7 +77,7 @@ forms!(work, work, WORK, WorkItemOptional, "w-form",
      origin: WorkOrigin::Toil { justification: NonEmptyStr::new("рутина") },
      taxon: dacc_core::taxon!(Subsystem, Core), radius: BlastRadius::Local, outcome: NonEmptyStr::new("готово")]);
 forms!(obligation, obligation, OBLIGATION, ObligationOptional, "o-form",
-    [title: NonEmptyStr::new("обязательство"), discharge: Discharge::ByObligation,
+    [title: NonEmptyStr::new("обязательство"), discharge: Discharge::Obligation,
      criteria: dacc_core::nonempty_str!["мера названа"]]);
 forms!(limitation, limitation, LIMITATION, LimitationOptional, "l-form",
     [title: NonEmptyStr::new("ограничение"), violated: NonEmptyStr::new("расхождение")]);

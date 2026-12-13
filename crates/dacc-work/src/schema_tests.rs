@@ -15,12 +15,12 @@ mod cases {
         let obligation = Obligation {
             id: "o-fix-x",
             title: NonEmptyStr::new("Перейти на …"),
-            discharge: Discharge::ByObligation,
+            discharge: Discharge::Obligation,
             criteria: dacc_core::nonempty_str!["названа мера решения"],
             optional: ObligationOptional::NONE,
         };
         assert_eq!(obligation.id, "o-fix-x");
-        assert!(matches!(obligation.discharge, Discharge::ByObligation));
+        assert!(matches!(obligation.discharge, Discharge::Obligation));
         assert_eq!(
             obligation
                 .criteria
@@ -42,7 +42,7 @@ mod cases {
         let obligation = Obligation {
             id: "o-fix-x",
             title: NonEmptyStr::new("Перейти на …"),
-            discharge: Discharge::ByObligation,
+            discharge: Discharge::Obligation,
             criteria: dacc_core::nonempty_str!["названа мера решения"],
             optional: ObligationOptional::NONE,
         };
@@ -83,7 +83,7 @@ mod cases {
         let obligation = Obligation {
             id: "o-fix-x",
             title: NonEmptyStr::new("Перейти на …"),
-            discharge: Discharge::ByObligation,
+            discharge: Discharge::Obligation,
             criteria: dacc_core::nonempty_str!["названа мера решения"],
             optional: ObligationOptional::NONE,
         };
@@ -108,14 +108,14 @@ mod cases {
         let by_decision = Obligation {
             id: "o-fix-x",
             title: NonEmptyStr::new("Перейти на …"),
-            discharge: Discharge::ByDecision(AdrRef::__from_scan("adr-2026-001")),
+            discharge: Discharge::Decision(AdrRef::__from_scan("adr-2026-001")),
             criteria: dacc_core::nonempty_str!["названа мера решения"],
             optional: ObligationOptional::NONE,
         };
         let by_specification = Obligation {
             id: "o-fix-y",
             title: NonEmptyStr::new("Другая норма"),
-            discharge: Discharge::BySpecification(RfcRef::__from_scan("rfc-2026-002")),
+            discharge: Discharge::Specification(RfcRef::__from_scan("rfc-2026-002")),
             criteria: dacc_core::nonempty_str!["названа мера решения"],
             optional: ObligationOptional::NONE,
         };
@@ -185,11 +185,11 @@ mod cases {
         let abandoned = [(WorkRef::__from_scan("w-001"), WorkState::Abandoned)];
         assert!(!norms_reconciled(&adrs, &rfcs, &[], &work, &abandoned));
 
-        // Обязательство с Discharge::ByDecision — тоже исполнитель.
+        // Обязательство с Discharge::Decision — тоже исполнитель.
         let obligation = Obligation {
             id: "o-fix-x",
             title: NonEmptyStr::new("Норма без исполнителя"),
-            discharge: Discharge::ByDecision(AdrRef::__from_scan("adr-2026-001")),
+            discharge: Discharge::Decision(AdrRef::__from_scan("adr-2026-001")),
             criteria: dacc_core::nonempty_str!["названа мера решения"],
             optional: ObligationOptional::NONE,
         };

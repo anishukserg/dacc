@@ -82,11 +82,11 @@ pub struct AttackObligationWithoutDischarge;
 /// static OBLIGATION: Obligation = Obligation {
 ///     id: "o-fix-x",
 ///     title: NonEmptyStr::new("Перейти на …"),
-///     discharge: Discharge::ByObligation,
+///     discharge: Discharge::Obligation,
 ///     criteria: nonempty_str!["названа мера решения"],
 ///     optional: dacc_work::ObligationOptional::NONE,
 /// };
-/// assert!(matches!(OBLIGATION.discharge, Discharge::ByObligation));
+/// assert!(matches!(OBLIGATION.discharge, Discharge::Obligation));
 /// ```
 #[dacc_derive::doc_anchor(id = "control-obligation-with-discharge")]
 pub struct ControlObligationWithDischarge;

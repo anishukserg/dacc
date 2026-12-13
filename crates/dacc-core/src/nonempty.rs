@@ -30,6 +30,14 @@ impl<T: 'static> NonEmpty<T> {
 
     /// Всегда `false`. Метод существует ради читаемости вызывающего кода
     /// и как исполняемое доказательство инварианта.
+    // `allow`, а не `expect`: пока в репозитории нет clippy.toml, действует умолчание
+    // `avoid-breaking-exported-api = true`, `unused_self` молчит о публичном API, и `expect`
+    // числился бы невыполненным; при стандарте (`false`) линт срабатывает. С clippy.toml
+    // стандарта (выпуск 1.2) заменить на `expect`.
+    #[allow(
+        clippy::unused_self,
+        reason = "пара к `len(&self)` по соглашению коллекций (`len_without_is_empty`): `is_empty` без `self` вызывался бы как функция, а не как метод"
+    )]
     pub const fn is_empty(&self) -> bool {
         false
     }

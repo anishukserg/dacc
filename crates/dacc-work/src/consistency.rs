@@ -112,15 +112,15 @@ const fn redeemed(
 /// Совпадает ли происхождение работы с условием погашения обязательства.
 const fn origin_discharges(discharge: Discharge, id: &str, origin: WorkOrigin) -> bool {
     match discharge {
-        Discharge::ByObligation => matches!(
+        Discharge::Obligation => matches!(
             origin,
             WorkOrigin::Obligation(reference) if slug_eq(id, reference.as_str())
         ),
-        Discharge::ByDecision(adr) => matches!(
+        Discharge::Decision(adr) => matches!(
             origin,
             WorkOrigin::Decision(reference) if slug_eq(adr.as_str(), reference.as_str())
         ),
-        Discharge::BySpecification(rfc) => matches!(
+        Discharge::Specification(rfc) => matches!(
             origin,
             WorkOrigin::Specification(reference) if slug_eq(rfc.as_str(), reference.as_str())
         ),
@@ -195,9 +195,9 @@ const fn norm_has_executor(
     let mut k = 0;
     while k < obligations.len() {
         let matches = if is_spec {
-            matches!(obligations[k].discharge, Discharge::BySpecification(r) if slug_eq(slug, r.as_str()))
+            matches!(obligations[k].discharge, Discharge::Specification(r) if slug_eq(slug, r.as_str()))
         } else {
-            matches!(obligations[k].discharge, Discharge::ByDecision(r) if slug_eq(slug, r.as_str()))
+            matches!(obligations[k].discharge, Discharge::Decision(r) if slug_eq(slug, r.as_str()))
         };
         if matches {
             return true;

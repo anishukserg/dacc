@@ -15,7 +15,9 @@ use std::path::{Path, PathBuf};
 /// Версия инструмента, под которой собраны тесты: версия пакета.
 const TOOL: &str = env!("CARGO_PKG_VERSION");
 
-/// Запись DACC выпуска 1.1.0, которая обязана прийти с инструментом.
+/// Запись DACC выпуска 1.1.0, которая обязана прийти с инструментом. Ответ `upgrade` режется
+/// на 8 КБ и с каждой новой записью теряет хвост: тесты просят `--full`, а не гадают, какая
+/// запись ещё влезает.
 const SHIPPED: &str = "u-1-1-0-registry-one-include";
 
 /// Корень репозитория DACC: дерево, где шаги лежат и в реестре.
@@ -46,7 +48,7 @@ fn clean_project(name: &str) -> TempRepo {
 #[test]
 fn the_steps_of_dacc_come_with_the_tool() {
     let repo = clean_project("upgrade-shipped-clean");
-    let out = stdout(&repo, &["upgrade", "0.6.0", "1.1.0"]);
+    let out = stdout(&repo, &["upgrade", "0.6.0", "1.1.0", "--full"]);
     assert!(!out.contains("no upgrade steps"), "{out}");
     assert!(
         out.starts_with("upgrade 0.6.0 -> 1.1.0: "),
@@ -75,12 +77,12 @@ fn the_same_outside_a_registry_and_outside_a_repository() {
         "{}",
         others.output()
     );
-    let text = tool_at(&dir, &["upgrade", "0.6.0", "1.1.0"], &[]);
+    let text = tool_at(&dir, &["upgrade", "0.6.0", "1.1.0", "--full"], &[]);
     assert_eq!(text.code, 0, "{}", text.output());
     assert!(text.stdout.contains(SHIPPED), "{}", text.stdout);
     let inside = stdout(
         &clean_project("upgrade-shipped-same"),
-        &["upgrade", "0.6.0", "1.1.0"],
+        &["upgrade", "0.6.0", "1.1.0", "--full"],
     );
     assert_eq!(text.stdout, inside, "вне репозитория ответ тот же");
     let json = tool_at(
@@ -106,7 +108,7 @@ fn a_broken_config_and_journal_do_not_stop_the_command() {
     repo.write("Cargo.lock", &lock("0.0.1"));
     let others = repo.tool(&["ls", "upgrade"]);
     assert_ne!(others.code, 0, "{}", others.output());
-    let out = stdout(&repo, &["upgrade", "0.6.0", "1.1.0"]);
+    let out = stdout(&repo, &["upgrade", "0.6.0", "1.1.0", "--full"]);
     assert!(out.contains(SHIPPED), "{out}");
     let bare = stdout(&repo, &["upgrade"]);
     assert!(

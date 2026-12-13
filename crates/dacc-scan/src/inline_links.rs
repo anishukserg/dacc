@@ -1,7 +1,7 @@
 //! Инлайн-ссылки прозы файлов реестра (решение 24): извлечение из текста,
 //! сверка одного текста и обход каталога записей.
 
-use std::{collections::HashSet, fs, path::Path};
+use std::{collections::HashSet, fs, hash::BuildHasher, path::Path};
 
 use crate::{Presence, ScanError};
 
@@ -35,10 +35,10 @@ pub fn extract_inline_links(text: &str) -> Vec<String> {
 
 /// Сверяет инлайн-ссылки прозы файла реестра с разметкой: несуществующий
 /// якорь — отказ (решение 24).
-pub fn check_inline_links(
+pub fn check_inline_links<S: BuildHasher>(
     text: &str,
     file: &str,
-    anchors: &HashSet<&str>,
+    anchors: &HashSet<&str, S>,
 ) -> Result<(), ScanError> {
     for id in extract_inline_links(text) {
         if !anchors.contains(id.as_str()) {

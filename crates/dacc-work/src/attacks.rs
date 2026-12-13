@@ -247,7 +247,7 @@
 //! static OBLIGATION: Obligation = Obligation {
 //!     id: "o-fix-x",
 //!     title: NonEmptyStr::new("Перейти на …"),
-//!     discharge: Discharge::ByObligation,
+//!     discharge: Discharge::Obligation,
 //!     optional: dacc_work::ObligationOptional::NONE,
 //! };
 //! ```
@@ -260,7 +260,7 @@
 //! static OBLIGATION: Obligation = Obligation {
 //!     id: "o-fix-x",
 //!     title: NonEmptyStr::new("Перейти на …"),
-//!     discharge: Discharge::ByObligation,
+//!     discharge: Discharge::Obligation,
 //!     criteria: nonempty_str!["названа мера решения"],
 //!     optional: dacc_work::ObligationOptional::NONE,
 //! };

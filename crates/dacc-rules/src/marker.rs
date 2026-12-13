@@ -76,7 +76,7 @@ pub(crate) fn marker_lines(comments: &[Comment<'_>], marker: &str) -> Vec<usize>
 /// Разобранная мера `MarkerNear`: шаблон и область разбираются раз на правило, а не на файл.
 pub(crate) struct Marker {
     pattern: Pattern,
-    marker: String,
+    text: String,
     window: usize,
     scoped: Scoped,
 }
@@ -98,7 +98,7 @@ impl Marker {
         measure.validate()?;
         Ok(Some(Marker {
             pattern: Pattern::parse(pattern)?,
-            marker: marker.clone(),
+            text: marker.clone(),
             window: *window,
             scoped: Scoped::new(scope, *production_only)?,
         }))
@@ -111,7 +111,7 @@ impl Marker {
         if !self.scoped.sees(rel, test_path, file) {
             return None;
         }
-        let marked = marker_lines(&file.comments, &self.marker);
+        let marked = marker_lines(&file.comments, &self.text);
         let spans = self.pattern.spans(file, self.scoped.production_only());
         Some(
             spans
@@ -132,7 +132,7 @@ impl Marker {
         format!(
             "pattern `{}` without marker `{}` within {} {} at {}",
             self.pattern.display(),
-            self.marker,
+            self.text,
             self.window,
             if self.window == 1 { "line" } else { "lines" },
             lines_phrase(lines)
