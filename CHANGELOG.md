@@ -1621,6 +1621,32 @@ around the block is yours.
   `emit_limitation_checks` are unchanged. A registry that kept its `Live`
   limitations after their works landed must mark them `Resolved`
   (u-1-1-0-limitation-status).
+- The journal step of the gate no longer hangs without a verdict when there are
+  many event files. `proof::run_with_input` wrote the whole list of paths into
+  the stdin of `git hash-object --stdin-paths` before it read the stdout; with
+  4000 event files the answer of git is about 164 KB, and where the pipe buffer
+  is smaller than the answer (8 KB for a user whose `pipe-user-pages-soft` is
+  used up) git and the gate waited for each other. The write now runs in its
+  own thread, and a refusal of the OS to give a thread is a refusal of the
+  step, not a panic. The test
+  `journal_gate::many_event_files_do_not_hang_the_journal_step` holds it.
+- The guard of external names (decisions 9 and 81) reads the list of boundary
+  files from the tree or the commit it judges. The gate step `external names`
+  and the pre-push hook read `doc/names-boundary.txt`: a path on a line, `#`
+  starts a comment; the files of the list are not searched whole, the comment
+  lines of the list itself are judged, a path matches whole, not as a mask or
+  a prefix, and with no list there are no exceptions.
+- The pre-push hook judges the content of files with the same code as the gate
+  step (Rust, case folding without a locale). Before, `git grep -i` let the
+  capital forms of non-ASCII names through under `LC_ALL=C`, and `git grep -I`
+  took a file with the attribute `-diff` (in `.gitattributes` or
+  `.git/info/attributes`) for a binary one and skipped it. Now `-diff` hides
+  nothing; a file is binary, as in the gate step, if it has a zero byte in its
+  first 8000.
+- For a new branch and for a remote tip the hook does not know, pre-push judges
+  only the commits that no ref `refs/remotes/<remote>/*` holds; before, it
+  judged the whole history. With no refs of the remote, it still judges all of
+  it.
 
 ## 1.0.0 — 2026-10-18
 
