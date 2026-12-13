@@ -186,7 +186,9 @@ fn journal_only_commit_reuses_the_proof_of_its_tree() {
 /// Шаг journal хэширует файлы событий одним `git hash-object --stdin-paths`:
 /// ответ на 4000 файлов — около 164 КБ, больше буфера pipe в 64 КБ. Прежний код
 /// писал весь список путей до чтения ответа, git и калитка ждали друг друга, и
-/// калитка висела без вердикта (работа w-gate-hash-pipe).
+/// калитка висела без вердикта (работа w-gate-hash-pipe). Один файл события
+/// изменён после коммита: калитка обязана дойти до хэшей и по ответу git на
+/// 4000 путей назвать именно этот файл, и только его.
 #[test]
 fn many_event_files_do_not_hang_the_journal_step() {
     use std::os::unix::process::CommandExt;
@@ -199,6 +201,10 @@ fn many_event_files_do_not_hang_the_journal_step() {
         repo.write(&path, &text);
     }
     committed(&repo, "журнал");
+    // Файл из середины списка: сопоставление ответа с путями проверяется на
+    // позиции, до которой ответ git заведомо больше буфера pipe.
+    let (changed, text) = started("w-02731");
+    repo.write(&changed, &format!("{text}\n"));
 
     // Вывод — в файлы, а не в pipe: ждать здесь можно только саму калитку.
     let out = repo.root.with_extension("gate.out");
@@ -221,10 +227,19 @@ fn many_event_files_do_not_hang_the_journal_step() {
     }
     let stdout = fs::read_to_string(&out).expect("вывод калитки");
     let _ = fs::remove_file(&out);
+    let marks: Vec<&str> = stdout
+        .lines()
+        .filter(|line| line.contains("event file changed"))
+        .collect();
+    assert_eq!(
+        marks,
+        [format!("  journal: {changed}: event file changed")],
+        "{stdout}"
+    );
     assert!(
         stdout
             .lines()
-            .any(|line| line.starts_with("GATE FAIL: no Cargo.toml in the tree")),
+            .any(|line| line.starts_with("GATE FAIL: journal differs")),
         "{stdout}"
     );
 }

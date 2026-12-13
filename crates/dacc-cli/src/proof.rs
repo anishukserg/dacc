@@ -327,12 +327,17 @@ fn run_with_input(root: &Path, args: &[&str], input: &str) -> Option<String> {
         .ok()?;
     let mut stdin = child.stdin.take()?;
     let (output, written) = std::thread::scope(|scope| {
-        let writer = scope.spawn(move || stdin.write_all(input.as_bytes()));
-        // Сначала вывод, потом поток: join первым ждал бы ту же запись.
+        let writer = std::thread::Builder::new()
+            .spawn_scoped(scope, move || stdin.write_all(input.as_bytes()))
+            .ok();
+        // Сначала вывод, потом поток: join первым ждал бы ту же запись. Не
+        // породился поток — замыкание с stdin уже отброшено, вход закрыт, и
+        // вывод всё равно дожидается ребёнка, чтобы не оставить зомби.
         let output = child.wait_with_output();
-        (output, writer.join())
+        (output, writer.map(std::thread::ScopedJoinHandle::join))
     });
-    written.ok()?.ok()?;
+    // Отказ ОС дать поток — отказ, а не паника.
+    written?.ok()?.ok()?;
     let output = output.ok()?;
     output
         .status
