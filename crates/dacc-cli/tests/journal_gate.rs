@@ -182,3 +182,49 @@ fn journal_only_commit_reuses_the_proof_of_its_tree() {
         "{output}"
     );
 }
+
+/// Шаг journal хэширует файлы событий одним `git hash-object --stdin-paths`:
+/// ответ на 4000 файлов — около 164 КБ, больше буфера pipe в 64 КБ. Прежний код
+/// писал весь список путей до чтения ответа, git и калитка ждали друг друга, и
+/// калитка висела без вердикта (работа w-gate-hash-pipe).
+#[test]
+fn many_event_files_do_not_hang_the_journal_step() {
+    use std::os::unix::process::CommandExt;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let repo = TempRepo::new("journal-many-events");
+    for n in 0..4000 {
+        let (path, text) = started(&format!("w-{n:05}"));
+        repo.write(&path, &text);
+    }
+    committed(&repo, "журнал");
+
+    // Вывод — в файлы, а не в pipe: ждать здесь можно только саму калитку.
+    let out = repo.root.with_extension("gate.out");
+    let mut child = common::clean(common::BIN)
+        .current_dir(&repo.root)
+        .arg("gate")
+        .stdin(Stdio::null())
+        .stdout(fs::File::create(&out).expect("файл вывода"))
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .expect("инструмент не запустился");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while child.try_wait().expect("ожидание калитки").is_none() {
+        if Instant::now() > deadline {
+            common::fake_cargo::kill_group(&mut child);
+            panic!("калитка не ответила за 60 с: хэши журнала ждут чтения ответа git");
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let stdout = fs::read_to_string(&out).expect("вывод калитки");
+    let _ = fs::remove_file(&out);
+    assert!(
+        stdout
+            .lines()
+            .any(|line| line.starts_with("GATE FAIL: no Cargo.toml in the tree")),
+        "{stdout}"
+    );
+}

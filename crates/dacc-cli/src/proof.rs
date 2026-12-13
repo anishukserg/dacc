@@ -355,30 +355,6 @@ mod tests {
         dir
     }
 
-    /// Ответ git больше буфера pipe: 6000 путей — около 245 КБ хэшей при буфере
-    /// 64 КБ. Прежний код писал весь вход до чтения ответа и ждал вечно.
-    #[test]
-    fn file_hashes_answer_more_than_a_pipe_buffer() {
-        let dir = proofs("pipe");
-        let files: Vec<PathBuf> = (0..6000)
-            .map(|i| dir.join(format!("event-{i:05}-{}.toml", "x".repeat(40))))
-            .collect();
-        for (i, file) in files.iter().enumerate() {
-            fs::write(file, format!("{i}\n")).unwrap();
-        }
-        let (send, receive) = std::sync::mpsc::channel();
-        let (root, list) = (dir.clone(), files.clone());
-        std::thread::spawn(move || send.send(file_hashes(&root, &list)));
-        let hashes = receive
-            .recv_timeout(std::time::Duration::from_secs(60))
-            .expect("file_hashes не ответил за 60 с: запись входа ждёт чтения ответа");
-        assert_eq!(hashes.len(), files.len());
-        assert!(hashes
-            .iter()
-            .all(|hash| hash.as_deref().map(str::len) == Some(40)));
-        let _ = fs::remove_dir_all(&dir);
-    }
-
     #[test]
     fn a_records_proof_is_taken_by_the_records_tier_only() {
         let dir = proofs("records");
