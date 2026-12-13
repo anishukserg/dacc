@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """check [пути…] — быстрые проверки крейтов, которых касаются пути.
 
-Без путей — изменения относительно HEAD и неотслеживаемые файлы. Крейт пути —
-ближайший Cargo.toml с [package] вверх от него; манифест, замок и настройки
-сборки в корне берут всё рабочее пространство. Шаги — те же, что у гейта:
-cargo fmt --check и cargo dacc run clippy --all-targets --locked -- -D warnings.
+Без путей — изменения относительно HEAD и неотслеживаемые файлы. Крейт файла —
+ближайший Cargo.toml с [package] вверх от каталога файла; путь каталога — пакет,
+в котором он лежит (поиск от самого каталога), а вне пакета — все пакеты под ним
+(без target/ и .git/); корень репозитория, манифест, замок и настройки сборки в
+корне берут всё рабочее пространство; путь без крейтов — «no crate touched».
+Шаги — те же, что у гейта: cargo fmt --check и
+cargo dacc run clippy --all-targets --locked -- -D warnings.
 Ответ: CHECK: OK или CHECK: FAIL <N>, затем провалы, последней — LOG: <путь>.
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -42,40 +46,77 @@ def relative(path):
         return None
 
 
-def package(rel):
-    """Имя пакета пути или None; корень рабочего пространства — пакета нет."""
-    here = (common.ROOT / rel).parent
+def manifest_name(manifest):
+    """Имя из [package] манифеста или None, если секции [package] нет."""
+    section = None
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        text = line.strip()
+        if text.startswith("["):
+            section = text
+        elif section == "[package]" and text.startswith("name") and "=" in text:
+            return text.split("=", 1)[1].strip().strip('"')
+    return None
+
+
+def package_above(here):
+    """Имя пакета, в котором лежит каталог here (поиск вверх от него самого)."""
     while here != common.ROOT and common.ROOT in here.parents:
         manifest = here / "Cargo.toml"
-        if manifest.is_file():
-            for line in manifest.read_text(encoding="utf-8").splitlines():
-                if line.startswith("name") and "=" in line:
-                    return line.split("=", 1)[1].strip().strip('"')
+        if manifest.is_file() and (name := manifest_name(manifest)) is not None:
+            return name
         here = here.parent
     return None
+
+
+def packages_below(top):
+    """Имена всех пакетов с [package] под каталогом top, без target/ и .git/."""
+    names = set()
+    for base, dirs, files in os.walk(top):
+        dirs[:] = [d for d in dirs if d not in ("target", ".git")]
+        if "Cargo.toml" in files and (name := manifest_name(Path(base) / "Cargo.toml")):
+            names.add(name)
+    return names
+
+
+def packages(rel):
+    """Имена пакетов пути; None — весь корень репозитория.
+
+    Файл или несуществующий путь — пакет его каталога. Каталог — пакет, в котором
+    он лежит, а вне пакета — все пакеты под ним; без крейтов — пустое множество.
+    """
+    full = common.ROOT / rel
+    if not full.is_dir():
+        name = package_above(full.parent)
+        return {name} if name else set()
+    if full == common.ROOT:
+        return None
+    name = package_above(full)
+    return {name} if name else packages_below(full)
 
 
 def main():
     started = time.monotonic()
     log = common.new_log("check")
     paths = sys.argv[1:] or changed()
-    whole, packages, outside = False, set(), []
+    whole, names, outside = False, set(), []
     for path in paths:
         rel = relative(path)
         if rel is None:
             outside.append(path)
         elif str(rel) in WHOLE or rel.parts[:1] == (".cargo",):
             whole = True
-        elif (name := package(rel)) is not None:
-            packages.add(name)
+        elif (found := packages(rel)) is None:
+            whole = True
+        else:
+            names |= found
     with open(log, "a", encoding="utf-8") as sink:
         sink.write(f"paths: {paths}\noutside the tree: {outside}\n")
-        sink.write(f"workspace: {whole}; packages: {sorted(packages)}\n\n")
-    if not whole and not packages:
+        sink.write(f"workspace: {whole}; packages: {sorted(names)}\n\n")
+    if not whole and not names:
         common.answer(
             f"CHECK: OK (no crate touched by {len(paths)} path(s))", [], log, True
         )
-    scope = ["--workspace"] if whole else [w for p in sorted(packages) for w in ("-p", p)]
+    scope = ["--workspace"] if whole else [w for p in sorted(names) for w in ("-p", p)]
     failures = []
 
     # cargo fmt называет всё пространство --all, а не --workspace.
@@ -105,7 +146,7 @@ def main():
         failures += found or [f"clippy: cargo dacc run clippy failed with code {code}"]
 
     seconds = round(time.monotonic() - started)
-    label = "workspace" if whole else ", ".join(sorted(packages))
+    label = "workspace" if whole else ", ".join(sorted(names))
     if failures:
         errors = sum(1 for f in failures if not f.startswith("clippy log:"))
         common.answer(f"CHECK: FAIL {errors} ({label}; {seconds} s)", failures, log, False)
