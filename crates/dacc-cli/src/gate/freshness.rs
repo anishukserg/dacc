@@ -19,6 +19,15 @@ use crate::{changelog_emit, code, rules_emit, version};
 use std::fs;
 use std::path::Path;
 
+/// Отказ шага `name`: генератор не отработал, причина названа в строке шага.
+fn refused(name: &str, (refusal, text): (code::Code, String)) -> Fail {
+    Fail {
+        step: format!("{name}: {text}"),
+        refusal,
+        exit_code: 1,
+    }
+}
+
 /// Исход проверки свежести: файл сошёлся с порождением либо у проверки нет предмета; во втором
 /// случае строка называет, чего в дереве нет, — калитка печатает её и записывает шаг невыполненным.
 pub(crate) enum Freshness {
@@ -85,11 +94,8 @@ pub(crate) fn projections_fresh(tree: &Path, config: &Config) -> Result<Freshnes
         )));
     }
     let step = |text: String| format!("{PROJECTIONS}: {text}");
-    let fresh = rules_emit::render(tree, config).map_err(|(refusal, text)| Fail {
-        step: step(text),
-        refusal,
-        exit_code: 1,
-    })?;
+    let fresh =
+        rules_emit::render(tree, config).map_err(|problem| refused(PROJECTIONS, problem))?;
     let stale = rules_emit::stale(tree, &fresh);
     if !stale.is_empty() {
         return Err(Fail {
@@ -138,11 +144,8 @@ pub(crate) fn changelog_fresh(tree: &Path, config: &Config) -> Result<Freshness,
         return Ok(led);
     }
     let step = |text: String| format!("{CHANGELOG}: {text}");
-    let notes = changelog_emit::fresh(tree, config).map_err(|(refusal, text)| Fail {
-        step: step(text),
-        refusal,
-        exit_code: 1,
-    })?;
+    let notes =
+        changelog_emit::fresh(tree, config).map_err(|problem| refused(CHANGELOG, problem))?;
     let Some(notes) = notes else {
         return Ok(Freshness::NoSubject(step(format!(
             "no marked upgrade-notes block in {} — step not run",

@@ -43,7 +43,7 @@ impl Boundary {
     pub fn history_boundary(&self) -> Result<Option<&str>, String> {
         match self.history.as_slice() {
             [] => Ok(None),
-            [id] if is_full_id(id) => Ok(Some(id)),
+            [id] if dacc_journal::format::is_hash(id) => Ok(Some(id)),
             [id] => Err(format!(
                 "{HISTORY_DIRECTIVE} wants a full lowercase commit sha, got `{id}`"
             )),
@@ -53,15 +53,6 @@ impl Boundary {
             )),
         }
     }
-}
-
-/// Полный id объекта git: 40 (SHA-1) или 64 (SHA-256) шестнадцатеричных знака в
-/// нижнем регистре.
-fn is_full_id(text: &str) -> bool {
-    matches!(text.len(), 40 | 64)
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// Строка перечня, которая не путь: комментарий `#` или директива `@`. Такие

@@ -19,6 +19,16 @@ impl Record {
     }
 }
 
+/// Строка — полный id объекта git: 40 (SHA-1) или 64 (SHA-256) шестнадцатеричных
+/// знака в нижнем регистре.
+#[must_use]
+pub fn is_hash(text: &str) -> bool {
+    matches!(text.len(), 40 | 64)
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 /// Ошибка разбора: номер строки с единицы и причина.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormatError {

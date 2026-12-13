@@ -3,7 +3,7 @@
 //! без внешних зависимостей (решение 14).
 
 use crate::json::SCHEMA_VERSION;
-use dacc_knowledge::{ArchitectureDecision, DocStatus, DomainSpecification};
+use dacc_knowledge::{ArchitectureDecision, DomainSpecification};
 use std::fmt::Write as _;
 
 /// Экспортирует срез реестра одним документом XML: решения и спецификации,
@@ -32,7 +32,7 @@ pub fn export_slice(
                     out,
                     "  <decision id=\"{}\" status=\"{}\">",
                     escape(id),
-                    status_name(d.status)
+                    d.status.name()
                 );
                 let _ = writeln!(out, "    <title>{}</title>", escape(d.title));
                 let _ = writeln!(out, "    <context>{}</context>", escape(d.context));
@@ -76,15 +76,6 @@ fn matches_spec(s: &DomainSpecification, q: &str) -> bool {
         || s.target
             .iter()
             .any(|t| t.as_str().to_lowercase().contains(q))
-}
-
-fn status_name(status: DocStatus) -> &'static str {
-    match status {
-        DocStatus::Draft => "draft",
-        DocStatus::Active => "active",
-        DocStatus::Deprecated => "deprecated",
-        DocStatus::SupersededBy(_) => "superseded",
-    }
 }
 
 /// Экранирует строку для текстового содержимого и атрибутов XML.

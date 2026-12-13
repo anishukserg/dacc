@@ -3,7 +3,7 @@
 //! HTML собирает mdBook, публикацию делает CI. План с состояниями — отдельная
 //! проекция (дорожная карта), а не часть статичного сайта.
 
-use dacc_knowledge::{ArchitectureDecision, DocStatus, DomainSpecification};
+use dacc_knowledge::{ArchitectureDecision, DomainSpecification};
 use std::fmt::Write as _;
 
 /// Сайт реестра: оглавление mdBook и страницы Markdown.
@@ -74,7 +74,7 @@ pub fn render_site(
 /// Страница решения: статус, контекст, решение, компромиссы и ограничения.
 fn render_decision(id: &str, d: &ArchitectureDecision) -> String {
     let mut out = format!("# {id} — {}\n\n", d.title);
-    let _ = writeln!(out, "Status: {}\n", status_name(d.status));
+    let _ = writeln!(out, "Status: {}\n", d.status.name());
     let _ = writeln!(out, "{}\n", d.context);
     let _ = writeln!(out, "## Decision\n\n{}\n", d.decision);
     if !d.trade_offs.is_empty() {
@@ -114,15 +114,6 @@ fn render_spec(id: &str, s: &DomainSpecification) -> String {
     }
     out.push('\n');
     out
-}
-
-fn status_name(status: DocStatus) -> &'static str {
-    match status {
-        DocStatus::Draft => "draft",
-        DocStatus::Active => "active",
-        DocStatus::Deprecated => "deprecated",
-        DocStatus::SupersededBy(_) => "superseded",
-    }
 }
 
 #[cfg(test)]

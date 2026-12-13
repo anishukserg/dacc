@@ -19,7 +19,6 @@ use crate::layout;
 use dacc_journal::time;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
 /// Сколько последних коммитов, менявших записи правил, показывает динамика.
 pub(super) const POINTS: usize = 8;
@@ -102,15 +101,7 @@ fn known_at(repo: &Repo, sha: &str, work: &Path) -> Result<usize, String> {
 fn export(repo: &Repo, sha: &str, config: &Config, dir: &Path) -> Result<PathBuf, String> {
     fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     let index = dir.join("index");
-    let with_index = |args: &[&str]| {
-        git::command(&repo.root)
-            .env("GIT_INDEX_FILE", &index)
-            .args(args)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
-    };
+    let with_index = |args: &[&str]| git::succeeds_with_index(&repo.root, &index, args);
     let registry = dir.join("tree");
     let prefix = format!("--prefix={}/{}/", registry.display(), config.doc);
     let exported = with_index(&["read-tree", &format!("{sha}:{}", config.doc)])

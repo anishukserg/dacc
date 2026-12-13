@@ -106,23 +106,7 @@ fn parse_slug_entry_at(
 ) -> Result<ScannedSlug, ScanError> {
     let parsed = syn::parse_file(text).map_err(|e| ScanError::syntax(file, text, &e))?;
 
-    let mac = parsed
-        .items
-        .iter()
-        .find_map(|item| match item {
-            // Путь может быть как `adr!`, так и `dacc_knowledge::adr!` —
-            // значим только последний сегмент.
-            syn::Item::Macro(m)
-                if m.mac
-                    .path
-                    .segments
-                    .last()
-                    .is_some_and(|s| s.ident == macro_name) =>
-            {
-                Some(&m.mac)
-            }
-            _ => None,
-        })
+    let mac = find_macro_call(&parsed, macro_name)
         .ok_or_else(|| ScanError::parse(file, format!("no {macro_name}! call found")))?;
 
     // Идентификатор — само имя файла, и оно обязано быть допустимым slug.
@@ -139,6 +123,23 @@ fn parse_slug_entry_at(
         slug: module.to_owned(),
         status,
         file: String::new(),
+    })
+}
+
+/// Первый вызов макроса `macro_name` на верхнем уровне файла. Путь может быть
+/// как `adr!`, так и `dacc_knowledge::adr!` — значим только последний сегмент.
+pub(crate) fn find_macro_call<'a>(file: &'a syn::File, macro_name: &str) -> Option<&'a syn::Macro> {
+    file.items.iter().find_map(|item| match item {
+        syn::Item::Macro(m)
+            if m.mac
+                .path
+                .segments
+                .last()
+                .is_some_and(|s| s.ident == macro_name) =>
+        {
+            Some(&m.mac)
+        }
+        _ => None,
     })
 }
 

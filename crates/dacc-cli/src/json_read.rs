@@ -10,7 +10,14 @@
 
 /// Предел вложенности: разбор рекурсивен, и глубокий ввод не должен
 /// переполнять стек.
-const MAX_DEPTH: usize = 64;
+///
+/// Почему 1024. Читатель разбирает и строки-сообщения cargo для digest, а в
+/// JSON rustc каждая ступень раскрытия макроса — два уровня (`expansion`, затем
+/// `span`): при `recursion_limit` 128 глубина доходит до 260. Предел 64 молча
+/// выбросил бы сообщение из глубокого макроса. 1024 вчетверо выше этой глубины, а
+/// стек остаётся целым: кадр разбора в тестовом потоке на 2 МБ занимает не более
+/// пары сотен байт (тест `a_line_beyond_the_limit_is_refused_without_overflow`).
+const MAX_DEPTH: usize = 1024;
 
 /// Значение JSON. Число хранится текстом: снимку нужны имена и пути, а не
 /// арифметика, и потери точности быть не должно.
@@ -379,6 +386,21 @@ mod tests {
     fn refuses_nesting_beyond_the_limit() {
         let deep = format!("{}{}", "[".repeat(MAX_DEPTH + 2), "]".repeat(MAX_DEPTH + 2));
         assert!(parse(&deep).is_err());
+        let fine = format!("{}{}", "[".repeat(MAX_DEPTH), "]".repeat(MAX_DEPTH));
+        assert!(parse(&fine).is_ok());
+    }
+
+    #[test]
+    fn a_line_beyond_the_limit_is_refused_without_overflow() {
+        // Стек теста — 2 МБ: отказ приходит по пределу, а не по переполнению.
+        let deep = format!("{}{}", "[".repeat(MAX_DEPTH * 4), "]".repeat(MAX_DEPTH * 4));
+        assert!(parse(&deep).is_err());
+        let deep_objects = format!(
+            "{}1{}",
+            "{\"a\":".repeat(MAX_DEPTH + 2),
+            "}".repeat(MAX_DEPTH + 2)
+        );
+        assert!(parse(&deep_objects).is_err());
         let fine = format!("{}{}", "[".repeat(MAX_DEPTH), "]".repeat(MAX_DEPTH));
         assert!(parse(&fine).is_ok());
     }

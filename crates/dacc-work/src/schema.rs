@@ -303,6 +303,19 @@ pub enum WorkState {
 }
 
 impl WorkState {
+    /// Имя состояния в выводе: `planned`, `started`, `landed`, `abandoned`.
+    ///
+    /// `LandedFromHistory` называется так же, как `Landed`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Planned => "planned",
+            Self::Started => "started",
+            Self::Landed | Self::LandedFromHistory => "landed",
+            Self::Abandoned => "abandoned",
+        }
+    }
+
     /// После этого состояния событий у работы нет.
     pub const fn is_finished(self) -> bool {
         matches!(

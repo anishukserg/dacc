@@ -24,6 +24,21 @@ pub enum DocStatus {
     SupersededBy(AdrRef),
 }
 
+impl DocStatus {
+    /// Имя статуса в выводе: `draft`, `active`, `deprecated`, `superseded`.
+    ///
+    /// Замещающее решение `SupersededBy` в имя не входит.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Active => "active",
+            Self::Deprecated => "deprecated",
+            Self::SupersededBy(_) => "superseded",
+        }
+    }
+}
+
 /// Ломающее изменение и инструкции миграции — одна конструкция.
 ///
 /// Приём из решения 4: прежде здесь была пара полей

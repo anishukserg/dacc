@@ -198,15 +198,7 @@ pub(crate) fn export_commit(
     let _ = fs::remove_dir_all(tree);
     fs::create_dir_all(tree).map_err(|error| error.to_string())?;
     let prefix = format!("--prefix={}/", tree.display());
-    let with_index = |args: &[&str]| {
-        git::command(&repo.root)
-            .env("GIT_INDEX_FILE", &index)
-            .args(args)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
-    };
+    let with_index = |args: &[&str]| git::succeeds_with_index(&repo.root, &index, args);
     let exported =
         with_index(&["read-tree", sha]) && with_index(&["checkout-index", "--all", &prefix]);
     let _ = fs::remove_file(&index);

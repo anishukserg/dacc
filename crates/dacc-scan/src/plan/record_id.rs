@@ -6,27 +6,14 @@
 //! ссылками, молча не находят запись. Скан разбирает файл и так — здесь он
 //! заодно сверяет литерал с именем.
 
+use crate::slug_scan::find_macro_call;
 use crate::ScanError;
 
 /// Идентификатор, объявленный первым аргументом вызова макроса `macro_name`.
 fn declared_id(text: &str, macro_name: &str, file: &str) -> Result<String, ScanError> {
     let parse_error = |detail: String| ScanError::parse(file, detail);
     let ast = syn::parse_file(text).map_err(|e| ScanError::syntax(file, text, &e))?;
-    let mac = ast
-        .items
-        .iter()
-        .find_map(|item| match item {
-            syn::Item::Macro(m)
-                if m.mac
-                    .path
-                    .segments
-                    .last()
-                    .is_some_and(|s| s.ident == macro_name) =>
-            {
-                Some(&m.mac)
-            }
-            _ => None,
-        })
+    let mac = find_macro_call(&ast, macro_name)
         .ok_or_else(|| parse_error(format!("no {macro_name}! call found")))?;
     let first = mac
         .tokens

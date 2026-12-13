@@ -117,6 +117,18 @@ pub fn succeeds(dir: &Path, args: &[&str]) -> bool {
         .is_ok_and(|status| status.success())
 }
 
+/// Как [`succeeds`], но команда работает с индексом `index`, а не с индексом
+/// репозитория (`GIT_INDEX_FILE`).
+pub(crate) fn succeeds_with_index(dir: &Path, index: &Path, args: &[&str]) -> bool {
+    command(dir)
+        .env("GIT_INDEX_FILE", index)
+        .args(args)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 /// Репозиторий: корень рабочего дерева, каталог git этой рабочей копии, общий
 /// каталог git репозитория и настройка рабочего дерева (решение 20).
 ///

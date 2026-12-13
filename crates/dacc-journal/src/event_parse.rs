@@ -2,7 +2,7 @@
 //! каждого вида (вынесено из `event`, чтобы файл не рос за предел формы).
 
 use crate::event::{Evidence, GateVerdict, Kind, Proof, Subject, SELF_COMMIT};
-use crate::format::Record;
+use crate::format::{is_hash, Record};
 use crate::time;
 
 /// Поля события из записи: (subject, at, kind). Имя файла не участвует — его
@@ -209,11 +209,4 @@ pub(crate) fn parse_fields(record: &Record) -> Result<(Subject, String, Kind, bo
         }
     };
     Ok((subject, at.to_owned(), kind, bootstrap))
-}
-
-fn is_hash(text: &str) -> bool {
-    matches!(text.len(), 40 | 64)
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }

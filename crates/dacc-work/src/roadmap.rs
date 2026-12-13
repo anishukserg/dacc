@@ -67,7 +67,7 @@ pub fn render_roadmap(
                     "- {} {} — {}",
                     item.id,
                     item.title.as_str(),
-                    state_name(state)
+                    state.name()
                 );
             }
             if has_items {
@@ -76,15 +76,6 @@ pub fn render_roadmap(
         }
     }
     out
-}
-
-fn state_name(state: WorkState) -> &'static str {
-    match state {
-        WorkState::Planned => "planned",
-        WorkState::Started => "started",
-        WorkState::Landed | WorkState::LandedFromHistory => "landed",
-        WorkState::Abandoned => "abandoned",
-    }
 }
 
 #[cfg(test)]

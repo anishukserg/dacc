@@ -2,7 +2,7 @@
 //! Сериализатор пишет строку вручную, без внешних зависимостей (решение 14).
 
 use dacc_core::{axis, AdrRef, RfcRef, SliceRef, Taxon, WorkRef};
-use dacc_knowledge::{ArchitectureDecision, DocStatus, DomainSpecification};
+use dacc_knowledge::{ArchitectureDecision, DomainSpecification};
 use dacc_work::{Slice, Thrust, WorkItem, WorkOrigin, WorkState};
 use std::fmt::Write as _;
 
@@ -39,7 +39,7 @@ pub fn export_graph(
             "\n    {{\"id\": \"{}\", \"title\": \"{}\", \"status\": \"{}\", \"subsystems\": [{}], \"related_rfcs\": [{}]}}",
             escape(id),
             escape(d.title),
-            status_name(d.status),
+            d.status.name(),
             taxa(d.subsystems),
             rfc_refs(d.related_rfcs),
         );
@@ -106,7 +106,7 @@ pub fn export_graph(
             escape(w.slice.as_str()),
             escape(&origin_name(&w.origin)),
             escape(w.taxon.as_str()),
-            state_name(work_state(states, w.id)),
+            work_state(states, w.id).name(),
         );
     }
     out.push_str("\n  ]\n");
@@ -132,15 +132,6 @@ fn escape(s: &str) -> String {
         }
     }
     out
-}
-
-fn status_name(status: DocStatus) -> &'static str {
-    match status {
-        DocStatus::Draft => "draft",
-        DocStatus::Active => "active",
-        DocStatus::Deprecated => "deprecated",
-        DocStatus::SupersededBy(_) => "superseded",
-    }
 }
 
 fn taxa(taxa: &[Taxon<axis::Subsystem>]) -> String {
@@ -183,15 +174,6 @@ fn origin_name(origin: &WorkOrigin) -> String {
         WorkOrigin::Retirement(r) => format!("retirement {}", r.as_str()),
         WorkOrigin::Obligation(r) => format!("obligation {}", r.as_str()),
         WorkOrigin::Toil { .. } => "toil".to_owned(),
-    }
-}
-
-fn state_name(state: WorkState) -> &'static str {
-    match state {
-        WorkState::Planned => "planned",
-        WorkState::Started => "started",
-        WorkState::Landed | WorkState::LandedFromHistory => "landed",
-        WorkState::Abandoned => "abandoned",
     }
 }
 

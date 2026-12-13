@@ -51,7 +51,7 @@
 //! тестовый бинарник, упавший по сигналу, без блока `---- stdout ----`) сами
 //! служат свидетельством провала и идут в ошибки.
 
-use super::digest_json::Value;
+use super::digest_json::parse_line;
 use super::digest_list;
 pub(crate) use super::digest_msg::Msg;
 use super::digest_msg::Spot;
@@ -61,6 +61,7 @@ use super::digest_text::{
     cargo_status, clean_line, crash_detail, crash_follows, derivative, head_of, run_closer,
     run_header, short_head, span_of, squeeze, strip_time, test_line,
 };
+use crate::json_read::Value;
 
 /// Итог разбора журналов: различное — по одному, повторы — счётчиком.
 #[derive(Default, Debug)]
@@ -191,8 +192,8 @@ pub(crate) fn parse(text: &str) -> Digest {
         }
         // Сообщение cargo: строка-объект JSON с полем reason.
         if line.starts_with('{') {
-            if let Some(value) = Value::parse(line) {
-                if value.get("reason").is_some_and(Value::is_text) {
+            if let Some(value) = parse_line(line) {
+                if value.get("reason").and_then(Value::as_str).is_some() {
                     digest.cargo_line(&value);
                     continue;
                 }
