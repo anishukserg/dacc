@@ -104,7 +104,9 @@ def has_word(text, name):
 # (`trait associated type X::T`, `proc macro m`, `helper attribute`).
 KIND_WORDS = frozenset(
     "function method variant struct enum field trait type const static macro module mod "
-    "feature union constant associated proc helper attribute derive supertrait".split()
+    "feature union constant associated proc helper attribute derive supertrait "
+    # Пять шаблонов semver-checks 0.51.0 пишут вид с заглавной через `{{owner_type}}`.
+    "Struct Enum Union Trait".split()
 )
 # Хвост места: `in <файл>:<строка>`, `in file …`, `, previously in file …`, `previously at …`.
 LOCATION = re.compile(r"(?:^|,?\s+)(?:previously\s+(?:in file|in|at)|in file|in)\s+\S+:\d+\s*$")
@@ -189,6 +191,10 @@ SELF_TEST_LINES = [
     ("  Marker::spans now takes 3 parameters instead of 2, in /x/src/marker.rs:12", "Marker::spans"),
     ("  Marker::spans now takes 3 parameters instead of 2,", "Marker::spans"),
     ("  connect requires tls in /x/src/net.rs:9", "connect"),
+    # Вид с заглавной буквы (`{{owner_type}}` в шаблонах semver-checks 0.51.0).
+    ("  Struct Foo (0 -> 1 required generic types) in /x/src/lib.rs:3", "Foo"),
+    ("  Enum Foo (0 -> 1 required const generic params) in /x/src/lib.rs:3", "Foo"),
+    ("  Union Foo (1 -> 0 generic types) in /x/src/lib.rs:3", "Foo"),
     ("  method Marker::spans in /x/src/marker.rs:12", "Marker::spans"),
     ("  method spans of trait Marker, previously in file /c/m.rs:5", "Marker::spans"),
     ("  field size of struct Buffer, previously in file /c/b.rs:5", "Buffer.size"),
