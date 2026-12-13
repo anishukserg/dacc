@@ -20,8 +20,6 @@ this file is fresh. Do not edit it by hand — the generator is the source.
   guarantee, level, admission, adr, rfc, intake, component, rule.
 - `cargo dacc work state [<w-slug>]` and `cargo dacc metrics` — work states
   and counters from the journal fold.
-- Do not navigate the registry with find, grep or ls; ripgrep is allowed
-  for sources only.
 - `show`, `refs`, `find`, `brief`, `where`, `digest` and `run` answer in at
   most 8 KB; a cut answer ends with `shown X of Y` and names how to get
   the rest. Narrow the query before reaching for `--full`; `run` has
@@ -65,9 +63,8 @@ this file is fresh. Do not edit it by hand — the generator is the source.
 - `cargo dacc run <test|clippy|check|build|doc|nextest> [cargo args]
   [--format json]` — cargo in one call: the first line names the log, the
   full log is kept in the build directory, and the answer is the digest and
-  the log path; do not run cargo through tail and grep, and run tests
-  through `nextest` where the project uses it. Cargo decides the exit
-  code: 0 on success, 1 on failure, 2 on refusal.
+  the log path. Cargo decides the exit code: 0 on success, 1 on failure,
+  2 on refusal.
 - A landable review names a commit of the history: commit the content,
   have the `review!` name that commit as its `reviewed` commit (the tree
   is the same), commit the record, then `cargo dacc work done <w-slug>

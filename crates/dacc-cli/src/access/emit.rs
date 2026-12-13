@@ -286,8 +286,6 @@ pub(crate) fn directives(config: &crate::config::Config) -> String {
     out.push_str(
         "- `cargo dacc work state [<w-slug>]` and `cargo dacc metrics` — work states\n\
          \x20 and counters from the journal fold.\n\
-         - Do not navigate the registry with find, grep or ls; ripgrep is allowed\n\
-         \x20 for sources only.\n\
          - `show`, `refs`, `find`, `brief`, `where`, `digest` and `run` answer in at\n\
          \x20 most 8 KB; a cut answer ends with `shown X of Y` and names how to get\n\
          \x20 the rest. Narrow the query before reaching for `--full`; `run` has\n\
@@ -329,9 +327,8 @@ pub(crate) fn directives(config: &crate::config::Config) -> String {
          - `cargo dacc run <test|clippy|check|build|doc|nextest> [cargo args]\n\
          \x20 [--format json]` — cargo in one call: the first line names the log, the\n\
          \x20 full log is kept in the build directory, and the answer is the digest and\n\
-         \x20 the log path; do not run cargo through tail and grep, and run tests\n\
-         \x20 through `nextest` where the project uses it. Cargo decides the exit\n\
-         \x20 code: 0 on success, 1 on failure, 2 on refusal.\n\
+         \x20 the log path. Cargo decides the exit code: 0 on success, 1 on failure,\n\
+         \x20 2 on refusal.\n\
          - A landable review names a commit of the history: commit the content,\n\
          \x20 have the `review!` name that commit as its `reviewed` commit (the tree\n\
          \x20 is the same), commit the record, then `cargo dacc work done <w-slug>\n\
