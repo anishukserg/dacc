@@ -542,8 +542,9 @@ lost to the disk.
 other` (not rehearsed; read from the tool). The nine: `gate-nextest` (install
 `cargo-nextest` unless the project sets `gate_command`), `history-evidence`
 (nothing unless `journal import` is used), `limitation-status` (mark the
-limitations that landed work has fixed `Resolved`; `Resolved(w)` is not yet
-checked against the journal), `msrv-1-99-1` (toolchain and
+limitations that landed work has fixed `Resolved`; the build judges `Resolved(w)`
+against the journal fold, and a Defect target only by its landing; a work that
+landed before the journal needs `cargo dacc journal import`), `msrv-1-99-1` (toolchain and
 `rust-version` 1.99.1), `record-form` (a `_` arm in every `match` on a record enum
 in code), `review-durable` (a review names a commit of the history: commit the
 content, then `work done` without paths; a review snapshot cannot be landed),

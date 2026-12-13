@@ -403,6 +403,10 @@ fn a_resolved_limitation_while_a_declaring_work_is_in_flight_is_refused() {
                 resolved_in_flight(slug)
             );
             assert!(text.contains(&message), "{slug}: {text}");
+            assert!(
+                text.contains("journal import --work <the basis work> --land <that work>"),
+                "{slug}: {text}"
+            );
         }
         names_nothing_of_the_ratchet("l-quiet", &text, "abandoned beside");
         for slug in ["l-inflight", "l-stale", "l-beside"] {

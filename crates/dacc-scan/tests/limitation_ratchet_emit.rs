@@ -72,7 +72,7 @@ fn each_limitation_gets_one_lifecycle_check_naming_it() {
             format!("the limitation {slug} is Resolved by a work that was abandoned"),
             format!("the limitation {slug} is Resolved by a work that does not declare it"),
             // Имя работы в работе вклеивается при вычислении: сообщение — две части вокруг него.
-            format!("dacc_work::LimitationLifecycle::ResolvedWhileWorkInFlight(work) => panic!(\"{{}}\", dacc_work::__refusal(&[\"dacc: the limitation {slug} is Resolved, but the Divergence work \", work, \" that declares it is still Planned or Started: the record stays Live until that work lands or is abandoned\"]).as_str())"),
+            format!("dacc_work::LimitationLifecycle::ResolvedWhileWorkInFlight(work) => panic!(\"{{}}\", dacc_work::__refusal(&[\"dacc: the limitation {slug} is Resolved, but the Divergence work \", work, \" that declares it is still Planned or Started: the record stays Live until that work lands or is abandoned; a work that landed before the journal began counts as Planned, so record its landing with cargo dacc journal import --work <the basis work> --land <that work>\"]).as_str())"),
         ] {
             assert!(live.contains(&case), "{case}\n{live}");
         }

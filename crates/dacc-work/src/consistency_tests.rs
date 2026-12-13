@@ -183,7 +183,7 @@ fn verdict(limitation: &Limitation, works: &[(&WorkItem, WorkState)]) -> Limitat
     limitation_lifecycle(limitation, &items, &states)
 }
 
-const CLOSED: LimitationLifecycle = LimitationLifecycle::LiveYetEveryWorkLanded;
+const CLOSED: LimitationLifecycle = LimitationLifecycle::LiveYetAWorkLanded;
 const OPEN: LimitationLifecycle = LimitationLifecycle::Consistent;
 const UNLANDED: LimitationLifecycle = LimitationLifecycle::ResolvedByUnlandedWork;
 const ABANDONED: LimitationLifecycle = LimitationLifecycle::ResolvedByAbandonedWork;

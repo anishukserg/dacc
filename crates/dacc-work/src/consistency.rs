@@ -275,7 +275,7 @@ pub enum LimitationLifecycle {
     Consistent,
     /// Ограничение Live, а ни одна объявляющая работа не запланирована и не начата, и хотя бы одна
     /// приземлена (снятые не в счёт): его пора отметить `Resolved`.
-    LiveYetEveryWorkLanded,
+    LiveYetAWorkLanded,
     /// `Resolved(w)`, а работа `w` не приземлена: запланирована или начата либо приземлена до
     /// журнала и событий не имеет — в свёртке она запланирована, и приземление называет импорт.
     ResolvedByUnlandedWork,
@@ -297,7 +297,7 @@ pub enum LimitationLifecycle {
 ///
 /// Судятся два состояния:
 ///
-/// - `Live`: приговор [`LiveYetEveryWorkLanded`](LimitationLifecycle::LiveYetEveryWorkLanded),
+/// - `Live`: приговор [`LiveYetAWorkLanded`](LimitationLifecycle::LiveYetAWorkLanded),
 ///   когда ни одна объявляющая работа не запланирована и не начата, а хотя бы одна приземлена.
 ///   Приземление `LandedFromHistory` — приземление. Снятая работа не в счёт: она о починке не
 ///   говорит, поэтому ограничение со снятыми работами одними живо честно, а приземлённая работа
@@ -322,7 +322,7 @@ pub const fn limitation_lifecycle(
     match limitation.optional.status {
         LimitationStatus::Live => {
             if live_is_closed(limitation.id, work, states) {
-                LimitationLifecycle::LiveYetEveryWorkLanded
+                LimitationLifecycle::LiveYetAWorkLanded
             } else {
                 LimitationLifecycle::Consistent
             }

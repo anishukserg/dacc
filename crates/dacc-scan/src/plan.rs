@@ -446,11 +446,11 @@ pub fn emit_limitation_lifecycle_checks(limitations: &[ScannedSlug]) -> String {
         // `panic!` в константе принимает только литерал или единственный `{}`: имя работы в
         // работе вклеивает `__refusal` между двумя кусками.
         let before = format!("dacc: the limitation {slug} is Resolved, but the Divergence work ");
-        let after = " that declares it is still Planned or Started: the record stays Live until that work lands or is abandoned";
+        let after = " that declares it is still Planned or Started: the record stays Live until that work lands or is abandoned; a work that landed before the journal began counts as Planned, so record its landing with cargo dacc journal import --work <the basis work> --land <that work>";
         let unknown = format!("dacc: the limitation {slug} got a verdict this dacc-scan does not know: update dacc-scan to the version of dacc-work");
         let _ = writeln!(
             out,
-            "const _: () = match dacc_work::limitation_lifecycle(&{ident}::LIMITATION, ALL_WORK, WORK_STATES) {{\n    dacc_work::LimitationLifecycle::Consistent => {{}}\n    dacc_work::LimitationLifecycle::LiveYetEveryWorkLanded => panic!({live:?}),\n    dacc_work::LimitationLifecycle::ResolvedByUnlandedWork => panic!({unlanded:?}),\n    dacc_work::LimitationLifecycle::ResolvedByAbandonedWork => panic!({abandoned:?}),\n    dacc_work::LimitationLifecycle::ResolvedByWrongOrigin => panic!({origin:?}),\n    dacc_work::LimitationLifecycle::ResolvedWhileWorkInFlight(work) => panic!(\"{{}}\", dacc_work::__refusal(&[{before:?}, work, {after:?}]).as_str()),\n    _ => panic!({unknown:?}),\n}};",
+            "const _: () = match dacc_work::limitation_lifecycle(&{ident}::LIMITATION, ALL_WORK, WORK_STATES) {{\n    dacc_work::LimitationLifecycle::Consistent => {{}}\n    dacc_work::LimitationLifecycle::LiveYetAWorkLanded => panic!({live:?}),\n    dacc_work::LimitationLifecycle::ResolvedByUnlandedWork => panic!({unlanded:?}),\n    dacc_work::LimitationLifecycle::ResolvedByAbandonedWork => panic!({abandoned:?}),\n    dacc_work::LimitationLifecycle::ResolvedByWrongOrigin => panic!({origin:?}),\n    dacc_work::LimitationLifecycle::ResolvedWhileWorkInFlight(work) => panic!(\"{{}}\", dacc_work::__refusal(&[{before:?}, work, {after:?}]).as_str()),\n    _ => panic!({unknown:?}),\n}};",
         );
     }
     out
