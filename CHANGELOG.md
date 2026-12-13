@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 — 2026-11-03
+## 1.1.0 — 2026-12-13
 
 A project that keeps its registry with DACC no longer edits its own files when
 a release comes, starts in one command, and reads its upgrade from the tool.
@@ -58,6 +58,14 @@ What the release gives:
 - `cargo dacc emit all` (decision 77) regenerates everything generated:
   `AGENTS.md`, the workspace snapshot, the rule projections, the upgrade-notes
   blocks of this file and then `regen_command`; `--check` judges them at once.
+- The macro crate `dacc-rules-macro` (the `check_crate!()` of the facade) follows
+  the rules crate: it takes the member name from `CARGO_PKG_NAME` and calls
+  `check_member`, so a rule limited to `members` applies per crate (without the
+  name such a rule is a compile error, never a silent pass), and it judges
+  `benches/`, `examples/` and `build.rs` besides `src/` and `tests/`. The call
+  `dacc::check_crate!();` is unchanged. `dacc-derive` is unchanged since 1.0.0.
+  `cargo semver-checks` does not read proc-macro crates, so the release check
+  looks at their diff since the tag of the last release.
 
 ### Upgrade notes
 
@@ -1115,24 +1123,25 @@ around the block is yours.
   inventory, members, scope, tests; Only FileLines, TestLocality and the pattern
   measures with production_only: true take the field. Adding or rewriting a glob
   needs a Dacc-Loosen trailer. Rust API: u-1-1-0-rules-api
-- `the Rust API of the rules changed: dacc_rules::Measure has new variants and
-  is the registry form of the generic MeasureOf, dacc_rules::Rule and Verdict
-  are #[non_exhaustive] and Rule::measure is a MeasureBuf, check_crate refuses a
-  rule limited to members (check_member takes the member name), dacc_work::Rule
-  and dacc_scan::rules::ScannedRule have new fields, and dacc_scan::ScanError
-  has the variant StaleSnapshot`: only Rust code that uses dacc_rules,
-  dacc_work::Rule or dacc_scan::rules directly needs these edits; records need
-  none. (1) A match on dacc_rules::Measure, MeasureOf or Ty needs `_`. (2)
-  dacc_rules::Rule and Verdict are #[non_exhaustive]: build a Rule with
-  Rule::new(id, measure) and with_members, with_scope, with_tests; read a
-  Verdict by field or `..`. Rule::measure is a MeasureBuf: replace
-  Measure::parse(kind, params) by MeasureBuf::parse, turn a registry measure
-  into one with measure.to_buf()?, and Rule::loosened_by replaces
-  MeasureBuf::loosened_by. (3) check_crate refuses a rule with members: call
-  check_member(member, crate_dir, root_file, rules, allow). (4) Add members:
-  &[], scope: &[], tests: &[], inventory: &[] to every dacc_work::Rule literal
-  and the same with Vec::new() to every dacc_scan::rules::ScannedRule literal.
-  (5) A match on dacc_scan::ScanError needs `_` or StaleSnapshot
+- `the Rust API of the rules changed: the enum dacc_rules::Measure of 1.0 is
+  removed and the name Measure is now a type alias of MeasureOf<Static>, the
+  registry form of the generic enum MeasureOf, with new variants,
+  dacc_rules::Rule and Verdict are #[non_exhaustive] and Rule::measure is a
+  MeasureBuf, check_crate refuses a rule limited to members (check_member takes
+  the member name), dacc_work::Rule and dacc_scan::rules::ScannedRule have new
+  fields, and dacc_scan::ScanError has the variant StaleSnapshot`: only Rust
+  code that uses dacc_rules, dacc_work::Rule or dacc_scan::rules needs these
+  edits; records need none. (1) Measure is an alias of MeasureOf<Static>: a
+  match on Measure, MeasureOf or Ty needs `_`. (2) dacc_rules::Rule and Verdict
+  are #[non_exhaustive]: build a Rule with Rule::new(id, measure) and
+  with_members, with_scope, with_tests; read a Verdict by field or `..`.
+  Rule::measure is a MeasureBuf: replace Measure::parse(kind, params) by
+  MeasureBuf::parse, turn a registry measure into one with measure.to_buf()?;
+  Rule::loosened_by replaces MeasureBuf::loosened_by. (3) check_crate refuses a
+  rule with members: call check_member(member, crate_dir, root_file, rules,
+  allow). (4) Add members: &[], scope: &[], tests: &[], inventory: &[] to each
+  dacc_work::Rule literal, Vec::new() to each dacc_scan::rules::ScannedRule
+  literal. (5) A match on dacc_scan::ScanError needs `_` or StaleSnapshot
 - `a new command, cargo dacc rules [--format json], judges the shape rules of
   every workspace member for a CI, without the nineteen steps of the gate (fmt,
   clippy, the tests of the product) and without a build: it runs the same

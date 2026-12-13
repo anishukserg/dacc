@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""check [--baseline X.Y.Z] [--date YYYY-MM-DD] — проверка выпуска.
+
+Версия выпуска — `[workspace.package] version` в Cargo.toml; прошлый выпуск —
+раздел `## X.Y.Z — дата` CHANGELOG.md сразу за разделом версии (или --baseline).
+Шаги:
+  semver     cargo semver-checks --workspace --baseline-version <прошлый>. Выпуск
+             1.1.0 и мажорный: каждая проваленная проверка названа в «Upgrade
+             notes» раздела (имя типа, для поля — и имя поля). Иной: чисто.
+  dry-run    cargo publish --workspace --dry-run --locked.
+  names      cargo package --list по каждому публикуемому крейту: пути и
+             содержимое файлов дерева против .git/info/dacc-external-names
+             (без регистра; двоичный файл — NUL в первых 8000 байтах). Нет
+             списка или он пуст — провал. Печатаются пути с попаданием и счёт,
+             имена — никогда.
+  date       заголовок раздела выпуска несёт сегодняшнюю дату или --date.
+  proc-macro крейт с proc-macro, изменённый с тега прошлого выпуска, назван в
+             разделе выпуска CHANGELOG (semver-checks макросы не проверяет).
+Ответ: RELEASE CHECK: OK или FAIL <N>, строка на шаг, последней — LOG: <путь>.
+Ничего не публикует и не пушит: у cargo publish всегда --dry-run.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # без __pycache__ в дереве
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agent"))
+import agent_common as common  # noqa: E402
+
+ROOT = common.ROOT
+LOG_DIR = common.TARGET / "release"
+BINARY_PROBE = 8000
+SHOWN = 12  # сколько имён печатать в строке шага; остальное — в логе
+HEADER = re.compile(r"^## (\d+\.\d+\.\d+) — (\S+)\s*$", re.M)
+NOTES_OPEN = re.compile(r"^<!-- dacc:upgrade-notes \S+ -->\s*$", re.M)
+NOTES_CLOSE = "<!-- /dacc:upgrade-notes -->"
+
+
+def new_log():
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    old = sorted(LOG_DIR.glob("check-*.log"))
+    for stale in old[: max(0, len(old) - common.KEEP + 1)]:
+        stale.unlink(missing_ok=True)
+    return LOG_DIR / f"check-{int(time.time() * 1000)}-{os.getpid()}.log"
+
+
+def workspace_version():
+    section = None
+    for line in (ROOT / "Cargo.toml").read_text(encoding="utf-8").splitlines():
+        text = line.strip()
+        if text.startswith("["):
+            section = text
+        elif section == "[workspace.package]" and re.match(r"version\s*=", text):
+            return text.split("=", 1)[1].strip().strip('"')
+    return None
+
+
+def sections(text):
+    """[(версия, дата, текст раздела)] по порядку файла."""
+    marks = list(HEADER.finditer(text))
+    out = []
+    for index, mark in enumerate(marks):
+        end = marks[index + 1].start() if index + 1 < len(marks) else len(text)
+        out.append((mark.group(1), mark.group(2), text[mark.start():end]))
+    return out
+
+
+def upgrade_notes(body):
+    """Текст «Upgrade notes» раздела: блок между маркерами порождения, а без
+    маркеров — подраздел `### Upgrade notes…` до следующего `###`. None — нет."""
+    opened = NOTES_OPEN.search(body)
+    if opened:
+        end = body.find(NOTES_CLOSE, opened.end())
+        return body[opened.end(): end if end >= 0 else len(body)]
+    sub = re.search(r"^### Upgrade notes.*$", body, re.M)
+    if sub:
+        nxt = re.search(r"^###? ", body[sub.end():], re.M)
+        return body[sub.end(): sub.end() + nxt.start() if nxt else len(body)]
+    return None
+
+
+def has_word(text, name):
+    return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text) is not None
+
+
+def semver_failures(text):
+    """[(крейт, проверка, предмет)] из вывода cargo semver-checks. Строка места:
+    `  <вид> <предмет> in <файл>:<строка>` или `  enum <путь>, previously in file …`."""
+    found, crate, lint, inside = [], None, None, False
+    for line in text.splitlines():
+        if match := re.match(r"\s*Checking (\S+) v\S+ ->", line):
+            crate, inside = match.group(1), False
+        elif match := re.match(r"--- failure (\w+):", line):
+            lint, inside = match.group(1), False
+        elif line.strip() == "Failed in:":
+            inside = True
+        elif inside and line.startswith("  ") and line.strip():
+            head = re.split(r",\s*previously in\b|\s+in\s+\S+:\d+\s*$", line.strip())[0]
+            parts = head.split()
+            if len(parts) >= 2:
+                found.append((crate, lint, parts[-1]))
+        else:
+            inside = False
+    return sorted(set(found), key=lambda f: tuple(str(x) for x in f))
+
+
+def required_names(item):
+    """Имена, которые должны стоять в тексте: тип (последнее звено пути) и поле
+    `Тип.поле`; для `Тип::Вариант` — оба звена."""
+    if "." in item:
+        return [part for part in item.split(".") if part]
+    parts = [p for p in item.split("::") if p]
+    if len(parts) >= 2 and parts[-2][:1].isupper():
+        return parts[-2:]
+    return parts[-1:]
+
+
+def step_semver(version, baseline, notes, log):
+    _, minor, patch = (int(x) for x in version.split("."))
+    named = version == "1.1.0" or (minor == 0 and patch == 0)
+    argv = ["cargo", "semver-checks", "--workspace", "--baseline-version", baseline]
+    code, text = run_merged(argv, log)
+    if code not in (0, 100):
+        return [f"semver: cargo semver-checks failed with code {code}; see the log"]
+    failures = semver_failures(text)
+    if code == 100 and not failures:
+        return ["semver: failed checks are not recognized in the output; see the log"]
+    if not failures:
+        return [], f"no failed checks vs {baseline}"
+    if not named:
+        shown = [f"{c} {i} ({l})" for c, l, i in failures[:SHOWN]]
+        more = f" +{len(failures) - SHOWN} more" if len(failures) > SHOWN else ""
+        return [
+            f"semver: {version} is not 1.1.0 or major, so semver-checks must be "
+            f"clean, got {len(failures)} failed: {'; '.join(shown)}{more}"
+        ]
+    if notes is None:
+        return [f"semver: {len(failures)} failed checks and the section has no Upgrade notes"]
+    missing = [
+        f"{c} {i} ({l})"
+        for c, l, i in failures
+        if not all(has_word(notes, name) for name in required_names(i))
+    ]
+    if missing:
+        more = f" +{len(missing) - SHOWN} more" if len(missing) > SHOWN else ""
+        return [
+            f"semver: {len(missing)} of {len(failures)} failed checks not named in "
+            f"Upgrade notes: {'; '.join(missing[:SHOWN])}{more}"
+        ]
+    return [], f"{len(failures)} failed checks vs {baseline}, all named in Upgrade notes"
+
+
+def run_merged(argv, log, env=None):
+    """Запуск из корня; stdout и stderr вместе дописываются в лог и возвращаются."""
+    with open(log, "a", encoding="utf-8") as sink:
+        sink.write(f"$ {' '.join(argv)}\n")
+        sink.flush()
+        done = subprocess.run(
+            argv, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            env={**os.environ, "CARGO_TERM_COLOR": "never", **(env or {})},
+        )
+        sink.write(done.stdout)
+        sink.write(f"\n[exit {done.returncode}]\n\n")
+    return done.returncode, done.stdout
+
+
+def step_dry_run(log):
+    # Всегда --dry-run: проверка ничего не публикует.
+    code, text = run_merged(["cargo", "publish", "--workspace", "--dry-run", "--locked"], log)
+    if code == 0:
+        return [], "cargo publish --workspace --dry-run --locked passes"
+    errors = [l.strip() for l in text.splitlines() if l.startswith("error")]
+    return [f"dry-run: code {code}: {errors[0] if errors else 'see the log'}"]
+
+
+def packages():
+    out = subprocess.run(
+        ["cargo", "metadata", "--no-deps", "--format-version", "1", "--locked"],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout
+    found = json.loads(out)["packages"]
+    return [p for p in found if p["publish"] != []]
+
+
+def names_list():
+    """Имена из списка dacc-external-names в нижнем регистре; пусто — нет списка."""
+    common_dir = subprocess.run(
+        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    try:
+        text = (Path(common_dir) / "info" / "dacc-external-names").read_text(encoding="utf-8")
+    except OSError:
+        return []
+    lines = (l.strip() for l in text.splitlines())
+    return [l.lower() for l in lines if l and not l.startswith("#")]
+
+
+def source_of(crate_dir, listed):
+    """Файл дерева для пути из `cargo package --list` или None: порождённый
+    cargo (`.cargo_vcs_info.json`) и отсутствующий в дереве не судятся."""
+    if listed == ".cargo_vcs_info.json":
+        return None
+    if listed == "Cargo.toml.orig":
+        listed = "Cargo.toml"
+    path = crate_dir / listed
+    if not path.is_file() and listed == "Cargo.lock":
+        path = ROOT / "Cargo.lock"
+    return path if path.is_file() else None
+
+
+def step_names(log):
+    names = names_list()
+    if not names:
+        return ["names: the list .git/info/dacc-external-names is missing or empty"]
+    dirty = subprocess.run(
+        ["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True
+    ).stdout.splitlines()
+    if dirty:
+        return [f"names: the tree is not clean ({len(dirty)} paths); run on the release commit"]
+    hits, files = [], 0
+    for pkg in packages():
+        crate_dir = Path(pkg["manifest_path"]).parent
+        code, text = common.run(
+            ["cargo", "package", "--list", "-p", pkg["name"], "--locked"], log
+        )
+        if code != 0:
+            return [f"names: cargo package --list -p {pkg['name']} failed with code {code}"]
+        for item in (l for l in text.splitlines() if l):
+            files += 1
+            shown = f"{pkg['name']}/{item}"
+            lowered = item.lower()
+            if any(n in lowered for n in names):
+                masked = shown
+                for n in sorted(names, key=len, reverse=True):
+                    masked = re.sub(re.escape(n), "***", masked, flags=re.I)
+                hits.append(f"{masked} (path)")
+                continue
+            path = source_of(crate_dir, item)
+            if path is None:
+                continue
+            data = path.read_bytes()
+            if any(b == 0 for b in data[:BINARY_PROBE]):
+                continue
+            body = data.decode("utf-8", errors="replace").lower()
+            if any(n in body for n in names):
+                hits.append(f"{shown} (content)")
+    if hits:
+        more = f" +{len(hits) - SHOWN} more" if len(hits) > SHOWN else ""
+        return [f"names: {len(hits)} of {files} packaged files hold a listed name: "
+                f"{'; '.join(hits[:SHOWN])}{more}"]
+    return [], f"{files} packaged files of {len(packages())} crates hold none of the {len(names)} listed names"
+
+
+def step_date(version, section_date, expected):
+    if section_date is None:
+        return [f"date: CHANGELOG.md has no `## {version} — <date>` heading"]
+    if section_date != expected:
+        return [f"date: the heading of {version} says {section_date}, the release day is {expected}"]
+    return [], f"## {version} — {section_date}"
+
+
+def step_proc_macro(version, baseline, body, log):
+    tag = f"v{baseline}"
+    if subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}"],
+                      cwd=ROOT, capture_output=True).returncode != 0:
+        return [f"proc-macro: the tag {tag} of the last release is missing"]
+    macros = [p for p in packages() if any("proc-macro" in t["kind"] for t in p["targets"])]
+    if not macros:
+        return [], "no proc-macro crates"
+    missing, changed = [], []
+    for pkg in macros:
+        folder = str(Path(pkg["manifest_path"]).parent.relative_to(ROOT))
+        code, _ = run_merged(["git", "diff", "--quiet", f"{tag}..HEAD", "--", folder], log)
+        if code == 0:
+            continue
+        changed.append(pkg["name"])
+        if not has_word(body, pkg["name"]):
+            missing.append(pkg["name"])
+    if missing:
+        return [f"proc-macro: changed since {tag} and not named in the {version} section: "
+                f"{', '.join(missing)}"]
+    note = f"{len(changed)} changed since {tag} and named" if changed else f"none changed since {tag}"
+    return [], f"{len(macros)} proc-macro crates, {note}"
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Release check: nothing is published or pushed.")
+    parser.add_argument("--baseline", help="version of the last release (default: the section after the release one)")
+    parser.add_argument("--date", help="release date YYYY-MM-DD (default: today)")
+    args = parser.parse_args()
+    log = new_log()
+    started = time.monotonic()
+    version = workspace_version()
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    found = sections(text)
+    versions = [v for v, _, _ in found]
+    head = next((s for s in found if s[0] == version), None)
+    baseline = args.baseline
+    if baseline is None and head is not None and versions.index(version) + 1 < len(versions):
+        baseline = versions[versions.index(version) + 1]
+    with open(log, "a", encoding="utf-8") as sink:
+        sink.write(f"version: {version}; baseline: {baseline}\n\n")
+    if version is None or head is None or baseline is None:
+        reason = ("no [workspace.package] version in Cargo.toml" if version is None else
+                  f"no section `## {version} — <date>` in CHANGELOG.md" if head is None else
+                  "no previous release section after it and no --baseline")
+        common.answer("RELEASE CHECK: FAIL 1", [f"setup: {reason}"], log, False)
+    body = head[2]
+    steps = [
+        ("semver", lambda: step_semver(version, baseline, upgrade_notes(body), log)),
+        ("dry-run", lambda: step_dry_run(log)),
+        ("names", lambda: step_names(log)),
+        ("date", lambda: step_date(version, head[1], args.date or datetime.date.today().isoformat())),
+        ("proc-macro", lambda: step_proc_macro(version, baseline, body, log)),
+    ]
+    lines, failed = [], 0
+    for name, step in steps:
+        began = time.monotonic()
+        try:
+            result = step()
+        except Exception as error:  # шаг сломался сам: это провал, а не молчание
+            result = [f"{name}: the step crashed: {type(error).__name__}: {error}"]
+        took = f" ({round(time.monotonic() - began)} s)"
+        if isinstance(result, tuple):
+            lines.append(f"ok   {name}: {result[1]}{took}")
+        else:
+            failed += 1
+            lines.append(f"FAIL {result[0]}{took}")
+    seconds = round(time.monotonic() - started)
+    verdict = "RELEASE CHECK: OK" if not failed else f"RELEASE CHECK: FAIL {failed}"
+    with open(log, "a", encoding="utf-8") as sink:
+        sink.write("\n".join([verdict, *lines]) + f"\ntotal {seconds} s\n")
+    common.answer(verdict, lines, log, failed == 0)
+
+
+if __name__ == "__main__":
+    main()

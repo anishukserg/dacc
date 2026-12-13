@@ -150,6 +150,21 @@ and refuses unless it fails there, so the test must live in a test file (`tests/
 `tests.rs` or `*_tests.rs`). If a merge leaves a duplicated event in the journal,
 `cargo dacc journal void` repairs the fold by appending a `void` event.
 
+## Release
+
+Run `tools/release/check` until it prints `RELEASE CHECK: OK`. It runs on the clean
+tree of the release commit and checks: `cargo semver-checks` against the last release,
+`cargo publish --workspace --dry-run --locked`, the packaged files against the local
+list of external names, the date of the CHANGELOG heading and the changed proc-macro
+crates named in the CHANGELOG. It publishes and pushes nothing.
+
+Only the owner then runs these commands: move the tag `v<version>` to the release
+commit, `cargo publish` of the crates, push of the history and the tag to GitHub.
+
+Semver: 1.1 breaks the Rust API of 1.0, and every failed check of semver-checks is
+named in its Upgrade notes. From 1.2 a minor release has no break and semver-checks is
+clean; a break comes only in 2.0, where the check again asks that it is named.
+
 ## License
 
 By sending a change, you agree to distribute it under [Apache License 2.0](LICENSE),
