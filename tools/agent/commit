@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""commit [--work <w-slug>] -F <файл сообщения> -- <пути…> — cargo dacc commit.
+
+Коммитит только названные пути, через хуки и гейт; --no-verify не бывает.
+--work дописывает трейлер Dacc-Work: <w-slug>, если его нет в сообщении;
+трейлер другой работы — отказ. Ответ: COMMIT: <sha> или COMMIT: REFUSED
+<причина>, затем строки fix:/GATE FAIL и хвост лога; последней — LOG: <путь>.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # без __pycache__ в дереве
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_common as common  # noqa: E402
+
+USAGE = "usage: tools/agent/commit [--work <w-slug>] -F <message file> -- <paths…>"
+TAIL = 30
+
+
+def refuse(reason, log, code=1):
+    with open(log, "a", encoding="utf-8") as sink:
+        sink.write(f"refused: {reason}\n")
+    common.answer(f"COMMIT: REFUSED {reason}", [], log, False, code)
+
+
+def parse(args, log):
+    work = message = None
+    while args and args[0] != "--":
+        flag, args = args[0], args[1:]
+        if flag in ("--work", "-F") and args:
+            value, args = args[0], args[1:]
+            if flag == "--work":
+                work = value
+            else:
+                message = value
+        else:
+            refuse(f"unknown argument {flag}; {USAGE}", log, 2)
+    paths = args[1:]
+    if message is None or not paths:
+        refuse(f"-F and the paths after -- are required; {USAGE}", log, 2)
+    return work, Path(message), paths
+
+
+def with_trailer(text, work, log):
+    """Сообщение с трейлером работы: свой оставить, чужой — отказ, нет — дописать."""
+    named = re.findall(r"^Dacc-Work:\s*(\S+)\s*$", text, flags=re.MULTILINE)
+    if work is None or work in named:
+        return text
+    if named:
+        refuse(f"the message names Dacc-Work: {', '.join(named)}, not {work}", log)
+    body = text.rstrip("\n")
+    last = body.split("\n\n")[-1].splitlines()
+    trailers = all(re.match(r"^[A-Za-z][A-Za-z0-9-]*: ", line) for line in last)
+    gap = "\n" if trailers and len(body.split("\n\n")) > 1 else "\n\n"
+    return f"{body}{gap}Dacc-Work: {work}\n"
+
+
+def main():
+    log = common.new_log("commit")
+    work, message, paths = parse(sys.argv[1:], log)
+    try:
+        text = message.read_text(encoding="utf-8")
+    except OSError as error:
+        refuse(f"cannot read {message}: {error.strerror}", log)
+    final = with_trailer(text, work, log)
+    if final != text:
+        message = Path(log).with_suffix(".msg")
+        message.write_text(final, encoding="utf-8")
+    code, stdout = common.run([*common.tool(), "commit", "-F", str(message), "--", *paths], log)
+    last = next((l for l in reversed(stdout.splitlines()) if l.startswith("COMMIT ")), "")
+    if code == 0 and last.startswith("COMMIT OK "):
+        common.answer(f"COMMIT: {last[len('COMMIT OK '):]}", [], log, True)
+    reason = last[len("COMMIT REFUSED:"):].strip() if last.startswith("COMMIT REFUSED") else f"code {code}"
+    lines = Path(log).read_text(encoding="utf-8").splitlines()
+    marked = [l for l in lines if l.startswith(("fix:", "next:", "GATE FAIL", "pre-commit:"))]
+    body = [l for l in lines[-TAIL:] if l.strip() and l not in marked and not l.startswith("COMMIT ")]
+    common.answer(f"COMMIT: REFUSED {reason}", marked + body, log, False)
+
+
+if __name__ == "__main__":
+    main()

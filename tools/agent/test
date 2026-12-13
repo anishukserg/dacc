@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""test <фильтр> [опции cargo nextest] — узкий прогон: cargo dacc run nextest.
+
+Опции (например -p dacc-cli) идут до --, фильтр — после: nextest принимает
+фильтр имён после -- так же, как libtest. Ответ: TEST: OK <прошло> или
+TEST: FAIL <упало>/<всего>; прогон без единого теста — FAIL 0/0, пустая
+проверка не зелёная. Последняя строка — LOG: <путь>.
+"""
+
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # без __pycache__ в дереве
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_common as common  # noqa: E402
+
+
+def main():
+    log = common.new_log("test")
+    if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
+        usage = "usage: tools/agent/test <filter> [cargo nextest options]"
+        common.answer(f"TEST: FAIL 0/0 ({usage})", [], log, False, 2)
+    name_filter, options = sys.argv[1], sys.argv[2:]
+    argv = [*common.tool(prebuilt=True), "run", "nextest", *options, "--format", "json",
+            "--", name_filter]
+    code, stdout = common.run(argv, log)
+    result = common.outcome(stdout) or {}
+    data = result.get("data") or {}
+    digest = data.get("digest") or {}
+    passed, failed = digest.get("passed", 0), digest.get("failed_tests", 0)
+    lines = common.digest_lines(digest)
+    if data.get("log"):
+        lines.append(f"nextest log: {data['log']}")
+    if not result:
+        lines.insert(0, f"cargo dacc run nextest answered no outcome (code {code})")
+    if code == 0 and data.get("tests_ran", True) and passed > 0:
+        common.answer(f"TEST: OK {passed}", lines, log, True)
+    why = "" if data.get("tests_ran", True) else " (no test ran)"
+    if digest.get("errors"):
+        why = f" (build failed: {digest['errors']} error(s))"
+    common.answer(f"TEST: FAIL {failed}/{passed + failed}{why}", lines, log, False)
+
+
+if __name__ == "__main__":
+    main()

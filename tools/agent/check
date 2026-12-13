@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""check [пути…] — быстрые проверки крейтов, которых касаются пути.
+
+Без путей — изменения относительно HEAD и неотслеживаемые файлы. Крейт пути —
+ближайший Cargo.toml с [package] вверх от него; манифест, замок и настройки
+сборки в корне берут всё рабочее пространство. Шаги — те же, что у гейта:
+cargo fmt --check и cargo dacc run clippy --all-targets --locked -- -D warnings.
+Ответ: CHECK: OK или CHECK: FAIL <N>, затем провалы, последней — LOG: <путь>.
+"""
+
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # без __pycache__ в дереве
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_common as common  # noqa: E402
+
+WHOLE = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "clippy.toml", "rustfmt.toml"}
+
+
+def changed():
+    def names(*argv):
+        out = subprocess.run(
+            ["git", *argv], cwd=common.ROOT, capture_output=True, text=True, check=True
+        ).stdout
+        # git называет пути от корня, а relative() — от текущего каталога.
+        return [str(common.ROOT / line) for line in out.splitlines() if line]
+
+    return names("diff", "--name-only", "HEAD") + names(
+        "ls-files", "--others", "--exclude-standard"
+    )
+
+
+def relative(path):
+    full = (Path.cwd() / path).resolve()
+    try:
+        return full.relative_to(common.ROOT)
+    except ValueError:
+        return None
+
+
+def package(rel):
+    """Имя пакета пути или None; корень рабочего пространства — пакета нет."""
+    here = (common.ROOT / rel).parent
+    while here != common.ROOT and common.ROOT in here.parents:
+        manifest = here / "Cargo.toml"
+        if manifest.is_file():
+            for line in manifest.read_text(encoding="utf-8").splitlines():
+                if line.startswith("name") and "=" in line:
+                    return line.split("=", 1)[1].strip().strip('"')
+        here = here.parent
+    return None
+
+
+def main():
+    started = time.monotonic()
+    log = common.new_log("check")
+    paths = sys.argv[1:] or changed()
+    whole, packages, outside = False, set(), []
+    for path in paths:
+        rel = relative(path)
+        if rel is None:
+            outside.append(path)
+        elif str(rel) in WHOLE or rel.parts[:1] == (".cargo",):
+            whole = True
+        elif (name := package(rel)) is not None:
+            packages.add(name)
+    with open(log, "a", encoding="utf-8") as sink:
+        sink.write(f"paths: {paths}\noutside the tree: {outside}\n")
+        sink.write(f"workspace: {whole}; packages: {sorted(packages)}\n\n")
+    if not whole and not packages:
+        common.answer(
+            f"CHECK: OK (no crate touched by {len(paths)} path(s))", [], log, True
+        )
+    scope = ["--workspace"] if whole else [w for p in sorted(packages) for w in ("-p", p)]
+    failures = []
+
+    # cargo fmt называет всё пространство --all, а не --workspace.
+    fmt_scope = ["--all"] if whole else scope
+    code, _ = common.run(["cargo", "fmt", "--check", *fmt_scope], log)
+    if code != 0:
+        text = Path(log).read_text(encoding="utf-8")
+        # «Diff in <файл> at line N:» или «Diff in <файл>:N:» — по версии rustfmt.
+        files = sorted({
+            re.sub(r"( at line \d+|:\d+):$", "", line[len("Diff in "):])
+            for line in text.splitlines()
+            if line.startswith("Diff in ")
+        })
+        failures += [f"fmt: {f} is not formatted (cargo fmt {' '.join(fmt_scope)})" for f in files] or [
+            f"fmt: cargo fmt --check failed with code {code}"
+        ]
+
+    argv = [*common.tool(prebuilt=True), "run", "clippy", *scope, "--all-targets", "--locked",
+            "--format", "json", "--", "-D", "warnings"]
+    code, stdout = common.run(argv, log)
+    result = common.outcome(stdout)
+    if code != 0:
+        digest = (result or {}).get("data", {}).get("digest")
+        found = common.digest_lines(digest)
+        if result and result.get("data", {}).get("log"):
+            found.append(f"clippy log: {result['data']['log']}")
+        failures += found or [f"clippy: cargo dacc run clippy failed with code {code}"]
+
+    seconds = round(time.monotonic() - started)
+    label = "workspace" if whole else ", ".join(sorted(packages))
+    if failures:
+        errors = sum(1 for f in failures if not f.startswith("clippy log:"))
+        common.answer(f"CHECK: FAIL {errors} ({label}; {seconds} s)", failures, log, False)
+    common.answer(f"CHECK: OK ({label}; fmt, clippy -D warnings; {seconds} s)", [], log, True)
+
+
+if __name__ == "__main__":
+    main()
