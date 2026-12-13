@@ -3,11 +3,19 @@
 
 Версия выпуска — `[workspace.package] version` в Cargo.toml; прошлый выпуск —
 раздел `## X.Y.Z — дата` CHANGELOG.md сразу за разделом версии (или --baseline).
+Флаг --self-test: только самопроверка разбора вывода semver-checks.
 Шаги:
+  self-test  таблица «строка вывода semver-checks → предмет» (SELF_TEST_LINES):
+             разбор обязан давать то, что в таблице, и отказывать, где она
+             требует отказа. Идёт первым шагом каждого запуска.
   semver     cargo semver-checks --workspace --baseline-version <прошлый>. Выпуск
              1.1.0 и мажорный: каждая проваленная проверка названа в «Upgrade
              notes» раздела (имя типа, для поля — и имя поля). Иной: чисто.
-  dry-run    cargo publish --workspace --dry-run --locked.
+             Строка под «Failed in:», из которой не вышел предмет, — провал.
+  dry-run    cargo publish --workspace --dry-run --locked. Перед ним удалены
+             `registry/src/*/<крейт>-<версия выпуска>` (иначе cargo берёт старые
+             распакованные копии соседних крейтов), сборка идёт в новом
+             временном CARGO_TARGET_DIR.
   names      cargo package --list по каждому публикуемому крейту: пути и
              содержимое файлов дерева против .git/info/dacc-external-names
              (без регистра; двоичный файл — NUL в первых 8000 байтах). Нет
@@ -25,8 +33,10 @@ import datetime
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -90,10 +100,53 @@ def has_word(text, name):
     return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text) is not None
 
 
+# Слова вида в начале строки semver-checks: не предмет. Строка может нести цепочку
+# (`trait associated type X::T`, `proc macro m`, `helper attribute`).
+KIND_WORDS = frozenset(
+    "function method variant struct enum field trait type const static macro module mod "
+    "feature union constant associated proc helper attribute derive supertrait".split()
+)
+# Хвост места: `in <файл>:<строка>`, `in file …`, `, previously in file …`, `previously at …`.
+LOCATION = re.compile(r"(?:^|,?\s+)(?:previously\s+(?:in file|in|at)|in file|in)\s+\S+:\d+\s*$")
+# Предмет: идентификатор или путь; `Тип:Вариант` читается `Тип::Вариант` (ниже).
+SUBJECT = re.compile(r"[A-Za-z_]\w*(?:(?:::|:|\.)[A-Za-z_]\w*)*")
+
+
+def lone_colon(path):
+    return re.sub(r"(?<!:):(?!:)", "::", path)
+
+
+def subject_of(line):
+    """Предмет строки под «Failed in:» или None, если строка не распознана."""
+    head = LOCATION.sub("", line.strip())
+    # Формы, где предмет — не первое имя после слова вида.
+    if m := re.match(r"field (\S+) of (?:struct|variant) ([^\s,]+)", head):
+        owner, field = m.group(2), m.group(1)
+        return lone_colon(f"{owner}.{field}") if SUBJECT.fullmatch(f"{owner}.{field}") else None
+    if m := re.match(r"(?:method|associated constant|associated type) (\S+) (?:of|in) trait ([^\s,]+)", head):
+        item, owner = m.group(1), m.group(2)
+        return lone_colon(f"{owner}::{item}") if SUBJECT.fullmatch(f"{owner}::{item}") else None
+    if m := re.match(r"supertrait \S+ of trait ([^\s,]+)", head):
+        return m.group(1) if SUBJECT.fullmatch(m.group(1)) else None
+    if m := re.match(r"helper attribute \S+ removed from derive macro ([^\s,]+)", head):
+        return m.group(1) if SUBJECT.fullmatch(m.group(1)) else None
+    tokens = head.split()
+    while tokens and tokens[0] in KIND_WORDS:
+        tokens.pop(0)
+    if not tokens:
+        return None
+    # `<Тип>::m`, `macro #[name]`: скобки обёртки не часть имени.
+    word = re.sub(r"^#\[(.*)\]$", r"\1", tokens[0].rstrip(",")).replace("<", "").replace(">", "")
+    return lone_colon(word) if SUBJECT.fullmatch(word) else None
+
+
 def semver_failures(text):
-    """[(крейт, проверка, предмет)] из вывода cargo semver-checks. Строка места:
-    `  <вид> <предмет> in <файл>:<строка>` или `  enum <путь>, previously in file …`."""
-    found, crate, lint, inside = [], None, None, False
+    """([(крейт, проверка, предмет)], [нераспознанные строки], число строк) из
+    вывода cargo semver-checks. Каждая строка под «Failed in:» (отступ в два
+    пробела до пустой строки) даёт либо предмет, либо запись о нераспознанной:
+    число предметов и нераспознанных равно числу строк."""
+    found, bad, total = [], [], 0
+    crate, lint, inside = None, None, False
     for line in text.splitlines():
         if match := re.match(r"\s*Checking (\S+) v\S+ ->", line):
             crate, inside = match.group(1), False
@@ -102,22 +155,96 @@ def semver_failures(text):
         elif line.strip() == "Failed in:":
             inside = True
         elif inside and line.startswith("  ") and line.strip():
-            head = re.split(r",\s*previously in\b|\s+in\s+\S+:\d+\s*$", line.strip())[0]
-            # `function f (0 -> 1 generic types)`: пояснение в скобках — не предмет.
-            parts = re.sub(r"\s*\([^)]*\)\s*$", "", head).split()
-            if len(parts) >= 2:
-                # `variant Proof:Mutation` (enum_variant_added): одно двоеточие вместо двух.
-                found.append((crate, lint, re.sub(r"(?<!:):(?!:)", "::", parts[-1])))
+            total += 1
+            subject = subject_of(line)
+            if subject is None:
+                bad.append(line.strip())
+            else:
+                found.append((crate, lint, subject))
         else:
             inside = False
-    return sorted(set(found), key=lambda f: tuple(str(x) for x in f))
+    assert len(found) + len(bad) == total, "a line under `Failed in:` was dropped"
+    return found, bad, total
+
+
+# Самопроверка разбора: (строка под «Failed in:», предмет или None — отказ).
+SELF_TEST_LINES = [
+    # Формы из лога выпуска 1.1.0 (45 предметов).
+    ("  enum BlastRadius in /w/crates/dacc-core/src/radius.rs:7", "BlastRadius"),
+    ("  struct Rule in /w/crates/dacc-rules/src/project.rs:17", "Rule"),
+    ("  field Rule.scope in /w/crates/dacc-work/src/rule.rs:40", "Rule.scope"),
+    ("  field WorkItem.optional in /w/crates/dacc-work/src/schema.rs:54", "WorkItem.optional"),
+    ("  variant Proof:Mutation in /w/crates/dacc-journal/src/proof.rs:13", "Proof::Mutation"),
+    ("  variant Proof::MutationProof, previously in file /c/dacc-journal-1.0.0/src/proof.rs:13",
+     "Proof::MutationProof"),
+    ("  variant Discharge::ByDecision, previously in file /c/dacc-work-1.0.0/src/schema.rs:57",
+     "Discharge::ByDecision"),
+    ("  enum dacc_rules::Measure, previously in file /c/dacc-rules-1.0.0/src/measure.rs:5",
+     "dacc_rules::Measure"),
+    ("  function check_inline_links (0 -> 1 generic types) in /w/crates/dacc-scan/src/x.rs:38",
+     "check_inline_links"),
+    # Строка ревьюера: метод с новым обобщённым параметром, слова вида нет.
+    ("  Marker::spans (0 -> 1 generic types) in /x/src/marker.rs:12", "Marker::spans"),
+    # Числа и запятая в середине: предмет — первое имя, не последний токен.
+    ("  Marker::spans now takes 3 parameters instead of 2, in /x/src/marker.rs:12", "Marker::spans"),
+    ("  Marker::spans now takes 3 parameters instead of 2,", "Marker::spans"),
+    ("  connect requires tls in /x/src/net.rs:9", "connect"),
+    ("  method Marker::spans in /x/src/marker.rs:12", "Marker::spans"),
+    ("  method spans of trait Marker, previously in file /c/m.rs:5", "Marker::spans"),
+    ("  field size of struct Buffer, previously in file /c/b.rs:5", "Buffer.size"),
+    ("  field size of variant Shape::Disc, previously in file /c/b.rs:6", "Shape::Disc.size"),
+    ("  trait associated type Source::Item in file /c/s.rs:8", "Source::Item"),
+    ("  macro #[derive_it] in file /c/s.rs:8", "derive_it"),
+    ("  feature serde no longer enables derive", "serde"),
+    # Обязаны дать отказ: предмета нет.
+    ("  in /x/src/marker.rs:12", None),
+    ("  function in /x/src/marker.rs:12", None),
+    ("  function method in /x/src/marker.rs:12", None),
+    ("  42 in /x/src/marker.rs:12", None),
+    ("  3, in /x/src/marker.rs:12", None),
+    ("  function (0 -> 1 generic types) in /x/src/marker.rs:12", None),
+    ("  variant 7, previously in file /c/m.rs:5", None),
+    ("  enum -> in file /c/m.rs:5", None),
+]
+SELF_TEST_OUTPUT = """Checking demo v1.1.0 -> v1.0.0 (assuming minor update)
+--- failure enum_missing: pub enum removed ---
+
+Failed in:
+  enum Gone in /w/src/lib.rs:3
+  Marker::spans (0 -> 1 generic types) in /w/src/lib.rs:4
+  42 in /w/src/lib.rs:5
+  variant Proof:Mutation in /w/src/lib.rs:6
+
+"""
+
+
+def self_test():
+    """Список расхождений разбора с таблицей; пусто — разбор держит образцы."""
+    bad = []
+    for line, expected in SELF_TEST_LINES:
+        got = subject_of(line)
+        if got != expected:
+            bad.append(f"`{line.strip()}` gave {got!r}, expected {expected!r}")
+    found, unrecognized, total = semver_failures(SELF_TEST_OUTPUT)
+    want = [("demo", "enum_missing", s) for s in ("Gone", "Marker::spans", "Proof::Mutation")]
+    if found != want or unrecognized != ["42 in /w/src/lib.rs:5"] or total != 4:
+        bad.append(f"whole output gave {found}, {unrecognized}, {total}")
+    return bad
+
+
+def step_self_test():
+    bad = self_test()
+    if bad:
+        return [f"self-test: {len(bad)} of {len(SELF_TEST_LINES) + 1} samples fail: {'; '.join(bad)}"]
+    return [], f"{len(SELF_TEST_LINES)} line samples and the whole-output sample parse as the table says"
 
 
 def required_names(item):
     """Имена, которые должны стоять в тексте: тип (последнее звено пути) и поле
     `Тип.поле`; для `Тип::Вариант` — оба звена."""
     if "." in item:
-        return [part for part in item.split(".") if part]
+        owner, _, field = item.rpartition(".")
+        return [name for name in (owner.split("::")[-1], field) if name]
     parts = [p for p in item.split("::") if p]
     if len(parts) >= 2 and parts[-2][:1].isupper():
         return parts[-2:]
@@ -131,7 +258,11 @@ def step_semver(version, baseline, notes, log):
     code, text = run_merged(argv, log)
     if code not in (0, 100):
         return [f"semver: cargo semver-checks failed with code {code}; see the log"]
-    failures = semver_failures(text)
+    found, bad, _ = semver_failures(text)
+    if bad:
+        more = f" (+{len(bad) - 1} more unrecognized; see the log)" if len(bad) > 1 else ""
+        return [f"semver: unrecognized semver-checks line: {bad[0]}{more}"]
+    failures = sorted(set(found), key=lambda f: tuple(str(x) for x in f))
     if code == 100 and not failures:
         return ["semver: failed checks are not recognized in the output; see the log"]
     if not failures:
@@ -173,13 +304,41 @@ def run_merged(argv, log, env=None):
     return done.returncode, done.stdout
 
 
-def step_dry_run(log):
-    # Всегда --dry-run: проверка ничего не публикует.
-    code, text = run_merged(["cargo", "publish", "--workspace", "--dry-run", "--locked"], log)
+def clear_unpacked(version, names):
+    """Удаляет `$CARGO_HOME/registry/src/*/<крейт>-<версия>` для крейтов рабочего
+    пространства и только с этими точными именами: `cargo publish --workspace
+    --dry-run` берёт распакованные копии соседних крейтов версии выпуска из этого
+    кэша и при повторе собирает с устаревшими. Распакованное из registry/cache
+    cargo распакует заново. Возвращает число удалённых каталогов."""
+    home = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
+    src = home / "registry" / "src"
+    wanted = {f"{name}-{version}" for name in names}
+    removed = 0
+    for index in sorted(src.glob("*")) if src.is_dir() else []:
+        for entry in sorted(index.iterdir()):
+            if entry.name in wanted and entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry)
+                removed += 1
+    return removed
+
+
+def step_dry_run(version, log):
+    # Всегда --dry-run: проверка ничего не публикует. Свежий CARGO_TARGET_DIR: без
+    # устаревших артефактов target/debug; кэш распаковки соседних крейтов очищен.
+    removed = clear_unpacked(version, [p["name"] for p in packages()])
+    target = tempfile.mkdtemp(prefix="dacc-dry-run-")
+    try:
+        code, text = run_merged(
+            ["cargo", "publish", "--workspace", "--dry-run", "--locked"], log,
+            env={"CARGO_TARGET_DIR": target},
+        )
+    finally:
+        shutil.rmtree(target, ignore_errors=True)
+    cleaned = f"removed {removed} unpacked crate dirs of {version} from registry/src, fresh target dir"
     if code == 0:
-        return [], "cargo publish --workspace --dry-run --locked passes"
+        return [], f"cargo publish --workspace --dry-run --locked passes ({cleaned})"
     errors = [l.strip() for l in text.splitlines() if l.startswith("error")]
-    return [f"dry-run: code {code}: {errors[0] if errors else 'see the log'}"]
+    return [f"dry-run: code {code}: {errors[0] if errors else 'see the log'} ({cleaned})"]
 
 
 def packages():
@@ -297,7 +456,15 @@ def main():
     parser = argparse.ArgumentParser(description="Release check: nothing is published or pushed.")
     parser.add_argument("--baseline", help="version of the last release (default: the section after the release one)")
     parser.add_argument("--date", help="release date YYYY-MM-DD (default: today)")
+    parser.add_argument("--self-test", action="store_true", help="only check the parser of semver-checks output")
     args = parser.parse_args()
+    if args.self_test:
+        bad = self_test()
+        print("SELF TEST: OK" if not bad else f"SELF TEST: FAIL {len(bad)}")
+        print(f"{len(SELF_TEST_LINES)} line samples and the whole-output sample")
+        for line in bad:
+            print(f"FAIL {line}")
+        sys.exit(1 if bad else 0)
     log = new_log()
     started = time.monotonic()
     version = workspace_version()
@@ -317,8 +484,9 @@ def main():
         common.answer("RELEASE CHECK: FAIL 1", [f"setup: {reason}"], log, False)
     body = head[2]
     steps = [
+        ("self-test", step_self_test),
         ("semver", lambda: step_semver(version, baseline, upgrade_notes(body), log)),
-        ("dry-run", lambda: step_dry_run(log)),
+        ("dry-run", lambda: step_dry_run(version, log)),
         ("names", lambda: step_names(log)),
         ("date", lambda: step_date(version, head[1], args.date or datetime.date.today().isoformat())),
         ("proc-macro", lambda: step_proc_macro(version, baseline, body, log)),
