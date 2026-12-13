@@ -58,7 +58,7 @@ pub(super) fn pre_push(remote: Option<&str>, input: impl BufRead) -> u8 {
         if !dependencies_pass(&repo, local_sha) {
             refused = true;
         }
-        if !names.is_empty() && !history_is_clean(&repo, local_sha, remote_sha, &names) {
+        if !names.is_empty() && !history_is_clean(&repo, remote, local_sha, remote_sha, &names) {
             refused = true;
         }
         if !landings_pass(&repo, remote, local_sha, remote_sha) {
@@ -73,31 +73,41 @@ pub(super) fn pre_push(remote: Option<&str>, input: impl BufRead) -> u8 {
 }
 
 /// Приземления в журнале коммитов, которые уходят: каждый коммит, тронувший
-/// журнал, судится калиткой от своего родителя (`gate::recheck_range`).
-/// Диапазон — от удалённой вершины до локальной; новая ссылка и вершина,
-/// которой нет локально, — все коммиты, которых нет ни в одной удалённой ветке
-/// этого репозитория (без таких — вся история): неизвестный диапазон не должен
-/// означать «нечего проверять».
+/// журнал, судится калиткой от своего родителя (`gate::recheck_range`)
+/// по диапазону `pushed_range`.
 fn landings_pass(repo: &git::Repo, remote: Option<&str>, local: &str, remote_sha: &str) -> bool {
-    let known = !is_null_id(remote_sha)
-        && git::succeeds(
-            &repo.root,
-            &["cat-file", "-e", &format!("{remote_sha}^{{commit}}")],
-        );
-    let range = if known {
-        vec![format!("{remote_sha}..{local}")]
-    } else {
-        let remotes = remote.map_or_else(
-            || "--remotes".to_owned(),
-            |name| format!("--remotes={name}"),
-        );
-        vec![local.to_owned(), "--not".to_owned(), remotes]
-    };
+    let range = pushed_range(repo, remote, local, remote_sha);
     let problems = gate::recheck_range(repo, range, local);
     for problem in &problems {
         eprintln!("pre-push: journal landing recheck: {problem}");
     }
     problems.is_empty()
+}
+
+/// Коммиты, которые уходят, аргументами `git rev-list`. Диапазон — от удалённой
+/// вершины до локальной; новая ссылка и вершина, которой нет локально, — все
+/// коммиты, которых нет ни в одной удалённой ветке этого репозитория (без таких
+/// — вся история): неизвестный диапазон не должен означать «нечего проверять», а
+/// история, уже лежащая на удалённом, не судится заново.
+fn pushed_range(
+    repo: &git::Repo,
+    remote: Option<&str>,
+    local: &str,
+    remote_sha: &str,
+) -> Vec<String> {
+    let known = !is_null_id(remote_sha)
+        && git::succeeds(
+            &repo.root,
+            &["cat-file", "-e", &format!("{remote_sha}^{{commit}}")],
+        );
+    if known {
+        return vec![format!("{remote_sha}..{local}")];
+    }
+    let remotes = remote.map_or_else(
+        || "--remotes".to_owned(),
+        |name| format!("--remotes={name}"),
+    );
+    vec![local.to_owned(), "--not".to_owned(), remotes]
 }
 
 fn is_archive(reference: &str) -> bool {
@@ -206,42 +216,50 @@ pub(crate) fn export_commit(
     }
 }
 
-/// История от удалённой вершины до локальной без внешних имён в файлах и
-/// сообщениях. Если удалённой вершины нет локально, проверяется вся история
-/// локальной: неизвестный диапазон не должен означать «нечего проверять».
-fn history_is_clean(repo: &git::Repo, local: &str, remote: &str, names: &[String]) -> bool {
-    let range = format!("{remote}..{local}");
-    let listed = if is_null_id(remote) {
-        None
-    } else {
-        git::read(&repo.root, &["rev-list", &range])
-    };
-    let Some(commits) = listed.or_else(|| git::read(&repo.root, &["rev-list", local])) else {
+/// Двоичный файл — нулевой байт среди первых 8000, как у шага
+/// калитки: признак по содержимому, а не по атрибуту `diff` и не по `-I`.
+const BINARY_PROBE: usize = 8000;
+
+/// История отправляемых коммитов без внешних имён в файлах и сообщениях.
+/// Судятся коммиты, которых у удалённого репозитория ещё нет
+/// (`pushed_range`). Файл, названный перечнем границы того же коммита
+/// (`layout::NAMES_BOUNDARY`), попаданием не считается; двоичный файл
+/// пропускается. Поиск не зависит от атрибутов: `git grep -I` объявлял двоичным
+/// всё, что в `.gitattributes` коммита или в `.git/info/attributes` помечено
+/// `-diff`, и тогда не находил ничего (работа w-names-guard).
+fn history_is_clean(
+    repo: &git::Repo,
+    remote: Option<&str>,
+    local: &str,
+    remote_sha: &str,
+    names: &[String],
+) -> bool {
+    let mut args = vec!["rev-list".to_owned()];
+    args.extend(pushed_range(repo, remote, local, remote_sha));
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let Some(commits) = git::read(&repo.root, &args) else {
         eprintln!("pre-push: history of {local} cannot be read — external names not checked");
         return false;
     };
     let lowered: Vec<String> = names.iter().map(|name| name.to_lowercase()).collect();
     let mut clean = true;
     for commit in commits.lines() {
-        let mut grep = git::command(&repo.root);
-        grep.args(["grep", "-I", "-i", "-l", "-F"]);
-        for name in names {
-            grep.arg("-e").arg(name);
-        }
-        grep.args([commit, "--", "."]).stderr(Stdio::null());
-        let prefix = format!("{commit}:");
-        let files: Vec<String> = match grep.output() {
-            Ok(out) if out.status.code() == Some(0) => String::from_utf8_lossy(&out.stdout)
-                .lines()
-                .map(|line| line.strip_prefix(&prefix).unwrap_or(line).to_owned())
-                .collect(),
-            Ok(out) if out.status.code() == Some(1) => Vec::new(),
-            _ => {
-                eprintln!("pre-push: external name search in {commit} failed");
-                clean = false;
-                continue;
-            }
+        let Some(found) = files_with_names(repo, commit, names) else {
+            eprintln!("pre-push: external name search in {commit} failed");
+            clean = false;
+            continue;
         };
+        let boundary = git::read(
+            &repo.root,
+            &["show", &format!("{commit}:{}", layout::NAMES_BOUNDARY)],
+        )
+        .map(|text| gate::parse_boundary(&text))
+        .unwrap_or_default();
+        let files: Vec<String> = found
+            .into_iter()
+            .filter(|path| !gate::is_excepted(&boundary, path))
+            .filter(|path| !is_binary(repo, commit, path))
+            .collect();
         let message = git::read(&repo.root, &["log", "-1", "--format=%B", commit])
             .unwrap_or_default()
             .to_lowercase();
@@ -261,4 +279,43 @@ fn history_is_clean(repo: &git::Repo, local: &str, remote: &str, names: &[String
         }
     }
     clean
+}
+
+/// Пути файлов коммита, где стоит любое из имён (без учёта регистра). `-a`
+/// читает и объявленные двоичными файлы, `-z` отдаёт пути без кавычек. `None` —
+/// поиск не удался.
+fn files_with_names(repo: &git::Repo, commit: &str, names: &[String]) -> Option<Vec<String>> {
+    let mut grep = git::command(&repo.root);
+    grep.args(["grep", "-a", "-i", "-l", "-z", "-F"]);
+    for name in names {
+        grep.arg("-e").arg(name);
+    }
+    grep.args([commit, "--", "."]).stderr(Stdio::null());
+    let out = grep.output().ok()?;
+    match out.status.code() {
+        Some(0) => {
+            let prefix = format!("{commit}:");
+            let text = String::from_utf8_lossy(&out.stdout);
+            Some(
+                text.split('\0')
+                    .filter(|path| !path.is_empty())
+                    .map(|path| path.strip_prefix(&prefix).unwrap_or(path).to_owned())
+                    .collect(),
+            )
+        }
+        Some(1) => Some(Vec::new()),
+        _ => None,
+    }
+}
+
+/// Двоичный ли файл коммита: нулевой байт среди первых `BINARY_PROBE`. Файл,
+/// который не удалось прочесть, двоичным не считается — его лучше показать.
+fn is_binary(repo: &git::Repo, commit: &str, path: &str) -> bool {
+    git::command(&repo.root)
+        .args(["cat-file", "blob", &format!("{commit}:{path}")])
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|out| {
+            out.status.success() && out.stdout.iter().take(BINARY_PROBE).any(|&b| b == 0)
+        })
 }

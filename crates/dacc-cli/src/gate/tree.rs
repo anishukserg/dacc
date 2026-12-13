@@ -2,6 +2,7 @@
 
 use super::{fail, start_fail, Fail, Gate};
 use crate::{git, layout};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -17,6 +18,22 @@ pub fn read_external_names(list: &Path) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Пути файлов границы из текста перечня (`layout::NAMES_BOUNDARY`): по пути в
+/// строке, без пустых строк и комментариев `#`. Путь совпадает целиком, не по
+/// маске и не по префиксу.
+pub fn parse_boundary(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Файл поиска имён не касается: он назван перечнем границы или сам перечень.
+pub fn is_excepted(boundary: &BTreeSet<String>, path: &str) -> bool {
+    path == layout::NAMES_BOUNDARY || boundary.contains(path)
 }
 
 impl Gate {
@@ -37,8 +54,17 @@ impl Gate {
         }
         let broken =
             |error: std::io::Error| start_fail(format!("external name search failed: {error}"));
+        // Перечень границы — из проверяемого дерева, не из рабочего: гейт коммита
+        // судит по перечню своего коммита. Нет файла — нет исключений.
+        let boundary = fs::read_to_string(self.tree.join(layout::NAMES_BOUNDARY))
+            .map(|text| parse_boundary(&text))
+            .unwrap_or_default();
         let mut hits = Vec::new();
         for file in walk(&self.tree, &self.root).map_err(broken)? {
+            // Файл границы пропускается целиком, без чтения.
+            if is_excepted(&boundary, &relative(&self.tree, &file).replace('\\', "/")) {
+                continue;
+            }
             let bytes = fs::read(&file).map_err(broken)?;
             // Двоичный файл пропускается, как у grep -I.
             if bytes.iter().take(8000).any(|&b| b == 0) {
