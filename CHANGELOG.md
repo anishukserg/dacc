@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 — 2026-12-13
+## 1.1.0 — 2026-12-14
 
 A project that keeps its registry with DACC no longer edits its own files when
 a release comes, starts in one command, and reads its upgrade from the tool.
