@@ -313,6 +313,10 @@ fn hash_stdin(root: &Path, text: &str) -> Option<String> {
 }
 
 /// Вывод git с данным стандартным вводом; `None` — git отказал.
+///
+/// Вход пишет отдельный поток, пока этот читает вывод: `--stdin-paths` отвечает
+/// по мере чтения, и запись всего входа до чтения ответа ждала бы вечно, когда
+/// ответ больше буфера pipe (8 КБ у пользователя сверх pipe-user-pages-soft).
 fn run_with_input(root: &Path, args: &[&str], input: &str) -> Option<String> {
     let mut child = git::command(root)
         .args(args)
@@ -321,8 +325,15 @@ fn run_with_input(root: &Path, args: &[&str], input: &str) -> Option<String> {
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    child.stdin.take()?.write_all(input.as_bytes()).ok()?;
-    let output = child.wait_with_output().ok()?;
+    let mut stdin = child.stdin.take()?;
+    let (output, written) = std::thread::scope(|scope| {
+        let writer = scope.spawn(move || stdin.write_all(input.as_bytes()));
+        // Сначала вывод, потом поток: join первым ждал бы ту же запись.
+        let output = child.wait_with_output();
+        (output, writer.join())
+    });
+    written.ok()?.ok()?;
+    let output = output.ok()?;
     output
         .status
         .success()
@@ -342,6 +353,30 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("каталог доказательств");
         dir
+    }
+
+    /// Ответ git больше буфера pipe: 6000 путей — около 245 КБ хэшей при буфере
+    /// 64 КБ. Прежний код писал весь вход до чтения ответа и ждал вечно.
+    #[test]
+    fn file_hashes_answer_more_than_a_pipe_buffer() {
+        let dir = proofs("pipe");
+        let files: Vec<PathBuf> = (0..6000)
+            .map(|i| dir.join(format!("event-{i:05}-{}.toml", "x".repeat(40))))
+            .collect();
+        for (i, file) in files.iter().enumerate() {
+            fs::write(file, format!("{i}\n")).unwrap();
+        }
+        let (send, receive) = std::sync::mpsc::channel();
+        let (root, list) = (dir.clone(), files.clone());
+        std::thread::spawn(move || send.send(file_hashes(&root, &list)));
+        let hashes = receive
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("file_hashes не ответил за 60 с: запись входа ждёт чтения ответа");
+        assert_eq!(hashes.len(), files.len());
+        assert!(hashes
+            .iter()
+            .all(|hash| hash.as_deref().map(str::len) == Some(40)));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
