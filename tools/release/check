@@ -103,9 +103,11 @@ def semver_failures(text):
             inside = True
         elif inside and line.startswith("  ") and line.strip():
             head = re.split(r",\s*previously in\b|\s+in\s+\S+:\d+\s*$", line.strip())[0]
-            parts = head.split()
+            # `function f (0 -> 1 generic types)`: пояснение в скобках — не предмет.
+            parts = re.sub(r"\s*\([^)]*\)\s*$", "", head).split()
             if len(parts) >= 2:
-                found.append((crate, lint, parts[-1]))
+                # `variant Proof:Mutation` (enum_variant_added): одно двоеточие вместо двух.
+                found.append((crate, lint, re.sub(r"(?<!:):(?!:)", "::", parts[-1])))
         else:
             inside = False
     return sorted(set(found), key=lambda f: tuple(str(x) for x in f))
