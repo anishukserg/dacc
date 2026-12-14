@@ -344,11 +344,13 @@ fn an_empty_selection_names_the_range_and_the_tool() {
     let single = stdout(&repo, &["upgrade", "0.0.2"]);
     assert!(single.contains("for 0.0.2"), "{single}");
     assert!(single.contains(&format!("cargo-dacc {TOOL}")), "{single}");
-    let newer = stdout(&repo, &["upgrade", TOOL, "9.9.9"]);
-    assert!(newer.contains(&format!("{TOOL} -> 9.9.9")), "{newer}");
+    // Начало диапазона выше любой записи каталога: записи следующего выпуска
+    // (to новее инструмента) не должны делать выбор непустым.
+    let newer = stdout(&repo, &["upgrade", "9.9.8", "9.9.9"]);
+    assert!(newer.contains("9.9.8 -> 9.9.9"), "{newer}");
     assert!(newer.contains(&format!("cargo-dacc {TOOL}")), "{newer}");
     assert!(newer.contains("newer than the tool"), "{newer}");
-    let json = repo.tool(&["upgrade", TOOL, "9.9.9", "--format", "json"]);
+    let json = repo.tool(&["upgrade", "9.9.8", "9.9.9", "--format", "json"]);
     let outcome = outcome_of(&json);
     let note = common::upgrade::data_of(&outcome)
         .get("note")

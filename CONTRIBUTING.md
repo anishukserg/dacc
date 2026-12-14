@@ -5,7 +5,7 @@ and every commit passes the gate. That is the order of participation. The gate h
 tiers: a commit of code passes the commit tier, a commit whose paths are all registry
 records passes the shorter records tier (the same checks of form and freshness, and
 the checks of the registry crate and the crates that depend on it), and landing a work
-passes the full tier; before a push `cargo dacc push-check` judges the commits being pushed.
+passes the full tier; before a push `cargo dacc push-check` (from 1.2.0) judges the commits being pushed.
 
 ## Questions and problems
 
@@ -34,12 +34,9 @@ commits being pushed — messages, journal landings, external names, dependencie
 a fresh advisory database — and writes a verdict per commit. The pre-push hook is plain
 `sh` and git: it only reads the verdicts and refuses a commit without one of the current
 tool version. There is no server-side check: a push with `--no-verify` is not caught
-(limitation `l-no-server-check`). An outside change comes only as a pull request.
-
-- force-push and branch deletion on `master` are forbidden by GitHub rules, and branches
-  must be up to date with `master`;
-- the maintainer configures this: GitHub → Settings → Branches → branch protection for
-  `master`.
+(limitation `l-no-server-check`). An outside change comes only as a pull request; the
+maintainer takes it in after the local gate and `push-check`: what was checked is what is
+pushed.
 
 ## Build and check
 

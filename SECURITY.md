@@ -25,8 +25,9 @@ description is published after the fix.
   repository.
 
 Dependency vulnerabilities are checked by `cargo deny` in the gate and, against a fresh
-advisory database, by `cargo dacc push-check` before every push (decisions 13 and 83). If a dependency fix is already published, an ordinary
-issue is enough.
+advisory database, by `cargo dacc push-check` (from 1.2.0): every pushed tip passes it at the moment of
+its own `push-check`, with the database of that moment (decisions 13 and 83). If a
+dependency fix is already published, an ordinary issue is enough.
 
 ## Supported versions
 

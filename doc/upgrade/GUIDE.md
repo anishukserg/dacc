@@ -101,8 +101,8 @@ them keeps none (section 2, step 6).
 ## 2. Order of work
 
 1. Toolchain. `channel = "1.99.1"` in `rust-toolchain.toml` and
-   `rust-version = "1.99.1"` in the workspace manifest. A runner of your own, if you
-   keep one, follows `rust-toolchain.toml`. The gate's minimum-version tier runs on the
+   `rust-version = "1.99.1"` in the workspace manifest. CI follows
+   `rust-toolchain.toml`. The gate's minimum-version tier runs on the
    workspace `rust-version`, so install that toolchain.
 2. Pins. In the workspace manifest the `dacc-*` crates `"0.6.0"` become
    `"1.1.0"` (core, knowledge, work, scan, derive, journal; rules and
@@ -417,12 +417,11 @@ too, runs the commit tier of the gate before it exists: pilot B sets
 without one). 112 s in the rehearsal with a warm build. `--no-verify` skips it;
 `pre-push` re-checks the landings in the journal of the pushed commits and runs
 the dependency policy (read, not run in the rehearsal). Without the hook the gate
-runs at landing and in `push-check` only, which is where pilot B stands today.
+runs at landing and in CI only, which is where pilot B stands today. From 1.2.0
+`pre-push` runs none of this: it only reads the verdicts of `cargo dacc push-check`
+(`u-1-2-0-push-check`).
 
-## 6. CI (optional runner)
-
-DACC itself has no CI (decision 83): a runner is a choice of the project. It calls
-`cargo dacc gate --full` and `cargo dacc push-check` and keeps no list of steps of its own.
+## 6. CI
 
 Pilot B's job installs the tool from the pin: `sed -n 's/^dacc-core = "\([0-9.]*\)".*/\1/p'
 Cargo.toml`, then `cargo install --locked dacc-cli --version "$DACC_VERSION"`. After
@@ -430,6 +429,13 @@ the move it reads `1.1.0` unchanged. In the second stage (section 7) the line
 changes to `^dacc = `. `cargo dacc msg-check --range <base>..<tip>` over the
 six commits of the move passed (`MSG-CHECK OK (6)`). The job names no toolchain,
 so `rust-toolchain.toml` decides it.
+
+From 1.2.0 DACC itself has no CI (decision 83): a runner is a choice of the project.
+One that wants a server check calls the commands that judge a given range and keeps no
+list of steps of its own: `cargo dacc gate --full`,
+`cargo dacc msg-check --range <base>..<tip>` and
+`cargo dacc gate --journal-only --base <base> --at <tip>`. `cargo dacc push-check`
+is not for it: it works before a push, and after the push its range is empty.
 
 ## 7. The facade (optional second stage)
 

@@ -7,15 +7,24 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn workflows() -> Vec<(String, String)> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
-    let mut files: Vec<PathBuf> = fs::read_dir(&dir)
+/// Файлы workflow каталога: GitHub читает и `.yml`, и `.yaml`, политика — оба.
+fn workflow_paths(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = fs::read_dir(dir)
         .expect("каталог .github/workflows")
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "yml"))
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|ext| ext == "yml" || ext == "yaml")
+        })
         .collect();
     files.sort();
+    files
+}
+
+fn workflows() -> Vec<(String, String)> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let files = workflow_paths(&dir);
     assert!(!files.is_empty(), "ни одного workflow — проверять нечего");
     files
         .into_iter()
@@ -24,6 +33,23 @@ fn workflows() -> Vec<(String, String)> {
             (name, fs::read_to_string(&path).expect("workflow читается"))
         })
         .collect()
+}
+
+/// Читатель видит `x.yaml` так же, как `x.yml`: иначе workflow с таким
+/// расширением прошёл бы мимо всех политик ниже.
+#[test]
+fn workflow_reader_sees_yaml_and_yml() {
+    let dir = std::env::temp_dir().join(format!("dacc-ci-policy-{}", std::process::id()));
+    fs::create_dir_all(&dir).expect("временный каталог");
+    for name in ["a.yml", "b.yaml", "c.txt"] {
+        fs::write(dir.join(name), "name: x\n").expect("файл записан");
+    }
+    let names: Vec<String> = workflow_paths(&dir)
+        .iter()
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    fs::remove_dir_all(&dir).expect("каталог убран");
+    assert_eq!(names, ["a.yml", "b.yaml"]);
 }
 
 /// Строки без комментариев YAML: правило касается исполняемого, а не прозы.
