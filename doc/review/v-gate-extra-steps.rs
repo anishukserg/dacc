@@ -38,7 +38,7 @@ dacc_knowledge::review!("v-gate-extra-steps",
         },
         Finding {
             text: NonEmptyStr::new("[низкая] Окружение сборки калитки уходит в cargo mutants. crates/dacc-cli/src/gate/extra.rs:77-81 ставит CARGO_TARGET_DIR=target/gate-tree любой программе шага; cargo-mutants 27.1.0 (исходник не упоминает CARGO_TARGET_DIR) копирует дерево в рабочие каталоги и зовёт cargo с унаследованным окружением — сборки всех мутантов, при -j N параллельных, идут в один каталог сборки калитки: замок cargo их сериализует, а артефакты копий дерева могут перезаписывать друг друга и артефакты встроенных шагов калитки (следующий прогон пересобирает). Шаг nightly c cargo mutants — первый потребитель (w-nightly-quality). Вывод по исходнику, пробой не проверен. Исправить: свой каталог шага (target/gate-*/extra-<имя>) или не ставить CARGO_TARGET_DIR для cargo mutants и назвать это в README; решить в w-nightly-quality до первого ночного шага с мутантами."),
-            state: FindingState::Open,
+            state: FindingState::Resolved { note: NonEmptyStr::new("62a1224: исход doc/work/w-nightly-quality.rs:11 требует, чтобы сборки мутантов не шли в каталог сборки калитки — свой каталог сборки шага мутантов или снятый CARGO_TARGET_DIR калитки (без оболочки это выполнимо через env -u в команде шага), проверенное пробой и названное в README. Работа planned, ночных шагов в dacc.toml нет — на этом дереве дефект не проявляется; кода после 31323f9 нет.") },
         },
     ],
     authors: nonempty_str!["Claude Opus"],
