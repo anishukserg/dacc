@@ -5,9 +5,6 @@ specifications and the work plan are code: a reference to a document is a path t
 constant, and a dangling reference does not compile.
 
 [![crates.io](https://img.shields.io/crates/v/dacc?label=crates.io&color=blue)](https://crates.io/crates/dacc)
-[![gate](https://github.com/anishukserg/dacc/actions/workflows/gate.yml/badge.svg)](https://github.com/anishukserg/dacc/actions/workflows/gate.yml)
-[![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fanishukserg%2Fdacc%2Fcoverage-badge%2Fcoverage.json&label=coverage)](https://github.com/anishukserg/dacc/actions/workflows/coverage.yml)
-[![mutants](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fanishukserg%2Fdacc%2Fmutation-badge%2Fmutation.json&label=mutants)](https://github.com/anishukserg/dacc/actions/workflows/mutation.yml)
 
 ## Where to start
 
