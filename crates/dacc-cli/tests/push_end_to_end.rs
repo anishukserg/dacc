@@ -81,3 +81,60 @@ fn a_push_is_refused_by_the_hook_until_push_check_has_passed() {
     let refused = repo.system_program("git", &["push", "origin", "master"], "");
     assert_ne!(refused.code, 0, "{}", refused.output());
 }
+
+/// Настоящий push старшего коммита и push по адресу: вершина без вердикта
+/// вершины отказана и называет `--tip`, адрес настроенного удалённого судится
+/// как оно, чужой адрес отказан хуком одной строкой.
+#[test]
+fn an_older_tip_and_an_address_go_through_the_same_check() {
+    let repo = TempRepo::new("push-e2e-tip");
+    repo.write(
+        "Cargo.toml",
+        &format!("[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"{VERSION}\"\n"),
+    );
+    repo.write("deny.toml", "[advisories]\n");
+    repo.executable(".githooks/pre-push", HOOK);
+    repo.git(&["config", "core.hooksPath", ".githooks"]);
+    let bare = repo.beside("origin.git").to_string_lossy().into_owned();
+    let stranger = repo.beside("stranger.git").to_string_lossy().into_owned();
+    for path in [&bare, &stranger] {
+        repo.git(&["init", "-q", "--bare", path]);
+    }
+    repo.git(&["remote", "add", "origin", &bare]);
+    repo.write("a.txt", "a\n");
+    let first = commit(&repo, "первый");
+    repo.write("b.txt", "b\n");
+    commit(&repo, "второй");
+    assert_eq!(repo.tool(&["push-check", "origin"]).code, 0);
+
+    let refused = repo.system_program("git", &["push", "origin", "HEAD~1:refs/heads/master"], "");
+    assert_ne!(refused.code, 0, "{}", refused.output());
+    assert!(
+        refused
+            .stderr
+            .contains(&format!("push-check origin --tip {first}")),
+        "{}",
+        refused.output()
+    );
+    assert_eq!(
+        repo.tool(&["push-check", "origin", "--tip", "HEAD~1"]).code,
+        0
+    );
+    let pushed = repo.system_program("git", &["push", "origin", "HEAD~1:refs/heads/master"], "");
+    assert_eq!(pushed.code, 0, "{}", pushed.output());
+    assert_eq!(bare_tip(&repo, &bare), first);
+
+    // По адресу настроенного удалённого: как по имени.
+    let by_address = repo.system_program("git", &["push", &bare, "master"], "");
+    assert_eq!(by_address.code, 0, "{}", by_address.output());
+    // По чужому адресу: хук отказывает до всякой работы.
+    let foreign = repo.system_program("git", &["push", &stranger, "master"], "");
+    assert_ne!(foreign.code, 0, "{}", foreign.output());
+    assert!(
+        foreign
+            .stderr
+            .contains("push to a configured remote by name or URL"),
+        "{}",
+        foreign.output()
+    );
+}

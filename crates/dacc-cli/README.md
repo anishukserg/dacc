@@ -17,7 +17,7 @@ cargo dacc brief [--full] [--format json]
 cargo dacc where --file <path> [--full] [--format json|xml]
 cargo dacc digest <file|directory> [--full] [--format json]
 cargo dacc run <test|clippy|check|build|doc|nextest> [cargo args] [--format json]
-cargo dacc push-check [<remote>] [--tip <rev>] [--format json]
+cargo dacc push-check [<remote|url>] [--tip <rev>] [--format json]
 cargo dacc hook pre-commit | commit-msg <message> | pre-push <remote> <url>
 cargo dacc hooks install [--force]
 cargo dacc work start | land | drop | state …

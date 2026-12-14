@@ -7,23 +7,25 @@
 
 mod common;
 mod done_support;
+mod forged_support;
 mod independence_support;
 mod push_support;
 mod recheck_support;
 mod work_support;
 
 use common::{tools, Run, TempRepo};
+use forged_support::forged_landing;
 use push_support::{commit, forget_remote, remote_at, ZERO};
-use recheck_support::{events, forge, profile, tree_of};
 use std::fs;
-use work_support::{planned_repo, with_parent};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Строки вердиктов файла без заголовка списка имён и без вердиктов вершин.
 fn verdict_lines(repo: &TempRepo) -> Vec<String> {
     fs::read_to_string(repo.path(".git/dacc-push-verdicts"))
         .unwrap_or_default()
         .lines()
+        .filter(|line| !line.starts_with('#') && !line.ends_with(" tip"))
         .map(str::to_owned)
         .collect()
 }
@@ -67,6 +69,11 @@ fn a_clean_range_gets_a_verdict_per_sha_and_version() {
         verdict_lines(&repo),
         [format!("{first} {VERSION}"), format!("{second} {VERSION}")]
     );
+    // Заголовок — хэш списка имён (здесь списка нет), вердикт вершины — одной вершине.
+    let raw = fs::read_to_string(repo.path(".git/dacc-push-verdicts")).expect("вердикты");
+    assert!(raw.starts_with("# names none\n"), "{raw}");
+    assert!(raw.contains(&format!("{second} {VERSION} tip\n")), "{raw}");
+    assert!(!raw.contains(&format!("{first} {VERSION} tip")), "{raw}");
     let leftovers: Vec<_> = fs::read_dir(repo.path(".git"))
         .expect("каталог git")
         .flatten()
@@ -105,50 +112,6 @@ fn a_commit_without_a_basis_is_refused_and_no_verdict_is_written() {
         verdict_lines(&repo).is_empty(),
         "вердикты записаны при отказе"
     );
-}
-
-/// Репозиторий с коммитом работы w-002 и коммитом журнала, дописавшим
-/// приземление этой работы руками мимо хуков. Крейта нет: шаг зависимостей
-/// назван невыполненным. `pin` — версия dacc-work в Cargo.lock дерева.
-/// Возвращает репозиторий, опору диапазона и вершину.
-fn forged_landing(name: &str, executor: &str, pin: Option<&str>) -> (TempRepo, String, String) {
-    let repo = planned_repo(name);
-    repo.write(
-        "doc/admission/a-nolanding.rs",
-        &profile("a-nolanding", false, false),
-    );
-    // Профиль входит в корневой коммит: выдача после корня должна быть
-    // приземлена, а в корне права — начало истории.
-    repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "--amend", "--no-edit", "--no-verify"]);
-    with_parent(&repo);
-    let base = head(&repo);
-    repo.write("feature.txt", "значение\n");
-    if let Some(version) = pin {
-        repo.write(
-            "Cargo.lock",
-            &format!("version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"{version}\"\n"),
-        );
-    }
-    repo.commit_work("[FEAT](cli): значение", "w-002");
-    let commit = head(&repo);
-    let tree = tree_of(&repo, "HEAD");
-    forge(
-        &repo,
-        &events("w-002", executor, &commit, &tree, Some(executor)),
-    );
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "--no-verify",
-        "-m",
-        "[PLAN](cli): журнал",
-        "-m",
-        "Dacc-Work: w-001",
-    ]);
-    let tip = head(&repo);
-    (repo, base, tip)
 }
 
 /// Приземление, дописанное в журнал руками и закоммиченное через

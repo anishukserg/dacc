@@ -4,8 +4,8 @@
 //! хук отказывает на ветках архива и на коммитах без вердикта текущей версии.
 
 use crate::platform::is_null_id;
-use crate::push_check::verdicts;
-use crate::{gate, git, layout, outcome, version};
+use crate::push_check::{remote, verdicts};
+use crate::{code, gate, git, layout, outcome, version};
 use std::fs;
 use std::io::BufRead;
 use std::path::Path;
@@ -15,8 +15,9 @@ use std::path::Path;
 ///
 /// git передаёт на стандартный ввод строки
 /// `<локальная ссылка> <локальный sha> <удалённая ссылка> <удалённый sha>`;
-/// `remote` — имя удалённого репозитория, первый аргумент хука.
-pub(super) fn pre_push(remote: Option<&str>, input: impl BufRead) -> u8 {
+/// `remote` — имя настроенного удалённого репозитория или адрес (push по
+/// адресу), `url` — адрес: первые два аргумента хука.
+pub(super) fn pre_push(remote: Option<&str>, url: Option<&str>, input: impl BufRead) -> u8 {
     let repo = match git::Repo::discover(Path::new(".")) {
         Ok(repo) => repo,
         Err(problem) => {
@@ -24,10 +25,17 @@ pub(super) fn pre_push(remote: Option<&str>, input: impl BufRead) -> u8 {
             return 2;
         }
     };
+    let words: Vec<&str> = remote.into_iter().chain(url).collect();
+    let Some(remote) = remote::find(&repo, &words) else {
+        let reason = "push to a configured remote by name or URL";
+        eprintln!("pre-push: {reason}");
+        outcome::refused(code::PUSH_REMOTE_UNKNOWN, reason);
+        return 1;
+    };
     let current = version::tool_version();
-    let known = verdicts::read(&repo.common_dir, &current);
+    let known = verdicts::read(&repo, &current);
     let mut refused = false;
-    let mut missing = 0;
+    let mut missing = false;
     for line in input.lines() {
         let Ok(line) = line else {
             break;
@@ -44,7 +52,7 @@ pub(super) fn pre_push(remote: Option<&str>, input: impl BufRead) -> u8 {
             refused = true;
             continue;
         }
-        let range = pushed_range(&repo, remote, local_sha, remote_sha);
+        let range = pushed_range(&repo, &remote, local_sha, remote_sha);
         let mut args = vec!["rev-list"];
         args.extend(range.iter().map(String::as_str));
         let Some(commits) = git::read(&repo.root, &args) else {
@@ -52,15 +60,30 @@ pub(super) fn pre_push(remote: Option<&str>, input: impl BufRead) -> u8 {
             refused = true;
             continue;
         };
-        missing += commits.lines().filter(|sha| !known.contains(*sha)).count();
-    }
-    if missing > 0 {
+        let without = commits
+            .lines()
+            .filter(|sha| !known.commits.contains(*sha))
+            .count();
+        let tip_missing = !known.tips.contains(*local_sha);
+        if without == 0 && !tip_missing {
+            continue;
+        }
+        let target = if local_ref.starts_with("refs/") {
+            local_ref
+        } else {
+            local_sha
+        };
         eprintln!(
-            "pre-push: {missing} commit(s) without a push-check verdict of version {current} — run: cargo dacc push-check"
+            "pre-push: {local_ref}: {without} commit(s) without a push-check verdict of version {current}{}{} — run: cargo dacc push-check {remote} --tip {target}",
+            if tip_missing { ", tip without a tip verdict" } else { "" },
+            if known.stale { " (the external-name list changed)" } else { "" }
         );
+        missing = true;
+    }
+    if missing {
         outcome::refused(
-            crate::code::PUSH_VERDICT_MISSING,
-            &format!("{missing} commit(s) without a verdict of version {current}"),
+            code::PUSH_VERDICT_MISSING,
+            &format!("commits or tips without a verdict of version {current}"),
         );
         refused = true;
     }
@@ -70,14 +93,16 @@ pub(super) fn pre_push(remote: Option<&str>, input: impl BufRead) -> u8 {
     0
 }
 
-/// Коммиты, которые уходят, аргументами `git rev-list`. Диапазон — от удалённой
-/// вершины до локальной; новая ссылка и вершина, которой нет локально, — все
-/// коммиты, которых нет ни в одной удалённой ветке этого репозитория (без таких
-/// — вся история): неизвестный диапазон не должен означать «нечего проверять», а
-/// история, уже лежащая на удалённом, не судится заново.
+/// Коммиты, которые уходят, аргументами `git rev-list`: всё, что есть у локальной
+/// вершины и нет ни у удалённой вершины ссылки (если она известна локально), ни
+/// в одной ветке этого удалённого репозитория. Это подмножество диапазона
+/// `cargo dacc push-check` (`вершина --not --remotes=<remote>`): хук не
+/// требует вердикта у коммита, который push-check не судил бы. Неизвестная
+/// удалённая вершина — не «нечего проверять»: тогда вычитаются только ветки
+/// удалённого.
 pub(super) fn pushed_range(
     repo: &git::Repo,
-    remote: Option<&str>,
+    remote: &str,
     local: &str,
     remote_sha: &str,
 ) -> Vec<String> {
@@ -86,14 +111,12 @@ pub(super) fn pushed_range(
             &repo.root,
             &["cat-file", "-e", &format!("{remote_sha}^{{commit}}")],
         );
+    let mut args = vec![local.to_owned(), "--not".to_owned()];
     if known {
-        return vec![format!("{remote_sha}..{local}")];
+        args.push(remote_sha.to_owned());
     }
-    let remotes = remote.map_or_else(
-        || "--remotes".to_owned(),
-        |name| format!("--remotes={name}"),
-    );
-    vec![local.to_owned(), "--not".to_owned(), remotes]
+    args.push(format!("--remotes={remote}"));
+    args
 }
 
 fn is_archive(reference: &str) -> bool {

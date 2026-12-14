@@ -63,3 +63,82 @@ pub fn commit(repo: &TempRepo, subject: &str) -> String {
     ]);
     repo.git(&["rev-parse", "HEAD"]).trim().to_owned()
 }
+
+/// Хук `.githooks/pre-push` на sh и git без cargo.
+pub const HOOK: &str = include_str!("../../../../.githooks/pre-push");
+
+/// Версия инструмента тестов — она же в корневом Cargo.toml дерева с хуком.
+pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Корневой Cargo.toml с версией инструмента и хук в `.githooks/pre-push`.
+pub fn install_hook(repo: &TempRepo, version: &str) {
+    repo.write(
+        "Cargo.toml",
+        &format!("[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"{version}\"\nedition = \"2021\"\n"),
+    );
+    repo.executable(".githooks/pre-push", HOOK);
+}
+
+/// Строки стандартного ввода хука: `<ссылка> <локальный> <ссылка> <удалённый>`.
+pub fn lines(refs: &[(&str, &str, &str)]) -> String {
+    refs.iter()
+        .map(|(reference, local, remote)| format!("{reference} {local} {reference} {remote}\n"))
+        .collect()
+}
+
+/// Хук в обоих видах — подкоманда `hook pre-push` и sh — на один и тот же ввод
+/// и те же аргументы: `first` — имя удалённого или адрес, `url` — адрес.
+pub fn both(
+    repo: &TempRepo,
+    first: &str,
+    url: &str,
+    refs: &[(&str, &str, &str)],
+) -> [(&'static str, Run); 2] {
+    both_input(repo, first, url, &lines(refs))
+}
+
+/// То же на готовый ввод: ссылки локальная и удалённая могут различаться.
+pub fn both_input(
+    repo: &TempRepo,
+    first: &str,
+    url: &str,
+    input: &str,
+) -> [(&'static str, Run); 2] {
+    [
+        (
+            "rust",
+            repo.tool_with_input(&["hook", "pre-push", first, url], input),
+        ),
+        (
+            "sh",
+            repo.system_program("sh", &[".githooks/pre-push", first, url], input),
+        ),
+    ]
+}
+
+/// Заголовок файла вердиктов для списка внешних имён репозитория сейчас.
+pub fn names_header(repo: &TempRepo) -> String {
+    let list = repo.path(".git/info/dacc-external-names");
+    let nonempty = std::fs::metadata(&list).is_ok_and(|meta| meta.len() > 0);
+    let hash = if nonempty {
+        repo.git(&["hash-object", "--no-filters", &list.to_string_lossy()])
+            .trim()
+            .to_owned()
+    } else {
+        "none".to_owned()
+    };
+    format!("# names {hash}")
+}
+
+/// Файл вердиктов, как его пишет `push-check`: заголовок и строки. Подставка
+/// теста, не инструмент.
+pub fn seed_verdicts(repo: &TempRepo, version: &str, commits: &[&str], tips: &[&str]) {
+    let mut text = format!("{}\n", names_header(repo));
+    for sha in commits {
+        text.push_str(&format!("{sha} {version}\n"));
+    }
+    for sha in tips {
+        text.push_str(&format!("{sha} {version} tip\n"));
+    }
+    std::fs::write(repo.path(".git/dacc-push-verdicts"), text).expect("вердикты записаны");
+}

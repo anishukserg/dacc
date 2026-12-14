@@ -180,6 +180,7 @@ pub(crate) fn history_problems(
     range: Vec<String>,
     local: &str,
     names: &[String],
+    notes: &mut Vec<String>,
 ) -> Vec<String> {
     let boundary = match history_boundary(repo, local) {
         Ok(boundary) => boundary,
@@ -202,11 +203,11 @@ pub(crate) fn history_problems(
         )];
     };
     if let Some(id) = &boundary {
-        eprintln!(
-            "push-check: external names: {} commit(s) after the history boundary {}",
+        notes.push(format!(
+            "external names: {} commit(s) after the history boundary {}",
             commits.lines().count(),
             id.get(..12).unwrap_or(id)
-        );
+        ));
     }
     let Some(mut reader) = BlobReader::start(repo) else {
         return vec!["git cat-file did not start — external names not checked".to_owned()];

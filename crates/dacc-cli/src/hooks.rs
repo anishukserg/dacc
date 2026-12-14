@@ -47,6 +47,7 @@ pub fn run(args: &[OsString]) -> u8 {
         Some("commit-msg") if args.len() == 2 => message::run(&args[1..]),
         Some("pre-push") => pre_push::pre_push(
             args.get(1).and_then(|remote| remote.to_str()),
+            args.get(2).and_then(|url| url.to_str()),
             io::stdin().lock(),
         ),
         _ => {
