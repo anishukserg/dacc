@@ -145,7 +145,7 @@ fn the_parent_and_land_trees_are_exported_and_used_under_the_export_lock() {
     // PATH ребёнка со своим cargo: подставной cargo-deny тоже в нём (без него полный ярус
     // на машине без cargo-deny отказывает).
     let original = repo.path_with_fake_tools().to_string_lossy().into_owned();
-    let path = format!("{}:{original}", bin.display());
+    let path = repo.path_with(&bin);
 
     let run = repo.tool_env(
         &[

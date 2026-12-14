@@ -150,6 +150,17 @@ impl TempRepo {
         std::env::join_paths(dirs).expect("PATH из каталогов без двоеточий")
     }
 
+    /// PATH ребёнка со своим каталогом программ `dir` впереди: за ним подставные
+    /// инструменты и PATH теста. Тест со своим PATH строит его только так.
+    pub fn path_with(&self, dir: &Path) -> String {
+        let mut dirs = vec![dir.to_path_buf()];
+        dirs.extend(std::env::split_paths(&self.path_with_fake_tools()));
+        std::env::join_paths(dirs)
+            .expect("PATH из каталогов без двоеточий")
+            .to_string_lossy()
+            .into_owned()
+    }
+
     pub fn path(&self, relative: &str) -> PathBuf {
         self.root.join(relative)
     }

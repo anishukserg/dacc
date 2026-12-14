@@ -4,7 +4,7 @@
 use super::{minimal_crate_files, Run, TempRepo};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Проходящий тест и падающий.
 pub const TWO: &str =
@@ -54,12 +54,4 @@ pub const FAKE_NEXTEST: &str = "#!/bin/sh\necho 'cargo-nextest 0.0.0'\n";
 pub fn script(path: &Path, text: &str) {
     fs::write(path, text).expect("скрипт подмены");
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("права подмены");
-}
-
-/// Путь программы из PATH теста.
-pub fn which(program: &str) -> PathBuf {
-    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .map(|dir| dir.join(program))
-        .find(|path| path.is_file())
-        .unwrap_or_else(|| panic!("{program} не найден в PATH"))
 }

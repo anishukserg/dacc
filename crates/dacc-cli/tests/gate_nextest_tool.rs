@@ -5,9 +5,8 @@
 
 mod common;
 
-use common::gate_probe::{
-    probe, probe_real, refused_at_the_test_step, script, which, FAKE_NEXTEST, TWO,
-};
+use common::gate_probe::{probe, probe_real, refused_at_the_test_step, script, FAKE_NEXTEST, TWO};
+use common::tools::which;
 use std::fs;
 use std::os::unix::fs::symlink;
 
@@ -33,11 +32,7 @@ fn the_step_gets_exactly_the_pinned_arguments_and_no_nextest_environment() {
     script(&bin.join("cargo-nextest"), FAKE_NEXTEST);
     let calls = repo.outside("calls.log", "");
     let env_log = repo.outside("env.log", "");
-    let path = format!(
-        "{}:{}",
-        bin.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
+    let path = repo.path_with(&bin);
     let run = repo.tool_env(
         &["gate"],
         &[
@@ -187,11 +182,7 @@ fn a_nextest_that_does_not_know_a_flag_refuses_loudly_and_the_digest_names_it() 
     );
     script(&bin.join("cargo-nextest"), FAKE_NEXTEST);
     let text = repo.outside("clap.txt", CLAP_TEXT);
-    let path = format!(
-        "{}:{}",
-        bin.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
+    let path = repo.path_with(&bin);
     let run = repo.tool_env(
         &["gate"],
         &[("PATH", &path), ("CLAP_TEXT", text.to_str().unwrap())],

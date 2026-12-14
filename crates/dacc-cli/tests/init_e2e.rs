@@ -31,6 +31,8 @@ const NOT_RUN: &str =
 /// Проект до `init`: пакет с минимальной версией и лицензией, закрепление компилятора, политика
 /// зависимостей DACC и `Cargo.lock`, который cargo написал до реестра: записи `dacc-work` в нём нет.
 fn new_project(name: &str) -> (TempRepo, String) {
+    // Приземление идёт через полный ярус калитки: он зовёт настоящий cargo-nextest.
+    common::tools::require_tool("cargo-nextest");
     let repo = TempRepo::outside_the_workspace(name);
     repo.write(
         "Cargo.toml",

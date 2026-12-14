@@ -139,15 +139,15 @@ pub fn assert_untouched(repo: &TempRepo, before: &Snapshot, what: &str) {
     }
 }
 
-/// `PATH` с каталогом, где лежит фальшивая программа `name` со скриптом `script`, впереди прочих.
+/// `PATH` с каталогом, где лежит фальшивая программа `name` со скриптом `script`, впереди прочих
+/// (за ним подставные инструменты калитки, потом PATH теста).
 pub fn fake_program(repo: &TempRepo, name: &str, script: &str) -> String {
     let dir = repo.beside(&format!("fake-{name}"));
     fs::create_dir_all(&dir).expect("каталог фальшивой программы");
     let program = dir.join(name);
     fs::write(&program, format!("#!/bin/sh\n{script}\n")).expect("программа записана");
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("права");
-    let path = std::env::var("PATH").unwrap_or_default();
-    format!("{}:{path}", dir.display())
+    repo.path_with(&dir)
 }
 
 /// Каталог с фальшивым `rustc`, который называет версию `version`; путь, годный для `PATH`.
@@ -172,7 +172,7 @@ pub fn project_with_lock(name: &str) -> TempRepo {
         repo.path("rust-toolchain.toml"),
     )
     .expect("закрепление компилятора скопировано");
-    let path = std::env::var("PATH").unwrap_or_default();
+    let path = repo.path_with_fake_tools().to_string_lossy().into_owned();
     let lock = shell(&repo, "cargo generate-lockfile --offline", &path);
     assert_eq!(lock.code, 0, "{}", lock.output());
     assert_eq!(locked_dacc_work(&repo), None);
@@ -230,15 +230,14 @@ pub fn paths_of(run: &Run) -> Paths {
 
 /// Каталог с `cargo-dacc` — ссылкой на бинарь этих тестов: `cargo dacc …` из оболочки находит
 /// подкоманду через `PATH`, как у человека с установленным инструментом. Возвращает значение
-/// `PATH` с этим каталогом впереди.
+/// `PATH` с этим каталогом впереди; за ним подставной `cargo-deny` и PATH теста.
 pub fn path_with_tool(repo: &TempRepo) -> String {
     let dir = repo.beside("tool-bin");
     fs::create_dir_all(&dir).expect("каталог инструмента");
     let link = dir.join("cargo-dacc");
     let _ = fs::remove_file(&link);
     std::os::unix::fs::symlink(crate::common::BIN, &link).expect("ссылка на инструмент");
-    let path = std::env::var("PATH").unwrap_or_default();
-    format!("{}:{path}", dir.display())
+    repo.path_with(&dir)
 }
 
 /// Переменные окружения теста, которые не должны утечь в сборку проекта: cargo выставляет их

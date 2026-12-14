@@ -75,6 +75,8 @@ exit 0
 /// Репозиторий с минимальным крейтом и точным полом `floor`, каталог с
 /// подменным `cargo` и значение PATH, в котором он первый.
 fn gate_repo(name: &str, floor: usize) -> (TempRepo, String) {
+    // Шаг тестов калитки зовёт настоящий cargo-nextest, подменён только cargo.
+    common::tools::require_tool("cargo-nextest");
     let repo = TempRepo::new(name);
     for (path, text) in common::minimal_crate_files() {
         repo.write(path, text);
@@ -87,11 +89,7 @@ fn gate_repo(name: &str, floor: usize) -> (TempRepo, String) {
     let cargo = bin.join("cargo");
     fs::write(&cargo, FAKE_CARGO).expect("скрипт подмены");
     fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755)).expect("права подмены");
-    let path = format!(
-        "{}:{}",
-        bin.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
+    let path = repo.path_with(&bin);
     (repo, path)
 }
 

@@ -62,6 +62,8 @@ exit 0
 /// Репозиторий с минимальным крейтом, точным полом 2 и маркером `base`; каталог
 /// с подменным `cargo` и значение PATH, в котором он первый.
 fn hook_repo(name: &str) -> (TempRepo, String) {
+    // Шаг тестов калитки зовёт настоящий cargo-nextest, подменён только cargo.
+    common::tools::require_tool("cargo-nextest");
     let repo = TempRepo::new(name);
     for (path, text) in common::minimal_crate_files() {
         repo.write(path, text);
@@ -75,11 +77,7 @@ fn hook_repo(name: &str) -> (TempRepo, String) {
     let cargo = bin.join("cargo");
     fs::write(&cargo, FAKE_CARGO).expect("скрипт подмены");
     fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755)).expect("права подмены");
-    let path = format!(
-        "{}:{}",
-        bin.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
+    let path = repo.path_with(&bin);
     (repo, path)
 }
 

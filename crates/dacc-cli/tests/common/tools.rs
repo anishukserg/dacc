@@ -12,12 +12,22 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-/// Подставной `cargo-deny`: на `--version` отвечает, как установленный, на
-/// `cargo deny … check` выходит с нулём.
-pub const FAKE_DENY: &str =
-    "#!/bin/sh\nif [ \"$1\" = --version ]; then\n    echo 'cargo-deny 0.0.0'\nfi\nexit 0\n";
+/// Подставной `cargo-deny`: на `--version` отвечает, как установленный; на
+/// `cargo deny … check` записывает свой argv (по строке на аргумент) в файл
+/// `cargo-deny.argv` рядом с собой и выходит с нулём.
+pub const FAKE_DENY: &str = "#!/bin/sh
+if [ \"$1\" = --version ]; then
+    echo 'cargo-deny 0.0.0'
+    exit 0
+fi
+printf '%s\\n' \"$@\" > \"$(dirname \"$0\")/cargo-deny.argv\"
+exit 0
+";
+
+/// Имя файла с argv последнего вызова подставного `cargo-deny`.
+pub const DENY_ARGV: &str = "cargo-deny.argv";
 
 /// Каталог подставных инструментов в каталоге сценария.
 pub const FAKE_TOOLS_DIR: &str = "fake-tools";
@@ -35,15 +45,22 @@ pub fn missing_line(tool: &str) -> String {
     format!("{tool} is not installed — cargo install --locked {tool}")
 }
 
-fn installed(tool: &str) -> bool {
+/// Путь программы из PATH теста, если она там есть.
+pub fn find_in_path(program: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .any(|dir| dir.join(tool).is_file())
+        .map(|dir| dir.join(program))
+        .find(|path| path.is_file())
+}
+
+/// Путь программы из PATH теста; нет в PATH — паника с её именем.
+pub fn which(program: &str) -> PathBuf {
+    find_in_path(program).unwrap_or_else(|| panic!("{program} не найден в PATH"))
 }
 
 /// Сценарий, которому нужен настоящий инструмент, без него отказывает одной
 /// строкой с его именем, а не общим `assert_eq!` на коде калитки.
 pub fn require_tool(tool: &str) {
-    assert!(installed(tool), "{}", missing_line(tool));
+    assert!(find_in_path(tool).is_some(), "{}", missing_line(tool));
 }
 
 /// Калитка ребёнка отказала «инструмент не установлен»: сценарий, у которого нет
