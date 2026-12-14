@@ -9,7 +9,7 @@
 
 mod common;
 
-use common::gate_probe::{probe, refused_at_the_test_step, TWO};
+use common::gate_probe::{probe_real, refused_at_the_test_step, TWO};
 use std::fs;
 
 /// Тест, падающий при первой попытке и проходящий при любой следующей: след
@@ -38,7 +38,7 @@ const TWO_FAILURES: &str = "#[test]\nfn boom_a() {\n    panic!(\"first failure\"
 fn a_retry_in_the_tree_profile_does_not_turn_a_failure_into_a_pass() {
     // Без `--retries 0` тест упал бы, прошёл со второй попытки и стал бы FLAKY:
     // вердикт зелёный, хотя первая попытка красная.
-    let repo = probe(
+    let repo = probe_real(
         "gate-nextest-retries",
         "",
         &[("tests/flaky.rs", FLAKY)],
@@ -57,7 +57,7 @@ fn a_retry_in_the_tree_profile_does_not_turn_a_failure_into_a_pass() {
 fn a_retry_override_of_one_test_does_not_turn_a_failure_into_a_pass() {
     // Повтор, заданный на один тест через overrides, перекрывает профиль; флаг
     // перекрывает и его.
-    let repo = probe(
+    let repo = probe_real(
         "gate-nextest-retries-override",
         "",
         &[("tests/flaky.rs", FLAKY)],
@@ -76,7 +76,7 @@ fn a_retry_override_of_one_test_does_not_turn_a_failure_into_a_pass() {
 fn a_default_filter_of_the_tree_does_not_drop_a_failing_test() {
     // Без `--ignore-default-filter` профиль молча выкинул бы `boom`, а `fine`
     // прошёл бы: ни ошибки, ни слова о выброшенном тесте в вердикте.
-    let repo = probe(
+    let repo = probe_real(
         "gate-nextest-filter",
         "",
         &[("tests/two.rs", TWO)],
@@ -96,7 +96,7 @@ fn a_profile_chosen_by_the_environment_does_not_leak_into_the_step() {
     // Профиль `ci` объявляет срок как проход, а профиль по умолчанию — как
     // отказ. `NEXTEST_PROFILE` выставляет и сам nextest в процессах тестов, и
     // вложенная калитка унаследовала бы его.
-    let repo = probe(
+    let repo = probe_real(
         "gate-nextest-profile-env",
         "",
         &[("tests/slow.rs", SLEEPS)],
@@ -114,7 +114,7 @@ fn a_profile_chosen_by_the_environment_does_not_leak_into_the_step() {
 #[test]
 fn the_time_limit_of_the_tree_acts_and_the_digest_names_the_timeout() {
     // Настройка дерева действует: срок в одну секунду убивает спящий тест.
-    let repo = probe(
+    let repo = probe_real(
         "gate-nextest-timeout",
         "",
         &[("tests/slow.rs", SLEEPS)],
@@ -133,7 +133,7 @@ fn the_time_limit_of_the_tree_acts_and_the_digest_names_the_timeout() {
 fn quiet_output_levels_of_the_tree_do_not_hide_the_panic_place_from_the_digest() {
     // Журнал — договор калитки с digest: при `status-level = "none"` и
     // `failure-output = "never"` упавший назван без места паники и без причины.
-    let repo = probe(
+    let repo = probe_real(
         "gate-nextest-levels",
         "",
         &[("tests/two.rs", TWO)],
@@ -153,7 +153,7 @@ fn quiet_output_levels_of_the_tree_do_not_hide_the_panic_place_from_the_digest()
 fn a_colored_log_is_still_read_by_the_digest() {
     // CARGO_TERM_COLOR=always красит и строки nextest, и вывод cargo в журнале
     // шага; digest срезает escape-последовательности до разбора.
-    let repo = probe("gate-nextest-color", "", &[("tests/two.rs", TWO)], "");
+    let repo = probe_real("gate-nextest-color", "", &[("tests/two.rs", TWO)], "");
     let run = repo.tool_env(&["gate"], &[("CARGO_TERM_COLOR", "always")]);
     refused_at_the_test_step(&run);
     assert!(
@@ -170,7 +170,7 @@ fn a_colored_log_is_still_read_by_the_digest() {
 fn a_fail_fast_of_the_tree_does_not_stop_the_run_at_the_first_failure() {
     // Один поток и `fail-fast`: без `--no-fail-fast` второй провал не запустился
     // бы и остался неназванным.
-    let repo = probe(
+    let repo = probe_real(
         "gate-nextest-fail-fast",
         "",
         &[("tests/failures.rs", TWO_FAILURES)],
@@ -192,7 +192,7 @@ fn a_fail_fast_of_the_tree_does_not_stop_the_run_at_the_first_failure() {
 fn a_tree_without_tests_passes_the_test_step() {
     // nextest по умолчанию отказывает, когда тестов нет (код 4), а cargo test
     // проходит; калитка проекта без тестов не должна отказывать.
-    let repo = probe("gate-nextest-no-tests", "", &[], "");
+    let repo = probe_real("gate-nextest-no-tests", "", &[], "");
     let run = repo.tool(&["gate"]);
     assert_eq!(run.code, 0, "{}", run.output());
     let log = fs::read_to_string(repo.path("target/gate-tree/test.log")).expect("журнал шага");

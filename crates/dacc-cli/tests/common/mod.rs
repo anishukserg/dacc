@@ -20,6 +20,7 @@ pub mod gate_probe;
 pub mod json;
 pub mod records;
 pub mod tier;
+pub mod tools;
 pub mod upgrade;
 
 use std::fs;
@@ -104,6 +105,7 @@ impl TempRepo {
             executor: Mutex::new(None),
             tool_version: Mutex::new(None),
         };
+        tools::install_fake_deny(&repo.beside(tools::FAKE_TOOLS_DIR));
         repo.git(&["init", "-q"]);
         repo.git(&["config", "user.name", "selftest"]);
         repo.git(&["config", "user.email", "selftest@localhost"]);
@@ -127,6 +129,7 @@ impl TempRepo {
     /// Ребёнок репозитория: чистое окружение и профиль по умолчанию.
     fn command(&self, program: &str) -> Command {
         let mut command = clean(program);
+        command.env("PATH", self.path_with_fake_tools());
         if let Some(profile) = self.executor.lock().expect("замок профиля").as_deref() {
             command.env("DACC_EXECUTOR", profile);
         }
@@ -135,6 +138,16 @@ impl TempRepo {
             command.env("DACC_TEST_TOOL_VERSION", version);
         }
         command
+    }
+
+    /// PATH теста с каталогом подставных инструментов впереди: на чистой машине
+    /// без cargo-deny шаг deny полного яруса проходит так же, как с ним.
+    pub fn path_with_fake_tools(&self) -> std::ffi::OsString {
+        let mut dirs = vec![self.beside(tools::FAKE_TOOLS_DIR)];
+        dirs.extend(std::env::split_paths(
+            &std::env::var_os("PATH").unwrap_or_default(),
+        ));
+        std::env::join_paths(dirs).expect("PATH из каталогов без двоеточий")
     }
 
     pub fn path(&self, relative: &str) -> PathBuf {
@@ -261,7 +274,13 @@ impl TempRepo {
             .expect("стандартный ввод")
             .write_all(input.as_bytes())
             .expect("ввод не передан");
-        Run::from(child.wait_with_output().expect("инструмент не завершился"))
+        let run = Run::from(child.wait_with_output().expect("инструмент не завершился"));
+        // Свой PATH тест задаёт, чтобы проверить отказ без инструмента; без него отказ
+        // калитки «cargo-nextest не установлен» — не предмет сценария.
+        if !env.iter().any(|(key, _)| *key == "PATH") {
+            tools::refuse_if_missing("cargo-nextest", &run.output());
+        }
+        run
     }
 
     /// Путь рядом с рабочим деревом, в каталоге сценария: связанная рабочая
@@ -279,7 +298,9 @@ impl TempRepo {
             .args(args)
             .output()
             .expect("инструмент не запустился");
-        Run::from(output)
+        let run = Run::from(output);
+        tools::refuse_if_missing("cargo-nextest", &run.output());
+        run
     }
 }
 

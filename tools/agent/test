@@ -4,9 +4,13 @@
 Опции (например -p dacc-cli) идут до --, фильтр — после: nextest принимает
 фильтр имён после -- так же, как libtest. Ответ: TEST: OK <прошло> или
 TEST: FAIL <упало>/<всего>; прогон без единого теста — FAIL 0/0, пустая
-проверка не зелёная. Последняя строка — LOG: <путь>.
+проверка не зелёная. Инструмент, которого нет, называется до прогона одной
+строкой (FAIL 0/0 (missing tools: …)): тесты калитки гоняют настоящий
+cargo-nextest; cargo-deny тестам не нужен — его подставляют сами тесты. Последняя строка — LOG: <путь>.
 """
 
+import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -15,12 +19,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent_common as common  # noqa: E402
 
 
+NEEDED = {"cargo-nextest": "cargo install --locked cargo-nextest"}
+
+
+def missing_tools():
+    """Нужные тестам инструменты, которых нет ни в $CARGO_HOME/bin, ни в PATH."""
+    home = os.environ.get("CARGO_HOME") or str(Path.home() / ".cargo")
+    path = os.pathsep.join([str(Path(home) / "bin"), os.environ.get("PATH", "")])
+    return {name: how for name, how in NEEDED.items() if not shutil.which(name, path=path)}
+
+
 def main():
     log = common.new_log("test")
     if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
         usage = "usage: tools/agent/test <filter> [cargo nextest options]"
         common.answer(f"TEST: FAIL 0/0 ({usage})", [], log, False, 2)
     name_filter, options = sys.argv[1], sys.argv[2:]
+    absent = missing_tools()
+    if absent:
+        names, how = ", ".join(absent), "; ".join(absent.values())
+        common.answer(f"TEST: FAIL 0/0 (missing tools: {names} — {how})", [], log, False, 2)
     argv = [*common.tool(prebuilt=True), "run", "nextest", *options, "--format", "json",
             "--", name_filter]
     code, stdout = common.run(argv, log)

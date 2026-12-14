@@ -142,7 +142,9 @@ fn the_parent_and_land_trees_are_exported_and_used_under_the_export_lock() {
     fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755)).expect("права прокладки");
     let calls = repo.outside("cargo-calls.log", "");
     let lock = repo.path(".git/dacc-export.lock");
-    let original = std::env::var("PATH").unwrap_or_default();
+    // PATH ребёнка со своим cargo: подставной cargo-deny тоже в нём (без него полный ярус
+    // на машине без cargo-deny отказывает).
+    let original = repo.path_with_fake_tools().to_string_lossy().into_owned();
     let path = format!("{}:{original}", bin.display());
 
     let run = repo.tool_env(
@@ -161,6 +163,7 @@ fn the_parent_and_land_trees_are_exported_and_used_under_the_export_lock() {
         ],
     );
 
+    common::tools::refuse_if_missing("cargo-nextest", &run.output());
     assert_eq!(run.code, 0, "{}", run.output());
     let calls = fs::read_to_string(&calls).expect("журнал запусков cargo");
     for tree in [".git/dacc-red-tree", ".git/dacc-gate/land"] {

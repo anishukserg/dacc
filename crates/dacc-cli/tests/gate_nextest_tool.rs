@@ -5,7 +5,9 @@
 
 mod common;
 
-use common::gate_probe::{probe, refused_at_the_test_step, script, which, FAKE_NEXTEST, TWO};
+use common::gate_probe::{
+    probe, probe_real, refused_at_the_test_step, script, which, FAKE_NEXTEST, TWO,
+};
 use std::fs;
 use std::os::unix::fs::symlink;
 
@@ -157,7 +159,7 @@ fn an_alias_that_replaces_nextest_does_not_pass_the_step() {
         ("failing", &[("tests/two.rs", TWO)][..]),
         ("empty", &[][..]),
     ] {
-        let repo = probe(&format!("gate-nextest-alias-{name}"), "", files, "");
+        let repo = probe_real(&format!("gate-nextest-alias-{name}"), "", files, "");
         repo.write(".cargo/config.toml", alias);
         let run = repo.tool(&["gate"]);
         refused_at_the_test_step(&run);

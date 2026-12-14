@@ -7,7 +7,7 @@
 
 mod common;
 
-use common::gate_probe::{probe, refused_at_the_test_step};
+use common::gate_probe::{probe_real, refused_at_the_test_step};
 use std::fs;
 
 /// Цели `harness = false`: nextest опрашивает бинарь через `--list`. Простой
@@ -17,7 +17,7 @@ const HARNESS_FREE: &str = "\n[[test]]\nname = \"plain\"\nharness = false\n";
 
 #[test]
 fn a_plain_main_that_prints_refuses_loudly_and_the_digest_names_the_target() {
-    let repo = probe(
+    let repo = probe_real(
         "gate-nextest-harness-print",
         HARNESS_FREE,
         &[(
@@ -38,7 +38,7 @@ fn a_plain_main_that_prints_refuses_loudly_and_the_digest_names_the_target() {
 
 #[test]
 fn a_plain_main_that_exits_with_a_code_refuses_loudly_with_the_code() {
-    let repo = probe(
+    let repo = probe_real(
         "gate-nextest-harness-exit",
         HARNESS_FREE,
         &[(
@@ -63,7 +63,7 @@ fn a_plain_main_that_exits_with_a_code_refuses_loudly_with_the_code() {
 /// её не забыли: исчезнет ограничение — тест покраснеет и потребует пересмотра.
 #[test]
 fn a_main_that_answers_list_silently_is_not_run_known_limitation() {
-    let repo = probe(
+    let repo = probe_real(
         "gate-nextest-harness-silent",
         HARNESS_FREE,
         &[(

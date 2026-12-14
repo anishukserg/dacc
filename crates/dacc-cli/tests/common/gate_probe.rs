@@ -10,6 +10,13 @@ use std::path::{Path, PathBuf};
 pub const TWO: &str =
     "#[test]\nfn fine() {}\n\n#[test]\nfn boom() {\n    panic!(\"must be seen\");\n}\n";
 
+/// Пробный крейт для сценария на настоящем `cargo-nextest`: без него сценарий
+/// отказывает одной строкой с именем инструмента (`require_tool`).
+pub fn probe_real(name: &str, manifest: &str, files: &[(&str, &str)], nextest: &str) -> TempRepo {
+    super::tools::require_tool("cargo-nextest");
+    probe(name, manifest, files, nextest)
+}
+
 /// Пробный крейт: файлы `files` поверх минимального, настройка nextest, если
 /// она не пуста. `manifest` дописывается к `Cargo.toml`.
 pub fn probe(name: &str, manifest: &str, files: &[(&str, &str)], nextest: &str) -> TempRepo {
