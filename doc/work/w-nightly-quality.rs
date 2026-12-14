@@ -8,5 +8,5 @@ dacc_work::work!("w-nightly-quality",
     origin: WorkOrigin::Decision(crate::adr::adr_2026_083),
     taxon: taxon!(Subsystem, Cli),
     radius: BlastRadius::Local,
-    outcome: NonEmptyStr::new("dacc.toml описывает ночные шаги cargo llvm-cov nextest и cargo mutants --test-tool nextest с закреплёнными версиями; ночной прогон калитки их запускает и называет числа; порогов нет до замера; выполняется после w-gate-extra-steps."),
+    outcome: NonEmptyStr::new("dacc.toml описывает ночные шаги cargo llvm-cov nextest и cargo mutants --test-tool nextest с закреплёнными версиями; ночной прогон калитки их запускает и называет числа; сборки мутантов не идут в каталог сборки калитки — шаг мутантов получает свой каталог сборки или снимает CARGO_TARGET_DIR калитки, это проверено пробой и названо в README (находка второго круга ревью w-gate-extra-steps); порогов нет до замера; выполняется после w-gate-extra-steps."),
 );
