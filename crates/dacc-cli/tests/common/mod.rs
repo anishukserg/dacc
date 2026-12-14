@@ -300,6 +300,27 @@ impl TempRepo {
         self.case.join(name)
     }
 
+    /// Программа в корне репозитория со стандартным вводом и PATH из системных
+    /// каталогов: хук на sh и git проверяется там, где cargo нет вовсе.
+    pub fn system_program(&self, program: &str, args: &[&str], input: &str) -> Run {
+        let mut child = clean(program)
+            .env("PATH", "/usr/bin:/bin")
+            .current_dir(&self.root)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("программа не запустилась");
+        child
+            .stdin
+            .take()
+            .expect("стандартный ввод")
+            .write_all(input.as_bytes())
+            .expect("ввод не передан");
+        Run::from(child.wait_with_output().expect("программа не завершилась"))
+    }
+
     /// Инструмент в заданном каталоге: связанная рабочая копия — не корень
     /// репозитория.
     pub fn tool_in(&self, dir: &Path, args: &[&str]) -> Run {

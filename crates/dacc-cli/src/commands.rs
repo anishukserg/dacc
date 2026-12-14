@@ -5,7 +5,8 @@
 //! отсутствовать в другом.
 
 use crate::{
-    access, format, gate, hooks, init, journal, message, metrics, outcome, review_snapshot, work,
+    access, format, gate, hooks, init, journal, message, metrics, outcome, push_check,
+    review_snapshot, work,
 };
 use std::ffi::OsString;
 
@@ -300,6 +301,17 @@ pub(crate) const COMMANDS: &[Command] = &[
             Cost::Gate,
             "run cargo once, without a shell, with --message-format=json right after the verb (the verb nextest is cargo nextest run --cargo-message-format=json, and only run; without cargo-nextest installed it is refused with run-nextest-missing, exit 2): the full output goes to a log in the build directory (dacc-run/, twenty kept) whose path is printed first (on stderr with --format json), the answer is the digest of the gate's failure display (capped at 8 KB as the digest command is; the rest is cargo dacc digest <log> --full) and the log path, and a test run (test or nextest) that ran no test says so (no test ran); the verdict RUN OK or RUN FAILED follows cargo's own exit code (0, 1 on failure or a signal), exit 2 refuses a verb outside the closed list and the arguments --config, -Z, --message-format, --fix, --open and --full (the log is kept whole: cargo dacc digest <log> --full) before the first -- (for nextest also --cargo-message-format, --config-file, --tool-config-file, --archive-file, --binaries-metadata, --cargo-metadata, --debugger and --tracer); arguments after -- reach the test binary as they are; works in any cargo tree, writes nothing to the registry or the journal, and is no proof for a landing",
             access::run_run,
+        ),
+        &[],
+    ),
+    outcome_of(
+        command(
+            "push-check",
+            "[<remote>] [--tip <rev>] [--format json]",
+            true,
+            Cost::Gate,
+            "before a push: check the commits to push (messages, journal landings, external names, cargo-deny on the tip) and record a verdict per sha; the pre-push hook only looks for the verdicts",
+            push_check::run,
         ),
         &[],
     ),

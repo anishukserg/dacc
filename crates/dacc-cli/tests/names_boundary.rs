@@ -4,6 +4,7 @@
 //! синтетическое.
 
 mod common;
+mod push_support;
 
 use common::{Run, TempRepo};
 use std::fs;
@@ -121,16 +122,13 @@ fn gate_reads_the_boundary_of_the_checked_tree_not_of_the_working_one() {
     assert!(gate_hits(&run).is_empty(), "{}", run.output());
 }
 
-/// pre-push со строкой `<ссылка> <локальный sha> <ссылка> <удалённый sha>`.
+/// Проверка до push вершины `local` при удалённой вершине `remote`.
 fn push(repo: &TempRepo, local: &str, remote: &str) -> Run {
-    let input = format!("refs/heads/master {local} refs/heads/master {remote}\n");
-    repo.tool_with_input(&["hook", "pre-push", "origin", "selftest"], &input)
+    push_support::check(repo, local, remote)
 }
 
 fn commit(repo: &TempRepo, message: &str) -> String {
-    repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "-m", message]);
-    repo.git(&["rev-parse", "HEAD"]).trim().to_owned()
+    push_support::commit(repo, message)
 }
 
 fn files_in(run: &Run) -> Vec<&str> {
@@ -169,7 +167,11 @@ fn push_refuses_a_name_outside_the_boundary_files() {
         "{}",
         run.output()
     );
-    assert!(run.stderr.contains("PUSH REFUSED"), "{}", run.output());
+    assert!(
+        run.stdout.contains("PUSH-CHECK REFUSED"),
+        "{}",
+        run.output()
+    );
 }
 
 #[test]
@@ -278,9 +280,9 @@ fn push_under_the_c_locale_refuses_an_uppercase_cyrillic_name() {
     fs::write(repo.path(".git/info/dacc-external-names"), "яяявнешний\n").expect("список записан");
     repo.write("leak.txt", "след ЯЯЯВНЕШНИЙ внутри\n");
     let tip = commit(&repo, "заглавная форма");
-    let input = format!("refs/heads/master {tip} refs/heads/master {ZERO}\n");
-    let args = ["hook", "pre-push", "origin", "selftest"];
-    let run = repo.tool_with_input_env(&args, &input, &[("LC_ALL", "C")]);
+    push_support::remote_at(&repo, ZERO);
+    let args = ["push-check", "origin", "--tip", tip.as_str()];
+    let run = repo.tool_env(&args, &[("LC_ALL", "C")]);
     assert_eq!(run.code, 1, "{}", run.output());
     assert_eq!(files_in(&run), ["leak.txt"], "{}", run.output());
 }

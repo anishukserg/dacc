@@ -328,6 +328,22 @@ pub const ALL: &[(&str, &str)] = &[
         HOOK_NOT_WRITTEN,
         "hooks install: a hook file cannot be written",
     ),
+    (
+        PUSH_CHECK_REFUSED,
+        "push-check: a commit of the range or the tip did not pass",
+    ),
+    (
+        PUSH_REMOTE_UNKNOWN,
+        "push-check: the remote is not named, not set as upstream and not the only one",
+    ),
+    (
+        PUSH_VERDICT_MISSING,
+        "hook pre-push: a pushed commit has no push-check verdict of this version",
+    ),
+    (
+        PUSH_VERDICT_NOT_WRITTEN,
+        "push-check: the verdict file cannot be written",
+    ),
     (INIT_CONFIG_EXISTS, "init: dacc.toml already exists"),
     (INIT_REGISTRY_EXISTS, "init: the registry directory already exists"),
     (INIT_AGENTS_EXISTS, "init: AGENTS.md already exists"),

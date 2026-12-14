@@ -1,7 +1,6 @@
 //! Внешние имена в истории отправляемых коммитов (решение 9, работа
 //! w-names-guard): тот же поиск, что у шага калитки, в Rust и без `git grep`.
 
-use super::pre_push::pushed_range;
 use crate::{gate, git, layout};
 use gate::Scope;
 use std::collections::HashMap;
@@ -176,22 +175,18 @@ fn history_boundary(repo: &git::Repo, local: &str) -> Result<Option<String>, Str
 /// Перечень отправляемой вершины может задать границу истории (работа
 /// w-names-history-boundary): предки границы, как и всё, что уже на удалённом,
 /// не судятся; судятся коммиты после неё.
-pub(super) fn history_is_clean(
+pub(crate) fn history_problems(
     repo: &git::Repo,
-    remote: Option<&str>,
+    range: Vec<String>,
     local: &str,
-    remote_sha: &str,
     names: &[String],
-) -> bool {
+) -> Vec<String> {
     let boundary = match history_boundary(repo, local) {
         Ok(boundary) => boundary,
-        Err(problem) => {
-            eprintln!("pre-push: {problem} — external names not checked");
-            return false;
-        }
+        Err(problem) => return vec![format!("{problem} — external names not checked")],
     };
     let mut args = vec!["rev-list".to_owned()];
-    args.extend(pushed_range(repo, remote, local, remote_sha));
+    args.extend(range);
     if let Some(id) = &boundary {
         // Диапазон новой ссылки уже содержит `--not`: после него граница
         // идёт как есть, второй `--not` вернул бы её в положительные.
@@ -202,28 +197,27 @@ pub(super) fn history_is_clean(
     }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let Some(commits) = git::read(&repo.root, &args) else {
-        eprintln!("pre-push: history of {local} cannot be read — external names not checked");
-        return false;
+        return vec![format!(
+            "history of {local} cannot be read — external names not checked"
+        )];
     };
     if let Some(id) = &boundary {
         eprintln!(
-            "pre-push: external names: {} commit(s) after the history boundary {}",
+            "push-check: external names: {} commit(s) after the history boundary {}",
             commits.lines().count(),
             id.get(..12).unwrap_or(id)
         );
     }
     let Some(mut reader) = BlobReader::start(repo) else {
-        eprintln!("pre-push: git cat-file did not start — external names not checked");
-        return false;
+        return vec!["git cat-file did not start — external names not checked".to_owned()];
     };
     let lowered = gate::lowercase_names(names);
     let mut verdicts = HashMap::new();
-    let mut clean = true;
+    let mut found = Vec::new();
     for commit in commits.lines() {
         let Some(files) = files_with_names(repo, &mut reader, &mut verdicts, commit, &lowered)
         else {
-            eprintln!("pre-push: external name search in {commit} failed");
-            clean = false;
+            found.push(format!("external name search in {commit} failed"));
             continue;
         };
         let message = git::read(&repo.root, &["log", "-1", "--format=%B", commit])
@@ -233,16 +227,13 @@ pub(super) fn history_is_clean(
         if files.is_empty() && !in_message {
             continue;
         }
-        clean = false;
         let short = git::read(&repo.root, &["rev-parse", "--short", commit])
             .unwrap_or_else(|| commit.to_owned());
-        eprintln!("pre-push: commit {short} contains an external name");
-        for file in files {
-            eprintln!("  file: {file}");
-        }
+        found.push(format!("commit {short} contains an external name"));
+        found.extend(files.into_iter().map(|file| format!("  file: {file}")));
         if in_message {
-            eprintln!("  in the commit message");
+            found.push("  in the commit message".to_owned());
         }
     }
-    clean
+    found
 }

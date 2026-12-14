@@ -1,6 +1,61 @@
 #!/bin/sh
-# pre-push по решениям 9, 13 и 14: ветки архива, зависимости публикуемой
-# вершины, внешние имена в истории.
+# pre-push (ADR-2026-083): POSIX sh and git, no cargo, no build, no network.
+# Everything heavy — commit messages, journal landings, external names in the
+# history, cargo-deny on the tip — is done before the push by
+# `cargo dacc push-check`, which writes `<sha> <version>` lines to
+# .git/dacc-push-verdicts. This hook only refuses
+#   - archive branches (decision 9);
+#   - a pushed commit without a verdict of the current tool version, which is
+#     the `[workspace.package] version` of the root Cargo.toml.
+# stdin: `<local ref> <local sha> <remote ref> <remote sha>` per ref.
 root=$(git rev-parse --show-toplevel) || exit 2
-export CARGO_TARGET_DIR="$root/target/tool" RUSTUP_AUTO_INSTALL=0
-exec cargo run --quiet --locked --manifest-path "$root/Cargo.toml" -p dacc-cli -- hook pre-push "$@"
+common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 2
+remote=${1:-}
+version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$root/Cargo.toml" | head -n 1)
+if [ -z "$version" ]; then
+    echo "pre-push: no [workspace.package] version in $root/Cargo.toml" >&2
+    exit 2
+fi
+verdicts="$common/dacc-push-verdicts"
+[ -f "$verdicts" ] || verdicts=/dev/null
+refused=0
+missing=0
+while read -r lref lsha rref rsha; do
+    # Deleting a reference: the local id is all zeros.
+    case $lsha in *[!0]*) ;; *) continue ;; esac
+    case $lref in
+    refs/heads/archive/*)
+        echo "pre-push: archive branch $lref is not published (decision 9)" >&2
+        refused=1
+        continue
+        ;;
+    esac
+    case $rref in
+    refs/heads/archive/*)
+        echo "pre-push: archive branch $rref is not published (decision 9)" >&2
+        refused=1
+        continue
+        ;;
+    esac
+    # The commits that go: from the known remote tip, otherwise all that no
+    # branch of this remote has.
+    if case $rsha in *[!0]*) true ;; *) false ;; esac &&
+        git cat-file -e "$rsha^{commit}" </dev/null 2>/dev/null; then
+        shas=$(git rev-list "$rsha..$lsha" </dev/null) || shas=FAILED
+    else
+        shas=$(git rev-list "$lsha" --not "--remotes=$remote" </dev/null) || shas=FAILED
+    fi
+    if [ "$shas" = FAILED ]; then
+        echo "pre-push: the commits of $lref cannot be listed" >&2
+        refused=1
+        continue
+    fi
+    [ -n "$shas" ] || continue
+    count=$(printf '%s\n' "$shas" | sed "s/\$/ $version/" | grep -cvxFf "$verdicts")
+    missing=$((missing + count))
+done
+if [ "$missing" -gt 0 ]; then
+    echo "pre-push: $missing commit(s) without a push-check verdict of version $version — run: cargo dacc push-check" >&2
+    refused=1
+fi
+exit "$refused"

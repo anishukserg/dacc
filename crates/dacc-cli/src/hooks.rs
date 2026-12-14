@@ -7,11 +7,13 @@
 //! cargo dacc hooks install
 //! ```
 //!
-//! Файлы хуков — однострочники в `.githooks/`, вызывающие эти команды; вся
-//! логика хуков — здесь.
+//! Файлы хуков pre-commit и commit-msg — однострочники в `.githooks/`,
+//! вызывающие эти команды; вся их логика — здесь. pre-push быстрый (решение 83):
+//! только вердикты `cargo dacc push-check` и ветки архива; `.githooks/pre-push`
+//! самого репозитория DACC — sh и git без cargo, а эта подкоманда нужна проектам
+//! с установленным инструментом.
 
 mod pre_push;
-mod pre_push_names;
 pub(crate) mod tier;
 
 pub(crate) use self::pre_push::export_commit;

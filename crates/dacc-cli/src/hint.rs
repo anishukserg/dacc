@@ -155,6 +155,10 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::COMMAND_FAILED, No("the command named no cause; read its stderr")),
     (code::HOOK_FOREIGN, Fix("cargo dacc hooks install --force, or call `cargo dacc hook <name>` from the existing hook")),
     (code::HOOK_NOT_WRITTEN, No("the file system refused the write; the reason names the hook")),
+    (code::PUSH_CHECK_REFUSED, No("the lines above name each commit and the problem; fix them and run cargo dacc push-check again")),
+    (code::PUSH_REMOTE_UNKNOWN, Fix("cargo dacc push-check <remote>")),
+    (code::PUSH_VERDICT_MISSING, Fix("cargo dacc push-check")),
+    (code::PUSH_VERDICT_NOT_WRITTEN, No("the file system refused the write of the verdict file in the git directory")),
     // Команда init.
     (code::INIT_CONFIG_EXISTS, No("the project already has dacc.toml; init starts a project and adds nothing to a started one")),
     (code::INIT_REGISTRY_EXISTS, Fix("cargo dacc init --doc <another directory>, or move the existing directory")),

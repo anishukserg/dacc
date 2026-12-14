@@ -8,6 +8,7 @@
 mod common;
 mod done_support;
 mod independence_support;
+mod push_support;
 mod recheck_support;
 mod through_support;
 mod work_support;
@@ -131,10 +132,9 @@ fn the_boundary_keeps_the_unbound_and_the_missing_reviews() {
     assert!(!out.contains("work w-010 has radius"), "{out}");
 }
 
-/// pre-push со строкой `<ссылка> <локальный sha> <ссылка> <удалённый sha>`.
+/// Проверка до push вершины `tip` при удалённой вершине `remote`.
 fn push(repo: &common::TempRepo, tip: &str, remote: &str) -> Run {
-    let input = format!("refs/heads/master {tip} refs/heads/master {remote}\n");
-    repo.tool_with_input(&["hook", "pre-push", "origin", "selftest"], &input)
+    push_support::check(repo, tip, remote)
 }
 
 /// pre-push судит отправляемую вершину, а не HEAD: вершина с границей в силе при

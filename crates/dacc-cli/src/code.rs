@@ -125,6 +125,10 @@ pub const UNKNOWN_COMMAND: Code = "unknown-command";
 pub const COMMAND_FAILED: Code = "command-failed";
 pub const HOOK_FOREIGN: Code = "hook-not-ours";
 pub const HOOK_NOT_WRITTEN: Code = "hook-not-written";
+pub const PUSH_CHECK_REFUSED: Code = "push-check-refused";
+pub const PUSH_REMOTE_UNKNOWN: Code = "push-remote-unknown";
+pub const PUSH_VERDICT_MISSING: Code = "push-verdict-missing";
+pub const PUSH_VERDICT_NOT_WRITTEN: Code = "push-verdict-not-written";
 
 // Команда init.
 pub const INIT_CONFIG_EXISTS: Code = "init-config-exists";

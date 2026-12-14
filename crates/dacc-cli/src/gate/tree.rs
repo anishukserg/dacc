@@ -20,7 +20,7 @@ pub fn read_external_names(list: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Директива перечня: граница истории для pre-push. Строка
+/// Директива перечня: граница истории для `push-check`. Строка
 /// `@history-boundary <полный sha коммита>`.
 pub const HISTORY_DIRECTIVE: &str = "@history-boundary";
 
@@ -38,7 +38,7 @@ pub struct Boundary {
 impl Boundary {
     /// Граница истории: `Ok(None)` — директивы нет, `Ok(Some(sha))` — одна
     /// директива с полным sha в нижнем регистре, `Err` — директива записана
-    /// неверно (не sha, не полный, их несколько): pre-push отказывает, а не
+    /// неверно (не sha, не полный, их несколько): `push-check` отказывает, а не
     /// судит историю без границы по догадке.
     pub fn history_boundary(&self) -> Result<Option<&str>, String> {
         match self.history.as_slice() {
@@ -113,7 +113,7 @@ pub fn lowercase_names(names: &[String]) -> Vec<String> {
 const BINARY_PROBE: usize = 8000;
 
 /// Стоит ли в содержимом файла одно из имён `lowered` (в нижнем регистре). Одно
-/// сравнение на шаг калитки и pre-push, в Rust, без `git grep`: git сворачивает
+/// сравнение на шаг калитки и `push-check`, в Rust, без `git grep`: git сворачивает
 /// регистр не-ASCII образца по локали процесса, а здесь регистр не зависит от
 /// окружения. Двоичный файл — нулевой байт среди первых `BINARY_PROBE` —
 /// пропускается.

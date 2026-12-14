@@ -409,9 +409,9 @@ fn access_refusals_gain_fix_and_next() {
 
 /// Команды, которые разбирает `main`: справка обязана назвать каждую.
 #[rustfmt::skip]
-const DISPATCHED: [&str; 31] = [
+const DISPATCHED: [&str; 32] = [
     "init", "commit", "map", "where", "emit", "ls", "show", "refs", "find", "brief", "state", "status",
-    "board", "drift", "conformance", "survey", "msg-check", "gate", "hook", "hooks", "work",
+    "board", "drift", "conformance", "survey", "msg-check", "gate", "push-check", "hook", "hooks", "work",
     "slice", "review", "journal", "metrics", "upgrade", "rules", "digest", "run", "help", "version",
 ];
 

@@ -43,7 +43,7 @@ fn the_tree_gives_the_tool_an_alias_that_needs_no_global_install() {
 
 #[test]
 fn hooks_call_the_tool_by_a_direct_path_not_through_the_alias() {
-    for hook in ["commit-msg", "pre-commit", "pre-push"] {
+    for hook in ["commit-msg", "pre-commit"] {
         let text = root_file(&format!(".githooks/{hook}"));
         let lines = code_lines(&text);
         let direct = format!("-p dacc-cli -- hook {hook}");
@@ -58,4 +58,22 @@ fn hooks_call_the_tool_by_a_direct_path_not_through_the_alias() {
             "хук {hook} зовёт инструмент через алиас: {lines:?}"
         );
     }
+}
+
+/// pre-push не зовёт cargo вовсе (ADR-2026-083): сборка при открытом
+/// соединении рвала его. Он читает вердикты `cargo dacc push-check`; слова
+/// `cargo` в его строках остаются только в тексте отказа.
+#[test]
+fn the_pre_push_hook_runs_without_cargo() {
+    let text = root_file(".githooks/pre-push");
+    let lines = code_lines(&text);
+    let calls: Vec<&&str> = lines
+        .iter()
+        .filter(|line| !line.starts_with("echo") && line.contains("cargo"))
+        .collect();
+    assert!(calls.is_empty(), "pre-push зовёт cargo: {calls:?}");
+    assert!(
+        lines.iter().any(|line| line.contains("dacc-push-verdicts")),
+        "pre-push не читает вердикты push-check: {lines:?}"
+    );
 }

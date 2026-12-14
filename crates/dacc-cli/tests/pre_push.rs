@@ -1,241 +1,204 @@
-//! Сценарии pre-push (решения 9 и 13), перенесённые из самотеста правил
-//! коммитов, и новые: неизвестная удалённая вершина и несколько ссылок в одном
-//! вводе.
+//! Хук pre-push по решению 83 (работа w-push-check): быстрый, без cargo-deny,
+//! перепроверки журнала, поиска имён и сети. Он отказывает на ветках архива и на
+//! коммитах без вердикта `cargo dacc push-check` текущей версии. Хук существует
+//! в двух видах — подкоманда `hook pre-push` и `.githooks/pre-push` на sh и git
+//! без cargo; сценарии идут через оба. Тяжёлые проверки — в `push_check.rs`.
 
 mod common;
-mod done_support;
-mod independence_support;
-mod recheck_support;
-mod work_support;
+mod push_support;
 
 use common::{Run, TempRepo};
-use recheck_support::{events, forge, profile, tree_of};
-use work_support::{planned_repo, with_parent};
+use push_support::ZERO;
 
-const ZERO: &str = "0000000000000000000000000000000000000000";
+/// Версия инструмента тестов — она же в корневом Cargo.toml временного дерева.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Нулевой идентификатор в репозитории SHA-256: git шлёт 64 нуля.
 const ZERO_SHA256: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
-/// Репозиторий с чистым базовым коммитом, списком внешних имён и коммитом со
-/// следом имени поверх. Возвращает репозиторий, чистую и «грязную» вершины.
-fn history_with_leak(name: &str) -> (TempRepo, String, String) {
+const HOOK: &str = include_str!("../../../.githooks/pre-push");
+
+/// Репозиторий с хуком `.githooks/pre-push`, версией в корневом Cargo.toml и двумя
+/// коммитами. Возвращает репозиторий и хэши коммитов.
+fn hook_repo(name: &str) -> (TempRepo, String, String) {
     let repo = TempRepo::new(name);
-    repo.write("clean.txt", "чисто\n");
-    repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "-m", "база"]);
-    let clean = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
-    std::fs::write(repo.path(".git/info/dacc-external-names"), "zzvneshniy\n")
-        .expect("список записан");
-    repo.write("leak.txt", "след ZZVneshniy\n");
-    repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "-m", "след"]);
-    let leak = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
-    (repo, clean, leak)
-}
-
-/// pre-push со строками `<ссылка> <локальный sha> <ссылка> <удалённый sha>`.
-fn push(repo: &TempRepo, refs: &[(&str, &str, &str)]) -> Run {
-    let input: String = refs
-        .iter()
-        .map(|(reference, local, remote)| format!("{reference} {local} {reference} {remote}\n"))
-        .collect();
-    repo.tool_with_input(&["hook", "pre-push", "origin", "selftest"], &input)
-}
-
-#[test]
-fn history_with_an_external_name_is_not_published() {
-    let (repo, _, leak) = history_with_leak("push-leak");
-    let run = push(&repo, &[("refs/heads/master", leak.as_str(), ZERO)]);
-    assert_eq!(run.code, 1, "{}", run.output());
-    assert!(
-        run.stderr.contains("contains an external name"),
-        "{}",
-        run.output()
-    );
-    assert!(run.stderr.contains("  file: leak.txt"), "{}", run.output());
-    assert!(run.stderr.contains("PUSH REFUSED"), "{}", run.output());
-}
-
-#[test]
-fn archive_branch_is_not_published() {
-    let (repo, clean, _) = history_with_leak("push-archive");
-    let run = push(&repo, &[("refs/heads/archive/old", clean.as_str(), ZERO)]);
-    assert_eq!(run.code, 1, "{}", run.output());
-    assert!(run.stderr.contains("archive branch"), "{}", run.output());
-}
-
-#[test]
-fn clean_history_is_published() {
-    let (repo, clean, _) = history_with_leak("push-clean");
-    let run = push(&repo, &[("refs/heads/master", clean.as_str(), ZERO)]);
-    assert_eq!(run.code, 0, "{}", run.output());
-    // Во временном репозитории нет Cargo.toml: шаг зависимостей назван
-    // невыполненным, а не пройден молча.
-    assert!(
-        run.stderr.contains("dependencies were not checked"),
-        "{}",
-        run.output()
-    );
-}
-
-#[test]
-fn unknown_remote_tip_without_remote_refs_checks_the_whole_history() {
-    // Удалённой вершины нет локально: диапазон не строится, и это не должно
-    // превращаться в «нечего проверять». Ссылок удалённого репозитория в этом
-    // репозитории нет, поэтому судится вся история.
-    let (repo, _, leak) = history_with_leak("push-unknown-remote");
-    let unknown = "1111111111111111111111111111111111111111";
-    let run = push(&repo, &[("refs/heads/master", leak.as_str(), unknown)]);
-    assert_eq!(run.code, 1, "{}", run.output());
-    assert!(
-        run.stderr.contains("contains an external name"),
-        "{}",
-        run.output()
-    );
-}
-
-#[test]
-fn unknown_remote_tip_skips_commits_on_remote_refs() {
-    // Неизвестная вершина при существующих ссылках удалённого: коммиты на них
-    // не судятся (там они уже лежат), остальные судятся.
-    let (repo, _, leak) = history_with_leak("push-unknown-with-remote-refs");
-    repo.git(&["update-ref", "refs/remotes/origin/master", &leak]);
-    repo.git(&["rm", "-q", "leak.txt"]);
-    repo.git(&["commit", "-q", "-m", "след убран"]);
-    let clean = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
-    let unknown = "1111111111111111111111111111111111111111";
-    let run = push(&repo, &[("refs/heads/master", clean.as_str(), unknown)]);
-    assert_eq!(run.code, 0, "{}", run.output());
-    assert!(!run.stderr.contains("external name"), "{}", run.output());
-
-    repo.write("again.txt", "снова ZZVneshniy\n");
-    repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "-m", "снова"]);
-    let again = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
-    let run = push(&repo, &[("refs/heads/master", again.as_str(), unknown)]);
-    assert_eq!(run.code, 1, "{}", run.output());
-    assert!(run.stderr.contains("  file: again.txt"), "{}", run.output());
-    // Названа одна вершина: коммит на ссылке удалённого не судится.
-    let on_remote = repo.git(&["rev-parse", "--short", &leak]);
-    assert_eq!(
-        run.stderr.matches("contains an external name").count(),
-        1,
-        "{}",
-        run.output()
-    );
-    assert!(!run.stderr.contains(on_remote.trim()), "{}", run.output());
-}
-
-#[test]
-fn every_reference_in_the_input_is_checked() {
-    let (repo, clean, _) = history_with_leak("push-several");
-    let run = push(
-        &repo,
-        &[
-            ("refs/heads/master", clean.as_str(), ZERO),
-            ("refs/heads/archive/old", clean.as_str(), ZERO),
-        ],
-    );
-    assert_eq!(run.code, 1, "{}", run.output());
-    assert!(
-        run.stderr.contains("archive branch refs/heads/archive/old"),
-        "{}",
-        run.output()
-    );
-}
-
-#[test]
-fn deleting_a_reference_in_a_sha256_repository_is_not_checked() {
-    // Удаление ссылки: локальный id нулевой, проверять нечего. В SHA-256 это
-    // 64 нуля; принятые за настоящий коммит, они дали бы отказ.
-    let (repo, _, leak) = history_with_leak("push-sha256-delete");
-    let run = push(&repo, &[("refs/heads/gone", ZERO_SHA256, leak.as_str())]);
-    assert_eq!(run.code, 0, "{}", run.output());
-    assert!(!run.stderr.contains("PUSH REFUSED"), "{}", run.output());
-}
-
-/// Репозиторий с коммитом работы w-002 и коммитом журнала, дописавшим
-/// приземление этой работы руками мимо хуков. Крейта нет: шаг зависимостей
-/// хука назван невыполненным. `pin` — версия dacc-work в Cargo.lock дерева.
-/// Возвращает репозиторий, опору диапазона и вершину.
-fn forged_landing(name: &str, executor: &str, pin: Option<&str>) -> (TempRepo, String, String) {
-    let repo = planned_repo(name);
     repo.write(
-        "doc/admission/a-nolanding.rs",
-        &profile("a-nolanding", false, false),
+        "Cargo.toml",
+        &format!("[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"{VERSION}\"\nedition = \"2021\"\n"),
     );
-    // Профиль входит в корневой коммит: выдача после корня должна быть
-    // приземлена, а в корне права — начало истории.
+    repo.executable(".githooks/pre-push", HOOK);
+    repo.write("a.txt", "a\n");
     repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "--amend", "--no-edit", "--no-verify"]);
-    with_parent(&repo);
-    let base = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
-    repo.write("feature.txt", "значение\n");
-    if let Some(version) = pin {
-        repo.write(
-            "Cargo.lock",
-            &format!("version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"{version}\"\n"),
+    repo.git(&["commit", "-q", "-m", "первый"]);
+    let first = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.write("b.txt", "b\n");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "второй"]);
+    let second = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    (repo, first, second)
+}
+
+/// Вердикты `version` для `shas` в файле хука; пишет подставку теста, а не
+/// инструмент: сквозной сценарий пользуется настоящим `push-check`.
+fn verdicts(repo: &TempRepo, version: &str, shas: &[&str]) {
+    let text: String = shas
+        .iter()
+        .map(|sha| format!("{sha} {version}\n"))
+        .collect();
+    std::fs::write(repo.path(".git/dacc-push-verdicts"), text).expect("вердикты записаны");
+}
+
+fn lines(refs: &[(&str, &str, &str)]) -> String {
+    refs.iter()
+        .map(|(reference, local, remote)| format!("{reference} {local} {reference} {remote}\n"))
+        .collect()
+}
+
+/// Хук в обоих видах: имя вида и ответ на один и тот же ввод.
+fn both(repo: &TempRepo, refs: &[(&str, &str, &str)]) -> [(&'static str, Run); 2] {
+    let input = lines(refs);
+    [
+        (
+            "rust",
+            repo.tool_with_input(&["hook", "pre-push", "origin", "url"], &input),
+        ),
+        (
+            "sh",
+            repo.system_program("sh", &[".githooks/pre-push", "origin", "url"], &input),
+        ),
+    ]
+}
+
+#[test]
+fn commits_with_verdicts_of_the_current_version_go() {
+    let (repo, first, second) = hook_repo("pre-push-verdicts");
+    verdicts(&repo, VERSION, &[&first, &second]);
+    for (kind, run) in both(&repo, &[("refs/heads/master", &second, ZERO)]) {
+        assert_eq!(run.code, 0, "{kind}: {}", run.output());
+        assert_eq!(run.stderr, "", "{kind}");
+    }
+}
+
+#[test]
+fn a_commit_without_a_verdict_is_refused_in_one_line_naming_the_command() {
+    let (repo, first, second) = hook_repo("pre-push-no-verdict");
+    // Нет файла вердиктов вовсе.
+    for (kind, run) in both(&repo, &[("refs/heads/master", &second, ZERO)]) {
+        assert_eq!(run.code, 1, "{kind}: {}", run.output());
+        assert_eq!(run.stderr.lines().count(), 1, "{kind}: {}", run.output());
+        assert!(
+            run.stderr.contains("cargo dacc push-check") && run.stderr.contains("2 commit(s)"),
+            "{kind}: {}",
+            run.output()
         );
     }
-    repo.commit_work("[FEAT](cli): значение", "w-002");
-    let commit = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
-    let tree = tree_of(&repo, "HEAD");
-    forge(
-        &repo,
-        &events("w-002", executor, &commit, &tree, Some(executor)),
-    );
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "--no-verify",
-        "-m",
-        "[PLAN](cli): журнал",
-        "-m",
-        "Dacc-Work: w-001",
-    ]);
-    let tip = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
-    (repo, base, tip)
+    // Вердикт только у одного из двух.
+    verdicts(&repo, VERSION, &[&first]);
+    for (kind, run) in both(&repo, &[("refs/heads/master", &second, ZERO)]) {
+        assert_eq!(run.code, 1, "{kind}: {}", run.output());
+        assert!(
+            run.stderr.contains("1 commit(s)"),
+            "{kind}: {}",
+            run.output()
+        );
+    }
 }
 
-/// Приземление, дописанное в журнал руками и закоммиченное через
-/// `--no-verify`, не уходит из репозитория: pre-push судит журнал отправляемых
-/// коммитов калиткой. Профиль с правом приземления проходит.
 #[test]
-fn a_hand_appended_landing_in_the_pushed_range_is_not_published() {
-    let (repo, base, tip) = forged_landing("push-forged-landing", "a-nolanding", None);
-    let run = push(&repo, &[("refs/heads/master", tip.as_str(), base.as_str())]);
-    assert_eq!(run.code, 1, "{}", run.output());
-    assert!(
-        run.stderr.contains("journal landing recheck") && run.stderr.contains("[landing-denied]"),
-        "{}",
-        run.output()
-    );
-    assert!(run.stderr.contains("PUSH REFUSED"), "{}", run.output());
-
-    // Новая ссылка: диапазон — все коммиты, которых нет ни в одной удалённой ветке.
-    let run = push(&repo, &[("refs/heads/feature", tip.as_str(), ZERO)]);
-    assert_eq!(run.code, 1, "{}", run.output());
-    assert!(run.stderr.contains("[landing-denied]"), "{}", run.output());
-
-    let (repo, base, tip) = forged_landing("push-honest-landing", "a-maintainer", None);
-    let run = push(&repo, &[("refs/heads/master", tip.as_str(), base.as_str())]);
-    assert_eq!(run.code, 0, "{}", run.output());
+fn a_verdict_of_another_version_does_not_count() {
+    let (repo, first, second) = hook_repo("pre-push-other-version");
+    verdicts(&repo, "0.0.1", &[&first, &second]);
+    for (kind, run) in both(&repo, &[("refs/heads/master", &second, ZERO)]) {
+        assert_eq!(run.code, 1, "{kind}: {}", run.output());
+        assert!(
+            run.stderr.contains("cargo dacc push-check"),
+            "{kind}: {}",
+            run.output()
+        );
+    }
+    // Версия записи — всё слово: префикс версии вердиктом не служит.
+    verdicts(&repo, &format!("{VERSION}0"), &[&first, &second]);
+    for (kind, run) in both(&repo, &[("refs/heads/master", &second, ZERO)]) {
+        assert_eq!(run.code, 1, "{kind}: {}", run.output());
+    }
 }
 
-/// Приземление, сделанное до правила, при отправке не судится: коммит журнала,
-/// закрепляющий dacc-work ниже версии правила, правилом не охвачен; закрепляющий
-/// версию ввода правила (1.0.0, `version::JOURNAL_RANGE_SINCE`; инструмент уже
-/// новее) — судится.
 #[test]
-fn a_landing_made_before_the_rule_is_published() {
-    let (repo, base, tip) = forged_landing("push-pre-rule", "a-nolanding", Some("0.6.0"));
-    let run = push(&repo, &[("refs/heads/master", tip.as_str(), base.as_str())]);
-    assert_eq!(run.code, 0, "{}", run.output());
+fn the_commits_the_remote_has_need_no_verdict() {
+    let (repo, first, second) = hook_repo("pre-push-known-tip");
+    verdicts(&repo, VERSION, &[&second]);
+    for (kind, run) in both(&repo, &[("refs/heads/master", &second, &first)]) {
+        assert_eq!(run.code, 0, "{kind}: {}", run.output());
+    }
+    // Удалённая вершина неизвестна: судится всё, чего нет в ветках удалённого.
+    let unknown = "1111111111111111111111111111111111111111";
+    for (kind, run) in both(&repo, &[("refs/heads/master", &second, unknown)]) {
+        assert_eq!(run.code, 1, "{kind}: {}", run.output());
+        assert!(
+            run.stderr.contains("1 commit(s)"),
+            "{kind}: {}",
+            run.output()
+        );
+    }
+    repo.git(&["remote", "add", "origin", "/nonexistent/origin.git"]);
+    repo.git(&["update-ref", "refs/remotes/origin/master", &first]);
+    for (kind, run) in both(&repo, &[("refs/heads/master", &second, unknown)]) {
+        assert_eq!(run.code, 0, "{kind}: {}", run.output());
+    }
+}
 
-    let (repo, base, tip) = forged_landing("push-at-rule", "a-nolanding", Some("1.0.0"));
-    let run = push(&repo, &[("refs/heads/master", tip.as_str(), base.as_str())]);
-    assert_eq!(run.code, 1, "{}", run.output());
-    assert!(run.stderr.contains("[landing-denied]"), "{}", run.output());
+#[test]
+fn archive_branch_is_not_published_even_with_verdicts() {
+    let (repo, first, second) = hook_repo("pre-push-archive");
+    verdicts(&repo, VERSION, &[&first, &second]);
+    for (kind, run) in both(&repo, &[("refs/heads/archive/old", &second, ZERO)]) {
+        assert_eq!(run.code, 1, "{kind}: {}", run.output());
+        assert!(
+            run.stderr.contains("archive branch"),
+            "{kind}: {}",
+            run.output()
+        );
+    }
+    // Каждая ссылка ввода судится: вторая — архив.
+    let refs = [
+        ("refs/heads/master", second.as_str(), ZERO),
+        ("refs/heads/archive/old", second.as_str(), ZERO),
+    ];
+    for (kind, run) in both(&repo, &refs) {
+        assert_eq!(run.code, 1, "{kind}: {}", run.output());
+        assert!(
+            run.stderr.contains("archive branch refs/heads/archive/old"),
+            "{kind}: {}",
+            run.output()
+        );
+    }
+}
+
+#[test]
+fn deleting_a_reference_needs_no_verdict() {
+    // Удаление ссылки: локальный id нулевой; в SHA-256 это 64 нуля.
+    let (repo, _, second) = hook_repo("pre-push-delete");
+    for zero in [ZERO, ZERO_SHA256] {
+        for (kind, run) in both(&repo, &[("refs/heads/gone", zero, &second)]) {
+            assert_eq!(run.code, 0, "{kind}: {}", run.output());
+            assert_eq!(run.stderr, "", "{kind}");
+        }
+    }
+}
+
+#[test]
+fn the_sh_hook_reads_the_version_of_the_root_manifest() {
+    let (repo, first, second) = hook_repo("pre-push-manifest-version");
+    verdicts(&repo, "7.7.7", &[&first, &second]);
+    repo.write(
+        "Cargo.toml",
+        "[package]\nversion = \"1.0.0\"\n\n[workspace.package]\nversion = \"7.7.7\"\n\n[other]\nversion = \"3.0.0\"\n",
+    );
+    let input = lines(&[("refs/heads/master", &second, ZERO)]);
+    let run = repo.system_program("sh", &[".githooks/pre-push", "origin", "url"], &input);
+    assert_eq!(run.code, 0, "{}", run.output());
+    repo.write("Cargo.toml", "[package]\nversion = \"7.7.7\"\n");
+    let run = repo.system_program("sh", &[".githooks/pre-push", "origin", "url"], &input);
+    assert_eq!(run.code, 2, "{}", run.output());
+    assert!(run.stderr.contains("workspace.package"), "{}", run.output());
 }

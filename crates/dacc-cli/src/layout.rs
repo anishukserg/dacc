@@ -48,7 +48,7 @@ pub const DENY_POLICY: &str = "deny.toml";
 pub const EXTERNAL_NAMES: &str = "dacc-external-names";
 
 /// Перечень файлов границы решения 81 от корня дерева: по пути в строке,
-/// `#` — комментарий. Файлы перечня шаг калитки «external names» и pre-push не
+/// `#` — комментарий. Файлы перечня шаг калитки «external names» и `push-check` не
 /// ищут целиком; нет перечня — нет исключений. Сам перечень называет имена в
 /// путях, поэтому поиск пропускает и его, по этой константе.
 pub const NAMES_BOUNDARY: &str = "doc/names-boundary.txt";
@@ -96,11 +96,15 @@ pub const TOOL_PACKAGE: &str = "dacc-cli";
 /// Каталог сборки инструмента из дерева коммита.
 pub const GATE_TOOL_TARGET: &str = "target/gate-tool";
 
-/// Дерево публикуемой вершины для pre-push, в каталоге git.
+/// Дерево публикуемой вершины для `push-check`, в каталоге git.
 pub const PUSH_TREE: &str = "dacc-push-tree";
 
 /// Временный индекс для выгрузки публикуемой вершины, в каталоге git.
 pub const PUSH_INDEX: &str = "dacc-push-index";
 
-/// Журнал cargo-deny в pre-push, в каталоге git.
+/// Вердикты проверки до push в общем каталоге git: строки `<sha> <версия
+/// инструмента>`; пишет их только `cargo dacc push-check`, читает хук pre-push.
+pub const PUSH_VERDICTS: &str = "dacc-push-verdicts";
+
+/// Журнал cargo-deny в проверке до push, в каталоге git.
 pub const PUSH_DENY_LOG: &str = "dacc-push-deny.log";
