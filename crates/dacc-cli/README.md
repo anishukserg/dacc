@@ -86,6 +86,37 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   the whole output in `extra-<name>.log` next to the logs of the gate. A removed step, a
   changed command, a lowered tier, a longer or removed timeout and a changed or removed version
   pin are loosenings (`Dacc-Loosen`).
+- **The nightly tier of this repository**: `dacc.toml` of DACC itself names two nightly
+  steps, run by `cargo dacc gate --nightly` by hand or from the scheduler of the machine
+  (nothing on the server). Both are POSIX `sh` wrappers in `tools/nightly/`, which answer
+  `--version` with the version of the tool behind them, so the pins are
+  `cargo-llvm-cov 0.9.1` and `cargo-mutants 27.1.0`. There are no thresholds until a
+  measurement: the steps name numbers and judge none.
+  - `cov` (`tools/nightly/coverage`) runs `cargo llvm-cov nextest --workspace
+    --summary-only` and names lines, functions and regions from the TOTAL row. It needs
+    the rustup component `llvm-tools-preview`, which `rust-toolchain.toml` does not carry
+    (it would reach every developer, and the gate runs with `RUSTUP_AUTO_INSTALL=0`):
+    without it the step refuses with one line, `rustup component add llvm-tools-preview
+    --toolchain <the channel of rust-toolchain.toml>`. Its timeout (2 h) is not measured.
+  - `mutants` (`tools/nightly/mutants 130`) runs one shard of `cargo mutants --workspace
+    --test-tool nextest --sharding round-robin --shard k/130`, where `k` is the days since
+    the epoch mod 130, so a night takes about 71 of the 9218 mutants and the whole set
+    takes 130 nights. The last line names the shard: `caught, missed, timeout, unviable`.
+    cargo-mutants exit 0, 2 (missed mutants) and 3 (timeouts) are a measurement and the
+    step passes; 1, 4 (the unmutated tree fails its tests) and any other code fail it.
+    Measured on this machine at a load average of 22-30 (12 cores, another heavy build
+    running alongside): a mutant of `dacc-cli` (68% of the mutants) costs 251 s on average
+    (7 mutants, 29 min; the suite of 1750 tests takes 403 s), a mutant of the small
+    crates costs 1-2 s; the shard of 130 comes to about 3.7 h by that count (an estimate,
+    not a run), and the timeout of the step is 6 h. A quiet machine is faster.
+  - **The mutants never build into the build directory of the gate.** The gate sets
+    `CARGO_TARGET_DIR` to its own directory; the wrapper unsets it, so cargo-mutants builds
+    each mutant in its own copy of the tree, under `TMPDIR`. Probed with a one-shard run
+    (10 mutants) and `CARGO_TARGET_DIR` set to an empty directory: through the wrapper it
+    stayed empty, while `cargo mutants` called directly with the same variable put 246 MB
+    there. The result of mutants (`mutants.out`) goes to `$DACC_NIGHTLY_OUT`, by default
+    `${TMPDIR:-/tmp}/dacc-nightly`, not into the tree. The coverage step keeps the variable:
+    `cargo llvm-cov` builds into `llvm-cov-target` inside it.
 - **The rules entry for any runner**: `cargo dacc rules` judges the shape rules of every
   workspace member by the same code as the gate step `rules`, without a build and
   without the other steps. It prints the full list of violations by member, ends with

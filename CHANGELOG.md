@@ -4,8 +4,11 @@
 
 - CI on GitHub is removed (decision 83): the checks run at compile time, the commit,
   `work land` and, before a push, `cargo dacc push-check`; the pre-push hook only reads
-  the verdicts of `push-check`. The nightly tier (coverage, mutations) is decided but not
-  built yet: nothing measures them for now. A project that wants a server check calls,
+  the verdicts of `push-check`. The nightly tier (coverage, mutations) is built:
+  `cargo dacc gate --nightly` runs it, by hand or from the scheduler of the machine
+  (`dacc.toml` steps `cov` and `mutants`, wrappers in `tools/nightly/`, tool versions
+  pinned). There are no thresholds until the first measurement; coverage needs the
+  rustup component `llvm-tools-preview`, which `rust-toolchain.toml` does not carry. A project that wants a server check calls,
   in a runner of its own, `cargo dacc gate --full`,
   `cargo dacc msg-check --range <before>..<after>` and
   `cargo dacc gate --journal-only --base <before> --at <after>`.

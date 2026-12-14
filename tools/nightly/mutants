@@ -1,0 +1,71 @@
+#!/bin/sh
+# Nightly tier, mutations (ADR-2026-083, work w-nightly-quality): POSIX sh.
+#
+#   tools/nightly/mutants <n> [<k>]   one shard of n: cargo mutants --shard k/n (round-robin)
+#   tools/nightly/mutants --version   the version of cargo-mutants (the pin check)
+#
+# The whole workspace is far too many mutants for one night, so a night takes
+# one shard: k = days since the epoch mod n, unless k is given (a manual run,
+# a test). The numbers of the shard are the last line; there are no thresholds
+# until the first measurement, so a run with missed mutants (cargo-mutants exit
+# 2) or timeouts (3) is not a failure. Exit 1 (usage), 4 (the unmutated tree
+# fails its tests) and anything else fail the step with the code of cargo-mutants.
+#
+# CARGO_TARGET_DIR is unset: the gate sets it to the build directory of its
+# tree, and cargo-mutants would build every mutant there instead of in its own
+# copy of the tree, spoiling the build of the gate. The copy is built in its own
+# target. The result goes to $DACC_NIGHTLY_OUT (default
+# ${TMPDIR:-/tmp}/dacc-nightly), never into the tree.
+set -u
+
+if [ "${1:-}" = --version ]; then
+    exec cargo mutants --version
+fi
+
+case ${1:-} in
+'' | *[!0-9]* | 0)
+    echo "usage: tools/nightly/mutants <n> [<k>]  (n is a positive integer)" >&2
+    exit 64
+    ;;
+esac
+n=$1
+k=${2:-$(($(date +%s) / 86400 % n))}
+case $k in
+'' | *[!0-9]*)
+    echo "mutants: shard k must be a number, got '$k'" >&2
+    exit 64
+    ;;
+esac
+if [ "$k" -ge "$n" ]; then
+    echo "mutants: shard k=$k is not below n=$n" >&2
+    exit 64
+fi
+
+out=${DACC_NIGHTLY_OUT:-${TMPDIR:-/tmp}/dacc-nightly}
+mkdir -p "$out" || exit 1
+unset CARGO_TARGET_DIR
+
+echo "mutants: shard $k/$n, result in $out/mutants.out"
+cargo mutants --workspace --test-tool nextest --sharding round-robin \
+    --shard "$k/$n" --output "$out"
+code=$?
+
+case $code in
+0 | 2 | 3) ;;
+*)
+    echo "mutants: FAILED, cargo-mutants exit $code (shard $k/$n)"
+    exit "$code"
+    ;;
+esac
+
+# One count per kind: a missing file is zero.
+count() {
+    if [ -f "$out/mutants.out/$1.txt" ]; then
+        wc -l <"$out/mutants.out/$1.txt" | tr -d ' '
+    else
+        echo 0
+    fi
+}
+echo "mutants: shard $k/$n: caught $(count caught), missed $(count missed)," \
+    "timeout $(count timeout), unviable $(count unviable) (cargo-mutants exit $code)"
+exit 0

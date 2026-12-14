@@ -1,0 +1,48 @@
+#!/bin/sh
+# Nightly tier, coverage (ADR-2026-083, work w-nightly-quality): POSIX sh.
+#
+#   tools/nightly/coverage            cargo llvm-cov nextest --workspace
+#   tools/nightly/coverage --version  the version of cargo-llvm-cov (the pin check)
+#
+# Needs the rustup component llvm-tools-preview of the toolchain of the
+# project; rust-toolchain.toml does not carry it (it would reach every
+# developer, and the gate runs with RUSTUP_AUTO_INSTALL=0), so without it the
+# step refuses with one line naming the install command. The numbers (TOTAL of
+# the summary) are the last line; there are no thresholds until a measurement.
+# CARGO_TARGET_DIR stays as the gate set it: cargo-llvm-cov builds into its own
+# llvm-cov-target inside it.
+set -u
+
+if [ "${1:-}" = --version ]; then
+    exec cargo llvm-cov --version
+fi
+
+# The component puts llvm-cov and llvm-profdata next to rust-lld in the sysroot.
+sysroot=$(rustc --print sysroot 2>/dev/null)
+have=
+for tool in "$sysroot"/lib/rustlib/*/bin/llvm-profdata; do
+    [ -f "$tool" ] && have=1
+done
+if [ -z "$have" ]; then
+    channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' rust-toolchain.toml 2>/dev/null)
+    echo "coverage: refused, the component llvm-tools-preview is missing — rustup component add llvm-tools-preview --toolchain ${channel:-stable}"
+    exit 1
+fi
+
+log=$(mktemp "${TMPDIR:-/tmp}/dacc-coverage.XXXXXX") || exit 1
+trap 'rm -f "$log"' EXIT
+cargo llvm-cov nextest --workspace --summary-only >"$log" 2>&1
+code=$?
+cat "$log"
+if [ "$code" -ne 0 ]; then
+    echo "coverage: FAILED, cargo llvm-cov exit $code"
+    exit "$code"
+fi
+
+# TOTAL row: regions, missed, cover, functions, missed, cover, lines, missed, cover.
+total=$(awk '$1 == "TOTAL" { print "lines " $10 " (" ($8 - $9) " of " $8 "), functions " $7 " (" ($5 - $6) " of " $5 "), regions " $4 " (" ($2 - $3) " of " $2 ")" }' "$log")
+if [ -z "$total" ]; then
+    echo "coverage: FAILED, no TOTAL row in the summary of cargo llvm-cov"
+    exit 1
+fi
+echo "coverage: $total"

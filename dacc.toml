@@ -37,3 +37,24 @@ debt_capacity = "3"
 # ждёт ревью первой, а не ускоряется. `work next` отказывает переполнению кодом
 # wip-limit. Рост ёмкости — ручка ослабления.
 verification_capacity = "1"
+
+# Ночной ярус (решение 83, работа w-nightly-quality): `cargo dacc gate --nightly`,
+# вручную или планировщиком машины. Шаги запускают обёртки tools/nightly/, а
+# версии закреплены строкой `--version` инструмента. Порогов нет до замера:
+# шаги называют числа и не судят их.
+# cov — покрытие; нужен компонент rustup llvm-tools-preview (rust-toolchain.toml
+# его не несёт), без него шаг отказывает одной строкой с командой установки.
+# Тайм-аут cov (2 ч) назначен без замера: компонента на машине нет, замерить
+# нечем; после первого замера он ставится вдвое больше измеренного.
+# mutants — один шард из 130 (дни с эпохи mod 130; шард берёт каждый 130-й мутант
+# по кругу, около 71 мутанта, расчёт — в crates/dacc-cli/README.md), тайм-аут 6 ч.
+# Сборки мутантов идут не в каталог сборки калитки: обёртка снимает CARGO_TARGET_DIR.
+extra_steps = "cov mutants"
+step_cov_command = "tools/nightly/coverage"
+step_cov_tier = "nightly"
+step_cov_timeout = "7200"
+step_cov_version = "cargo-llvm-cov 0.9.1"
+step_mutants_command = "tools/nightly/mutants 130"
+step_mutants_tier = "nightly"
+step_mutants_timeout = "21600"
+step_mutants_version = "cargo-mutants 27.1.0"
