@@ -52,7 +52,22 @@ pub(super) fn pre_push(remote: Option<&str>, url: Option<&str>, input: impl BufR
             refused = true;
             continue;
         }
-        let range = pushed_range(&repo, &remote, local_sha, remote_sha);
+        // Аннотированный тег — отдельный объект: вердикты выданы коммиту, на
+        // который он указывает, и диапазон строится от этого коммита.
+        let Some(commit) = git::read(
+            &repo.root,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{local_sha}^{{commit}}"),
+            ],
+        ) else {
+            eprintln!("pre-push: {local_ref} does not point at a commit");
+            refused = true;
+            continue;
+        };
+        let range = pushed_range(&repo, &remote, &commit, remote_sha);
         let mut args = vec!["rev-list"];
         args.extend(range.iter().map(String::as_str));
         let Some(commits) = git::read(&repo.root, &args) else {
@@ -64,7 +79,7 @@ pub(super) fn pre_push(remote: Option<&str>, url: Option<&str>, input: impl BufR
             .lines()
             .filter(|sha| !known.commits.contains(*sha))
             .count();
-        let tip_missing = !known.tips.contains(*local_sha);
+        let tip_missing = !known.tips.contains(&commit);
         if without == 0 && !tip_missing {
             continue;
         }

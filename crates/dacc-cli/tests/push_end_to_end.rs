@@ -138,3 +138,58 @@ fn an_older_tip_and_an_address_go_through_the_same_check() {
         foreign.output()
     );
 }
+
+/// Настоящий push тега: аннотированный без `push-check --tip <тег>` отказан
+/// хуком и называет тег, после него уходит; лёгкий уходит так же.
+#[test]
+fn an_annotated_tag_goes_after_push_check_of_the_tag() {
+    let repo = TempRepo::new("push-e2e-tag");
+    repo.write(
+        "Cargo.toml",
+        &format!("[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"{VERSION}\"\n"),
+    );
+    repo.write("deny.toml", "[advisories]\n");
+    repo.executable(".githooks/pre-push", HOOK);
+    repo.git(&["config", "core.hooksPath", ".githooks"]);
+    let bare = repo.beside("origin.git").to_string_lossy().into_owned();
+    repo.git(&["init", "-q", "--bare", &bare]);
+    repo.git(&["remote", "add", "origin", &bare]);
+    repo.write("a.txt", "a\n");
+    let tip = commit(&repo, "первый");
+    repo.git(&["tag", "-a", "-m", "выпуск", "v1"]);
+    repo.git(&["tag", "light"]);
+    let tag_ref = |name: &str| format!("refs/tags/{name}");
+    let remote_has = |name: &str| {
+        repo.git_code(&[
+            "--git-dir",
+            &bare,
+            "rev-parse",
+            "--verify",
+            "-q",
+            &tag_ref(name),
+        ]) == 0
+    };
+
+    let refused = repo.system_program("git", &["push", "origin", "v1"], "");
+    assert_ne!(refused.code, 0, "{}", refused.output());
+    assert!(
+        refused
+            .stderr
+            .contains("push-check origin --tip refs/tags/v1"),
+        "{}",
+        refused.output()
+    );
+    assert!(!remote_has("v1"));
+
+    let checked = repo.tool(&["push-check", "origin", "--tip", "v1"]);
+    assert_eq!(checked.code, 0, "{}", checked.output());
+    let pushed = repo.system_program("git", &["push", "origin", "v1"], "");
+    assert_eq!(pushed.code, 0, "{}", pushed.output());
+    let object = repo.git(&["--git-dir", &bare, "rev-parse", &tag_ref("v1")]);
+    assert_eq!(object.trim(), repo.git(&["rev-parse", "v1"]).trim());
+    assert_ne!(object.trim(), tip);
+
+    let light = repo.system_program("git", &["push", "origin", "light"], "");
+    assert_eq!(light.code, 0, "{}", light.output());
+    assert!(remote_has("light"));
+}

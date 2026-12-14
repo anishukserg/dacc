@@ -134,7 +134,10 @@ pub fn run(args: &[OsString]) -> u8 {
 
 fn check(repo: &git::Repo, remote: &str, tip: &str, format: Format) -> u8 {
     let current = version::tool_version();
-    let known = verdicts::read(repo, &current);
+    // Заголовок файла вердиктов снят один раз, до чтения списка имён: им же
+    // читаются прежние вердикты и пишутся новые.
+    let header = verdicts::names_header(repo);
+    let known = verdicts::read_for(repo, &current, &header);
     let range = vec![
         tip.to_owned(),
         "--not".to_owned(),
@@ -218,7 +221,7 @@ fn check(repo: &git::Repo, remote: &str, tip: &str, format: Format) -> u8 {
     } else {
         Vec::new()
     };
-    if let Err(problem) = verdicts::record(repo, &current, &fresh, &tips) {
+    if let Err(problem) = verdicts::record(repo, &current, &header, &fresh, &tips) {
         let reason = format!("the verdicts cannot be written: {problem}");
         eprintln!("push-check: {reason}");
         outcome::failed(code::PUSH_VERDICT_NOT_WRITTEN, &reason);

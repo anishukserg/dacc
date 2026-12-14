@@ -11,7 +11,8 @@
 #   - a pushed commit without a verdict of the current tool version (the
 #     `[workspace.package] version` of the root Cargo.toml), a pushed tip without
 #     a tip verdict, and any verdict given before the external-name list changed.
-# The pushed commits are `<local> --not <remote sha> --remotes=<remote>`, a subset
+# A tag is judged by the commit it points at; a reference to a tree or a blob is
+# refused. The pushed commits are `<local> --not <remote sha> --remotes=<remote>`, a subset
 # of what push-check judges (`<tip> --not --remotes=<remote>`).
 # $1 is the remote name or, for a push by address, the address; $2 the address.
 # stdin: `<local ref> <local sha> <remote ref> <remote sha>` per ref.
@@ -78,12 +79,20 @@ while read -r lref lsha rref rsha; do
         continue
         ;;
     esac
+    # An annotated tag is an object of its own: the verdicts are of the commit it
+    # points at, and the range is built from that commit.
+    commit=$(git rev-parse --verify --quiet "$lsha^{commit}" </dev/null) || commit=
+    if [ -z "$commit" ]; then
+        echo "pre-push: $lref does not point at a commit" >&2
+        refused=1
+        continue
+    fi
     # The commits that go: not on the known remote tip, not on any branch of this remote.
     if case $rsha in *[!0]*) true ;; *) false ;; esac &&
         git cat-file -e "$rsha^{commit}" </dev/null 2>/dev/null; then
-        shas=$(git rev-list "$lsha" --not "$rsha" "--remotes=$remote" </dev/null) || shas=FAILED
+        shas=$(git rev-list "$commit" --not "$rsha" "--remotes=$remote" </dev/null) || shas=FAILED
     else
-        shas=$(git rev-list "$lsha" --not "--remotes=$remote" </dev/null) || shas=FAILED
+        shas=$(git rev-list "$commit" --not "--remotes=$remote" </dev/null) || shas=FAILED
     fi
     if [ "$shas" = FAILED ]; then
         echo "pre-push: the commits of $lref cannot be listed" >&2
@@ -93,7 +102,7 @@ while read -r lref lsha rref rsha; do
     count=0
     [ -z "$shas" ] || count=$(printf '%s\n' "$shas" | sed "s/\$/ $version/" | grep -cvxFf "$verdicts")
     tipnote=
-    grep -qxF "$lsha $version tip" "$verdicts" || tipnote=", tip without a tip verdict"
+    grep -qxF "$commit $version tip" "$verdicts" || tipnote=", tip without a tip verdict"
     [ "$count" -gt 0 ] || [ -n "$tipnote" ] || continue
     case $lref in
     refs/*) target=$lref ;;

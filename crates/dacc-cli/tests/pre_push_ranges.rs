@@ -252,3 +252,43 @@ fn a_change_of_the_external_name_list_voids_the_verdicts() {
     .expect("файл прежнего формата");
     all_answer(both(&repo, "origin", "url", &line), 1);
 }
+
+/// Аннотированный тег — объект сам по себе, а вердикты выданы коммиту: хук
+/// ищет вердикт по коммиту, на который тег указывает, и в обоих видах. Лёгкий
+/// тег уходит по-прежнему, ссылка на дерево отказана одной строкой.
+#[test]
+fn an_annotated_tag_is_judged_by_the_commit_it_points_at() {
+    let (repo, base) = repo("range-tag");
+    repo.git(&["tag", "-a", "-m", "аннотированный", "v1"]);
+    repo.git(&["tag", "light"]);
+    let object = repo.git(&["rev-parse", "v1"]).trim().to_owned();
+    assert_ne!(object, base);
+    let tree = repo.git(&["rev-parse", "HEAD^{tree}"]).trim().to_owned();
+    let tag = [("refs/tags/v1", object.as_str(), ZERO)];
+
+    for (kind, run) in both(&repo, "origin", "url", &tag) {
+        assert_eq!(run.code, 1, "{kind}: {}", run.output());
+        assert!(
+            run.stderr
+                .contains("cargo dacc push-check origin --tip refs/tags/v1"),
+            "{kind}: {}",
+            run.output()
+        );
+    }
+    let checked = repo.tool(&["push-check", "origin", "--tip", "v1"]);
+    assert_eq!(checked.code, 0, "{}", checked.output());
+    all_answer(both(&repo, "origin", "url", &tag), 0);
+    let light = [("refs/tags/light", base.as_str(), ZERO)];
+    all_answer(both(&repo, "origin", "url", &light), 0);
+
+    let bare = [("refs/tags/tree", tree.as_str(), ZERO)];
+    for (kind, run) in both(&repo, "origin", "url", &bare) {
+        assert_eq!(run.code, 1, "{kind}: {}", run.output());
+        assert!(
+            run.stderr
+                .contains("pre-push: refs/tags/tree does not point at a commit"),
+            "{kind}: {}",
+            run.output()
+        );
+    }
+}
