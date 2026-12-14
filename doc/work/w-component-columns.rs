@@ -8,5 +8,5 @@ dacc_work::work!("w-component-columns",
     origin: WorkOrigin::Decision(crate::adr::adr_2026_082),
     taxon: taxon!(Subsystem, Scan),
     radius: BlastRadius::Contract,
-    outcome: NonEmptyStr::new("Записи doc/component/c-*.rs несут колонки стандарта: в продукте, поверхность атаки, функции безопасности, обоснование; записи для chrono, syn, quote и proc-macro2 заведены; проверка полноты проходит"),
+    outcome: NonEmptyStr::new("Записи сторонних компонентов — новый вид записи рядом с component!, записи членов не меняются, — несут колонки стандарта: в продукте (сверяется со снимком), поверхность атаки, функции безопасности, обоснование; записи для chrono, syn, quote и proc-macro2 заведены; проверка полноты проходит"),
 );
