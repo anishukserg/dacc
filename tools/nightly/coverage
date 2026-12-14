@@ -8,7 +8,7 @@
 # project; rust-toolchain.toml does not carry it (it would reach every
 # developer, and the gate runs with RUSTUP_AUTO_INSTALL=0), so without it the
 # step refuses with one line naming the install command. The numbers (TOTAL of
-# the summary) are the last line; there are no thresholds until a measurement.
+# the summary, and the count of tests failed under instrumentation) are the last line; there are no thresholds until a measurement.
 # CARGO_TARGET_DIR stays as the gate set it: cargo-llvm-cov builds into its own
 # llvm-cov-target inside it.
 set -u
@@ -31,11 +31,44 @@ fi
 
 log=$(mktemp "${TMPDIR:-/tmp}/dacc-coverage.XXXXXX") || exit 1
 trap 'rm -f "$log"' EXIT
-cargo llvm-cov nextest --workspace --summary-only >"$log" 2>&1
+# The tests run first and the report after. Tests that call cargo of their own
+# inherit the instrumentation and may leave a profile of another LLVM, which
+# fails the merge of the whole report: the report names such a file, it is
+# dropped (and counted in the last line), and the report is made once more.
+# A test that fails under instrumentation does not stop the run
+# (--ignore-run-fail) and does not hide the numbers; it is named, not filtered.
+cargo llvm-cov nextest --workspace --ignore-run-fail --no-report >"$log" 2>&1
 code=$?
 cat "$log"
 if [ "$code" -ne 0 ]; then
-    echo "coverage: FAILED, cargo llvm-cov exit $code"
+    echo "coverage: FAILED, cargo llvm-cov nextest exit $code"
+    exit "$code"
+fi
+failed=$(grep -E '^[[:space:]]+FAIL \[' "$log" | sed 's/^[[:space:]]*//' | sort -u)
+nfailed=0
+if [ -n "$failed" ]; then
+    nfailed=$(printf '%s\n' "$failed" | wc -l | tr -d ' ')
+    echo "coverage: $nfailed tests failed under instrumentation:"
+    printf '%s\n' "$failed"
+fi
+
+# The sources of the standard library that get inlined are not the project.
+report() { cargo llvm-cov report --summary-only --ignore-filename-regex '/rustlib/' >"$log" 2>&1; }
+dropped=0
+report
+code=$?
+if [ "$code" -ne 0 ]; then
+    stray=$(sed -n 's/^warning: \(.*\.profraw\): raw profile version mismatch.*/\1/p' "$log")
+    if [ -n "$stray" ]; then
+        dropped=$(printf '%s\n' "$stray" | wc -l | tr -d ' ')
+        printf '%s\n' "$stray" | while IFS= read -r file; do rm -f "$file"; done
+        report
+        code=$?
+    fi
+fi
+cat "$log"
+if [ "$code" -ne 0 ]; then
+    echo "coverage: FAILED, cargo llvm-cov report exit $code"
     exit "$code"
 fi
 
@@ -45,4 +78,4 @@ if [ -z "$total" ]; then
     echo "coverage: FAILED, no TOTAL row in the summary of cargo llvm-cov"
     exit 1
 fi
-echo "coverage: $total"
+echo "coverage: $total; tests failed under instrumentation $nfailed; profiles of another toolchain dropped $dropped"

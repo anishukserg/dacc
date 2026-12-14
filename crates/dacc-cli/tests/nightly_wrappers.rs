@@ -26,7 +26,9 @@ if [ \"$1\" = --version ]; then
     echo \"cargo-$sub 0.0.0\"
     exit 0
 fi
-printf '%s\\n' \"$sub\" \"$@\" > \"$here/argv\"
+call=$sub
+[ \"$sub\" = llvm-cov ] && call=$sub-$1
+printf '%s\\n' \"$sub\" \"$@\" > \"$here/argv-$call\"
 echo \"${CARGO_TARGET_DIR-unset}\" > \"$here/target\"
 lines() {
     i=0
@@ -46,14 +48,24 @@ mutants)
     lines \"${FAKE_MISSED:-0}\" > \"$out/mutants.out/missed.txt\"
     lines \"${FAKE_TIMEOUT:-0}\" > \"$out/mutants.out/timeout.txt\"
     [ \"${FAKE_UNVIABLE:-0}\" -gt 0 ] && lines \"$FAKE_UNVIABLE\" > \"$out/mutants.out/unviable.txt\"
+    exit \"${FAKE_CODE:-0}\"
     ;;
 llvm-cov)
+    if [ \"$1\" = nextest ]; then
+        [ -n \"${FAKE_FAILED:-}\" ] && echo \"        FAIL [   0.5s] (  1/9) $FAKE_FAILED\"
+        exit \"${FAKE_CODE:-0}\"
+    fi
+    if [ -n \"${FAKE_STRAY:-}\" ] && [ -f \"$FAKE_STRAY\" ]; then
+        echo \"warning: $FAKE_STRAY: raw profile version mismatch: Profile uses raw profile format version = 10; expected version = 11\"
+        echo 'error: no profile can be merged'
+        exit 1
+    fi
     echo 'Filename   Regions  Missed Regions  Cover  Functions  Missed Functions  Executed  Lines  Missed Lines  Cover  Branches  Missed Branches  Cover'
     echo 'a.rs       10  1  90.00%  5  1  80.00%  20  4  80.00%  0  0  -'
     [ -z \"${FAKE_NO_TOTAL:-}\" ] && echo 'TOTAL      200  50  75.00%  40  8  80.00%  1000  250  75.00%  0  0  -'
+    exit 0
     ;;
 esac
-exit \"${FAKE_CODE:-0}\"
 ";
 
 /// Подставной `rustc`: `--print sysroot` называет каталог из FAKE_SYSROOT.
@@ -93,9 +105,10 @@ impl Case {
         self.dir.join("tree")
     }
 
-    /// Запись подставного cargo: argv (первая строка — подкоманда) и CARGO_TARGET_DIR.
-    fn argv(&self) -> Option<Vec<String>> {
-        let text = fs::read_to_string(self.dir.join("bin/argv")).ok()?;
+    /// Запись подставного cargo: argv вызова `<подкоманда>-<первое слово>` (первая строка —
+    /// подкоманда) и CARGO_TARGET_DIR последнего вызова.
+    fn argv(&self, call: &str) -> Option<Vec<String>> {
+        let text = fs::read_to_string(self.dir.join("bin").join(format!("argv-{call}"))).ok()?;
         Some(text.lines().map(str::to_owned).collect())
     }
 
@@ -169,7 +182,7 @@ fn shard_of_the_night_is_days_since_epoch_mod_n() {
     let (code, _, _) = case.run(MUTANTS, &["7"], &[]);
     let after = days_now();
     assert_eq!(code, 0);
-    let argv = case.argv().expect("cargo mutants не вызван");
+    let argv = case.argv("mutants").expect("cargo mutants не вызван");
     let shard = argv.iter().position(|a| a == "--shard").expect("--shard") + 1;
     // Полночь между двумя чтениями часов даёт два допустимых шарда.
     let allowed = [format!("{}/7", before % 7), format!("{}/7", after % 7)];
@@ -182,7 +195,7 @@ fn shard_given_as_second_argument_wins_and_command_is_the_decided_one() {
     let (code, stdout, _) = case.run(MUTANTS, &["5", "3"], &[]);
     assert_eq!(code, 0);
     assert!(stdout.contains("shard 3/5"), "{stdout}");
-    let argv = case.argv().expect("cargo mutants не вызван");
+    let argv = case.argv("mutants").expect("cargo mutants не вызван");
     assert_eq!(argv[0], "mutants");
     for word in [
         "--workspace",
@@ -221,7 +234,7 @@ fn bad_shard_arguments_are_refused_before_cargo_runs() {
         let (code, _, stderr) = case.run(MUTANTS, args, &[]);
         assert_eq!(code, 64, "{name}: {stderr}");
         assert!(!stderr.is_empty(), "{name}: отказ молчит");
-        assert!(case.argv().is_none(), "{name}: cargo вызван");
+        assert!(case.argv("mutants").is_none(), "{name}: cargo вызван");
     }
 }
 
@@ -297,7 +310,7 @@ fn coverage_refuses_in_one_line_without_llvm_tools_preview() {
         "{stdout}"
     );
     assert!(
-        case.argv().is_none(),
+        case.argv("llvm-cov-nextest").is_none(),
         "cargo llvm-cov запущен без компонента"
     );
 }
@@ -310,15 +323,65 @@ fn coverage_names_the_totals_and_keeps_the_target_directory() {
     assert_eq!(exit, 0, "{stdout}");
     assert_eq!(
         last_line(&stdout),
-        "coverage: lines 75.00% (750 of 1000), functions 80.00% (32 of 40), regions 75.00% (150 of 200)"
+        "coverage: lines 75.00% (750 of 1000), functions 80.00% (32 of 40), regions 75.00% (150 of 200); tests failed under instrumentation 0; profiles of another toolchain dropped 0"
     );
-    let argv = case.argv().expect("cargo llvm-cov не вызван");
+    let argv = case
+        .argv("llvm-cov-nextest")
+        .expect("cargo llvm-cov nextest не вызван");
     assert_eq!(
         &argv[..3],
         ["llvm-cov", "nextest", "--workspace"],
         "{argv:?}"
     );
+    for word in ["--ignore-run-fail", "--no-report"] {
+        assert!(argv.iter().any(|a| a == word), "нет {word} в {argv:?}");
+    }
+    let report = case
+        .argv("llvm-cov-report")
+        .expect("cargo llvm-cov report не вызван");
+    assert!(report.iter().any(|a| a == "--summary-only"), "{report:?}");
     assert_eq!(case.target(), "/gate/target");
+}
+
+#[test]
+fn tests_failed_under_instrumentation_are_named_and_do_not_hide_the_numbers() {
+    let case = Case::new("cov-failed-tests");
+    case.install_llvm_tools();
+    let env = [("FAKE_FAILED", "dacc-cli::gate_diag a_test")];
+    let (exit, stdout, _) = case.run(COVERAGE, &[], &env);
+    assert_eq!(exit, 0, "{stdout}");
+    assert!(
+        stdout.contains("coverage: 1 tests failed under instrumentation:"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("FAIL [   0.5s] (  1/9) dacc-cli::gate_diag a_test"),
+        "{stdout}"
+    );
+    assert!(
+        last_line(&stdout).contains("tests failed under instrumentation 1;"),
+        "{stdout}"
+    );
+    assert!(
+        last_line(&stdout).starts_with("coverage: lines 75.00%"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn a_profile_of_another_toolchain_is_dropped_and_counted_and_the_report_is_made_again() {
+    let case = Case::new("cov-stray");
+    case.install_llvm_tools();
+    let stray = case.dir.join("stray.profraw");
+    fs::write(&stray, "x").expect("профиль");
+    let env = [("FAKE_STRAY", stray.to_str().expect("путь"))];
+    let (exit, stdout, _) = case.run(COVERAGE, &[], &env);
+    assert_eq!(exit, 0, "{stdout}");
+    assert!(!stray.exists(), "профиль чужого тулчейна остался");
+    assert!(
+        last_line(&stdout).ends_with("profiles of another toolchain dropped 1"),
+        "{stdout}"
+    );
 }
 
 #[test]

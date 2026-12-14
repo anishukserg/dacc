@@ -92,12 +92,23 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `--version` with the version of the tool behind them, so the pins are
   `cargo-llvm-cov 0.9.1` and `cargo-mutants 27.1.0`. There are no thresholds until a
   measurement: the steps name numbers and judge none.
-  - `cov` (`tools/nightly/coverage`) runs `cargo llvm-cov nextest --workspace
-    --summary-only` and names lines, functions and regions from the TOTAL row. It needs
-    the rustup component `llvm-tools-preview`, which `rust-toolchain.toml` does not carry
-    (it would reach every developer, and the gate runs with `RUSTUP_AUTO_INSTALL=0`):
-    without it the step refuses with one line, `rustup component add llvm-tools-preview
-    --toolchain <the channel of rust-toolchain.toml>`. Its timeout (2 h) is not measured.
+  - `cov` (`tools/nightly/coverage`) runs `cargo llvm-cov nextest --workspace` and then the
+    summary report (without the sources of the standard library); the last line names lines,
+    functions and regions from the TOTAL row. It needs the rustup component
+    `llvm-tools-preview`, which `rust-toolchain.toml` does not carry (it would reach every
+    developer, and the gate runs with `RUSTUP_AUTO_INSTALL=0`): without it the step refuses
+    with one line, `rustup component add llvm-tools-preview --toolchain <the channel of
+    rust-toolchain.toml>`. First measurement (2026-12-14): lines 94.07% (36279 of 38568),
+    functions 92.10% (4230 of 4593), regions 93.86% (60362 of 64312), 809 s at a load
+    average of 42-48 on 12 cores, so the timeout of the step is 1620 s. The build goes to
+    `llvm-cov-target` inside `CARGO_TARGET_DIR` (11 GB). 28 of 2980 tests fail under
+    instrumentation (`dacc-derive::attack_messages`, `dacc-rules-macro::*`, three in
+    `dacc-cli`): tests that run a cargo of their own inherit the `RUSTC_WRAPPER` of
+    cargo-llvm-cov, and their expected compile errors come with one more error line. The
+    run does not stop on them (`--ignore-run-fail`): the step names each failed test and
+    their count stands in the last line, and the step does not fail on them. A profile
+    written by another toolchain (one file) breaks the merge of the report; the step drops
+    it and counts it in the last line.
   - `mutants` (`tools/nightly/mutants 130`) runs one shard of `cargo mutants --workspace
     --test-tool nextest --sharding round-robin --shard k/130`, where `k` is the days since
     the epoch mod 130, so a night takes about 71 of the 9218 mutants and the whole set
