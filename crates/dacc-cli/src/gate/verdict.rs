@@ -52,6 +52,13 @@ pub struct Verdict {
     /// Ярус записей (ADR-2026-077): пакеты реестра и зависимых, которые он
     /// проверил. У прочих ярусов поля нет, и их вердикт не меняется.
     pub records_tier: Option<Vec<String>>,
+    /// Добавочные шаги проекта яруса (ADR-2026-082): пройдено и всего. Счёт
+    /// `passed` и `total` — только встроенные шаги; без добавочных шагов поля
+    /// нет, и строка вердикта прежняя.
+    pub extra: Option<(usize, usize)>,
+    /// Ночной прогон: имена пройденных ночных шагов; `passed` и `total` тогда —
+    /// их число, встроенных шагов в нём нет.
+    pub nightly: Option<Vec<String>>,
 }
 
 impl Verdict {
@@ -69,7 +76,16 @@ impl Verdict {
                 self.skipped.len()
             )
         };
-        let mut verdict = if let Some(packages) = &self.records_tier {
+        let count = match self.extra {
+            Some((passed, total)) => format!("{count}; extra {passed} of {total}"),
+            None => count,
+        };
+        let mut verdict = if let Some(steps) = &self.nightly {
+            format!(
+                "GATE OK (nightly tier: {count}; steps: {}",
+                steps.join(", ")
+            )
+        } else if let Some(packages) = &self.records_tier {
             format!(
                 "GATE OK (records tier: {count}; checked: {}",
                 packages.join(", ")
@@ -106,7 +122,13 @@ impl Verdict {
             "{{\"ok\":true,\"passed\":{},\"total\":{}",
             self.passed, self.total
         );
-        if let Some(packages) = &self.records_tier {
+        if let Some(steps) = &self.nightly {
+            let names: Vec<String> = steps.iter().map(|name| format::string(name)).collect();
+            verdict.push_str(&format!(
+                ",\"tier\":\"nightly\",\"steps\":[{}]",
+                names.join(",")
+            ));
+        } else if let Some(packages) = &self.records_tier {
             let names: Vec<String> = packages.iter().map(|name| format::string(name)).collect();
             verdict.push_str(&format!(
                 ",\"tier\":\"records\",\"packages\":[{}]",
@@ -176,6 +198,8 @@ mod tests {
             msrv_attacks: Some(20),
             journal_only: false,
             records_tier: None,
+            extra: None,
+            nightly: None,
         };
         // Число шагов — длина таблицы: новый шаг не ломает снимок формы.
         assert_eq!(
@@ -201,6 +225,8 @@ mod tests {
             msrv_attacks: None,
             journal_only: false,
             records_tier: None,
+            extra: None,
+            nightly: None,
         };
         let total = DACC_TOTAL - FULL_TIER_STEPS;
         assert_eq!(
@@ -226,6 +252,8 @@ mod tests {
             msrv_attacks: None,
             journal_only: true,
             records_tier: None,
+            extra: None,
+            nightly: None,
         };
         assert_eq!(
             verdict.text(),
@@ -249,6 +277,8 @@ mod tests {
             msrv_attacks: None,
             journal_only: false,
             records_tier: Some(vec!["app".to_owned(), "reg".to_owned()]),
+            extra: None,
+            nightly: None,
         };
         assert_eq!(
             verdict.text(),
@@ -266,6 +296,63 @@ mod tests {
         assert_eq!(
             whole.text(),
             "GATE OK (records tier: 14 of 14; checked: app, reg)"
+        );
+    }
+
+    /// Добавочные шаги называются отдельно в той же строке; встроенный счёт не
+    /// меняется, JSON ярусов коммита и приземления не растёт. Без них строка
+    /// прежняя.
+    #[test]
+    fn extra_steps_are_named_beside_the_builtin_count() {
+        let verdict = Verdict {
+            passed: 16,
+            total: 16,
+            skipped: vec![],
+            attacks: Some(20),
+            msrv: None,
+            msrv_attacks: None,
+            journal_only: false,
+            records_tier: None,
+            extra: Some((1, 1)),
+            nightly: None,
+        };
+        assert_eq!(
+            verdict.text(),
+            "GATE OK (16 of 16; extra 1 of 1; attacks 20)"
+        );
+        let plain = Verdict {
+            extra: None,
+            ..verdict
+        };
+        assert_eq!(plain.text(), "GATE OK (16 of 16; attacks 20)");
+        assert_eq!(
+            plain.json(),
+            "{\"ok\":true,\"passed\":16,\"total\":16,\"attacks\":20}"
+        );
+    }
+
+    /// Ночной прогон называет ярус и шаги; встроенных шагов и атак в нём нет.
+    #[test]
+    fn the_nightly_verdict_names_the_tier_and_the_steps() {
+        let verdict = Verdict {
+            passed: 2,
+            total: 2,
+            skipped: vec![],
+            attacks: None,
+            msrv: None,
+            msrv_attacks: None,
+            journal_only: false,
+            records_tier: None,
+            extra: None,
+            nightly: Some(vec!["cov".to_owned(), "mutants".to_owned()]),
+        };
+        assert_eq!(
+            verdict.text(),
+            "GATE OK (nightly tier: 2 of 2; steps: cov, mutants)"
+        );
+        assert_eq!(
+            verdict.json(),
+            "{\"ok\":true,\"passed\":2,\"total\":2,\"tier\":\"nightly\",\"steps\":[\"cov\",\"mutants\"]}"
         );
     }
 

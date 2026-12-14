@@ -7,7 +7,7 @@ three parts of the daily workflow: commit messages, the check gate, and the work
 cargo dacc init [--doc <directory>] [--dry-run] [--format json]
 cargo dacc commit -F <message> [--log <file>] [--timeout <seconds>] [--commit-tier] -- <paths…>
 cargo dacc msg-check [--form-only] <message> | --range <range>
-cargo dacc gate [--repo <directory>] [--journal-only] [--full] [--commit-tier] [<tree>]
+cargo dacc gate [--repo <directory>] [--journal-only] [--full | --nightly] [--commit-tier] [<tree>]
 cargo dacc rules [--format json]
 cargo dacc emit all|workspace|rules|changelog [--check] [--format json]
 cargo dacc show <id> [--full] [--format json]
@@ -63,6 +63,22 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   checked: <packages>)`, and `tier` and `packages` in JSON; the other verdicts are
   unchanged. The records tier tests only what Cargo says depends on the registry: a crate
   that reads registry files without a dependency on it is not tested by such a commit.
+- **Extra steps of the project**: `dacc.toml` may add commands to the gate with flat keys
+  (the file has no tables): `extra_steps = "cov lint"` lists the names, and for each name
+  `step_<name>_command` (a program and arguments, no shell) and `step_<name>_tier`
+  (`commit`, `land` or `nightly`) are required, `step_<name>_timeout` (seconds) and
+  `step_<name>_version` (the text that `<program> --version` must start with; for
+  `cargo <sub> …` the program is `cargo <sub>`) are optional. The steps run after the built-in
+  ones, also after `gate_command`: `commit` steps in the commit and the full tier, `land`
+  steps with `--full` only, `nightly` steps only with `cargo dacc gate --nightly`, and then
+  nothing else runs. The records tier and `--journal-only` run none. The built-in count
+  stays as it was and the extra steps are named beside it: `GATE OK (16 of 16; extra 1 of 1;
+  attacks 20)`; a nightly run says `GATE OK (nightly tier: 2 of 2; steps: cov, lint)`. A
+  step that is not done in its timeout is killed with its whole process group (`timed out
+  after N s`); the gate prints the step verdict first and at most 8 KB of its output, and keeps
+  the whole output in `extra-<name>.log` next to the logs of the gate. A removed step, a
+  changed command, a lowered tier, a longer or removed timeout and a changed or removed version
+  pin are loosenings (`Dacc-Loosen`).
 - **The rules entry for any runner**: `cargo dacc rules` judges the shape rules of every
   workspace member by the same code as the gate step `rules`, without a build and
   without the other steps. It prints the full list of violations by member, ends with

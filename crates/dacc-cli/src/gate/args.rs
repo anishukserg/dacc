@@ -20,6 +20,9 @@ pub(super) struct Args {
     pub(super) build: Option<String>,
     pub(super) journal_only: bool,
     pub(super) full: bool,
+    /// `--nightly`: ночной прогон — только ночные добавочные шаги проекта
+    /// (ADR-2026-082), без шагов остальных ярусов.
+    pub(super) nightly: bool,
     /// `--records-tier`: просьба хука pre-commit о ярусе записей (ADR-2026-077).
     pub(super) records_tier: bool,
     /// `--commit-tier`: ярус записей выключен, ярус коммита идёт как есть.
@@ -39,6 +42,7 @@ impl Args {
             build: None,
             journal_only: false,
             full: false,
+            nightly: false,
             records_tier: false,
             commit_tier: false,
             content_hash: None,
@@ -89,6 +93,10 @@ impl Args {
                     parsed.full = true;
                     rest = tail;
                 }
+                Some("--nightly") => {
+                    parsed.nightly = true;
+                    rest = tail;
+                }
                 Some("--records-tier") => {
                     parsed.records_tier = true;
                     rest = tail;
@@ -118,6 +126,16 @@ impl Args {
                     )))
                 }
             }
+        }
+        // Ночной прогон — отдельный ярус, а не надбавка к другому: сочетание с
+        // флагом яруса не имеет смысла, и молчаливый выбор одного из них скрыл бы,
+        // какой ярус прошёл.
+        if parsed.nightly
+            && (parsed.full || parsed.journal_only || parsed.records_tier || parsed.commit_tier)
+        {
+            return Err(start_fail(
+                "--nightly runs the nightly steps only and takes no tier flag (--full, --records-tier, --commit-tier, --journal-only)",
+            ));
         }
         Ok(parsed)
     }
@@ -165,5 +183,20 @@ mod tests {
         assert!(!parse(&["--commit-tier", "--records-tier"]).records());
         assert!(!parse(&["--records-tier", "--full"]).records());
         assert!(!parse(&["--records-tier", "--journal-only"]).records());
+    }
+
+    #[test]
+    fn the_nightly_run_takes_no_other_tier() {
+        assert!(parse(&["--nightly"]).nightly);
+        assert!(!parse(&[]).nightly);
+        for other in [
+            "--full",
+            "--records-tier",
+            "--commit-tier",
+            "--journal-only",
+        ] {
+            let words: Vec<OsString> = ["--nightly", other].iter().map(OsString::from).collect();
+            assert!(Args::parse(&words).is_err(), "{other}");
+        }
     }
 }

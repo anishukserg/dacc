@@ -27,6 +27,10 @@
 //!   заявки удалена (открытая заявка уходит из реестра только исходом);
 //! - объявленный уровень подсистемы в `level!` понижен или запись уровня
 //!   удалена (повышение свободно: калитка потребует выполненных требований);
+//! - добавочный шаг калитки в `dacc.toml` (`extra_steps`, `step_<имя>_*`) убран из списка, его
+//!   команда изменена, ярус понижен (commit → land → nightly), тайм-аут вырос или снят,
+//!   закреплённая версия инструмента изменена или снята (добавление шага, повышение яруса,
+//!   меньший тайм-аут и новая закреплённая версия ужесточают, ADR-2026-082);
 //! - `derived_paths` в `dacc.toml` получил путь, которого не было (различие в
 //!   нём больше не обесценивает проверку `review!`, привязанную к дереву);
 //! - размеченный блок Upgrade notes в `CHANGELOG.md` был в родителе, а в коммите
@@ -60,6 +64,7 @@ mod changelog;
 mod cutoff;
 mod debt_capacity;
 mod derived_paths;
+mod extra_steps;
 mod grants;
 mod intake;
 mod level;
@@ -262,6 +267,7 @@ fn knobs_in(sides: &Sides, config: &Config, changed: &[String]) -> Result<Vec<St
         out.extend(review_through::knobs(dir, &old, config));
         out.extend(debt_capacity::knobs(&old, config));
         out.extend(derived_paths::knobs(&old, config));
+        out.extend(extra_steps::knobs(&old, config));
     }
     Ok(out)
 }

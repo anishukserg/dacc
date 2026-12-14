@@ -88,6 +88,8 @@ impl Gate {
             msrv_attacks: None,
             journal_only: false,
             records_tier: Some(packages),
+            extra: None,
+            nightly: None,
         })
     }
 }

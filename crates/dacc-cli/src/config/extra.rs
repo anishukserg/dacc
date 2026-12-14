@@ -1,0 +1,278 @@
+//! Добавочные шаги калитки в `dacc.toml` (ADR-2026-082, работа
+//! w-gate-extra-steps): команды проекта по ярусам commit, land и nightly.
+//!
+//! Файл — плоское подмножество TOML без таблиц, ключ не повторяется, поэтому
+//! шаги записываются семейством плоских ключей: список имён `extra_steps` и
+//! `step_<имя>_command`, `step_<имя>_tier`, `step_<имя>_timeout`,
+//! `step_<имя>_version`. Имя входит в ключ (буквы a-z, цифры и `_`, с буквы);
+//! разбор отказывает на шаге без команды или яруса, ключе шага вне списка,
+//! неизвестном ярусе и тайм-ауте, который не число.
+
+use super::values::command;
+
+/// Суффиксы ключей шага; имя шага — всё, что между `step_` и суффиксом.
+const SUFFIXES: [&str; 4] = ["_command", "_tier", "_timeout", "_version"];
+
+/// Ярус добавочного шага. Порядок — от короткого яруса к длинному: понижение
+/// яруса (шаг идёт реже) — ослабление.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum StepTier {
+    /// Ярус коммита (и приземления: ярус land включает commit).
+    Commit,
+    /// Ярус приземления, `--full`.
+    Land,
+    /// Ночной ярус, только по флагу `--nightly`.
+    Nightly,
+}
+
+impl StepTier {
+    /// Слово яруса в `dacc.toml`.
+    pub fn word(self) -> &'static str {
+        match self {
+            StepTier::Commit => "commit",
+            StepTier::Land => "land",
+            StepTier::Nightly => "nightly",
+        }
+    }
+}
+
+/// Добавочный шаг: имя, команда без оболочки, ярус, тайм-аут и закреплённая
+/// версия инструмента.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtraStep {
+    /// Имя шага: часть ключей и имя журнала `extra-<имя>.log`.
+    pub name: String,
+    /// Программа и аргументы.
+    pub command: Vec<String>,
+    /// Ярус, в котором шаг идёт.
+    pub tier: StepTier,
+    /// Тайм-аут в секундах; `None` — без предела.
+    pub timeout: Option<u64>,
+    /// Строка, с которой должен начинаться вывод `--version` инструмента шага;
+    /// `None` — версия не закреплена.
+    pub version: Option<String>,
+}
+
+impl ExtraStep {
+    /// Идёт ли шаг в прогоне: ночной прогон — только ночные шаги, остальные
+    /// прогоны — ярус commit всегда и ярус land с `--full`.
+    pub fn runs(&self, full: bool, nightly: bool) -> bool {
+        match self.tier {
+            StepTier::Nightly => nightly,
+            StepTier::Land => full && !nightly,
+            StepTier::Commit => !nightly,
+        }
+    }
+}
+
+/// Шаги из списка имён и ключей `step_*`, как они стоят в файле.
+pub(super) fn assemble(
+    list: Option<&str>,
+    keys: &[(String, String)],
+) -> Result<Vec<ExtraStep>, String> {
+    let mut names: Vec<&str> = Vec::new();
+    for name in list.unwrap_or_default().split_whitespace() {
+        if !valid_name(name) {
+            return Err(format!(
+                "key `extra_steps`: step name `{name}` takes lowercase Latin letters, digits and `_`, starting with a letter"
+            ));
+        }
+        if names.contains(&name) {
+            return Err(format!("key `extra_steps`: step `{name}` is named twice"));
+        }
+        names.push(name);
+    }
+    for (key, _) in keys {
+        let name = split_key(key)
+            .ok_or_else(|| format!("unknown key `{key}`"))?
+            .0;
+        if !names.contains(&name) {
+            return Err(format!(
+                "key `{key}` names step `{name}` that is not in `extra_steps`"
+            ));
+        }
+    }
+    names.iter().map(|name| step(name, keys)).collect()
+}
+
+/// Имя шага и суффикс ключа `step_<имя><суффикс>`.
+fn split_key(key: &str) -> Option<(&str, &'static str)> {
+    let rest = key.strip_prefix("step_")?;
+    SUFFIXES
+        .iter()
+        .find_map(|suffix| Some((rest.strip_suffix(suffix)?, *suffix)))
+        .filter(|(name, _)| !name.is_empty())
+}
+
+fn valid_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes.next().is_some_and(|b| b.is_ascii_lowercase())
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// Один шаг из его ключей.
+fn step(name: &str, keys: &[(String, String)]) -> Result<ExtraStep, String> {
+    let value = |suffix: &str| {
+        let key = format!("step_{name}{suffix}");
+        keys.iter()
+            .find(|(candidate, _)| *candidate == key)
+            .map(|(_, value)| (key, value.as_str()))
+    };
+    let (key, words) = value("_command")
+        .ok_or_else(|| format!("step `{name}` has no key `step_{name}_command`"))?;
+    let command = command(&key, words)?;
+    let (key, word) =
+        value("_tier").ok_or_else(|| format!("step `{name}` has no key `step_{name}_tier`"))?;
+    let tier = match word {
+        "commit" => StepTier::Commit,
+        "land" => StepTier::Land,
+        "nightly" => StepTier::Nightly,
+        _ => {
+            return Err(format!(
+                "key `{key}` takes `commit`, `land` or `nightly`, not `{word}`"
+            ))
+        }
+    };
+    let timeout = match value("_timeout") {
+        Some((key, word)) => match word.parse::<u64>() {
+            Ok(seconds) if seconds > 0 => Some(seconds),
+            _ => {
+                return Err(format!(
+                    "key `{key}` takes a number of seconds above zero, not `{word}`; a valid entry is `600`"
+                ))
+            }
+        },
+        None => None,
+    };
+    let version = value("_version").map(|(_, word)| word.to_owned());
+    Ok(ExtraStep {
+        name: name.to_owned(),
+        command,
+        tier,
+        timeout,
+        version,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::config::Config;
+
+    fn parse(text: &str) -> Result<Config, String> {
+        Config::parse(text)
+    }
+
+    #[test]
+    fn the_key_family_makes_steps() {
+        let config = parse(concat!(
+            "extra_steps = \"cov mutants2\"\n",
+            "step_cov_command = \"cargo llvm-cov nextest\"\n",
+            "step_cov_tier = \"nightly\"\n",
+            "step_cov_timeout = \"7200\"\n",
+            "step_cov_version = \"cargo-llvm-cov 0.6\"\n",
+            "step_mutants2_command = \"sh check.sh\"\n",
+            "step_mutants2_tier = \"commit\"\n",
+        ))
+        .expect("шаги разобраны");
+        let [cov, other] = config.extra_steps.as_slice() else {
+            panic!("два шага: {:?}", config.extra_steps);
+        };
+        assert_eq!(cov.name, "cov");
+        assert_eq!(cov.command, ["cargo", "llvm-cov", "nextest"]);
+        assert_eq!(cov.tier, super::StepTier::Nightly);
+        assert_eq!(cov.timeout, Some(7200));
+        assert_eq!(cov.version.as_deref(), Some("cargo-llvm-cov 0.6"));
+        assert_eq!(other.tier, super::StepTier::Commit);
+        assert_eq!((other.timeout, other.version.as_deref()), (None, None));
+        assert!(Config::default().extra_steps.is_empty());
+    }
+
+    #[test]
+    fn an_inconsistent_family_is_refused_with_a_clear_line() {
+        let ok = "step_a_command = \"true\"\nstep_a_tier = \"commit\"\n";
+        for (text, expected) in [
+            (
+                "extra_steps = \"a\"\nstep_a_tier = \"commit\"\n".to_owned(),
+                "step `a` has no key `step_a_command`",
+            ),
+            (
+                "extra_steps = \"a\"\nstep_a_command = \"true\"\n".to_owned(),
+                "step `a` has no key `step_a_tier`",
+            ),
+            (
+                format!("extra_steps = \"a\"\n{ok}step_b_command = \"true\"\n"),
+                "key `step_b_command` names step `b` that is not in `extra_steps`",
+            ),
+            (
+                ok.to_owned(),
+                "key `step_a_command` names step `a` that is not in `extra_steps`",
+            ),
+            (
+                "extra_steps = \"a\"\nstep_a_command = \"true\"\nstep_a_tier = \"daily\"\n"
+                    .to_owned(),
+                "key `step_a_tier` takes `commit`, `land` or `nightly`, not `daily`",
+            ),
+            (
+                format!("extra_steps = \"a\"\n{ok}step_a_timeout = \"soon\"\n"),
+                "key `step_a_timeout` takes a number of seconds above zero",
+            ),
+            (
+                format!("extra_steps = \"a\"\n{ok}step_a_timeout = \"0\"\n"),
+                "key `step_a_timeout` takes a number of seconds above zero",
+            ),
+            (
+                format!("extra_steps = \"a\"\n{ok}step_a_color = \"red\"\n"),
+                "unknown key `step_a_color`",
+            ),
+            (
+                "extra_steps = \"A\"\n".to_owned(),
+                "step name `A` takes lowercase",
+            ),
+            (
+                "extra_steps = \"a a\"\n".to_owned(),
+                "step `a` is named twice",
+            ),
+            (
+                format!("extra_steps = \"a\"\n{ok}step_a_version = \" \"\n"),
+                "key `step_a_version` has an empty value",
+            ),
+        ] {
+            let problem = parse(&text).expect_err(&text);
+            assert!(problem.contains(expected), "{text}: {problem}");
+        }
+    }
+
+    #[test]
+    fn a_name_may_end_in_a_suffix_word() {
+        let config = parse(concat!(
+            "extra_steps = \"x_tier\"\n",
+            "step_x_tier_command = \"true\"\n",
+            "step_x_tier_tier = \"land\"\n",
+        ))
+        .expect("имя с суффиксом");
+        assert_eq!(config.extra_steps[0].name, "x_tier");
+    }
+
+    #[test]
+    fn tiers_select_steps_by_run() {
+        use super::{ExtraStep, StepTier};
+        let step = |tier| ExtraStep {
+            name: "s".to_owned(),
+            command: vec!["true".to_owned()],
+            tier,
+            timeout: None,
+            version: None,
+        };
+        // (ярус шага, commit-прогон, land-прогон, nightly-прогон)
+        for (tier, commit, land, nightly) in [
+            (StepTier::Commit, true, true, false),
+            (StepTier::Land, false, true, false),
+            (StepTier::Nightly, false, false, true),
+        ] {
+            let step = step(tier);
+            assert_eq!(step.runs(false, false), commit, "{tier:?} commit");
+            assert_eq!(step.runs(true, false), land, "{tier:?} land");
+            assert_eq!(step.runs(false, true), nightly, "{tier:?} nightly");
+        }
+    }
+}

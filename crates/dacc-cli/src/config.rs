@@ -12,6 +12,9 @@
 //! неизменность события, доказательство, формат журнала и машинный контракт
 //! вывода не настраиваются.
 //!
+//! Добавочные шаги калитки — семейство ключей `extra_steps` и `step_<имя>_*`
+//! (`config::extra`).
+//!
 //! Значение-команда — `gate_command` и `message_command` — делегирует проверку
 //! проекту: DACC запускает её и считает её вердикт своим. `regen_command`
 //! делегирует проекту перепорождение его собственных порождённых файлов.
@@ -26,10 +29,12 @@
 //! отказ с именем ключа. Негодная настройка — ошибка запуска команды, а не
 //! отказ проверки: инструмент не работает по испорченной настройке.
 
+pub(crate) mod extra;
 mod values;
 
 use crate::{git, layout};
 use dacc_journal::format;
+pub use extra::ExtraStep;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -107,6 +112,9 @@ pub struct Config {
     /// (директивы `AGENTS.md`, снимок рабочего пространства и проекции правил
     /// DACC прощает всегда).
     pub derived_paths: Vec<String>,
+    /// Добавочные шаги калитки по ярусам commit, land и nightly (ADR-2026-082);
+    /// ключи `extra_steps` и `step_<имя>_*`. Пусто — шагов нет.
+    pub extra_steps: Vec<ExtraStep>,
 }
 
 impl Default for Config {
@@ -140,6 +148,7 @@ impl Default for Config {
             message_command: None,
             regen_command: None,
             derived_paths: Vec::new(),
+            extra_steps: Vec::new(),
         }
     }
 }
@@ -211,6 +220,9 @@ impl Config {
             )
         })?;
         let mut config = Config::default();
+        // Шаги — семейство ключей: собираются после разбора всех ключей.
+        let mut step_list: Option<&str> = None;
+        let mut step_keys: Vec<(String, String)> = Vec::new();
         for (key, value) in &record.fields {
             let value = value.trim();
             if value.is_empty() {
@@ -265,6 +277,8 @@ impl Config {
                 "message_command" => config.message_command = Some(command(key, value)?),
                 "regen_command" => config.regen_command = Some(command(key, value)?),
                 "derived_paths" => config.derived_paths = paths(key, value, "site/src")?,
+                "extra_steps" => step_list = Some(value),
+                _ if key.starts_with("step_") => step_keys.push((key.clone(), value.to_owned())),
                 // Переименованный ключ отказывается явно, без псевдонима: проект
                 // переносит настройку осознанно (см. `upgrade!` u-1-0-0).
                 "wip_limit" => {
@@ -275,6 +289,7 @@ impl Config {
                 _ => return Err(format!("unknown key `{key}`")),
             }
         }
+        config.extra_steps = extra::assemble(step_list, &step_keys)?;
         Ok(config)
     }
 }

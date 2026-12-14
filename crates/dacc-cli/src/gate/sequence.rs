@@ -33,6 +33,9 @@ fn total(config: &Config, full: bool) -> usize {
 
 impl Gate {
     pub(super) fn check(mut self) -> Result<Verdict, Fail> {
+        if self.nightly {
+            return self.check_nightly();
+        }
         self.external_names()?;
         self.markdown_links()?;
         self.journal()?;
@@ -54,6 +57,10 @@ impl Gate {
                 return self.records_steps(packages);
             }
         }
+        // Добавочные шаги яруса и их закреплённые версии: отказ версии не ждёт
+        // долгих шагов (ADR-2026-082). Сами шаги — после встроенных.
+        let extra = self.extra_selected();
+        self.extra_versions(&extra)?;
         // Команда проекта — до шагов cargo и вместо шести из них (решение 28).
         let delegated = self.config.gate_command.is_some();
         self.project_command()?;
@@ -184,6 +191,9 @@ impl Gate {
             (None, None)
         };
 
+        // Добавочные шаги проекта — после встроенных, и при команде проекта тоже.
+        let extra_passed = self.extra_run(&extra)?;
+
         Ok(Verdict {
             passed: self.passed,
             total: total(&self.config, self.full),
@@ -193,6 +203,35 @@ impl Gate {
             msrv_attacks,
             journal_only: false,
             records_tier: None,
+            extra: (!extra.is_empty()).then_some((extra_passed, extra.len())),
+            nightly: None,
+        })
+    }
+
+    /// Ночной прогон (`--nightly`, ADR-2026-082): только ночные добавочные шаги,
+    /// весь остальной ярус не идёт. Без ночных шагов в настройке прогон отказывает:
+    /// пустой «зелёный» ночной прогон выдавал бы отсутствие проверки за её
+    /// прохождение.
+    fn check_nightly(self) -> Result<Verdict, Fail> {
+        let steps = self.extra_selected();
+        if steps.is_empty() {
+            return Err(start_fail(
+                "no nightly steps in dacc.toml — nothing to run (step_<name>_tier = \"nightly\")",
+            ));
+        }
+        self.extra_versions(&steps)?;
+        let passed = self.extra_run(&steps)?;
+        Ok(Verdict {
+            passed,
+            total: steps.len(),
+            skipped: Vec::new(),
+            attacks: None,
+            msrv: None,
+            msrv_attacks: None,
+            journal_only: false,
+            records_tier: None,
+            extra: None,
+            nightly: Some(steps.into_iter().map(|step| step.name).collect()),
         })
     }
 
@@ -222,6 +261,8 @@ impl Gate {
             msrv_attacks: None,
             journal_only: true,
             records_tier: None,
+            extra: None,
+            nightly: None,
         })
     }
 

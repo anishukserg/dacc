@@ -263,10 +263,10 @@ pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
         command(
             "gate",
-            "[--repo <directory>] [--journal-only] [--full] [--records-tier | --commit-tier] [--base <revision>] [--at <revision>] [--format json] [<tree>]",
+            "[--repo <directory>] [--journal-only] [--full | --nightly] [--records-tier | --commit-tier] [--base <revision>] [--at <revision>] [--format json] [<tree>]",
             false,
             Cost::Gate,
-            "run the gate steps on a tree and answer with the structured verdict",
+            "run the gate steps on a tree and answer with the structured verdict; --nightly runs only the nightly extra steps of dacc.toml",
             gate::run,
         ),
         &[],

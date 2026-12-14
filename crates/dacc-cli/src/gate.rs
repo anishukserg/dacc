@@ -2,7 +2,7 @@
 //! вердикт.
 //!
 //! ```text
-//! cargo dacc gate [--repo <directory>] [--journal-only] [--full] [--records-tier | --commit-tier] [--base <revision>] [--at <revision>] [--content-hash <hash>] [--format json|text] [<tree>]
+//! cargo dacc gate [--repo <directory>] [--journal-only] [--full | --nightly] [--records-tier | --commit-tier] [--base <revision>] [--at <revision>] [--content-hash <hash>] [--format json|text] [<tree>]
 //! ```
 //!
 //! Хук pre-commit передаёт выгруженное дерево коммита; без аргумента
@@ -119,6 +119,20 @@
 //! дешёвым; полный ярус исполняет `work land` при приземлении работы, и его
 //! доказательство несёт `msrv`.
 //!
+//! Добавочные шаги проекта (ADR-2026-082, `dacc.toml`: `extra_steps` и
+//! `step_<имя>_command|tier|timeout|version`, `config::extra`) идут после
+//! встроенных шагов яруса: ярус `commit` — в ярусе коммита и в `--full`, ярус
+//! `land` — только с `--full`, ярус `nightly` — только с `--nightly`, и тогда
+//! идут одни они. Команда проекта `gate_command` их не заменяет: они идут и после
+//! неё. У шага свой тайм-аут (по истечении убивается вся группа его процессов) и
+//! журнал `extra-<имя>.log` в каталоге журналов калитки; ответ калитки по шагу —
+//! вердикт шага первой строкой и вывод не больше 8 КБ. Закреплённая версия
+//! инструмента (`step_<имя>_version`) сверяется до шагов: вывод `--version`
+//! обязан начинаться с неё. Встроенный счёт `N of M` не меняется, добавочные шаги
+//! названы рядом: `GATE OK (16 of 16; extra 1 of 1; attacks 20)`; ночной прогон —
+//! `GATE OK (nightly tier: 2 of 2; steps: a, b)`. Ярусы записей и журнала
+//! добавочных шагов не исполняют.
+//!
 //! Ярус записей (ADR-2026-077, `records`) короче яруса коммита: коммит из одних
 //! записей реестра и порождённого из них не менял код, поэтому проба кодов и
 //! атаки не идут, а clippy, тесты nextest и документация идут по реестру и
@@ -150,6 +164,7 @@ pub(crate) mod call_scan;
 mod cargo_steps;
 pub(crate) mod debt_capacity;
 mod export_lock;
+mod extra;
 pub(crate) mod freshness;
 pub(crate) mod intake;
 mod journal;
@@ -169,6 +184,7 @@ pub(crate) mod rules;
 mod runner;
 mod sequence;
 pub(crate) mod steps;
+mod timed;
 mod tree;
 mod verdict;
 
@@ -332,6 +348,7 @@ pub(crate) fn recheck_range(repo: &git::Repo, range: Vec<String>, tip: &str) -> 
         config: repo.config.clone(),
         journal_only: true,
         full: false,
+        nightly: false,
         records: false,
         content_hash: None,
         range,
@@ -357,6 +374,8 @@ struct Gate {
     config: Config,
     journal_only: bool,
     full: bool,
+    /// Ночной прогон (`--nightly`): только ночные добавочные шаги проекта.
+    nightly: bool,
     /// Ярус записей просят и он разрешён (`Args::records`); исполнит ли его
     /// калитка, решает `records_packages` после дешёвых шагов.
     records: bool,
@@ -425,6 +444,7 @@ impl Gate {
             config,
             journal_only: args.journal_only,
             full: args.full,
+            nightly: args.nightly,
             records: args.records(),
             content_hash: args.content_hash.clone(),
             range: match (&args.base, &args.at) {
