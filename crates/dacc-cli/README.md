@@ -66,16 +66,23 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
 - **Extra steps of the project**: `dacc.toml` may add commands to the gate with flat keys
   (the file has no tables): `extra_steps = "cov lint"` lists the names, and for each name
   `step_<name>_command` (a program and arguments, no shell) and `step_<name>_tier`
-  (`commit`, `land` or `nightly`) are required, `step_<name>_timeout` (seconds) and
-  `step_<name>_version` (the text that `<program> --version` must start with; for
-  `cargo <sub> …` the program is `cargo <sub>`) are optional. The steps run after the built-in
+  (`commit`, `land` or `nightly`) are required, `step_<name>_timeout` (seconds; the timeout
+  and a killed gate reach the process group of the step only, not a process that left it
+  with `setsid` or runs in a group of its own) and `step_<name>_version` (the text that
+  `<program> --version` must start with and the version must end there: a letter or a digit
+  right after it refuses `0.2.10` under the pin `0.2.1`; for `cargo <sub> …` the program is
+  `cargo <sub>`) are optional; quotes in the command are refused, put such a command in a
+  script. A step runs with `CARGO_TARGET_DIR` of the tree of the gate and
+  `RUSTUP_AUTO_INSTALL=0`. The steps run after the built-in
   ones, also after `gate_command`: `commit` steps in the commit and the full tier, `land`
   steps with `--full` only, `nightly` steps only with `cargo dacc gate --nightly`, and then
   nothing else runs. The records tier and `--journal-only` run none. The built-in count
   stays as it was and the extra steps are named beside it: `GATE OK (16 of 16; extra 1 of 1;
   attacks 20)`; a nightly run says `GATE OK (nightly tier: 2 of 2; steps: cov, lint)`. A
-  step that is not done in its timeout is killed with its whole process group (`timed out
-  after N s`); the gate prints the step verdict first and at most 8 KB of its output, and keeps
+  step that is not done in its timeout is killed with its whole process group (`TERM`, then
+  `KILL` after 15 s; `timed out after N s`); a gate that is itself killed takes the group of
+  its step with it within seconds; the gate prints the step verdict first and at most 8 KB
+  of its output (the first line and the tail, the middle cut with `… shown X of Y bytes …`), and keeps
   the whole output in `extra-<name>.log` next to the logs of the gate. A removed step, a
   changed command, a lowered tier, a longer or removed timeout and a changed or removed version
   pin are loosenings (`Dacc-Loosen`).

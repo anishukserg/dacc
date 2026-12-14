@@ -15,10 +15,17 @@ const TAIL_LINES: usize = 12;
 /// отказ, а не загрузка внутри хука.
 pub fn cargo_command(dir: &Path, build: &Path) -> Command {
     let mut command = tree_command("cargo", dir);
+    build_env(&mut command, build);
+    command
+}
+
+/// Окружение сборки калитки: каталог сборки дерева и запрет загрузки тулчейна.
+/// Его получают и cargo-шаги, и добавочные шаги проекта: шаг, зовущий cargo
+/// через скрипт, собирает в каталог дерева калитки, а не в чужой.
+pub(crate) fn build_env(command: &mut Command, build: &Path) {
     command
         .env("CARGO_TARGET_DIR", build)
         .env("RUSTUP_AUTO_INSTALL", "0");
-    command
 }
 
 /// Программа, запускаемая калиткой в каталоге `dir`, с гигиеной окружения.

@@ -4,6 +4,15 @@
 //! остаются в ней, и по истечении срока сигнал получает вся группа, а не только
 //! ведущий процесс. Зависимостей нет: ожидание — `try_wait`, сигнал — программа
 //! `kill`, как у замка (`lock`).
+//!
+//! Своя группа выводит шаг из-под Ctrl-C и сигналов, которые получает калитка:
+//! убитая калитка оставила бы шаг сиротой. Поэтому в группе шага работает
+//! сторож — короткий `sh`-цикл: раз в секунду он проверяет `kill -0` калитки и,
+//! когда калитки нет, шлёт группе `TERM`, а по выходу ведущего процесса или по
+//! истечении отсрочки — `KILL`. Нормальный конец шага калитка сторожу
+//! объявляет сама: убивает его. Тайм-аут и сторож достают только группу шага:
+//! процесс, ушедший из неё (`setsid`, свои группы у `nextest` после `KILL`),
+//! остаётся.
 
 use super::{start_fail, Fail};
 use std::fs::File;
@@ -17,8 +26,20 @@ use std::time::{Duration, Instant};
 const POLL: Duration = Duration::from_millis(20);
 
 /// Сколько ведущий процесс получает на выход после `TERM`, прежде чем группу
-/// добьёт `KILL`.
-const GRACE: Duration = Duration::from_secs(2);
+/// добьёт `KILL`. `cargo nextest` по `TERM` снимает свои тесты — каждый в своей
+/// группе процессов — и ему нужно время; двух секунд на это не хватало, и
+/// `KILL` оставлял тесты сиротами.
+const GRACE: Duration = Duration::from_secs(15);
+
+/// Сторож группы шага: `$1` — процесс калитки, `$2` — группа шага (она же
+/// ведущий процесс), `$3` — отсрочка в секундах. Сам сторож в этой группе и
+/// `TERM` игнорирует, чтобы дожить до `KILL`, который уберёт и его.
+const WATCHER: &str = "trap '' TERM
+while kill -0 \"$1\" 2>/dev/null; do sleep 1; done
+kill -TERM -- \"-$2\" 2>/dev/null
+n=0
+while kill -0 \"$2\" 2>/dev/null && [ \"$n\" -lt \"$3\" ]; do sleep 1; n=$((n+1)); done
+kill -KILL -- \"-$2\" 2>/dev/null";
 
 /// Чем кончился запуск.
 pub(super) enum Ended {
@@ -51,6 +72,7 @@ pub(super) fn run_timed(
                 command.get_program().to_string_lossy()
             ))
         })?;
+    let _watcher = Watcher::start(&child);
     let started = Instant::now();
     let limit = timeout.map(Duration::from_secs);
     loop {
@@ -67,6 +89,37 @@ pub(super) fn run_timed(
             return Ok(Ended::TimedOut);
         }
         sleep(POLL);
+    }
+}
+
+/// Сторож группы шага; уходит вместе с запуском.
+struct Watcher(Option<Child>);
+
+impl Watcher {
+    /// Запускает сторожа в группе `child`. Не запустился — шаг идёт без сторожа,
+    /// остаётся тайм-аут.
+    fn start(child: &Child) -> Watcher {
+        let pid = std::process::id().to_string();
+        let group = child.id().to_string();
+        let watcher = Command::new("sh")
+            .args(["-c", WATCHER, "sh", &pid, &group])
+            .arg(GRACE.as_secs().to_string())
+            .process_group(i32::try_from(child.id()).unwrap_or(0))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok();
+        Watcher(watcher)
+    }
+}
+
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        if let Some(watcher) = &mut self.0 {
+            let _ = watcher.kill();
+            let _ = watcher.wait();
+        }
     }
 }
 

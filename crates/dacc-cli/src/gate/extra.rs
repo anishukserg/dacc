@@ -8,7 +8,7 @@
 //! `extra-<имя>.log` рядом с журналами калитки. Закреплённая версия
 //! инструмента сверяется до всех шагов яруса: отказ не ждёт долгого шага.
 
-use super::runner::{read_lossy, tree_command};
+use super::runner::{build_env, read_lossy, tree_command};
 use super::timed::{run_timed, Ended};
 use super::{fail, start_fail, Fail, Gate};
 use crate::config::ExtraStep;
@@ -43,14 +43,14 @@ impl Gate {
                 continue;
             };
             let words = version_command(&step.command);
-            let mut command = tree_command(&words[0], &self.tree);
+            let mut command = self.extra_command(&words[0]);
             command.args(&words[1..]).arg("--version");
             let log = self.target.join(format!("extra-{}-version.log", step.name));
             let ended = run_timed(&mut command, &log, Some(VERSION_TIMEOUT))?;
             let text = read_lossy(&log);
             let seen = text.lines().next().unwrap_or_default().trim();
             let matches = matches!(&ended, Ended::Exited(status) if status.success())
-                && text.trim_start().starts_with(pin.as_str());
+                && pin_matches(&text, pin);
             if !matches {
                 return Err(start_fail(format!(
                     "extra step {}: tool version is not the pinned one — `{} --version` prints `{seen}`, the pin is `{pin}`",
@@ -71,12 +71,21 @@ impl Gate {
         Ok(steps.len())
     }
 
+    /// Программа шага в проверяемом дереве с окружением сборки калитки: каталог
+    /// сборки дерева и `RUSTUP_AUTO_INSTALL=0`, даже если программа не cargo —
+    /// скрипт шага зовёт cargo сам.
+    fn extra_command(&self, program: &str) -> std::process::Command {
+        let mut command = tree_command(program, &self.tree);
+        build_env(&mut command, &self.target);
+        command
+    }
+
     fn extra_step(&self, step: &ExtraStep) -> Result<(), Fail> {
         let (program, args) = step
             .command
             .split_first()
             .ok_or_else(|| start_fail(format!("extra step {} has no command", step.name)))?;
-        let mut command = tree_command(program, &self.tree);
+        let mut command = self.extra_command(program);
         command.args(args);
         let log = self.target.join(format!("extra-{}.log", step.name));
         let started = Instant::now();
@@ -117,6 +126,15 @@ impl Gate {
     }
 }
 
+/// Вывод `--version` начинается с закреплённой строки, и версия в нём кончается
+/// там же: после строки конец текста или символ, не буква и не цифра. Голый
+/// префикс принял бы `0.2.10` под закреплённое `0.2.1`.
+fn pin_matches(text: &str, pin: &str) -> bool {
+    text.trim_start()
+        .strip_prefix(pin)
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric()))
+}
+
 /// Программа, чьё `--version` сверяется: у `cargo [+тулчейн] <подкоманда> …` —
 /// подкоманда (`cargo-llvm-cov` отвечает на `cargo llvm-cov --version`), у
 /// остальных — сама программа.
@@ -134,8 +152,9 @@ fn version_command(command: &[String]) -> Vec<String> {
 }
 
 /// Ответ калитки по шагу: первая строка — вердикт шага, дальше вывод шага и
-/// путь его журнала; всё не больше `OUTPUT_LIMIT`. Длинный вывод обрезается
-/// спереди — итог команды стоит в конце, — с пометкой `shown X of Y bytes`.
+/// путь его журнала; всё не больше `OUTPUT_LIMIT`. Длинный вывод теряет
+/// середину: первая строка вывода и хвост остаются (итог команды стоит в
+/// конце), на месте разреза — пометка `… shown X of Y bytes …`.
 fn render(line: &str, text: &str, log: &Path) -> String {
     let footer = format!("full output: {}", log.display());
     // Запас на пометку обрезки и переводы строк.
@@ -148,21 +167,32 @@ fn render(line: &str, text: &str, log: &Path) -> String {
             format!("{line}\n{text}\n{footer}")
         };
     }
-    let mut start = text.len() - room;
+    // Голова — первая строка вывода, не длиннее четверти места.
+    let first = text.find('\n').unwrap_or(text.len());
+    let head = &text[..floor_boundary(text, first.min(room / 4))];
+    let mut start = text.len() - (room - head.len());
     while !text.is_char_boundary(start) {
         start += 1;
     }
-    // Начало — со следующей строки, если она есть в остатке: рваная строка не
+    // Хвост — с начала строки, если она есть в остатке: рваная строка не
     // читается.
     if let Some(newline) = text[start..].find('\n') {
         start += newline + 1;
     }
-    let shown = &text[start..];
+    let tail = &text[start..];
     format!(
-        "{line}\nshown {} of {} bytes (the tail)\n{shown}\n{footer}",
-        shown.len(),
+        "{line}\n{head}\n… shown {} of {} bytes …\n{tail}\n{footer}",
+        head.len() + tail.len(),
         text.len()
     )
+}
+
+/// Ближайшая слева граница символа не дальше `at`.
+fn floor_boundary(text: &str, mut at: usize) -> usize {
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
 }
 
 #[cfg(test)]
@@ -202,22 +232,48 @@ mod tests {
     }
 
     #[test]
-    fn a_long_output_is_cut_to_the_limit_with_the_shown_note() {
+    fn a_long_output_keeps_its_first_line_and_tail_and_cuts_the_middle() {
         let log = PathBuf::from("/t/extra-s.log");
         let text: String = (0..3000).map(|n| format!("line {n} ёё\n")).collect();
         let answer = render("extra step s: failed (code 1)", &text, &log);
         assert!(answer.len() <= OUTPUT_LIMIT, "{} bytes", answer.len());
         let mut lines = answer.lines();
         assert_eq!(lines.next(), Some("extra step s: failed (code 1)"));
+        // Первая строка вывода на месте, за ней пометка, затем хвост.
+        assert_eq!(lines.next(), Some("line 0 ёё"));
         let note = lines.next().expect("пометка");
         assert!(
-            note.starts_with("shown ")
-                && note.contains(&format!(" of {} bytes", text.trim_end().len())),
+            note.starts_with("… shown ")
+                && note.contains(&format!(" of {} bytes …", text.trim_end().len())),
             "{note}"
         );
-        // Хвост журнала остался, голова ушла.
         assert!(answer.contains("line 2999 ёё"));
-        assert!(!answer.contains("line 0 ёё"));
+        assert!(!answer.contains("line 1500 ёё"));
         assert!(answer.ends_with("full output: /t/extra-s.log"));
+    }
+
+    #[test]
+    fn a_very_long_first_line_is_cut_to_a_quarter_of_the_room() {
+        let log = PathBuf::from("/t/extra-s.log");
+        let text = format!("{}\n{}", "ё".repeat(20_000), "tail line\n".repeat(2000));
+        let answer = render("v", &text, &log);
+        assert!(answer.len() <= OUTPUT_LIMIT, "{} bytes", answer.len());
+        assert!(answer.contains("… shown "));
+        assert!(answer.contains("tail line\nfull output: "));
+    }
+
+    #[test]
+    fn a_version_pin_ends_at_a_word_boundary() {
+        // Закреплённое `0.2.1` не принимает `0.2.10`.
+        assert!(!pin_matches("cargo-dupes 0.2.10\n", "cargo-dupes 0.2.1"));
+        assert!(pin_matches("cargo-dupes 0.2.1\n", "cargo-dupes 0.2.1"));
+        assert!(pin_matches("cargo-dupes 0.2.1", "cargo-dupes 0.2.1"));
+        assert!(pin_matches("cargo-dupes 0.2.1 (abc)", "cargo-dupes 0.2.1"));
+        assert!(pin_matches("rustqual 1.8.3\n", "rustqual 1.8"));
+        assert!(!pin_matches("rustqual 1.80\n", "rustqual 1.8"));
+        assert!(pin_matches("rustqual 1.8-rc1\n", "rustqual 1.8"));
+        assert!(pin_matches("rustqual 1.8+build\n", "rustqual 1.8"));
+        assert!(pin_matches("\n rustqual 1.8 \n", "rustqual 1.8"));
+        assert!(!pin_matches("other 1.8\n", "rustqual 1.8"));
     }
 }

@@ -5,52 +5,10 @@
 
 mod common;
 
-use common::{tools, Run, TempRepo};
+use common::extra_steps::{alive, gate, log, project, script, step};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Instant;
-
-/// Минимальный крейт, где калитка проходит; `toml` — остаток `dacc.toml`.
-fn project(name: &str, toml: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    for (path, text) in common::minimal_crate_files() {
-        repo.write(path, text);
-    }
-    repo.write("dacc.toml", &format!("doctest_floor = \"0\"\n{toml}"));
-    tools::require_tool("cargo-nextest");
-    repo
-}
-
-/// Исполняемый скрипт в каталоге сценария; возвращает его путь для `dacc.toml`.
-fn script(repo: &TempRepo, name: &str, body: &str) -> String {
-    let path = repo.outside(name, &format!("#!/bin/sh\n{body}\n"));
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("права скрипта");
-    path.to_str().expect("путь в UTF-8").to_owned()
-}
-
-/// Шаг `name` с командой `command` и ярусом `tier` и, если нужно, остатком ключей.
-fn step(name: &str, command: &str, tier: &str, rest: &str) -> String {
-    format!("step_{name}_command = \"{command}\"\nstep_{name}_tier = \"{tier}\"\n{rest}")
-}
-
-fn log(repo: &TempRepo, name: &str) -> std::path::PathBuf {
-    repo.path(&format!("target/gate-tree/extra-{name}.log"))
-}
-
-fn gate(repo: &TempRepo, args: &[&str]) -> Run {
-    let mut all = vec!["gate"];
-    all.extend_from_slice(args);
-    repo.tool(&all)
-}
-
-/// Процесс жив: есть в /proc и не зомби.
-fn alive(pid: &str) -> bool {
-    fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
-        stat.rsplit_once(')')
-            .is_some_and(|(_, rest)| !rest.trim_start().starts_with('Z'))
-    })
-}
 
 /// Без добавочных шагов строка вердикта прежняя, байт в байт; с шагом — та же
 /// строка плюс `extra 1 of 1`, а встроенный счёт не меняется.
@@ -354,14 +312,17 @@ fn a_long_step_output_is_cut_to_eight_kilobytes() {
     let from = run.stdout.find("extra step noisy").expect("ответ шага");
     let answer = &run.stdout[from..run.stdout.rfind("GATE FAIL").expect("вердикт")];
     assert!(answer.len() <= 8 * 1024, "{} байт", answer.len());
+    // Первая строка вывода шага на месте, за ней пометка, затем хвост.
+    let mut lines = answer.lines().skip(1);
+    assert_eq!(lines.next(), Some("noise line 0"), "{answer}");
     assert!(
-        answer
-            .lines()
-            .nth(1)
-            .is_some_and(|line| line.starts_with("shown ") && line.contains(" of ")),
+        lines
+            .next()
+            .is_some_and(|line| line.starts_with("… shown ") && line.contains(" of ")),
         "{answer}"
     );
     assert!(answer.contains("noise line 4999"), "хвост журнала остался");
+    assert!(!answer.contains("noise line 2500\n"), "середина вырезана");
     let full = fs::read_to_string(log(&repo, "noisy")).expect("журнал");
     assert!(full.contains("noise line 0\n"), "полный журнал цел");
 }

@@ -7,6 +7,9 @@
 //! `step_<имя>_version`. Имя входит в ключ (буквы a-z, цифры и `_`, с буквы);
 //! разбор отказывает на шаге без команды или яруса, ключе шага вне списка,
 //! неизвестном ярусе и тайм-ауте, который не число.
+//!
+//! Тайм-аут `step_<имя>_timeout` (и убитая калитка) достаёт только группу
+//! процессов шага: процесс, ушедший из неё (`setsid`, своя группа), остаётся.
 
 use super::values::command;
 
@@ -120,6 +123,13 @@ fn step(name: &str, keys: &[(String, String)]) -> Result<ExtraStep, String> {
     };
     let (key, words) = value("_command")
         .ok_or_else(|| format!("step `{name}` has no key `step_{name}_command`"))?;
+    // Оболочки нет: кавычки не группируют слова, а стали бы частью аргумента —
+    // отказ вместо тихого распада `sh -c 'a b'` на куски.
+    if words.contains(['\'', '"']) {
+        return Err(format!(
+            "step {name}: quotes are not supported in {key}; put the command in a script"
+        ));
+    }
     let command = command(&key, words)?;
     let (key, word) =
         value("_tier").ok_or_else(|| format!("step `{name}` has no key `step_{name}_tier`"))?;
@@ -231,6 +241,16 @@ mod tests {
             (
                 "extra_steps = \"a a\"\n".to_owned(),
                 "step `a` is named twice",
+            ),
+            (
+                "extra_steps = \"a\"\nstep_a_command = \"sh -c 'echo a b'\"\nstep_a_tier = \"commit\"\n"
+                    .to_owned(),
+                "step a: quotes are not supported in step_a_command; put the command in a script",
+            ),
+            (
+                "extra_steps = \"a\"\nstep_a_command = \"sh -c \\\"echo a\\\"\"\nstep_a_tier = \"commit\"\n"
+                    .to_owned(),
+                "step a: quotes are not supported in step_a_command; put the command in a script",
             ),
             (
                 format!("extra_steps = \"a\"\n{ok}step_a_version = \" \"\n"),

@@ -19,6 +19,9 @@
   beside the built-in count (`GATE OK (16 of 16; extra 1 of 1; attacks 20)`); a step
   that outlives its timeout is killed with its process group; a removed step, a changed
   command, a lowered tier, a longer timeout and a changed version pin are loosenings.
+  A pinned version must end at the pin (`0.2.10` is not `0.2.1`), a step gets the build
+  environment of the gate, a killed gate takes the process group of its step with it, and
+  quotes in a step command are refused.
 
 ### Upgrade notes
 

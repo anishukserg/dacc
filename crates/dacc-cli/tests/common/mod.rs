@@ -14,6 +14,7 @@
 // Каждый файл сценариев пользуется своей частью помощников.
 #![allow(dead_code)]
 
+pub mod extra_steps;
 pub mod fake_cargo;
 pub mod frozen;
 pub mod gate_probe;
