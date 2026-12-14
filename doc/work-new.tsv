@@ -83,3 +83,16 @@
 2026-12-13T14:47:16Z	w-api-lints-1-1-0	1
 2026-12-13T17:25:05Z	w-dupes-1-1-0	1
 2026-12-13T18:54:03Z	w-release-date-1-1-0	1
+2026-12-14T01:36:33Z	w-rules-protection	1
+2026-12-14T01:36:48Z	w-names-identifier-exception	1
+2026-12-14T01:36:48Z	w-gate-extra-steps	1
+2026-12-14T01:36:48Z	w-gate-baseline	1
+2026-12-14T01:36:48Z	w-gate-dupes	1
+2026-12-14T01:36:48Z	w-gate-cycles	1
+2026-12-14T01:36:48Z	w-module-cycles-small	1
+2026-12-14T01:36:49Z	w-lints-standard	1
+2026-12-14T01:36:49Z	w-lints-fix-libs	1
+2026-12-14T01:36:49Z	w-lints-fix-cli	1
+2026-12-14T01:36:49Z	w-component-columns	1
+2026-12-14T01:36:49Z	w-component-direct-deps	1
+2026-12-14T01:36:49Z	w-transitive-deps-baseline	1
