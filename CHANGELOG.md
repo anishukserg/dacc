@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 — unreleased
+
+- CI on GitHub is removed (decision 83): the checks run at compile time, the commit,
+  `work land`, `cargo dacc push-check` before a push and a nightly tier; the pre-push
+  hook only reads the verdicts of `push-check`. Run the same commands in your own
+  runner if you want a server check.
+
 ## 1.1.0 — 2026-12-14
 
 A project that keeps its registry with DACC no longer edits its own files when

@@ -24,8 +24,8 @@ description is published after the fix.
 - `cargo dacc`: the git hooks and the gate, which run commands in a developer's
   repository.
 
-Dependency vulnerabilities are checked by `cargo deny` in the gate, in the pre-push
-hook and in CI (decision 13). If a dependency fix is already published, an ordinary
+Dependency vulnerabilities are checked by `cargo deny` in the gate and, against a fresh
+advisory database, by `cargo dacc push-check` before every push (decisions 13 and 83). If a dependency fix is already published, an ordinary
 issue is enough.
 
 ## Supported versions

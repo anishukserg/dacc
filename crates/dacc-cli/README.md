@@ -39,7 +39,7 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   steps, needs neither tool, and its result counts toward the gate's pass/fail.
 - **The three tiers of the gate**: the pre-commit hook runs the *commit tier* (formatting,
   clippy, tests, the code probe, the attacks, documentation); `gate --full`, which
-  `work land`, `work done` and CI run, adds the *full tier* (the build and the attacks on
+  `work land` and `work done` run, adds the *full tier* (the build and the attacks on
   the minimum supported version, the dependency policy). A commit whose paths are all
   registry records gets a third, shorter *records tier*: the same steps of form and
   freshness (links, journal, generated files, rules, changelog, intakes, levels) and
@@ -63,7 +63,7 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   checked: <packages>)`, and `tier` and `packages` in JSON; the other verdicts are
   unchanged. The records tier tests only what Cargo says depends on the registry: a crate
   that reads registry files without a dependency on it is not tested by such a commit.
-- **The rules entry for CI**: `cargo dacc rules` judges the shape rules of every
+- **The rules entry for any runner**: `cargo dacc rules` judges the shape rules of every
   workspace member by the same code as the gate step `rules`, without a build and
   without the other steps. It prints the full list of violations by member, ends with
   `RULES OK (N members checked)` or `RULES REFUSED: <reason> [<code>]`, and exits with

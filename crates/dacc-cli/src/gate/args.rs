@@ -125,7 +125,7 @@ impl Args {
     /// Ярус записей просят и он разрешён: просьбы `--records-tier` мало, если
     /// названы `--commit-tier`, `--full` или `--journal-only` — сомнение решается
     /// в сторону длинного яруса (ADR-2026-077): запрет главнее просьбы, а
-    /// приземление и CI идут полным ярусом.
+    /// приземление идёт полным ярусом.
     pub(super) fn records(&self) -> bool {
         self.records_tier && !self.commit_tier && !self.full && !self.journal_only
     }

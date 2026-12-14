@@ -5,7 +5,7 @@ and every commit passes the gate. That is the order of participation. The gate h
 tiers: a commit of code passes the commit tier, a commit whose paths are all registry
 records passes the shorter records tier (the same checks of form and freshness, and
 the checks of the registry crate and the crates that depend on it), and landing a work
-and CI pass the full tier.
+passes the full tier; before a push `cargo dacc push-check` judges the commits being pushed.
 
 ## Questions and problems
 
@@ -24,24 +24,22 @@ A pull request is a proposal, and it is not merged by the merge button (decision
   commits by hash.
 
 The maintainer moves the change in with a commit by the rules, names you in a
-`Co-authored-by` trailer, and closes the pull request with a link to that commit. CI
-checks the pull request with the same gate — its findings are better fixed before the
-move.
+`Co-authored-by` trailer, and closes the pull request with a link to that commit. There is no CI:
+run `cargo dacc gate --full` yourself — its findings are better fixed before the move.
 
-## Branch protection
+## What reaches `master`
 
-`master` is protected by GitHub rules (decision 32): direct writes without a CiGate
-verdict are prevented, not just detected after the fact.
+What is checked is what is pushed (decision 83): `cargo dacc push-check` judges the
+commits being pushed — messages, journal landings, external names, dependencies against
+a fresh advisory database — and writes a verdict per commit. The pre-push hook is plain
+`sh` and git: it only reads the verdicts and refuses a commit without one of the current
+tool version. There is no server-side check: a push with `--no-verify` is not caught
+(limitation `l-no-server-check`). An outside change comes only as a pull request.
 
-- a direct write to `master` is forbidden — a change enters only as a checked commit;
-- merging requires the gate to pass in CI (decision 18): the `gate` status check is
-  required before merge;
-- force-push and branch deletion are forbidden; branches must be up to date with
+- force-push and branch deletion on `master` are forbidden by GitHub rules, and branches
+  must be up to date with `master`;
+- the maintainer configures this: GitHub → Settings → Branches → branch protection for
   `master`.
-
-The maintainer configures this: GitHub → Settings → Branches → branch protection for
-`master` — require status checks (`gate`), require branches to be up to date, forbid
-force-push and direct writes.
 
 ## Build and check
 
@@ -70,8 +68,8 @@ reports. A project that does not set the key gets a default lower bound of 20.
 Builds are sped up by [sccache](https://github.com/mozilla/sccache) and stale
 artifacts are reclaimed by [cargo-sweep](https://github.com/holmgr/cargo-sweep).
 Both are local developer tools, not crate dependencies, so they are configured per
-machine — never in the repository. A committed `rustc-wrapper` would break CI,
-which has no sccache installed.
+machine — never in the repository. A committed `rustc-wrapper` would break the builds
+of anyone without sccache.
 
 `sccache` — a compiler cache that survives `cargo clean` and toolchain switches.
 Point it at a cache directory and let cargo wrap rustc with it
@@ -131,6 +129,8 @@ The rules are decision 8, [doc/adr/adr-2026-008.rs](doc/adr/adr-2026-008.rs):
 - a commit goes through `cargo dacc commit -F <message> -- <paths>`: the pre-commit
   hook runs the gate on the commit tree (the records tier when every path is a registry
   record, `--commit-tier` asks for the commit tier), commit-msg checks the message;
+- before a push run `cargo dacc push-check [<remote>]`; the pre-push hook reads its
+  verdicts (`--tip <rev>` names the tip to judge) and checks nothing itself;
 - hooks are installed by `cargo run -p dacc-cli -- hooks install`. The same command
   writes the `dacc-journal` merge driver into `.gitattributes` and into this
   repository's local git config. The work journal is append-only, and git's built-in
