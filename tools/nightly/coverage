@@ -65,8 +65,11 @@ fi
 # other signal, ABORT, LEAK-FAIL, FAIL + LEAK, XFAIL (nextest 0.9.137 prints a
 # test it could not start, "exec failed", as XFAIL, not as an expected failure).
 # TIMEOUT-PASS is not a failure. The parentheses of a term ("6 passed (1 flaky)")
-# explain it and add nothing. The Summary is repeated after the run, so the
-# names are unique.
+# explain it and add nothing. The Summary stands once, and the lines of the
+# failed tests are printed again after it, so the names go through sort -u. The
+# output of a failed test (indented, it may hold a line that starts with
+# "Summary [") is printed before the Summary in the default output mode, which
+# the step does not change; the last Summary line is the one of nextest.
 failed=$(grep -E '^[[:space:]]+(FAIL|FAIL \+ LEAK|LEAK-FAIL|ABORT|TIMEOUT|XFAIL|SIG[A-Z0-9]+)[[:space:]]+\[' "$log" |
     sed 's/^[[:space:]]*//' | sort -u)
 named=0

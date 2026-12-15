@@ -211,8 +211,9 @@ fn a_test_that_failed_to_exec_is_named_as_xfail_and_counted_with_the_failed() {
 
 #[test]
 fn the_last_summary_line_is_the_count_whichever_of_two_is_larger() {
-    // nextest повторяет Summary после прогона, а при --no-fail-fast первая может быть
-    // промежуточной: считается последняя.
+    // Настоящий nextest 0.9.137 печатает Summary один раз. Вторая строка — вывод упавшего
+    // теста, который сам напечатал текст со словом Summary: в режиме вывода по умолчанию
+    // (шаг его не меняет) этот вывод идёт до настоящей Summary, поэтому считается последняя.
     for (name, first, last, count) in [
         (
             "cov-two-summaries-up",
@@ -229,7 +230,7 @@ fn the_last_summary_line_is_the_count_whichever_of_two_is_larger() {
     ] {
         let case = Case::new(name);
         case.install_llvm_tools();
-        let out = format!("     Summary [   1.0s] {first}\n     Summary [   2.0s] {last}");
+        let out = format!("    Summary [   9.9s] {first}\n     Summary [   2.0s] {last}");
         let (exit, stdout, _) = case.run(COVERAGE, &[], &[("FAKE_NEXTEST_OUT", &out)]);
         assert_eq!(exit, 0, "{name}: {stdout}");
         let line = last_line(&stdout);
