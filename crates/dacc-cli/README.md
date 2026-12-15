@@ -105,8 +105,9 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
     instrumentation (`dacc-derive::attack_messages`, `dacc-rules-macro::*`, three in
     `dacc-cli`): tests that run a cargo of their own inherit the `RUSTC_WRAPPER` of
     cargo-llvm-cov, and their expected compile errors come with one more error line. The
-    run does not stop on them (`--ignore-run-fail`): the count is the `N failed` of the
-    Summary line of nextest (tests that failed, timed out or were killed by a signal), and
+    run does not stop on them (`--ignore-run-fail`): the count is the sum of `N failed`,
+    `N timed out` and `N exec failed` of the Summary line of nextest (nextest prints them
+    apart; a test killed by a signal is in `failed`), and
     the step names the tests of every unsuccessful status (`FAIL`, `TIMEOUT`, `SIGABRT` and
     any other signal, `ABORT`, `LEAK-FAIL`, `FAIL + LEAK`, `EXEC-FAIL`; not `TIMEOUT-PASS`),
     saying so when the names are fewer than the count; the count stands in the last line,
@@ -152,8 +153,8 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
     0/130`) holds 71 mutants: 49 in `dacc-cli`, 11 in `dacc-rules`, 5 in `dacc-scan`, 2 in
     `dacc-journal`, 2 in `dacc-work`, 1 in `dacc` and 1 in `dacc-core`. At the first
     numbers of the shard 0/4000 (caught 2, missed 1) a third are missed: 49 x (2/3 x 36 s +
-    1/3 x 265 s) + 322 s + 22 small is about 6 000 s (1.7 h). The worst case, every
-    `dacc-cli` mutant missed, is 49 x 265 s + 322 s + 750 s + 20 s = 14 100 s (3.9 h); with
+    1/3 x 265 s) + 322 s + 5 x 150 s of `dacc-scan` + 22 small is about 6 600 s (1.8 h).
+    The worst case, every `dacc-cli` mutant missed, is 49 x 265 s + 322 s + 750 s + 20 s = 14 100 s (3.9 h); with
     5 of the 49 looping to the timeout and 44 missed it is 6 275 s + 11 660 s + 1 100 s =
     about 19 000 s (5.3 h). The timeout of the step is 21 600 s (6 h) and holds in both
     cases. This replaces the first estimate of 251 s per mutant (load average 22-30) and

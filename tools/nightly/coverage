@@ -58,19 +58,36 @@ if [ "$code" -ne 0 ]; then
     echo "coverage: FAILED, cargo llvm-cov nextest exit $code"
     exit "$code"
 fi
-# The count is the one of the Summary line of nextest ("N failed" holds the tests
-# that failed, timed out or were killed by a signal); the names are the lines of
-# every unsuccessful status: FAIL, TIMEOUT, SIGABRT and any other signal, ABORT,
-# LEAK-FAIL, FAIL + LEAK, EXEC-FAIL. TIMEOUT-PASS and XFAIL are not failures.
-# The Summary is repeated after the run, so the names are unique.
+# The count is the one of the last Summary line of nextest, the sum of its terms
+# "N failed", "N timed out" and "N exec failed" (nextest prints them apart:
+# "8 failed, 1 timed out"; a test killed by a signal is in "failed"); the names
+# are the lines of every unsuccessful status: FAIL, TIMEOUT, SIGABRT and any
+# other signal, ABORT, LEAK-FAIL, FAIL + LEAK, EXEC-FAIL. TIMEOUT-PASS and XFAIL
+# are not failures. The parentheses of a term ("6 passed (1 flaky)") explain it
+# and add nothing. The Summary is repeated after the run, so the names are unique.
 failed=$(grep -E '^[[:space:]]+(FAIL|FAIL \+ LEAK|LEAK-FAIL|ABORT|TIMEOUT|EXEC-FAIL|SIG[A-Z0-9]+)[[:space:]]+\[' "$log" |
     sed 's/^[[:space:]]*//' | sort -u)
 named=0
 [ -n "$failed" ] && named=$(printf '%s\n' "$failed" | wc -l | tr -d ' ')
-nfailed=$(sed -n 's/^[[:space:]]*Summary \[[^]]*\].*[^0-9]\([0-9][0-9]*\) failed.*/\1/p' "$log" | tail -n 1)
-if [ -z "$nfailed" ]; then
-    if grep -qE '^[[:space:]]*Summary \[' "$log"; then nfailed=0; else nfailed=$named; fi
-fi
+nfailed=$(awk '
+    /^[[:space:]]*Summary \[/ { line = $0 }
+    END {
+        if (line == "") exit
+        sub(/^[^:]*run:/, "", line)
+        gsub(/\([^)]*\)/, "", line)
+        n = split(line, term, ",")
+        sum = 0
+        for (i = 1; i <= n; i++) {
+            t = term[i]
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", t)
+            if (t ~ /^[0-9]+ (failed|timed out|exec failed)$/) {
+                split(t, word, " ")
+                sum += word[1]
+            }
+        }
+        print sum
+    }' "$log")
+[ -n "$nfailed" ] || nfailed=$named
 if [ "$nfailed" -gt 0 ]; then
     echo "coverage: $nfailed tests failed under instrumentation:"
     [ -n "$failed" ] && printf '%s\n' "$failed"

@@ -7,18 +7,19 @@ use std::io::{BufRead, BufReader};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
-/// Вывод nextest с неуспешными статусами: FAIL, SIGABRT, TIMEOUT; TIMEOUT-PASS не
-/// падение; итог повторяется после сводки.
-const NEXTEST_FAILED: &str = "        FAIL [   0.5s] (  1/9) dacc-cli::gate_diag a_test
-     SIGABRT [   0.7s] (  2/9) dacc-core::deep recursion_overflows
-     TIMEOUT [  60.0s] (  3/9) dacc-core::slow never_ends
-TIMEOUT-PASS [  60.0s] (  4/9) dacc-core::fuzz explores
-        PASS [   0.1s] (  5/9) dacc-core::fine ok
+/// Вывод nextest 0.9.137 с неуспешными статусами: FAIL, SIGABRT, TIMEOUT; TIMEOUT-PASS не
+/// падение. Сводка в настоящей форме: «failed» и «timed out» — отдельные слагаемые, итог
+/// повторяется после сводки.
+const NEXTEST_FAILED: &str = "        FAIL [   0.5s] (  1/5) dacc-cli::gate_diag a_test
+     SIGABRT [   0.7s] (  2/5) dacc-core::deep recursion_overflows
+     TIMEOUT [  60.0s] (  3/5) dacc-core::slow never_ends
+TIMEOUT-PASS [  60.0s] (  4/5) dacc-core::fuzz explores
+        PASS [   0.1s] (  5/5) dacc-core::fine ok
 ────────────
-     Summary [  70.0s] 9 tests run: 6 passed (1 slow), 3 failed (1 timed out), 0 skipped
-        FAIL [   0.5s] (  1/9) dacc-cli::gate_diag a_test
-     SIGABRT [   0.7s] (  2/9) dacc-core::deep recursion_overflows
-     TIMEOUT [  60.0s] (  3/9) dacc-core::slow never_ends";
+     Summary [  70.0s] 5 tests run: 2 passed (1 slow), 2 failed, 1 timed out, 0 skipped
+        FAIL [   0.5s] (  1/5) dacc-cli::gate_diag a_test
+     SIGABRT [   0.7s] (  2/5) dacc-core::deep recursion_overflows
+     TIMEOUT [  60.0s] (  3/5) dacc-core::slow never_ends";
 
 #[test]
 fn coverage_refuses_in_one_line_without_llvm_tools_preview() {
@@ -82,9 +83,9 @@ fn tests_failed_under_instrumentation_are_named_by_every_status_and_counted_by_t
         "{stdout}"
     );
     for name in [
-        "FAIL [   0.5s] (  1/9) dacc-cli::gate_diag a_test",
-        "SIGABRT [   0.7s] (  2/9) dacc-core::deep recursion_overflows",
-        "TIMEOUT [  60.0s] (  3/9) dacc-core::slow never_ends",
+        "FAIL [   0.5s] (  1/5) dacc-cli::gate_diag a_test",
+        "SIGABRT [   0.7s] (  2/5) dacc-core::deep recursion_overflows",
+        "TIMEOUT [  60.0s] (  3/5) dacc-core::slow never_ends",
     ] {
         let list = stdout
             .split("under instrumentation:\n")
@@ -117,6 +118,89 @@ fn the_count_is_the_summary_and_a_name_that_is_missing_is_said() {
     );
     assert!(
         last_line(&stdout).contains("tests failed under instrumentation 3;"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn a_test_that_only_timed_out_is_named_and_counted() {
+    let case = Case::new("cov-only-timeout");
+    case.install_llvm_tools();
+    // Настоящая сводка nextest 0.9.137 при тайм-ауте без других падений.
+    let out = "     TIMEOUT [   2.006s] (2/2) nxprobe slow\n────────────\n     Summary [   2.008s] 2 tests run: 1 passed, 1 timed out, 2 skipped\n     TIMEOUT [   2.006s] (2/2) nxprobe slow";
+    let (exit, stdout, _) = case.run(COVERAGE, &[], &[("FAKE_NEXTEST_OUT", out)]);
+    assert_eq!(exit, 0, "{stdout}");
+    assert!(
+        stdout.contains("coverage: 1 tests failed under instrumentation:\n"),
+        "{stdout}"
+    );
+    let list = stdout
+        .split("under instrumentation:\n")
+        .nth(1)
+        .expect("список");
+    assert_eq!(
+        list.matches("TIMEOUT [   2.006s] (2/2) nxprobe slow")
+            .count(),
+        1,
+        "{stdout}"
+    );
+    assert!(
+        !stdout.contains("the Summary of nextest counts"),
+        "{stdout}"
+    );
+    assert!(
+        last_line(&stdout).contains("tests failed under instrumentation 1;"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn the_count_is_the_sum_of_failed_timed_out_and_exec_failed_and_the_parentheses_add_nothing() {
+    let case = Case::new("cov-sum");
+    case.install_llvm_tools();
+    let out = "     Summary [   4.0s] 15 tests run: 3 passed (1 flaky, 1 leaky), 8 failed (2 slow), 1 timed out, 2 exec failed, 1 skipped";
+    let (exit, stdout, _) = case.run(COVERAGE, &[], &[("FAKE_NEXTEST_OUT", out)]);
+    assert_eq!(exit, 0, "{stdout}");
+    assert!(
+        stdout.contains("coverage: the Summary of nextest counts 11 failed, 0 are named above"),
+        "{stdout}"
+    );
+    assert!(
+        last_line(&stdout).contains("tests failed under instrumentation 11;"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn a_test_that_failed_to_exec_is_named_and_counted() {
+    let case = Case::new("cov-exec-failed");
+    case.install_llvm_tools();
+    let out = "   EXEC-FAIL [   0.0s] (1/2) a::b no_binary\n     Summary [   0.1s] 2 tests run: 1 passed, 1 exec failed, 0 skipped";
+    let (exit, stdout, _) = case.run(COVERAGE, &[], &[("FAKE_NEXTEST_OUT", out)]);
+    assert_eq!(exit, 0, "{stdout}");
+    assert!(
+        stdout.contains("coverage: 1 tests failed under instrumentation:\n"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("EXEC-FAIL [   0.0s] (1/2) a::b no_binary"),
+        "{stdout}"
+    );
+    assert!(
+        last_line(&stdout).contains("tests failed under instrumentation 1;"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn a_summary_with_no_failures_counts_zero_even_with_skipped_and_slow() {
+    let case = Case::new("cov-clean-summary");
+    case.install_llvm_tools();
+    let out = "     Summary [   9.0s] 775 tests run: 773 passed (1 slow), 2 skipped";
+    let (exit, stdout, _) = case.run(COVERAGE, &[], &[("FAKE_NEXTEST_OUT", out)]);
+    assert_eq!(exit, 0, "{stdout}");
+    assert!(
+        last_line(&stdout).contains("tests failed under instrumentation 0;"),
         "{stdout}"
     );
 }
