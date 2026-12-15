@@ -46,7 +46,10 @@ pub use extra::ExtraStep;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
-use values::{command, commit_ref, debt_capacity, directory, paths, profile_name, template, types};
+use values::{
+    command, commit_ref, debt_capacity, directory, paths, profile_name, protected_paths, template,
+    types,
+};
 
 /// Настройка продукта; умолчания — соглашения DACC.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -304,10 +307,11 @@ impl Config {
                     config.commit_test_profile = Some(profile_name(key, value)?);
                 }
                 "quality_files" => {
-                    config.quality_files = paths(key, value, "tools/nightly/coverage")?;
+                    config.quality_files = protected_paths(key, value, "tools/nightly/coverage")?;
                 }
                 "quality_baselines" => {
-                    config.quality_baselines = paths(key, value, "tools/lint-baseline.txt")?;
+                    config.quality_baselines =
+                        protected_paths(key, value, "tools/lint-baseline.txt")?;
                 }
                 "extra_steps" => step_list = Some(value),
                 _ if key.starts_with("step_") => step_keys.push((key.clone(), value.to_owned())),
@@ -606,11 +610,21 @@ mod tests {
         assert!(Config::default().quality_files.is_empty());
         assert!(Config::default().quality_baselines.is_empty());
         for key in ["quality_files", "quality_baselines"] {
-            for text in ["", "  ", "a ../b", "/abs"] {
+            for text in [
+                "", "  ", "a ../b", "/abs", "./a", "a/../b", "a/./b", "a//b", ".", "/",
+            ] {
                 let problem = Config::parse(&format!("{key} = \"{text}\"\n")).expect_err(text);
                 assert!(
                     problem.contains(&format!("key `{key}`")),
                     "{text}: {problem}"
+                );
+            }
+            // Отказ называет сам элемент, не весь список.
+            for (list, element) in [("ok ./a", "./a"), ("ok a/../b", "a/../b"), ("ok /a", "/a")] {
+                let problem = Config::parse(&format!("{key} = \"{list}\"\n")).expect_err(list);
+                assert!(
+                    problem.contains(&format!("`{element}`")),
+                    "{list}: {problem}"
                 );
             }
         }

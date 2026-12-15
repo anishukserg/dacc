@@ -214,10 +214,14 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   gate and the landing, which judge the same pairs of states) refuses it as `loosening-unstated`
   without a `Dacc-Loosen: <reason>` trailer, and `work land` refuses it with `loosen-denied`
   to a profile without the loosen right. Protected: `clippy.toml`, `.clippy.toml`,
-  `deny.toml` and `rustqual.toml` in any directory, `.cargo/config.toml` from the root of the
-  repository, every file named in the key `quality_files` of `dacc.toml` (it adds to that
-  list; an element without a `/` is a file name in any directory, an element with a `/` is a
-  path from the root; `quality_files = ".config/nextest.toml tools/nightly/coverage"`), and
+  `deny.toml` and `rustqual.toml` in any directory, `.cargo/config.toml` and the old name
+  `.cargo/config` under any directory (the last two path components), every file named in the
+  key `quality_files` of `dacc.toml` (it adds to that list; an element without a `/` is a
+  file name in any directory, an element with a `/` is a path from the root: the path itself
+  and everything under it, so a directory protects its files; a trailing `/` means the
+  same; an element that is absolute, has a `.` or `..` component or is empty is a settings
+  error naming the key and the element; `quality_files = ".config/nextest.toml
+  tools/nightly"`), and
   the lint tables of every `Cargo.toml` (`[lints]`, `[lints.*]`, `[workspace.lints]`,
   `[workspace.lints.*]` and dotted keys `lints.*`, `workspace.lints.*`), compared by their
   code lines: comments, blank lines and indents do not count, and `[workspace.dependencies]`
@@ -227,6 +231,10 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   is a knob; adding an element or the first declaration is free. The knobs read
   `quality file changed: <path>`, `lints table changed: <path>`, `quality baseline grew:
   <path>`, `quality_files narrowed: <element>` and `quality_baselines narrowed: <element>`.
+  A deleted protected file is judged too (a manifest deleted with its lint tables is a
+  `lints table changed` knob), and a move such as `git mv clippy.toml sub/clippy.toml` is a
+  deletion at the old path and a new file at the new one: a knob at both paths. A narrowing
+  stays a knob even when another element still covers the removed one.
   A path protected by either side of the comparison counts, so adding a file to the key and
   editing it in one commit is a knob. A merge that edits a protected file when it resolves a
   conflict is judged against the automatic merge of its parents like any other knob. The

@@ -31,6 +31,28 @@ pub(super) fn paths(key: &str, value: &str, example: &str) -> Result<Vec<String>
         .collect()
 }
 
+/// Пути защищаемых файлов (`quality_files`, `quality_baselines`): как `paths`, но ещё без компонента
+/// `.` и пустого компонента (`./a`, `a//b`) — такой элемент совпал бы с путём из изменения лишь по
+/// виду и молча ничего не защитил бы. Хвостовой `/` срезается: каталог и файл пишутся одинаково.
+pub(super) fn protected_paths(
+    key: &str,
+    value: &str,
+    example: &str,
+) -> Result<Vec<String>, String> {
+    let list = paths(key, value, example)?;
+    for (word, path) in value.split_whitespace().zip(&list) {
+        if path
+            .split(['/', '\\'])
+            .any(|part| part.is_empty() || part == ".")
+        {
+            return Err(format!(
+                "key `{key}` takes a path from the repository root without `.` or empty parts, not `{word}`; a valid entry is `{example}`"
+            ));
+        }
+    }
+    Ok(list)
+}
+
 /// Набор типов темы через пробел; тип пишется прописными латинскими буквами —
 /// иначе тема с ним не совпала бы ни с одним типом набора.
 pub(super) fn types(key: &str, value: &str) -> Result<Vec<String>, String> {

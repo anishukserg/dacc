@@ -39,7 +39,7 @@
 //!   выросло (считает `git grep -c`, работа w-lints-standard; ручка включена, когда в родителе есть
 //!   таблица `[workspace.lints.clippy]` или `[lints.clippy]` вне каталога реестра; уменьшение свободно);
 //! - файл правил качества правлен (`clippy.toml`, `.clippy.toml`, `deny.toml`, `rustqual.toml`,
-//!   `.cargo/config.toml` и файлы ключа `quality_files` в `dacc.toml`), строки кода таблиц `lints` в
+//!   `.cargo/config.toml` и `.cargo/config` в любом каталоге, файлы ключа `quality_files` в `dacc.toml`), строки кода таблиц `lints` в
 //!   любом `Cargo.toml` изменены, в базе из `quality_baselines` появилась строка, сужен или снят
 //!   ключ `quality_files` или `quality_baselines` (ADR-2026-082, работа w-rules-protection;
 //!   ужесточение от ослабления не отличают, потому любая правка — ручка; правка только комментариев

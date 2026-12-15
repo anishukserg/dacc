@@ -184,11 +184,20 @@ fn landing_needs(root: &Path, manifest: &str) -> Vec<String> {
     if missing.is_empty() {
         return Vec::new();
     }
-    vec![format!(
+    let mut note = format!(
         "the landing runs the full gate tier, which needs {}; init does not write {}",
         missing.join(" and "),
         if missing.len() == 1 { "it" } else { "them" }
-    )]
+    );
+    if !root.join(layout::DENY_POLICY).is_file() {
+        // `deny.toml` — файл правил качества (работа w-rules-protection): появившись после
+        // первого коммита, он правка защищённого файла.
+        note.push_str(&format!(
+            "; adding {} after the first commit is a loosening (a `Dacc-Loosen` trailer, and the landing needs the loosen right)",
+            layout::DENY_POLICY
+        ));
+    }
+    vec![note]
 }
 
 fn init(args: &Args) -> Result<(), Refusal> {

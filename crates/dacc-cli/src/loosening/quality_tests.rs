@@ -22,14 +22,19 @@ fn a_name_matches_in_any_directory_and_a_path_only_from_the_root() {
         "deny.toml",
         "rustqual.toml",
         ".cargo/config.toml",
+        ".cargo/config",
+        "crates/a/.cargo/config.toml",
+        "a/b/.cargo/config",
         "crates/a/Cargo.toml",
         "Cargo.toml",
     ] {
         assert!(protects(path, &plain), "{path}");
     }
     for path in [
-        "crates/a/.cargo/config.toml",
         "config.toml",
+        "x.cargo/config.toml",
+        ".cargo/config.bak",
+        "a/.cargo/sub/config.toml",
         "src/clippy.toml.bak",
         "dacc.toml",
         ".config/nextest.toml",
@@ -49,6 +54,30 @@ fn a_name_matches_in_any_directory_and_a_path_only_from_the_root() {
         assert!(protects(path, &listed), "{path}");
     }
     for path in ["a/.config/nextest.toml", "base.txt", "a/tools/base.txt"] {
+        assert!(!protects(path, &listed), "{path}");
+    }
+}
+
+/// Элемент с `/` защищает сам путь и всё под ним, но не соседа с общим началом имени.
+#[test]
+fn a_listed_directory_protects_everything_under_it() {
+    let listed = config(&["tools/nightly", "tools/base.txt"], &["lint/base"]);
+    for path in [
+        "tools/nightly",
+        "tools/nightly/coverage",
+        "tools/nightly/a/b",
+        "tools/base.txt",
+        "lint/base/x.txt",
+    ] {
+        assert!(protects(path, &listed), "{path}");
+    }
+    for path in [
+        "tools/nightlyx/a",
+        "tools/nightl",
+        "a/tools/nightly/coverage",
+        "tools/base.txt.bak",
+        "tools",
+    ] {
         assert!(!protects(path, &listed), "{path}");
     }
 }

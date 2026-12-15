@@ -111,6 +111,10 @@ fn init_writes_the_registry_and_names_the_next_command() {
         "{out}"
     );
     assert!(out.contains("note: the landing runs the full gate tier, which needs rust-version in Cargo.toml and deny.toml"), "{out}");
+    assert!(
+        out.contains("adding deny.toml after the first commit is a loosening (a `Dacc-Loosen` trailer, and the landing needs the loosen right)"),
+        "{out}"
+    );
     let land = out
         .lines()
         .find(|line| line.trim_start().starts_with("DACC_EXECUTOR="))

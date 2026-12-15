@@ -6,9 +6,11 @@
 //! Что защищено:
 //!
 //! - файлы умолчания в любом каталоге дерева: `clippy.toml`, `.clippy.toml`, `deny.toml`,
-//!   `rustqual.toml` и `.cargo/config.toml` (последний — только от корня, в нём путь с `/`);
+//!   `rustqual.toml`, а также `.cargo/config.toml` и `.cargo/config` (старое имя) — эти два по двум
+//!   последним компонентам пути, то есть при любом каталоге над `.cargo`;
 //! - файлы ключа `quality_files` в `dacc.toml`, он дополняет умолчание: элемент без `/` — имя файла
-//!   в любом каталоге, с `/` — путь от корня репозитория; в тексте файла судится каждый знак;
+//!   в любом каталоге, с `/` — путь от корня репозитория: сам путь и всё под ним (каталог защищает
+//!   файлы в нём); в тексте файла судится каждый знак;
 //! - таблицы линтов любого `Cargo.toml` — `[lints]`, `[lints.*]`, `[workspace.lints]`,
 //!   `[workspace.lints.*]` и точечные ключи `lints.*`, `workspace.lints.*` вне таблиц линтов — по
 //!   строкам кода (комментарии, пустые строки и отступы не в счёте); остальное в манифесте, в том числе
@@ -27,21 +29,23 @@ use crate::workspace::{code_part, header};
 use std::collections::HashMap;
 
 /// Файлы правил качества, защищённые без настройки.
-const DEFAULT_FILES: [&str; 5] = [
-    "clippy.toml",
-    ".clippy.toml",
-    "deny.toml",
-    "rustqual.toml",
-    ".cargo/config.toml",
-];
+const DEFAULT_FILES: [&str; 4] = ["clippy.toml", ".clippy.toml", "deny.toml", "rustqual.toml"];
+
+/// Файлы настройки cargo, защищённые без настройки при любом каталоге над `.cargo`: совпадение по двум
+/// последним компонентам пути, новое и старое имя.
+const DEFAULT_CARGO: [&str; 2] = [".cargo/config.toml", ".cargo/config"];
 
 /// Имя манифеста: судится его текст линтов, а не весь файл.
 const MANIFEST: &str = "Cargo.toml";
 
-/// Путь `path` назван элементом списка: без `/` — имя файла в любом каталоге, с `/` — путь от корня.
+/// Путь `path` назван элементом списка: без `/` — имя файла в любом каталоге, с `/` — путь от корня и
+/// всё под ним (как `covers` в `review_binding`). Хвостовой `/` разбор ключа уже срезал.
 fn listed(element: &str, path: &str) -> bool {
     if element.contains('/') {
         path == element
+            || path
+                .strip_prefix(element)
+                .is_some_and(|rest| rest.starts_with('/'))
     } else {
         path.rsplit('/').next() == Some(element)
     }
@@ -57,6 +61,12 @@ fn is_file(path: &str, config: &Config) -> bool {
         .copied()
         .chain(config.quality_files.iter().map(String::as_str))
         .any(|element| listed(element, path))
+        || DEFAULT_CARGO.iter().any(|tail| {
+            path == *tail
+                || path
+                    .strip_suffix(tail)
+                    .is_some_and(|head| head.ends_with('/'))
+        })
 }
 
 fn is_baseline(path: &str, config: &Config) -> bool {

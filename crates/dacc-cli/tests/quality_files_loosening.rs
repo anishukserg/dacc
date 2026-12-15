@@ -1,13 +1,13 @@
 //! Файлы правил качества как ручки ослабления (ADR-2026-082 «Первое», «Четвёртое», работа
 //! w-rules-protection): любая правка `clippy.toml`, `.clippy.toml`, `deny.toml`, `rustqual.toml`,
-//! `.cargo/config.toml` в любом каталоге, файлов ключа `quality_files`, строк кода таблиц линтов любого
+//! `.cargo/config.toml` и `.cargo/config` в любом каталоге, файлов ключа `quality_files`, строк кода таблиц линтов любого
 //! `Cargo.toml` и добавленная строка базы из `quality_baselines` требуют трейлер `Dacc-Loosen`;
 //! правка только комментариев манифеста, `[workspace.dependencies]`, удаления строк базы и
 //! добавление элемента ключа свободны, сужение ключа — ручка.
 
 mod common;
 
-use common::{Run, TempRepo};
+use common::{tier, Run, TempRepo};
 
 const TAXONOMY: &str = "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli],\n}\n";
 const WORK: &str = "dacc_work::work!(\"w-dec\",\n    title: NonEmptyStr::new(\"Решение\"),\n    origin: WorkOrigin::Decision { adr: crate::adr::a_x },\n);\n";
@@ -45,20 +45,31 @@ fn base(name: &str, keys: &str, files: &[(&str, &str)]) -> TempRepo {
     repo
 }
 
-/// Коммит правок `edits` (путь, новый текст) поверх базы; `trailer` — строка трейлера.
+/// Вместо текста в правке: файл удалить.
+const GONE: &str = "\0gone";
+
+/// Коммит правок `edits` (путь, новый текст; `GONE` — удалить) поверх базы; `trailer` — строка трейлера.
 fn change(repo: &TempRepo, edits: &[(&str, &str)], trailer: Option<&str>) -> Run {
-    let mut paths = vec!["--"];
     for (path, text) in edits {
-        repo.write(path, text);
-        paths.push(path);
+        if *text == GONE {
+            tier::remove(repo, path);
+        } else {
+            repo.write(path, text);
+        }
     }
+    let paths: Vec<&str> = edits.iter().map(|(path, _)| *path).collect();
+    commit_paths(repo, &paths, trailer)
+}
+
+/// Коммит уже сделанных в дереве правок `paths`; `trailer` — строка трейлера.
+fn commit_paths(repo: &TempRepo, paths: &[&str], trailer: Option<&str>) -> Run {
     let extra = trailer.map(|t| format!("{t}\n")).unwrap_or_default();
     let file = repo.outside(
         "message.txt",
         &format!("[FEAT](cli): правка\n\nDacc-Work: w-dec\n{extra}"),
     );
     let message = file.display().to_string();
-    let mut args = vec!["commit", "--no-regen", "-F", &message];
+    let mut args = vec!["commit", "--no-regen", "-F", &message, "--"];
     args.extend(paths);
     repo.tool(&args)
 }
@@ -83,7 +94,8 @@ fn free(name: &str, keys: &str, files: &[(&str, &str)], edits: &[(&str, &str)]) 
     assert_eq!(run.code, 0, "{name}: {}", run.output());
 }
 
-/// Файлы умолчания — в любом каталоге, кроме `.cargo/config.toml`, который назван путём от корня.
+/// Файлы умолчания — в любом каталоге; `.cargo/config.toml` и старое `.cargo/config` — при любом
+/// каталоге над `.cargo`.
 #[test]
 fn an_edit_of_a_default_quality_file_is_a_loosening() {
     for path in [
@@ -92,6 +104,7 @@ fn an_edit_of_a_default_quality_file_is_a_loosening() {
         "deny.toml",
         "rustqual.toml",
         ".cargo/config.toml",
+        ".cargo/config",
         "doc/clippy.toml",
         "examples/sub/deny.toml",
     ] {
@@ -125,15 +138,111 @@ fn a_new_file_and_a_comment_in_a_quality_file_are_loosenings() {
     );
 }
 
-/// Такое же имя в каталоге `.cargo` подкаталога не защищено: `.cargo/config.toml` — путь от корня.
+/// `.cargo/config.toml` и `.cargo/config` защищены и под подкаталогом: исход работы — в любом каталоге.
 #[test]
-fn a_cargo_config_below_the_root_is_free() {
+fn a_nested_cargo_config_is_a_loosening() {
+    for path in ["crates/a/.cargo/config.toml", "crates/a/.cargo/config"] {
+        loosens(
+            &format!("qf-nested-{}", path.replace('/', "-")),
+            "",
+            &[(path, "a = 1\n")],
+            &[(path, "a = 2\n")],
+            &format!("quality file changed: {path}"),
+        );
+    }
     free(
-        "qf-nested-cargo",
+        "qf-cargo-lookalike",
         "",
-        &[("crates/a/.cargo/config.toml", "a = 1\n")],
-        &[("crates/a/.cargo/config.toml", "a = 2\n")],
+        &[("crates/a/cargo/config.toml", "a = 1\n")],
+        &[("crates/a/cargo/config.toml", "a = 2\n")],
     );
+}
+
+/// Удаление защищённого файла — правка: без трейлера отказ, с трейлером коммит.
+#[test]
+fn deleting_a_quality_file_is_a_loosening() {
+    loosens(
+        "qd-file",
+        "",
+        &[("clippy.toml", "a = 1\n")],
+        &[("clippy.toml", GONE)],
+        "quality file changed: clippy.toml",
+    );
+}
+
+/// Удалённый манифест с `[lints]` — правка таблицы линтов.
+#[test]
+fn deleting_a_manifest_with_lints_is_a_loosening() {
+    let member = "[package]\nname = \"a\"\n\n[lints]\nworkspace = true\n";
+    loosens(
+        "qd-manifest",
+        "",
+        &[("crates/a/Cargo.toml", member)],
+        &[("crates/a/Cargo.toml", GONE)],
+        "lints table changed: crates/a/Cargo.toml",
+    );
+}
+
+/// `git mv clippy.toml sub/clippy.toml` — удаление по старому пути и новый файл по новому: ручка
+/// по обоим путям (переименования дерево сравнивает без распознавания).
+#[test]
+fn moving_a_quality_file_is_a_loosening_by_both_paths() {
+    let moved = |name: &str, trailer: Option<&str>| {
+        let repo = base(name, "", &[("clippy.toml", "a = 1\n")]);
+        tier::rename(&repo, "clippy.toml", "sub/clippy.toml");
+        commit_paths(&repo, &["clippy.toml", "sub/clippy.toml"], trailer)
+    };
+    let bare = moved("qd-move-bare", None);
+    assert_eq!(bare.code, 4, "{}", bare.output());
+    let out = bare.output();
+    assert!(out.contains("loosening-unstated"), "{out}");
+    for knob in [
+        "quality file changed: clippy.toml",
+        "quality file changed: sub/clippy.toml",
+    ] {
+        assert!(out.contains(knob), "нет ручки «{knob}»: {out}");
+    }
+    let stated = moved(
+        "qd-move-stated",
+        Some("Dacc-Loosen: файл перенесён осознанно"),
+    );
+    assert_eq!(stated.code, 0, "{}", stated.output());
+}
+
+/// Элемент-каталог ключа `quality_files` защищает файлы под ним, но не соседа с общим началом имени.
+#[test]
+fn a_listed_directory_protects_the_files_under_it() {
+    let keys = "quality_files = \"tools/nightly\"\n";
+    loosens(
+        "qdir-under",
+        keys,
+        &[("tools/nightly/coverage", "a\n")],
+        &[("tools/nightly/coverage", "b\n")],
+        "quality file changed: tools/nightly/coverage",
+    );
+    free(
+        "qdir-sibling",
+        keys,
+        &[("tools/nightlyx/a", "a\n")],
+        &[("tools/nightlyx/a", "b\n")],
+    );
+}
+
+/// Элемент с `.` или `..` в пути, абсолютный и пустой — ошибка настройки, а не молчаливое отсутствие защиты.
+#[test]
+fn a_malformed_key_element_is_refused() {
+    for element in ["./a", "a/../b", "/a"] {
+        let repo = base("qk-bad", "", &[]);
+        repo.write(
+            "dacc.toml",
+            &format!("{FLOOR}quality_files = \"{element}\"\n"),
+        );
+        let run = repo.tool(&["status"]);
+        let out = run.output();
+        assert_ne!(run.code, 0, "{element}: {out}");
+        assert!(out.contains("quality_files"), "{element}: {out}");
+        assert!(out.contains(element), "{element}: {out}");
+    }
 }
 
 /// Ключ `quality_files` дополняет умолчание: имя без `/` — в любом каталоге, путь с `/` — только он.
