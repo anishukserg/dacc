@@ -159,3 +159,44 @@ fn a_merge_that_brings_back_a_tightened_value_is_judged_for_the_other_knobs() {
         }
     }
 }
+
+/// Файл правил качества (работа w-rules-protection): стороны правят разные защищённые файлы с
+/// причиной, слияние без правки при разрешении ничего не даёт; конфликт в одном файле, разрешённый
+/// строкой, которой нет у родителя, — ручка слияния.
+#[test]
+fn a_merge_that_resolves_a_conflict_in_a_quality_file_is_judged() {
+    for conflict in [false, true] {
+        let repo = base(&format!("mlk-quality-{conflict}"));
+        repo.write("clippy.toml", "a = 1\n");
+        repo.write("deny.toml", "a = 1\n");
+        commit(&repo, "[CHORE](cli): исходное", REASON);
+        let start = head(&repo);
+        let main = branch(&repo);
+        repo.git(&["checkout", "-q", "-b", "side"]);
+        repo.write("clippy.toml", "a = 2\n");
+        commit(&repo, "[CHORE](cli): сторона", REASON);
+        repo.git(&["checkout", "-q", &main]);
+        let (path, text) = if conflict {
+            ("clippy.toml", "a = 3\n")
+        } else {
+            ("deny.toml", "a = 3\n")
+        };
+        repo.write(path, text);
+        commit(&repo, "[CHORE](cli): основная", REASON);
+        let merged = repo.git_code(&["merge", "-q", "--no-ff", "--no-commit", "side"]);
+        assert_eq!(merged, i32::from(conflict));
+        if conflict {
+            repo.write("clippy.toml", "a = 4\n");
+        }
+        conclude(&repo, "");
+        let run = range(&repo, &start);
+        if conflict {
+            assert_unstated(&run, "quality file changed: clippy.toml");
+            state_reason(&repo);
+            let run = range(&repo, &start);
+            assert_eq!(run.code, 0, "{}", run.output());
+        } else {
+            assert_eq!(run.code, 0, "{}", run.output());
+        }
+    }
+}

@@ -263,7 +263,7 @@ fn target_root(package: &Value, dir: &Path) -> Result<String, String> {
 }
 
 /// Заголовок таблицы без скобок и пробелов: `[lints.rust]` — `lints.rust`.
-fn header(line: &str) -> Option<String> {
+pub(crate) fn header(line: &str) -> Option<String> {
     let inner = line.strip_prefix('[')?;
     let inner = inner.strip_prefix('[').unwrap_or(inner);
     let end = inner.find(']')?;
@@ -276,7 +276,7 @@ fn header(line: &str) -> Option<String> {
 }
 
 /// Строка без комментария: `#` вне кавычек начинает его.
-fn code_part(line: &str) -> &str {
+pub(crate) fn code_part(line: &str) -> &str {
     let mut quote = None;
     for (at, symbol) in line.char_indices() {
         match (quote, symbol) {

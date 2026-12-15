@@ -145,7 +145,7 @@ fn push(repo: &common::TempRepo, tip: &str, remote: &str) -> Run {
 fn pre_push_reads_the_pushed_tip_not_head() {
     let repo = repo("through-push");
     // Без манифеста шаг зависимостей pre-push не запускает cargo-deny.
-    repo.git(&["rm", "-q", "Cargo.toml", "deny.toml"]);
+    repo.git(&["rm", "-q", "Cargo.toml"]);
     repo.commit_work("[CHORE](cli): без манифеста", "w-001");
     let base = head(&repo);
     let journal = stale_landing(&repo, "w-010", "a-anna", &[RESOLVED]);

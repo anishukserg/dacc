@@ -79,6 +79,14 @@ fn loosening_commit(repo: &TempRepo, work: &str, signed: bool) {
     repo.git(&args);
 }
 
+/// Коммит работы `work`, правящий файл правил качества: `clippy.toml` (работа w-rules-protection).
+fn quality_commit(repo: &TempRepo, work: &str) {
+    repo.write("clippy.toml", "too-many-lines-threshold = 200\n");
+    repo.git(&["add", "clippy.toml"]);
+    let trailers = format!("Dacc-Work: {work}\nDacc-Loosen: осознанное решение");
+    repo.git(&["commit", "-q", "-m", "[CHORE](cli): линты", "-m", &trailers]);
+}
+
 /// Коммит работы `work`, расширяющий права профиля `target` до loosen: запись
 /// перезаписана с правом, трейлер `Dacc-Loosen` назван.
 fn widening_commit(repo: &TempRepo, work: &str, target: &str) {
@@ -114,6 +122,22 @@ fn a_profile_without_the_right_does_not_land_a_loosening_work() {
     assert!(run.stdout.contains("loosen-denied"), "{}", run.output());
     assert!(run.stdout.contains("a-plain"), "{}", run.output());
     assert!(run.stdout.contains("src/big.rs"), "{}", run.output());
+}
+
+#[test]
+fn a_quality_file_edit_needs_the_loosen_right_to_land() {
+    let repo = repo("loosen-quality-denied");
+    quality_commit(&repo, "w-002");
+    let run = land(&repo, "w-002", "a-plain");
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(run.stdout.contains("loosen-denied"), "{}", run.output());
+    assert!(
+        run.stdout.contains("quality file changed: clippy.toml"),
+        "{}",
+        run.output()
+    );
+    let run = land(&repo, "w-002", "a-loosener");
+    assert_eq!(run.code, 0, "{}", run.output());
 }
 
 #[test]

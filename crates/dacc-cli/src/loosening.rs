@@ -38,6 +38,12 @@
 //! - число строк с меткой долга линтов или корневых `#![expect(`, `#![allow(` и `#![cfg_attr(`
 //!   выросло (считает `git grep -c`, работа w-lints-standard; ручка включена, когда в родителе есть
 //!   таблица `[workspace.lints.clippy]` или `[lints.clippy]` вне каталога реестра; уменьшение свободно);
+//! - файл правил качества правлен (`clippy.toml`, `.clippy.toml`, `deny.toml`, `rustqual.toml`,
+//!   `.cargo/config.toml` и файлы ключа `quality_files` в `dacc.toml`), строки кода таблиц `lints` в
+//!   любом `Cargo.toml` изменены, в базе из `quality_baselines` появилась строка, сужен или снят
+//!   ключ `quality_files` или `quality_baselines` (ADR-2026-082, работа w-rules-protection;
+//!   ужесточение от ослабления не отличают, потому любая правка — ручка; правка только комментариев
+//!   манифеста, `[workspace.dependencies]`, удаления строк базы и добавление элемента ключа свободны);
 //! - размеченный блок Upgrade notes в `CHANGELOG.md` был в родителе, а в коммите
 //!   его нет (шаг калитки `changelog` судит выпуски не старше самого старого
 //!   блока, и снятый блок сужает, что судится; добавить блок свободно).
@@ -75,8 +81,10 @@ mod grants;
 mod intake;
 mod level;
 mod lint_debt;
+mod quality;
 mod reference;
 mod review_through;
+mod settings;
 
 pub(crate) use cutoff::resolve as resolve_cutoff;
 pub(crate) use cutoff::KEY as CUTOFF_KEY;
@@ -99,9 +107,6 @@ const NAMED_KNOBS: usize = 5;
 
 /// Ключ трейлера причины ослабления.
 const LOOSEN_TRAILER: &str = "Dacc-Loosen:";
-
-/// Ручка: настройка родителя не разбирается, и коммит, который её меняет, ослабляет неведомое.
-const UNREAD_PARENT: &str = "settings at the parent are not read (dacc.toml)";
 
 /// Проекция правил в корне дерева и список исключений в каталоге члена.
 const RULES_FILE: &str = "dacc.rules";
@@ -235,7 +240,6 @@ fn knobs(
 
 /// Ручки одного сравнения: `changed` — изменённые пути.
 fn knobs_in(sides: &Sides, config: &Config, changed: &[String]) -> Result<Vec<String>, String> {
-    let (dir, parent) = (sides.dir, sides.parent);
     let mut out = Vec::new();
     for path in changed {
         if path == RULES_FILE {
@@ -255,29 +259,7 @@ fn knobs_in(sides: &Sides, config: &Config, changed: &[String]) -> Result<Vec<St
     out.extend(level::knobs(sides, config, changed));
     out.extend(changelog::knobs(sides, changed));
     out.extend(lint_debt::knobs(sides, &config.doc, changed)?);
-    if changed.iter().any(|path| path == crate::layout::CONFIG) {
-        // Пол родителя, не заданный явно, — умолчание, а не принятый предел:
-        // его первая явная запись ничего не снижает. Настройка родителя, которую нынешний
-        // разбор не принимает (ключ, переименованный позже), — сама ручка: что она скрывает
-        // (пол, границу, ёмкость долга), не узнать, и коммит, который её чинит, требует
-        // `Dacc-Loosen` и держателя loosen, а не отказывает `tree-not-read`.
-        let old = Config::read_tree(dir, parent).unwrap_or_else(|_| {
-            out.push(UNREAD_PARENT.to_owned());
-            Config::default()
-        });
-        if old.doctest_floor_exact && config.doctest_floor < old.doctest_floor {
-            out.push(format!(
-                "doctest_floor lowered: {} -> {}",
-                old.doctest_floor, config.doctest_floor
-            ));
-        }
-        out.extend(cutoff::knobs(dir, &old, config));
-        out.extend(review_through::knobs(dir, &old, config));
-        out.extend(commit_test_profile::knobs(&old, config));
-        out.extend(debt_capacity::knobs(&old, config));
-        out.extend(derived_paths::knobs(&old, config));
-        out.extend(extra_steps::knobs(&old, config));
-    }
+    out.extend(settings::knobs(sides, config, changed));
     Ok(out)
 }
 

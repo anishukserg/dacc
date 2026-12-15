@@ -42,6 +42,13 @@ pub fn planned_repo_inside(name: &str, parent: &str) -> TempRepo {
         "dacc_work::admission!(\"a-maintainer\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"сопровождающий\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
     );
     repo.write("doc/journal/README.md", "журнал\n");
+    // Файл правил качества крейта лежит в корневом коммите: его правка в коммите работы — ослабление
+    // (работа w-rules-protection), а корневой коммит ничего не ослабляет.
+    for (path, text) in common::minimal_crate_files() {
+        if path == "deny.toml" {
+            repo.write(path, text);
+        }
+    }
     repo.executable(
         "hooks/commit-msg",
         &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),

@@ -23,6 +23,10 @@
 //! калитка коммита гоняет тесты этого профиля, посадка и `gate --full` — все.
 //! Без ключа ярус коммита гоняет все тесты, как в 1.1.
 //!
+//! `quality_files` и `quality_baselines` (ADR-2026-082, работа w-rules-protection) называют файлы
+//! правил качества проекта сверх встроенных и файлы баз принятых нарушений: правка первых —
+//! ручка ослабления, правка вторых — ручка, если добавлена строка.
+//!
 //! Настройка читается из того же дерева, что и проверяемое: калитка — из
 //! проверяемого дерева, проверка сообщения — из индекса или из дерева коммита,
 //! команды журнала — из рабочего дерева. Иначе правка настройки в рабочей копии
@@ -123,6 +127,14 @@ pub struct Config {
     /// этого профиля, посадка и `gate --full` — все тесты. `None` — все тесты
     /// и на ярусе коммита, как в 1.1.
     pub commit_test_profile: Option<String>,
+    /// Файлы правил качества проекта сверх встроенных (ADR-2026-082, 84, работа
+    /// w-rules-protection): элемент без `/` — имя файла в любом каталоге, с `/` — путь от
+    /// корня репозитория. Любая правка такого файла — ручка ослабления; ключ дополняет
+    /// умолчание (`loosening::quality`), и сужение списка — тоже ручка.
+    pub quality_files: Vec<String>,
+    /// Файлы баз принятых нарушений (путь, как у `quality_files`): правка, где одни
+    /// удаления строк, свободна, добавленная строка — ручка ослабления.
+    pub quality_baselines: Vec<String>,
 }
 
 impl Default for Config {
@@ -158,6 +170,8 @@ impl Default for Config {
             derived_paths: Vec::new(),
             extra_steps: Vec::new(),
             commit_test_profile: None,
+            quality_files: Vec::new(),
+            quality_baselines: Vec::new(),
         }
     }
 }
@@ -288,6 +302,12 @@ impl Config {
                 "derived_paths" => config.derived_paths = paths(key, value, "site/src")?,
                 "commit_test_profile" => {
                     config.commit_test_profile = Some(profile_name(key, value)?);
+                }
+                "quality_files" => {
+                    config.quality_files = paths(key, value, "tools/nightly/coverage")?;
+                }
+                "quality_baselines" => {
+                    config.quality_baselines = paths(key, value, "tools/lint-baseline.txt")?;
                 }
                 "extra_steps" => step_list = Some(value),
                 _ if key.starts_with("step_") => step_keys.push((key.clone(), value.to_owned())),
@@ -568,6 +588,31 @@ mod tests {
                 problem.contains("key `commit_test_profile`"),
                 "{text}: {problem}"
             );
+        }
+    }
+
+    /// Файлы правил качества и базы — списки путей; ключ дополняет умолчание, а не заменяет.
+    #[test]
+    fn the_quality_keys_are_lists_of_paths() {
+        let config = Config::parse(
+            "quality_files = \".config/nextest.toml tools/nightly/ strict.toml\"\nquality_baselines = \"tools/base.txt\"\n",
+        )
+        .expect("ключи разобраны");
+        assert_eq!(
+            config.quality_files,
+            [".config/nextest.toml", "tools/nightly", "strict.toml"]
+        );
+        assert_eq!(config.quality_baselines, ["tools/base.txt"]);
+        assert!(Config::default().quality_files.is_empty());
+        assert!(Config::default().quality_baselines.is_empty());
+        for key in ["quality_files", "quality_baselines"] {
+            for text in ["", "  ", "a ../b", "/abs"] {
+                let problem = Config::parse(&format!("{key} = \"{text}\"\n")).expect_err(text);
+                assert!(
+                    problem.contains(&format!("key `{key}`")),
+                    "{text}: {problem}"
+                );
+            }
         }
     }
 
