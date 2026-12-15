@@ -53,7 +53,8 @@ logged() {
 # the last line), and the report is made once more. A test that fails under
 # instrumentation does not stop the run (--ignore-run-fail) and does not hide
 # the numbers; it is named, not filtered.
-logged cargo llvm-cov nextest --workspace --ignore-run-fail --no-report
+logged cargo llvm-cov nextest --workspace --ignore-run-fail --no-report \
+    --failure-output immediate
 if [ "$code" -ne 0 ]; then
     echo "coverage: FAILED, cargo llvm-cov nextest exit $code"
     exit "$code"
@@ -68,8 +69,11 @@ fi
 # explain it and add nothing. The Summary stands once, and the lines of the
 # failed tests are printed again after it, so the names go through sort -u. The
 # output of a failed test (indented, it may hold a line that starts with
-# "Summary [") is printed before the Summary in the default output mode, which
-# the step does not change; the last Summary line is the one of nextest.
+# "Summary [") is printed before the Summary in the mode "immediate"; the mode
+# "immediate-final" prints it after the Summary too. The last Summary line is the
+# one of nextest only in the first mode, so the step fixes it with the flag
+# --failure-output immediate, which wins over NEXTEST_FAILURE_OUTPUT of the
+# environment (the gate clears NEXTEST_* only in its test step).
 failed=$(grep -E '^[[:space:]]+(FAIL|FAIL \+ LEAK|LEAK-FAIL|ABORT|TIMEOUT|XFAIL|SIG[A-Z0-9]+)[[:space:]]+\[' "$log" |
     sed 's/^[[:space:]]*//' | sort -u)
 named=0

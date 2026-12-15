@@ -105,7 +105,9 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
     instrumentation (`dacc-derive::attack_messages`, `dacc-rules-macro::*`, three in
     `dacc-cli`): tests that run a cargo of their own inherit the `RUSTC_WRAPPER` of
     cargo-llvm-cov, and their expected compile errors come with one more error line. The
-    run does not stop on them (`--ignore-run-fail`): the count is the sum of `N failed`,
+    run does not stop on them (`--ignore-run-fail`; the step fixes
+    `--failure-output immediate`, so the output of a failed test comes before the Summary
+    whatever `NEXTEST_FAILURE_OUTPUT` says): the count is the sum of `N failed`,
     `N timed out` and `N exec failed` of the Summary line of nextest (nextest prints them
     apart; a test killed by a signal is in `failed`), and
     the step names the tests of every unsuccessful status (`FAIL`, `TIMEOUT`, `SIGABRT` and

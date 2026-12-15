@@ -64,6 +64,13 @@ fn coverage_names_the_totals_and_keeps_the_target_directory() {
     for word in ["--ignore-run-fail", "--no-report"] {
         assert!(argv.iter().any(|a| a == word), "нет {word} в {argv:?}");
     }
+    // «Последняя Summary» верна, только пока вывод упавших идёт до неё: режим закреплён.
+    let mode = argv.iter().position(|a| a == "--failure-output");
+    assert_eq!(
+        mode.and_then(|i| argv.get(i + 1)).map(String::as_str),
+        Some("immediate"),
+        "режим вывода упавших не закреплён: {argv:?}"
+    );
     let report = case
         .argv("llvm-cov-report")
         .expect("cargo llvm-cov report не вызван");
