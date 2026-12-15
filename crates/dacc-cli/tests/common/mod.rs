@@ -429,7 +429,7 @@ pub fn minimal_crate_files() -> [(&'static str, &'static str); 6] {
 }
 
 /// Команда с явным окружением: без переменных GIT_* родительского процесса,
-/// без DACC_EXECUTOR, с пустыми глобальной и системной настройками git —
+/// без DACC_EXECUTOR и DACC_JOURNAL_LOCK_WAIT, с пустыми глобальной и системной настройками git —
 /// ~/.gitconfig разработчика (хуки, шаблоны, ветка по умолчанию) не влияет на
 /// сценарии.
 pub fn clean(program: &str) -> Command {
@@ -444,6 +444,7 @@ pub fn clean(program: &str) -> Command {
     command
         .env_remove("DACC_EXECUTOR")
         .env_remove("DACC_COMMIT_TIER")
+        .env_remove("DACC_JOURNAL_LOCK_WAIT")
         .env_remove("DACC_TEST_TOOL_VERSION")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_SYSTEM", "/dev/null")

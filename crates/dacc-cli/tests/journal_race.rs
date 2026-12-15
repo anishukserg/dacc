@@ -27,14 +27,15 @@ const FEATURE: &str = "[FEAT](cli): новый файл\n\nDacc-Work: w-001\n";
 const EVENT_WAIT_TENTHS: u32 = 100;
 
 /// Скрипт `regen_command`: только первый запуск (коммит самого drop порождает снова, и тот
-/// запуск не должен порождать drop второй раз): `work drop w-002` в фоне со своим кодом возврата в `<out>/drop.code`,
+/// запуск не должен порождать drop второй раз): `work drop w-002` в фоне со своим кодом возврата в `<out>/drop.code`
+/// (файл появляется целиком: запись во временный и `mv`),
 /// затем ожидание события abandoned в журнале.
 fn generator(out: &Path) -> String {
     let out = out.display();
     format!(
         "#!/bin/sh\n\
          mkdir '{out}/once' 2>/dev/null || exit 0\n\
-         ( '{BIN}' work drop w-002 --reason 'замещена'; echo $? > '{out}/drop.code' ) \
+         ( '{BIN}' work drop w-002 --reason 'замещена'; echo $? > '{out}/drop.tmp'; mv '{out}/drop.tmp' '{out}/drop.code' ) \
          > '{out}/drop.out' 2>&1 < /dev/null &\n\
          n=0\n\
          while [ $n -lt {EVENT_WAIT_TENTHS} ]; do\n\
@@ -198,6 +199,15 @@ fn work_done_refuses_with_a_code_while_the_journal_is_locked() {
     assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
 }
 
+/// Библиотека с одним атакующим doctest: полный ярус калитки требует пола атак `doctest_floor`.
+fn with_attack(repo: &common::TempRepo) {
+    let attack = "/// ```compile_fail,E0308\n/// let _: u8 = \"x\";\n/// ```\npub struct A1;\n";
+    repo.write(
+        "src/lib.rs",
+        &format!("{}\n{attack}", done_support::LIB_AFTER),
+    );
+}
+
 /// `work done` держит журнальный замок только вокруг перепорождения и отпускает его до записи
 /// журнала: ни одно из двух мест не ждёт замок другого, срок в одну секунду достаточен.
 #[test]
@@ -212,11 +222,7 @@ fn work_done_does_not_wait_for_its_own_lock() {
     repo.write("generated.txt", "one\n");
     done_support::fold_into_root(&repo);
     feature(&repo);
-    let attack = "/// ```compile_fail,E0308\n/// let _: u8 = \"x\";\n/// ```\npub struct A1;\n";
-    repo.write(
-        "src/lib.rs",
-        &format!("{}\n{attack}", done_support::LIB_AFTER),
-    );
+    with_attack(&repo);
     repo.write("source.txt", "two\n");
 
     let run = repo.tool_env(
@@ -235,4 +241,69 @@ fn work_done_does_not_wait_for_its_own_lock() {
     );
     work_support::assert_ok(&run);
     assert_eq!(repo.git(&["show", "HEAD:generated.txt"]), "two\n");
+}
+
+/// Перепорождение `work done` идёт под журнальным замком: генератор при каждом запуске пишет в
+/// файл вне репозитория, занят ли замок. Без замка вокруг перепорождения первая строка — free.
+#[test]
+fn work_done_regenerates_under_the_journal_lock() {
+    let repo = done_repo("journal-race-done-held");
+    let log = repo.beside("lock.log");
+    repo.write(
+        "dacc.toml",
+        "doctest_floor = \"1\"\nregen_command = \"./gen.sh\"\n",
+    );
+    repo.executable(
+        "gen.sh",
+        &format!(
+            "#!/bin/sh\nif [ -e .git/dacc-journal.lock ]; then echo held; else echo free; fi >> '{}'\n",
+            log.display()
+        ),
+    );
+    done_support::fold_into_root(&repo);
+    feature(&repo);
+    with_attack(&repo);
+
+    let run = repo.tool(&[
+        "work",
+        "done",
+        "w-002",
+        "-m",
+        "[FEAT](cli): значение",
+        "--",
+        "src/lib.rs",
+        "tests/value.rs",
+    ]);
+    work_support::assert_ok(&run);
+    let states = fs::read_to_string(&log).unwrap_or_default();
+    assert!(!states.is_empty(), "генератор не запускался");
+    assert!(
+        states.lines().all(|state| state == "held"),
+        "перепорождение вне журнального замка: {states}"
+    );
+}
+
+/// Откат записи пропущен (файл изменён после неё): строка о пропуске идёт раньше вердикта
+/// коммита, и вердикт остаётся последней строкой вывода (ADR-2026-064).
+#[test]
+fn the_skipped_rollback_line_comes_before_the_verdict() {
+    let repo = planned_repo("journal-race-verdict");
+    // Хук коммита записи дописывает журнал и отказывает: файл уже не тот, что записала команда.
+    repo.executable(
+        "hooks/commit-msg",
+        "#!/bin/sh\necho '# foreign' >> doc/journal.toml\nexit 1\n",
+    );
+    let script = format!("DACC_EXECUTOR=a-maintainer '{BIN}' work drop w-002 --reason x 2>&1");
+    let run = repo.system_program("sh", &["-c", &script], "");
+    assert_ne!(run.code, 0, "{}", run.output());
+    let lines: Vec<&str> = run.stdout.lines().collect();
+    let skipped = lines
+        .iter()
+        .position(|line| line.starts_with("journal rollback skipped"));
+    assert!(skipped.is_some(), "{}", run.output());
+    let verdict = lines.iter().rposition(|line| line.contains("REFUSED"));
+    assert_eq!(verdict, Some(lines.len() - 1), "{}", run.output());
+    assert!(skipped < verdict, "{}", run.output());
+    let journal = fs::read_to_string(repo.path(JOURNAL)).unwrap_or_default();
+    assert!(journal.contains("# foreign"), "{journal}");
 }

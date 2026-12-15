@@ -124,12 +124,12 @@ pub(crate) fn record_and_commit_with_paths(
     if no_regen {
         args.push(OsString::from(crate::regen::NO_REGEN));
     }
-    let code = commit::run_tailed(&args, tail);
-    let _ = fs::remove_file(&message_file);
-    if code != 0 {
-        // Откатить дописанные события: событие без коммита — не история.
+    // Отказ коммита откатывает дописанные события (событие без коммита — не история) до
+    // вердикта коммита: строка о пропущенном откате не должна идти после него.
+    let code = commit::run_tailed(&args, tail, &|| {
         rollback(repo, &file, &previous, existed, &text);
-    }
+    });
+    let _ = fs::remove_file(&message_file);
     Ok(code)
 }
 
@@ -140,7 +140,7 @@ pub(crate) fn record_and_commit_with_paths(
 /// команда. Файл, изменённый после неё, и событие, уже вошедшее в HEAD чужим коммитом, не
 /// трогаются — ни файл, ни индекс: откат стёр бы чужое или уже закоммиченное событие.
 fn rollback(repo: &git::Repo, file: &Path, previous: &str, existed: bool, written: &str) {
-    if let Some(why) = skip_reason(repo, file, previous, written) {
+    if let Some(why) = skip_reason(repo, file, written) {
         eprintln!("journal rollback skipped: {why}");
         return;
     }
@@ -158,22 +158,18 @@ fn rollback(repo: &git::Repo, file: &Path, previous: &str, existed: bool, writte
 }
 
 /// Почему откат пропускается; `None` — откатывать можно.
-fn skip_reason(
-    repo: &git::Repo,
-    file: &Path,
-    previous: &str,
-    written: &str,
-) -> Option<&'static str> {
+fn skip_reason(repo: &git::Repo, file: &Path, written: &str) -> Option<&'static str> {
     if fs::read_to_string(file).ok().as_deref() != Some(written) {
         return Some("the journal file changed after this command wrote it; it is left as is");
     }
     let relative = file.strip_prefix(&repo.root).ok()?;
-    let appended = written.strip_prefix(previous).unwrap_or(written).trim_end();
     let head = git::read(
         &repo.root,
         &["show", &format!("HEAD:{}", relative.to_string_lossy())],
     )?;
-    head.contains(appended)
+    // Файл уже равен `written`; HEAD с тем же текстом — запись этой команды вошла в HEAD целиком
+    // (`git::read` обрезает конец строки, поэтому сравнение идёт без него).
+    (head == written.trim_end())
         .then_some("the event of this command is already in HEAD (another commit took it); the file equals HEAD")
 }
 
@@ -296,6 +292,26 @@ mod tests {
         let file = repo.root.join("doc/journal.toml");
         rollback(&repo, &file, BASE, true, &written);
         assert_eq!(read(&repo), BASE);
+        assert!(git::read(&repo.root, &["status", "--porcelain"])
+            .unwrap()
+            .is_empty());
+    }
+
+    /// Такой же блок события был в HEAD раньше, а запись этой команды новая: HEAD не равен
+    /// записанному тексту, поэтому откат не пропускается (подстрока блока в HEAD не признак).
+    #[test]
+    fn rollback_is_not_skipped_for_a_block_equal_to_an_older_one_in_head() {
+        let repo = repo("older-twin");
+        let earlier = format!("{BASE}{EVENT}");
+        fs::write(repo.root.join("doc/journal.toml"), &earlier).unwrap();
+        git_in(&repo.root, &["commit", "-q", "-am", "the event, earlier"]);
+        let written = format!("{earlier}{EVENT}");
+        fs::write(repo.root.join("doc/journal.toml"), &written).unwrap();
+        git_in(&repo.root, &["add", "doc/journal.toml"]);
+
+        let file = repo.root.join("doc/journal.toml");
+        rollback(&repo, &file, &earlier, true, &written);
+        assert_eq!(read(&repo), earlier);
         assert!(git::read(&repo.root, &["status", "--porcelain"])
             .unwrap()
             .is_empty());

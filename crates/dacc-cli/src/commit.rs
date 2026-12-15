@@ -60,7 +60,7 @@ pub(crate) const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// `cargo dacc commit`.
 pub fn run(args: &[OsString]) -> u8 {
-    run_with(args, &String::new, true)
+    run_with(args, &String::new, &|| {}, true)
 }
 
 /// Коммит с хвостом ответа вызывающей команды: `tail` печатается перед
@@ -69,19 +69,32 @@ pub fn run(args: &[OsString]) -> u8 {
 ///
 /// Это внутренний вход записи журнала и `work done`: они уже держат журнальный замок, и коммит
 /// не берёт его второй раз; строку о закреплении (`regen::Derived::announce_pin`) печатает сама
-/// `work done`, а не он.
-pub(crate) fn run_tailed(args: &[OsString], tail: &dyn Fn() -> String) -> u8 {
-    run_with(args, tail, false)
+/// `work done`, а не он. `on_refusal` вызывается при отказе до его вердикта: откат записи
+/// журнала и его строка о пропуске идут раньше вердикта, и вердикт остаётся последней строкой.
+pub(crate) fn run_tailed(
+    args: &[OsString],
+    tail: &dyn Fn() -> String,
+    on_refusal: &dyn Fn(),
+) -> u8 {
+    run_with(args, tail, on_refusal, false)
 }
 
 /// Общее тело `run` и `run_tailed`; `user_entry` — вход пользователя: коммит берёт журнальный
 /// замок и называет, что порождённое ведёт закрепление дерева. Внутренний вход (`run_tailed`)
 /// идёт уже под журнальным замком вызывающей команды и второй раз его не берёт.
-fn run_with(args: &[OsString], tail: &dyn Fn() -> String, user_entry: bool) -> u8 {
+fn run_with(
+    args: &[OsString],
+    tail: &dyn Fn() -> String,
+    on_refusal: &dyn Fn(),
+    user_entry: bool,
+) -> u8 {
     let format = format::scan(args);
     let args = match Args::parse(args) {
         Ok(args) => args,
-        Err(refusal) => return refusal.print(None, format),
+        Err(refusal) => {
+            on_refusal();
+            return refusal.print(None, format);
+        }
     };
     match commit(&args, user_entry) {
         Ok((sha, paths)) => {
@@ -97,7 +110,10 @@ fn run_with(args: &[OsString], tail: &dyn Fn() -> String, user_entry: bool) -> u
             }
             0
         }
-        Err(refusal) => refusal.print(args.log.as_deref(), format),
+        Err(refusal) => {
+            on_refusal();
+            refusal.print(args.log.as_deref(), format)
+        }
     }
 }
 
