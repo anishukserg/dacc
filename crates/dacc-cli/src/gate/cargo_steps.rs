@@ -6,6 +6,7 @@
 
 use super::runner::{show_failure, without_nextest_env};
 use super::{fail, Fail, Gate};
+use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
 /// Шаги, запускающие rustc, получают структурные диагностики (решение 71,
@@ -30,7 +31,7 @@ pub(super) const NEXTEST: &str = "cargo-nextest";
 /// "never"` упавший тест назван без места паники. Профиль закреплён не флагом, а
 /// очисткой окружения (`without_nextest_env`). `--cargo-message-format=json` —
 /// у nextest `--message-format` значит формат результатов тестов.
-const NEXTEST_FLAGS: [&str; 9] = [
+pub(super) const NEXTEST_FLAGS: [&str; 9] = [
     "--all-targets",
     "--no-fail-fast",
     "--locked",
@@ -42,6 +43,19 @@ const NEXTEST_FLAGS: [&str; 9] = [
     "--failure-output=immediate",
 ];
 
+/// Аргументы `cargo nextest run`: подкоманда, манифест, охват и флаги шага. Одно место на локальный
+/// прогон и прогон на тестовой машине: слова — те же, различается только путь манифеста.
+pub(super) fn nextest_args(manifest: &OsStr, scope: &Scope<'_>) -> Vec<OsString> {
+    let mut args: Vec<OsString> = ["nextest", "run", "--manifest-path"]
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+    args.push(manifest.to_owned());
+    args.extend(scope.args().into_iter().map(OsString::from));
+    args.extend(NEXTEST_FLAGS.into_iter().map(OsString::from));
+    args
+}
+
 /// Охват шага cargo.
 pub(super) enum Scope<'a> {
     /// Всё рабочее пространство: ярус коммита.
@@ -52,7 +66,7 @@ pub(super) enum Scope<'a> {
 
 impl Scope<'_> {
     /// Аргументы охвата в командной строке cargo.
-    fn args(&self) -> Vec<&str> {
+    pub(super) fn args(&self) -> Vec<&str> {
         match self {
             Scope::Workspace => vec!["--workspace"],
             Scope::Packages(names) => names
@@ -103,14 +117,18 @@ impl Gate {
     /// Окружение очищено от переменных nextest: вложенный прогон (калитка в
     /// тесте под nextest) унаследовал бы чужой профиль.
     pub(super) fn tests_step(&mut self, manifest: &Path, scope: &Scope<'_>) -> Result<(), Fail> {
-        let mut test = self.cargo(&self.target);
-        without_nextest_env(&mut test);
-        test.args(["nextest", "run", "--manifest-path"])
-            .arg(manifest)
-            .args(scope.args())
-            .args(NEXTEST_FLAGS);
         let label = scope.label("cargo nextest run --all-targets");
-        let log = self.cargo_step(&label, "test", &mut test)?;
+        // Шаг идёт на назначенной тестовой машине, если клон её назначил (решение 85,
+        // работа w-remote-tests); без назначения или с недоступной машиной — здесь.
+        let log = match self.remote_tests(manifest, scope, &label)? {
+            Some(log) => log,
+            None => {
+                let mut test = self.cargo(&self.target);
+                without_nextest_env(&mut test);
+                test.args(nextest_args(manifest.as_os_str(), scope));
+                self.cargo_step(&label, "test", &mut test)?
+            }
+        };
         // Код выхода шага о прогоне ничего не говорит: псевдоним `nextest` в
         // `.cargo/config.toml` дерева заменяет внешнюю подкоманду другой
         // командой, и та выходит с нулём, не запустив ни одного теста.
@@ -152,6 +170,23 @@ mod tests {
             Scope::Workspace.label("cargo clippy -D warnings"),
             "cargo clippy -D warnings"
         );
+    }
+
+    #[test]
+    fn the_nextest_arguments_carry_the_manifest_the_scope_and_the_pinned_flags() {
+        let args = nextest_args(OsStr::new("/t/Cargo.toml"), &Scope::Workspace);
+        let words: Vec<_> = args.iter().map(|word| word.to_string_lossy()).collect();
+        assert_eq!(
+            words[..5],
+            [
+                "nextest",
+                "run",
+                "--manifest-path",
+                "/t/Cargo.toml",
+                "--workspace"
+            ]
+        );
+        assert_eq!(words[5..], NEXTEST_FLAGS);
     }
 
     #[test]

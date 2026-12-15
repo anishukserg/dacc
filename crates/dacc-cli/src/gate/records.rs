@@ -70,6 +70,7 @@ impl Gate {
                 "cargo-nextest is not installed — cargo install --locked cargo-nextest",
             ));
         }
+        self.remote_settings()?;
         println!(
             "records tier: the registry and its dependents ({}); the code probe and the attacks are not run",
             packages.join(", ")

@@ -28,6 +28,16 @@ pub(crate) fn build_env(command: &mut Command, build: &Path) {
         .env("RUSTUP_AUTO_INSTALL", "0");
 }
 
+/// Имена переменных окружения шага тестов, которых процессу нет места унаследовать: профиль,
+/// повторы и служебные переменные nextest. По префиксу; список общий у локального прогона
+/// (`without_nextest_env`) и у прогона на тестовой машине (`remote_script`).
+pub(crate) const NEXTEST_ENV: [&str; 2] = ["NEXTEST", "__NEXTEST"];
+
+/// Имена переменных, которых нет у процессов калитки в дереве: все `GIT_*` хука и `RUSTUP_TOOLCHAIN*`.
+/// По префиксу; список общий у `tree_command` и у прогона на тестовой машине. К ним добавляется
+/// `DACC_COMMIT_TIER` ([`crate::hooks::tier::COMMIT_TIER_ENV`]).
+pub(crate) const TREE_ENV: [&str; 2] = ["GIT_", "RUSTUP_TOOLCHAIN"];
+
 /// Программа, запускаемая калиткой в каталоге `dir`, с гигиеной окружения.
 ///
 /// Переменные GIT_* хука снимаются: иначе запись дочернего git ушла бы в индекс
@@ -37,19 +47,22 @@ pub(crate) fn build_env(command: &mut Command, build: &Path) {
 /// старым. И `DACC_COMMIT_TIER`: это просьба хуку, а не калитке.
 pub(crate) fn tree_command(program: &str, dir: &Path) -> Command {
     let mut command = Command::new(program);
-    command
-        .current_dir(dir)
-        .env_remove("RUSTUP_TOOLCHAIN")
-        .env_remove("RUSTUP_TOOLCHAIN_SOURCE");
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("GIT_") {
-            command.env_remove(key);
-        }
-    }
+    command.current_dir(dir);
+    remove_prefixed(&mut command, &TREE_ENV);
     // Просьба `--commit-tier` адресована хуку (ADR-2026-077): ниже калитки,
     // в тестах проекта и во вложенных хуках, она означала бы чужой коммит.
     command.env_remove(crate::hooks::tier::COMMIT_TIER_ENV);
     command
+}
+
+/// Снимает с команды переменные окружения, имя которых начинается с одного из `prefixes`.
+fn remove_prefixed(command: &mut Command, prefixes: &[&str]) {
+    for (key, _) in std::env::vars_os() {
+        let name = key.to_string_lossy();
+        if prefixes.iter().any(|prefix| name.starts_with(prefix)) {
+            command.env_remove(key);
+        }
+    }
 }
 
 /// Снимает с команды все переменные nextest: `NEXTEST*` и `__NEXTEST*`. Окружение
@@ -59,12 +72,7 @@ pub(crate) fn tree_command(program: &str, dir: &Path) -> Command {
 /// настройки чужого прогона. Один механизм вместо флага на каждую переменную
 /// (решение 74): вердикт дерева задают флаги шага и настройка самого дерева.
 pub(crate) fn without_nextest_env(command: &mut Command) -> &mut Command {
-    for (key, _) in std::env::vars_os() {
-        let name = key.to_string_lossy();
-        if name.starts_with("NEXTEST") || name.starts_with("__NEXTEST") {
-            command.env_remove(key);
-        }
-    }
+    remove_prefixed(command, &NEXTEST_ENV);
     command
 }
 

@@ -40,6 +40,7 @@ pub mod frozen;
 pub mod gate_probe;
 pub mod json;
 pub mod records;
+pub mod remote;
 pub mod tier;
 pub mod tools;
 pub mod upgrade;
