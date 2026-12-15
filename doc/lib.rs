@@ -91,7 +91,14 @@ mod tests {
             CLOSED_SLICES,
             COMMIT,
         );
-        assert!(out.contains("Built from commit"), "{out}");
+        // Коммит берётся из git каталога сборки; у дерева вне git (выгрузка на тестовой
+        // машине, пакет крейта) его нет, и карта называет коммит неизвестным.
+        let built = if COMMIT.is_empty() {
+            "Built from an unknown commit.".to_owned()
+        } else {
+            format!("Built from commit `{COMMIT}`.")
+        };
+        assert!(out.contains(&built), "{out}");
         assert!(out.contains("## t-honest-guarantees —"), "{out}");
     }
 
