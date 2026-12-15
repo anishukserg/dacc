@@ -4,6 +4,15 @@
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
 #![doc(test(attr(forbid(unstable_features))))]
+#![expect(
+    clippy::must_use_candidate,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    missing_debug_implementations,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(missing_docs, reason = "LINT-DEBT: 11 мест на 2026-12-15")]
 
 // Правила о форме дерева проверяются при сборке крейта (решение 60, работа w-file-size-rule).
 dacc_rules_macro::check_crate!();

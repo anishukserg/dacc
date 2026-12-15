@@ -2,6 +2,11 @@
 //! w-access-new-records): `refs` связывает заявку с работой, решением и
 //! инвариантом, правило с решением-происхождением и компонентами, компонент с
 //! членом рабочего пространства; `find` доходит до новых видов.
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

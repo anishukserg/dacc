@@ -8,6 +8,22 @@
 //!
 //! Чего тест не доказывает: что `cargo dacc` как внешняя подкоманда cargo передаёт `--version`
 //! бинарю (проверен запуск `cargo dacc --version` вручную, см. отчёт работы).
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 3 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 3 места на 2026-12-15"
+)]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::unwrap_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 mod common;
 

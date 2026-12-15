@@ -1,6 +1,8 @@
 //! Порядок свёртки — позиция события, а не его время (решение 2026-057,
 //! работа w-journal-position-order): сначала файлы прежнего формата, затем
 //! `journal.toml` по номеру записи как числу.
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use dacc_journal::{
     fold, fold_sequence, format, place_appended, read_dir, read_file, Event, Journal, Kind, Stage,

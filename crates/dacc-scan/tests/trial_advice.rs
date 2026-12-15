@@ -4,6 +4,16 @@
 //!
 //! Скан вызван той же функцией, что зовёт `build.rs` реестра (`emit_registry`); настоящую
 //! сборку реестра с этими отказами работа проверила вручную в копии дерева, см. отчёт.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

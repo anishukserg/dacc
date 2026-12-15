@@ -8,6 +8,9 @@
 //! записи ограничения не названа: её связь с записью сборка не проверяет. Состояние работы —
 //! свёртка журнала, а не поле записи, поэтому проверка — сборка, в обеих формах реестра: прямой
 //! (слои `dacc-*`) и на одном фасаде `dacc`.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 
 #[path = "support/facade_registry.rs"]
 mod facade_registry;

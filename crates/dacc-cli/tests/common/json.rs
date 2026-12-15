@@ -1,6 +1,21 @@
 //! Разбор JSON для сценариев: ровно столько, сколько нужно проверке ответов
 //! машинного формата. Внешних зависимостей у инструмента нет (решение 14),
 //! поэтому читатель свой; ошибка разбора роняет сценарий с позицией.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 12 мест на 2026-12-15"
+)]
+#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(clippy::map_unwrap_or, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "LINT-DEBT: 5 мест на 2026-12-15"
+)]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 9 мест на 2026-12-15")]
 
 /// Разобранное значение JSON: ровно столько, сколько нужно сценариям.
 #[derive(Debug, PartialEq)]

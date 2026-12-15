@@ -5,6 +5,10 @@
 //! SIGABRT, код выхода) названы своей причиной, а вывод самих тестов не
 //! судится. Формы сняты с настоящего `cargo nextest run` 0.9.137 и с журналов
 //! пилота A; профили default и quiet отличаются только наличием строк PASS.
+#![expect(
+    clippy::needless_raw_string_hashes,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
 
 mod common;
 

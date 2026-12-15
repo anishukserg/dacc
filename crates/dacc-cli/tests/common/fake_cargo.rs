@@ -4,6 +4,22 @@
 //! ведёт себя по режиму: успех, код 3, смерть по сигналу, вывод без структуры.
 //! Так проверяется то, что настоящий cargo не даёт сделать надёжно, — точный
 //! argv, гигиена окружения, сигнал, код N и провал без причины в журнале.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::partial_pub_fields,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 
 use super::{clean, tool_at, Run, TempRepo, BIN};
 use std::fs;

@@ -5,6 +5,7 @@
 //!
 //! Первая группа — настоящие сборки крейта-фикстуры (красное и зелёное), вторая — отказы скана
 //! без компиляции.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 #[path = "support/registry_build.rs"]
 mod registry_build;

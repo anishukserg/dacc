@@ -2,6 +2,12 @@
 //! w-dacc-run): последняя строка — `dacc-outcome` команды `run`, а в `data` —
 //! глагол, код cargo, путь журнала и объект `dacc-digest` тем же кодом, что у
 //! `cargo dacc digest`, чтобы агент не разбирал текст.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
 
 mod common;
 

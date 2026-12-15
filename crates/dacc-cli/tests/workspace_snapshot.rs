@@ -2,6 +2,7 @@
 //! `cargo dacc emit workspace` пишет `doc/workspace.tsv` по `cargo metadata` и
 //! манифестам членов, `--check` сверяет свежесть, а калитка исполняет ту же
 //! сверку отдельным шагом.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

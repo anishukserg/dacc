@@ -2,6 +2,7 @@
 //! argv и окружение, которые видит подставной `cargo`; отказ без cargo-nextest;
 //! псевдоним `nextest` в настройке дерева; отказ старого nextest на флаге,
 //! которого он не знает.
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

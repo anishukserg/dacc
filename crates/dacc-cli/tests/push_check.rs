@@ -4,6 +4,10 @@
 //! версии инструмента в `.git/dacc-push-verdicts`. Хук pre-push их только читает
 //! (`pre_push.rs`, `push_end_to_end.rs`). Сети в сценариях нет: удалённый
 //! репозиторий — имя без адреса, cargo-deny — подставной.
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 13 мест на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod done_support;

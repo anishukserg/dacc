@@ -1,5 +1,11 @@
 //! `check_crate` на крейтах-фикстурах во временных каталогах: каждая мера, каждая строка
 //! таблицы храповика §5 и fail-closed.
+#![expect(
+    clippy::assertions_on_result_states,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_crate, AllowEntry, Measure, Rule, Verdict};
 use std::fs;

@@ -2,6 +2,13 @@
 //! профилем без права loosen, содержание работ, чтение истории.
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::missing_assert_message,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 20 мест на 2026-12-15")]
 
 use crate::common::{Run, TempRepo};
 use crate::work_support::{minimal_crate, planned_repo};
@@ -154,4 +161,21 @@ pub fn forged_journal(tree: &str) -> String {
     format!(
         "[[events]]\nevent = \"started\"\nwork = \"w-002\"\n{at}\n[[events]]\nevent = \"gate\"\nwork = \"w-002\"\n{at}\ngate = \"commit\"\ntree = \"{tree}\"\npassed = \"1\"\ntotal = \"1\"\nattacks = \"0\"\n[[events]]\nevent = \"landed\"\nwork = \"w-002\"\n{at}\ncommit = \"self\"\ntree = \"{tree}\"\n"
     )
+}
+
+/// Запись сопровождающего: права 0.6.0 (поля loosen нет) или с loosen.
+pub fn maintainer(loosen: bool) -> String {
+    let rights = if loosen {
+        "authorship: true, landing: true, irreversible: true, loosen: true"
+    } else {
+        "authorship: true, landing: true, irreversible: true"
+    };
+    format!(
+        "dacc_work::admission!(\"a-maintainer\",\n    identity: Identity::Human {{ name: NonEmptyStr::new(\"сопровождающий\") }},\n    rights: Rights {{ {rights} }},\n);\n"
+    )
+}
+
+/// Запись другого профиля: приземляет, но ничьих выдач не держит.
+pub fn other(loosen: bool) -> String {
+    maintainer(loosen).replace("a-maintainer", "a-other")
 }

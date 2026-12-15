@@ -1,6 +1,17 @@
 //! Атаки на невыразимость подделки ссылки в самом крейте реестра
 //! (работа w-registry-bypass): конструктор скана не должен попадать в крейт
 //! ни из ручного модуля, ни через `include!` или `#[path]` в файле записи.
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

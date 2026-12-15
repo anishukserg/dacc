@@ -2,6 +2,7 @@
 //! `part_<цифры>.rs` — нарушение везде, кроме каталогов `*_hardening_tests/`; разрешённый
 //! каталог — исключение области правила, а не параметр меры; `part_<буква>.rs` по-прежнему
 //! запрещает `NoPartFiles` без исключений.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_member, AllowEntry, MeasureBuf, Rule, Verdict};
 

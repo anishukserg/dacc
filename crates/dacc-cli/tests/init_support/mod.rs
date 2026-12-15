@@ -2,6 +2,41 @@
 //! временный проект на Rust, снимок его файлов и запуск команды без сети.
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 8 мест на 2026-12-15"
+)]
+#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::cast_possible_wrap,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 15 мест на 2026-12-15")]
+#![expect(
+    clippy::format_push_string,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::integer_division, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::missing_assert_message,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::panic, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(
+    clippy::unnecessary_debug_formatting,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::unwrap_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 22 места на 2026-12-15")]
 
 use crate::common::{Run, TempRepo};
 use std::collections::BTreeMap;

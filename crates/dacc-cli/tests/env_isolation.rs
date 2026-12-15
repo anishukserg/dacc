@@ -2,6 +2,16 @@
 //! глобальный `~/.gitconfig` (хуки, шаблоны, ветка по умолчанию) не меняет
 //! поведение сценариев. В этом файле ровно один тест: он подменяет HOME
 //! процесса, и параллельных соседей, которые это увидели бы, нет.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 mod common;
 

@@ -7,6 +7,10 @@
 //! тулчейне. В хэш входят относительные пути и содержимое файлов в порядке
 //! путей, поэтому добавленный, удалённый и переименованный файл меняют его так
 //! же, как правка содержимого.
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 
 use super::TempRepo;
 use std::fs;

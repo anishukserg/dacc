@@ -4,6 +4,10 @@
 
 // Каждый файл тестов пользуется своей частью помощников.
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(elided_lifetimes_in_paths, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 
 use crate::common::{self, Run, TempRepo};
 

@@ -2,6 +2,16 @@
 //! разрывом литералом Rust, проверяет его тем же разбором, что читает макрос, и пишет в проекцию тот же
 //! текст, что `dacc_rules::Measure::params`. Негодный разрыв останавливает сборку реестра с именем
 //! файла и параметра, а `RequiredAttr` разрыва не берёт.
+#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::assertions_on_result_states,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::needless_raw_string_hashes,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(trivial_casts, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_scan::rules::scan_rules;
 

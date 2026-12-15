@@ -5,6 +5,9 @@
 //! который её ввёл, приземлён держателем права loosen. Остальные проверки
 //! приземления остаются, новое приземление границей не прощается, а введение
 //! и перенос границы вперёд — ослабление храповика.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod done_support;

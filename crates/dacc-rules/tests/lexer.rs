@@ -1,4 +1,9 @@
 //! Края лексера production-строк: литералы, комментарии, формы `cfg(test)`.
+#![expect(
+    clippy::assertions_on_result_states,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{is_test_file, production_lines};
 

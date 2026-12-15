@@ -11,6 +11,7 @@
 //!
 //! Чего тест не доказывает: что запись пилота при замене тоже порождается и собирается — это
 //! показано прогоном скана на копии записей пилота, а не здесь.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use dacc_rules::{check_member, Measure, MeasureBuf, Rule};
 use std::collections::BTreeSet;

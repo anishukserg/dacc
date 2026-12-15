@@ -2,6 +2,16 @@
 //! w-records-frozen-form): скан читает записи с `;` так же, как без него.
 //! Идентификатор, статус и член компонента, стоящие последними перед `;`,
 //! читаются без знака, а запись с пустой секцией проходит полную сборку реестра.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::{
     fs,

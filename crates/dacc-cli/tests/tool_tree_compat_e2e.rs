@@ -19,6 +19,18 @@
 //!
 //! Чего тест не доказывает: что форма порождённого файла изменилась между выпусками (это
 //! проверено порчей генератора, см. отчёт работы), и сборку на других тулчейнах.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::cognitive_complexity,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 10 мест на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
+#![expect(clippy::similar_names, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod init_support;

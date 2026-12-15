@@ -3,6 +3,17 @@
 //! пишет и сверяет размеченные блоки, `commit` перепорождает их, шаг калитки
 //! `changelog` отказывает устаревшему блоку и выпуску без блока. Рукописная
 //! проза вокруг блоков остаётся как была.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 mod common;
 mod regen_support;

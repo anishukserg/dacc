@@ -2,6 +2,11 @@
 //! `cargo dacc emit rules` порождает `dacc.rules` в корне и `dacc.allow` в
 //! каждом члене рабочего пространства, `--check` сверяет свежесть, а калитка
 //! исполняет ту же сверку отдельным шагом `rules projections`.
+#![expect(
+    clippy::missing_assert_message,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

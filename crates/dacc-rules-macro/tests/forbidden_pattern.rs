@@ -6,6 +6,17 @@
 //! в строке и в тестовом коде сборку не роняет. Известный долг принимает ровно записанное число
 //! вхождений. Ожидаемый текст вердикта тест берёт у самого `dacc-rules`, как и остальные тесты
 //! макроса, а точные строки сверяет литералами.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
+)]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use std::fs;
 use std::path::Path;

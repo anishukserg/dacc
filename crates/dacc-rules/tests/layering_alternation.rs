@@ -12,6 +12,15 @@
 //! шаблона нет (групп нет, `|` разделяет варианты верхнего уровня). Настоящий текст правила — три
 //! полных варианта `pilot_a::SysIndex | pilot_a::ItemDef | pilot_a::FieldDef`; два
 //! последних теста держат границу: сокращение, переписанное буквально, значит другое.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_member, MeasureBuf, Rule};
 use std::path::Path;

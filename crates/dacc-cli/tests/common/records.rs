@@ -1,6 +1,11 @@
 //! Реестр с одной записью каждого вида для сценариев слоя доступа (работа
 //! w-access-new-records): заявки всех исходов, компоненты с входом `Macro` и
 //! `Exempt`, правила с долгом и без, а также записи, на которые они ссылаются.
+#![expect(
+    clippy::missing_assert_message,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use super::json::{parse, Json};
 use super::TempRepo;

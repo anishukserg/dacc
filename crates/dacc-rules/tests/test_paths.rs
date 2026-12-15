@@ -3,6 +3,8 @@
 //! тестовые модули лежат в каталогах `*_tests/`. Встроенная классификация (каталог `tests/`,
 //! `tests.rs`, `*_tests.rs`) их не знает, поэтому тестовый предел, `TestLocality` и
 //! `production_only` судят их как production. Поле правила `tests` добавляет шаблоны к встроенным.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_member, parse_rules, AllowEntry, Rule, Verdict, PROJECTION_HEADER};
 

@@ -2,6 +2,8 @@
 //! учится форме основания по CONTRIBUTING.md и соседним документам, поэтому
 //! каждый пример `Dacc-Work:` и `Dacc-Slice:` имеет форму, которую инструмент
 //! принимает, — slug `w-…` и `s-…` (решение 31), а не прежний номер `wNNNN`.
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
 use std::path::Path;

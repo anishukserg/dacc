@@ -1,5 +1,11 @@
 //! Пробельные символы Unicode — не содержание: строка из одних только них
 //! отвергается так же, как строка из ASCII-пробелов.
+#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::assertions_on_result_states,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(unused_qualifications, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_core::NonEmptyStr;
 use std::panic::catch_unwind;

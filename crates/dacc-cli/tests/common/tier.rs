@@ -1,6 +1,9 @@
 //! Помощники сценариев яруса записей (ADR-2026-077, работа
 //! w-gate-records-tier): репозиторий с хуком pre-commit, попытка коммита с
 //! выводом хука и пробное рабочее пространство, где реестр — член.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 23 места на 2026-12-15")]
 
 use super::{clean, minimal_crate_files, TempRepo, BIN, PROBE_RUST};
 use std::fs;

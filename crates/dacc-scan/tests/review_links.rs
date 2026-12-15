@@ -2,6 +2,17 @@
 //! порождает строку таблицы `REVIEW_LINKS` — работа, проверяющий и признак
 //! открытых находок, — из которой приземление берёт проверку работы. Запись —
 //! чистые данные: конструктор скана в ней — обход, как везде в реестре.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::unwrap_in_result, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::{
     fs,

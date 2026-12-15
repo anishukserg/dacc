@@ -2,6 +2,9 @@
 
 // Каждый файл тестов пользуется своей частью помощников.
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 
 use crate::fixture::Fixture;
 use dacc_rules::{check_member, MeasureBuf, Rule};

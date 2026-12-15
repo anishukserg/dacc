@@ -5,6 +5,11 @@
 //!
 //! Фикстура — история с заданными датами коммитера (пока тест не назначит дату,
 //! git берёт часы), поэтому все ожидаемые числа точны.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

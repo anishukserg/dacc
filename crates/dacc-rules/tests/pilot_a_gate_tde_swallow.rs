@@ -29,6 +29,13 @@
 //! - цепочка длиннее 64 токенов правилу недоступна, скрипту — пока укладывается в пять строк;
 //! - правило ищет вызов без аргументов (`load_guard_fail_closed ( )`), как сегодняшние три места
 //!   вызова; скрипт — любой вызов.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 3 места на 2026-12-15"
+)]
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{MeasureBuf, Rule};
 

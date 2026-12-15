@@ -1,5 +1,9 @@
 //! Машинный контракт и потолки ответов слоя доступа (RFC-0003): бюджет
 //! ответов map и state, явное усечение и поле legitimate у отказа.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
 
 mod common;
 

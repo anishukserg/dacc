@@ -1,5 +1,7 @@
 //! Пробные крейты для сценариев шага тестов калитки (решение 74, работа
 //! w-gate-nextest): общие помощники файлов `gate_nextest*.rs`.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
 
 use super::{minimal_crate_files, Run, TempRepo};
 use std::fs;

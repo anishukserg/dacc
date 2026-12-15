@@ -19,6 +19,10 @@
 //! - c7 10.10 11:00 содержание и started+landed w-003 одним коммитом;
 //! - c8 11.10 00:30 +0900 (10.10 15:30 UTC) содержание и landed w-004;
 //! - c9 12.10 12:00 запись плана w-005; служебный.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 
 mod common;
 

@@ -48,6 +48,11 @@
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
 #![doc(test(attr(forbid(unstable_features))))]
+#![expect(
+    clippy::format_push_string,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::map_err_ignore, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use proc_macro::{Literal, Span, TokenStream};
 use std::fs;

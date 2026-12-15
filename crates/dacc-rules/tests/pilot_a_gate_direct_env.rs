@@ -26,6 +26,8 @@
 //!   ловит строку, которая начинается с `pg_catalog.`, но не `SELECT … FROM pg_catalog.x`:
 //!   начала в таком литерале нет, а атома «содержит» язык не знает. Скрипт ловит оба вида и ещё
 //!   `pg_catalog.` в коде и в хвостовых комментариях строки.
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 use dacc_rules::{AllowEntry, MeasureBuf, Rule};
 

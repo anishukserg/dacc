@@ -2,6 +2,10 @@
 //! все трейлеры `Dacc-Work` которого называют работы происхождения Inquiry,
 //! меняет только реестр и Markdown. Правило держат оба пути — команда commit
 //! (хук commit-msg по индексу) и `msg-check --range` по истории.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 mod common;
 

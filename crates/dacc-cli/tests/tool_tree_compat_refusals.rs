@@ -2,6 +2,7 @@
 //! прежний отказ `tool-version-drift` для дерева новее инструмента, другого major и ниже порога
 //! совместимости; сверка раньше записи в `commit` и `emit`; новая версия читает проекции,
 //! написанные выпуском 1.0.0. Помощники — `compat_support`.
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod compat_support;

@@ -1,6 +1,7 @@
 //! Мера `MarkerNear` по файлам: область, тестовый код и известный долг числом вхождений без
 //! пометки с двусторонним храповиком; правила, из-за которых мера появилась (работа
 //! w-rule-marker-near). Что считается пометкой и окном — в `marker_near.rs`.
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
 
 #[path = "support/fixture.rs"]
 mod fixture;

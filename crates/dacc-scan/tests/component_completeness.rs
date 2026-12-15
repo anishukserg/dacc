@@ -1,6 +1,16 @@
 //! Полнота записей component! (решение 56, работа w-component-record): каждый
 //! член снимка `workspace.tsv` принадлежит ровно одной записи. Нарушение — ошибка
 //! скана с именем члена, а не находка гейта.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::{
     fs,

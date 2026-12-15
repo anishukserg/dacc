@@ -1,6 +1,17 @@
 //! Входящие (решение 65, работа w-intake-record): каталог `intake` порождает
 //! `IntakeRef`, модуль ссылок, список и утверждение сверки заявок с работами.
 //! Каталог необязателен; конструктор скана в записи — обход.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::unwrap_in_result, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::{
     fs,

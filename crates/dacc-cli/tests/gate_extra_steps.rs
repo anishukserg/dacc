@@ -2,6 +2,9 @@
 //! проекта из `dacc.toml` идут по ярусам commit, land и nightly. Шаги —
 //! подставные скрипты в каталоге сценария; крейт — минимальный, на котором
 //! калитка проходит.
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::similar_names, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

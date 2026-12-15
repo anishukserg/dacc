@@ -10,6 +10,7 @@
 //!
 //! Чего тест не доказывает: что ключи, которых здесь нет, не пишутся мимо `Event` (журнал
 //! пишет только `Event::to_table`, и тест `journal_merge` и калитка читают его так же строго).
+#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_journal::{format, Event, Evidence, GateVerdict, Kind, Proof, Subject};
 

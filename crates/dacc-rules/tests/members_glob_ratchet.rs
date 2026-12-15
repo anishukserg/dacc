@@ -9,6 +9,7 @@
 //!
 //! Что `["engine-*"]` и `["engine-core", "engine-wal"]` ловят одни и те же крейты, храповик не
 //! вычисляет: переход между ними ручка в обе стороны.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{Loosening, MeasureBuf, Rule};
 

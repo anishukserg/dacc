@@ -31,6 +31,13 @@
 //!   скрипт называет, правило нет: строка не токены кода;
 //! - **пометка**: `ForbiddenPattern` пометку не знает; исключение — `MarkerNear` с окном 0;
 //! - **длинное выражение**: больше 32 токенов правило не берёт, скрипт берёт любую длину.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use dacc_rules::{AllowEntry, MeasureBuf, Rule};
 

@@ -38,6 +38,12 @@
 //! и лежат в `grant_landed_oracle_merges`; слияние, которое возвращает прежнее значение
 //! `review_binding_through` или другой ручки, — в `review_through_merge`, `merge_loosening` и
 //! `merge_loosening_knobs`: этот файл не вмещается в предел строк.
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::semicolon_if_nothing_returned,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
 
 mod common;
 mod done_support;

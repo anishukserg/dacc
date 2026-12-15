@@ -3,6 +3,10 @@
 //! принятая записью с полным путём перед типом считается принятой. Настоящие команды на временном
 //! репозитории. Рядом `limitation_accepted.rs`; его размер у предела `r-file-size`, поэтому тесты
 //! нечитаемого статуса стоят в отдельном файле.
+#![expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
 
 mod common;
 mod work_support;

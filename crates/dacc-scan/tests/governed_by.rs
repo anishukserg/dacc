@@ -2,6 +2,16 @@
 //! называет решение строкой, а скан сверяет её с реестром решений. Фикстура —
 //! каталог реестра с записями `adr/` и отдельный каталог исходников; сборка
 //! крейта не нужна: проверяет сама точка входа скана.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

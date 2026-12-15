@@ -3,6 +3,12 @@
 //! крейтом документов, дописанные руками события, вердикты калитки.
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::format_push_string,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 
 use crate::common::{Run, TempRepo};
 use crate::done_support::*;

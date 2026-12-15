@@ -2,6 +2,11 @@
 //! включая спецификацию среза. Ссылка `RfcRef` несёт slug, который скан
 //! гарантирует безопасным, но сериализатор не должен на это полагаться, а
 //! конструктор `__from_scan` позволяет собрать такую ссылку напрямую.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 7 мест на 2026-12-15"
+)]
+#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_core::{BlastRadius, NonEmptyStr, RfcRef, ThrustRef};
 use dacc_work::Slice;

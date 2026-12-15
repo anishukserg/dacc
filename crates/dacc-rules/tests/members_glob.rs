@@ -5,6 +5,11 @@
 //! применяется — крейт даёт нарушение, не применяется — молчит. Ручки храповика — в
 //! `members_glob_ratchet.rs`, отказы синтаксиса и проекция — в `members_glob_syntax.rs`, учёт
 //! живости элементов по снимку — в тестах скана.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::Rule;
 

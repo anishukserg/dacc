@@ -3,6 +3,9 @@
 
 // Каждый файл тестов пользуется своей частью помощников.
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 
 use dacc_rules::{check_member, AllowEntry, Rule};
 use std::path::Path;

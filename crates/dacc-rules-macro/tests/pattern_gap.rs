@@ -2,6 +2,16 @@
 //! w-pattern-gap): проекция с разрывом `..N` читается макросом, проглатывание результата через цепочку
 //! в том же операторе роняет сборку с каноническим текстом шаблона; файл без такого места собирается
 //! тихо; негодный разрыв роняет сборку названной причиной, а не молча перестаёт что-либо ловить.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use std::fs;
 use std::path::Path;

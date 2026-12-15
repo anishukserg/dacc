@@ -2,6 +2,7 @@
 //!
 //! Источник, правило и отличия от скрипта описаны в `pilot_a_gate_direct_env.rs`; здесь — гейт
 //! и его фикстура с положительными и отрицательными контролями.
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{MeasureBuf, Rule};
 

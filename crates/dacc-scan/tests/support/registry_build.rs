@@ -5,6 +5,24 @@
 
 // Каждый файл тестов пользуется своей частью помощников.
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 16 мест на 2026-12-15")]
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::unnecessary_debug_formatting,
+    reason = "LINT-DEBT: 5 мест на 2026-12-15"
+)]
+#![expect(clippy::unwrap_in_result, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

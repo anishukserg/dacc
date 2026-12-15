@@ -3,6 +3,8 @@
 //! ссылается на собственный коммит значением `self`. Гарантии приземления не
 //! слабеют: полный ярус калитки на дереве коммита, права профиля, RedBefore,
 //! ослабление храповика, журнал только дописывается.
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod done_support;

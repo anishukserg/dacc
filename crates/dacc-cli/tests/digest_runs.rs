@@ -2,6 +2,7 @@
 //! работа w-digest-reader): сводка, называющая провал без строк `FAILED`,
 //! оборванный прогон, вывод теста внутри прогона, список `failures:`, суффиксы
 //! имён doctest. Каждая форма снята с настоящих `cargo test`, а не придумана.
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

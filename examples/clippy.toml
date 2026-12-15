@@ -1,0 +1,22 @@
+# Образцы frozen-registry и frozen-facade заморожены по хэшу, их порождённый derived.rs вложен
+# глубже порога стандарта (генератор в dacc-scan не менялся в работе w-lints-standard), а
+# файл в их каталоге менял бы хэш. Поэтому каталог examples/ держит копию корневого
+# clippy.toml без excessive-nesting-threshold (по умолчанию). Снять вместе с doc/clippy.toml,
+# когда генератор перестанет порождать такую вложенность.
+too-many-lines-threshold = 100
+cognitive-complexity-threshold = 20
+too-many-arguments-threshold = 6
+type-complexity-threshold = 250
+max-fn-params-bools = 2
+max-struct-bools = 3
+avoid-breaking-exported-api = false
+# Тесты: база портфеля — true.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-dbg-in-tests = false
+disallowed-methods = [
+    { path = "std::process::abort", reason = "остановка без объяснения причины" },
+]

@@ -2,6 +2,16 @@
 //! w-pattern-alternation): проекция с `|` и `\|` читается макросом, вхождение любого варианта роняет
 //! сборку с каноническим текстом шаблона; файл без вхождений собирается тихо; шаблон с пустым
 //! вариантом роняет сборку названной причиной, а не молча перестаёт что-либо ловить.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use std::fs;
 use std::path::Path;

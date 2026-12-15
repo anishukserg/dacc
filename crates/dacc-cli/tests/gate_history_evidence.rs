@@ -7,6 +7,8 @@
 //! другая работа и до которого журнал не начинался. Прежние события, уже
 //! лежащие в опоре, не судятся, а диапазон не судит коммиты, закрепившие
 //! dacc-work ниже версии правила.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 mod common;
 mod done_support;

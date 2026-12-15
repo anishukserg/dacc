@@ -6,6 +6,20 @@
 //! разметка собирается как настоящий крейт-фикстура, и тест требует точный текст
 //! отказа макроса, ровно одну ошибку и контроль, что исправленная разметка
 //! собирается.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 5 мест на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 5 мест на 2026-12-15"
+)]
+#![expect(
+    clippy::unnecessary_debug_formatting,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -4,6 +4,12 @@
 //! в двух видах — подкоманда `hook pre-push` и `.githooks/pre-push` на sh и git
 //! без cargo; сценарии идут через оба. Тяжёлые проверки — в `push_check.rs`,
 //! диапазоны, адреса, вершины и список имён — в `pre_push_ranges.rs`.
+#![expect(
+    clippy::format_push_string,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 mod common;
 mod push_support;

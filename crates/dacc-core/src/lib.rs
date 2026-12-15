@@ -7,6 +7,48 @@
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
 #![doc(test(attr(forbid(unstable_features))))]
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 9 мест на 2026-12-15"
+)]
+#![cfg_attr(
+    test,
+    expect(
+        clippy::assertions_on_result_states,
+        reason = "LINT-DEBT: 2 места на 2026-12-15"
+    )
+)]
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
+#![cfg_attr(
+    test,
+    expect(
+        clippy::let_underscore_untyped,
+        reason = "LINT-DEBT: 1 место на 2026-12-15"
+    )
+)]
+#![expect(
+    clippy::missing_errors_doc,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::missing_panics_doc,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::must_use_candidate,
+    reason = "LINT-DEBT: 20 мест на 2026-12-15"
+)]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    missing_debug_implementations,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(missing_docs, reason = "LINT-DEBT: 24 места на 2026-12-15")]
+#![cfg_attr(
+    test,
+    expect(unreachable_pub, reason = "LINT-DEBT: 1 место на 2026-12-15")
+)]
 
 pub mod anchor_rules;
 pub mod channel;

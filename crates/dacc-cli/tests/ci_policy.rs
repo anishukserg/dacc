@@ -3,6 +3,9 @@
 //! глушат сбои, а действия и внешние инструменты закреплены. Тест читает
 //! workflow-файлы репозитория как текст: правило держится исполнителем, а не
 //! памятью ревью.
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::unwrap_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

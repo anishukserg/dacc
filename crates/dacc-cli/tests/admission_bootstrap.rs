@@ -5,6 +5,10 @@
 //! в истории, начальное приземление невозможно: ни снятие ключа, ни сужение
 //! loosen его не открывают. Сценарии: переход с 0.6.0 (записи есть, выдачи не
 //! приземлены по своему хэшу, loosen нет нигде) и с 0.5.2 (записей нет).
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod done_support;
@@ -13,23 +17,6 @@ mod work_support;
 use common::{Run, TempRepo};
 use done_support::*;
 use work_support::*;
-
-/// Запись сопровождающего: права 0.6.0 (поля loosen нет) или с loosen.
-fn maintainer(loosen: bool) -> String {
-    let rights = if loosen {
-        "authorship: true, landing: true, irreversible: true, loosen: true"
-    } else {
-        "authorship: true, landing: true, irreversible: true"
-    };
-    format!(
-        "dacc_work::admission!(\"a-maintainer\",\n    identity: Identity::Human {{ name: NonEmptyStr::new(\"сопровождающий\") }},\n    rights: Rights {{ {rights} }},\n);\n"
-    )
-}
-
-/// Запись другого профиля: приземляет, но ничьих выдач не держит.
-fn other(loosen: bool) -> String {
-    maintainer(loosen).replace("a-maintainer", "a-other")
-}
 
 /// Простая работа с номером `number` в срезе s-001.
 fn work(number: u32) -> String {

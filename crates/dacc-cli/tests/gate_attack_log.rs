@@ -11,6 +11,8 @@
 //!
 //! Сценарии подменяют `cargo` скриптом: калитка исполняет те же шаги, но
 //! журнал атак и порядок прогонов задаёт тест.
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 mod common;
 

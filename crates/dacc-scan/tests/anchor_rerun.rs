@@ -6,6 +6,20 @@
 //! настоящий крейт реестра с build.rs, вызывающим `emit_anchors`; размеченный
 //! код лежит вне крейта, поэтому Cargo узнаёт о его изменении только из
 //! объявленных build.rs перезапусков.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 10 мест на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::unnecessary_debug_formatting,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

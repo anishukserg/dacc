@@ -9,6 +9,9 @@
 //! проекта; тесту нужно лишь, чтобы шаг прошёл. Поэтому каталог подставных
 //! инструментов стоит первым в PATH каждого ребёнка `TempRepo`. Тест со своим PATH
 //! (`tool_env(("PATH", ..))`) кладёт подмену сам.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 9 мест на 2026-12-15")]
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;

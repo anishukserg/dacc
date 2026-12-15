@@ -2,6 +2,8 @@
 //! отказ называет причину до журнала, затем `fix:` с командой исправления и
 //! `next:` с командой ритуала. Агенту не нужны git, grep и cat, чтобы понять
 //! отказ. Полнота таблицы подсказок держится юнит-тестом `hint::tests`.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod work_support;

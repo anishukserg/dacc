@@ -1,6 +1,8 @@
 //! Запись `rule!` (работа w-rule-record): скан разбирает её синтаксическим
 //! деревом, порождает модуль `rule` со ссылками `RuleRef` и списком
 //! `ALL_RULES`, а `rules::scan_rules` отдаёт данные для проекций.
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
 use std::path::PathBuf;

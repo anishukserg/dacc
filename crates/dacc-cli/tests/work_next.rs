@@ -1,6 +1,7 @@
 //! Сценарии задачной модели агентов (работа w-work-next): `cargo dacc work
 //! next` берёт следующую задачу с допуском, пишет started под локом журнала и
 //! держит лимит незавершённой работы из настройки verification_capacity.
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 mod common;
 

@@ -1,6 +1,10 @@
 //! Мера `MarkerNear` на крейтах-фикстурах: у каждого вхождения шаблона лексем есть комментарий
 //! с пометкой в пределах окна строк; пометка в строке или в атрибуте не в счёт (работа
 //! w-rule-marker-near). Область, тестовый код, известный долг — в `marker_near_files.rs`.
+#![expect(
+    clippy::unnecessary_safety_comment,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
 
 #[path = "support/fixture.rs"]
 mod fixture;

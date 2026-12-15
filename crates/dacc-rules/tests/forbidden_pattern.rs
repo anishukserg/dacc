@@ -1,5 +1,6 @@
 //! Мера `ForbiddenPattern` на крейтах-фикстурах: шаблон лексем, а не текста; область; тестовый
 //! код; известный долг числом вхождений и двусторонний храповик (работа w-rule-forbidden-pattern).
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{AllowEntry, MeasureBuf, Rule};
 

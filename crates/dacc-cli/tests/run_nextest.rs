@@ -5,6 +5,11 @@
 //! кодом выхода 2; аргументы, что подменяют, что исполняется или как читается
 //! вывод, отказывают до первого `--`; `tests_ran` и `no test ran` работают и
 //! для nextest.
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
 
 mod common;
 

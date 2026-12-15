@@ -2,6 +2,8 @@
 //! w-debt-capacity): добавление ключа `debt_capacity` ужесточает (было
 //! «без предела»), снижение ужесточает, рост и снятие ключа ослабляют и
 //! требуют трейлер `Dacc-Loosen`.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

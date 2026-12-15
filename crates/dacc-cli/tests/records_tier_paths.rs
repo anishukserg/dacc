@@ -8,6 +8,11 @@
 //! `pre-commit: commit tier — <причина>` до первого шага калитки. У пробных
 //! репозиториев нет `Cargo.toml`, и калитка отказывает сразу после дешёвых
 //! шагов, не запуская cargo: сценарии судят выбор, а не прогон.
+#![expect(
+    clippy::semicolon_if_nothing_returned,
+    reason = "LINT-DEBT: 6 мест на 2026-12-15"
+)]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 16 мест на 2026-12-15")]
 
 mod common;
 

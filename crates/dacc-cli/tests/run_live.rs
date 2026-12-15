@@ -3,6 +3,15 @@
 //! фон, не оставляет агента без имени журнала. Строка `log: <путь>` печатается
 //! со сбросом буфера до запуска cargo — в тексте на stdout, при `--format json`
 //! на stderr, чтобы последней строкой stdout остался исход.
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 3 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 3 места на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 mod common;
 

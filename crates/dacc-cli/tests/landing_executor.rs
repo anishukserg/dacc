@@ -4,6 +4,8 @@
 //! без профиля не пишется; калитка не принимает новое событие с исполнителем,
 //! которого нет среди записей допуска дерева до коммита; `metrics` считает
 //! приземления по исполнителям, `work state` называет приземлившего.
+#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 mod common;
 mod done_support;

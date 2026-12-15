@@ -4,6 +4,9 @@
 //! мера, и запрещённое в нём проходило. Пары «атака — контроль»: запрещённый шаблон в каждом из
 //! трёх мест — нарушение; область `src/**` их по-прежнему не выбирает; тестовая классификация и
 //! область применяются к ним как к прочим файлам.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use dacc_rules::{AllowEntry, MeasureBuf, Rule};
 

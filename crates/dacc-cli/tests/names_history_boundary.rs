@@ -2,6 +2,9 @@
 //! w-names-history-boundary): pre-push судит внешние имена только в коммитах
 //! после границы, а строки перечня, не пути, судятся на имена. Имя в сценариях
 //! синтетическое.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 mod common;
 mod push_support;

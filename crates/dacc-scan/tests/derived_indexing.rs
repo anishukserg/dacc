@@ -3,6 +3,24 @@
 //! без исключений lint-ов. Фикстура — крейт с порождённым текстом и заглушками
 //! модулей решений; `cargo clippy` идёт по нему с `deny(clippy::indexing_slicing)`
 //! и `deny(clippy::arithmetic_side_effects)` на корне крейта.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
+#![expect(
+    clippy::format_push_string,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::unnecessary_debug_formatting,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

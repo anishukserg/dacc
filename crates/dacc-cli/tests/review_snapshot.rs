@@ -5,6 +5,10 @@
 //! названная его хэшем, становилась review-stale не по вине кода. Снимок — для
 //! чтения: он вне истории ветки, и проверка, называющая его, не приземляется
 //! (`review-not-durable`, ADR-2026-079); ответ команды говорит это прямо.
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod done_support;

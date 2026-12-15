@@ -5,6 +5,7 @@
 //! или отличается лишь записями проверок, журналом и порождёнными файлами.
 //! Иначе отказ `review-stale` с названием расхождения; запись без коммита —
 //! отказ `review-unbound`.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod done_support;

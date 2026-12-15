@@ -1,6 +1,8 @@
 //! Помощники сценариев добавочных шагов калитки (ADR-2026-082, работа
 //! w-gate-extra-steps): крейт, на котором калитка проходит, скрипты шагов и
 //! запуск калитки.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
 
 use super::{tools, Run, TempRepo};
 use std::fs;

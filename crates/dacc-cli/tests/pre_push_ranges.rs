@@ -2,6 +2,9 @@
 //! w-push-check, первый круг ревью): диапазон хука — подмножество диапазона
 //! push-check, push по адресу, вердикт вершины, список внешних имён. Вердикты
 //! пишет настоящий `push-check`, хук идёт в обоих видах — sh и `hook pre-push`.
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::similar_names, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod push_support;

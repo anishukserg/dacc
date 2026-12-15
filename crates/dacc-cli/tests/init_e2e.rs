@@ -12,6 +12,13 @@
 //!
 //! Чего тест не доказывает: что `init` работает без `[patch.crates-io]` с опубликованными
 //! крейтами (пути подменены, чтобы сеть не требовалась), и на тулчейнах, кроме закреплённого.
+#![expect(
+    clippy::cognitive_complexity,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod init_support;

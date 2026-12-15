@@ -5,6 +5,7 @@
 //! `error: no tests to run`, `error: command … exited with code`, обрыв без
 //! Summary — читаются как производные или как корень. Формы сняты с настоящего
 //! `cargo nextest run` 0.9.137.
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

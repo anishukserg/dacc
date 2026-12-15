@@ -1,6 +1,7 @@
 //! Происхождение Request (работа w-intake-record, решение 65): работа,
 //! выросшая из входящей заявки, создаётся `work new --origin request --intake`
 //! и приземляется с обычным доказательством — это не дефект.
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod work_support;

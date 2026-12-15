@@ -3,6 +3,9 @@
 //! шаг, новая команда, пониженный ярус, больший или снятый тайм-аут и изменённая
 //! или снятая версия ослабляют и требуют трейлер `Dacc-Loosen`; добавление шага,
 //! повышение яруса, меньший тайм-аут и новая закреплённая версия ужесточают.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(elided_lifetimes_in_paths, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 
 mod common;
 

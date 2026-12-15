@@ -3,6 +3,8 @@
 //! отказ калитки с кодом `debt-over-capacity`; `cargo dacc status` показывает
 //! ту же меру. Нет ключа — нет проверки (ключ требует уровень L3, это работа
 //! уровней).
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 mod common;
 

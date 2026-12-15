@@ -3,6 +3,16 @@
 //! приземление границы командой и пересмотр диапазона.
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
+#![expect(
+    clippy::missing_assert_message,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::needless_pass_by_value,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(elided_lifetimes_in_paths, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 13 мест на 2026-12-15")]
 
 use crate::common::{Run, TempRepo};
 use crate::done_support::*;

@@ -2,6 +2,13 @@
 //! работа w-dacc-run): точный argv без оболочки, гигиена окружения, код выхода
 //! решает cargo, смерть по сигналу, провал без причины в digest и отказ запуска,
 //! когда каталог сборки назвать нечем.
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
 
 mod common;
 

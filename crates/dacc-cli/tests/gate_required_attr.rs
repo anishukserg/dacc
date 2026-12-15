@@ -3,6 +3,8 @@
 //! атрибут. Область у меры не бывает, поэтому `rule-scope-empty` её не касается; известный долг
 //! корня — 1, и храповик двусторонний. Вердикт тот же, что у макроса, и `status` делит его с
 //! калиткой.
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

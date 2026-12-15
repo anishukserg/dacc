@@ -4,6 +4,16 @@
 //! по явной просьбе человека сбой шага — отказ с именем шага. `--check` сверяет то
 //! же теми же функциями, что шаги калитки, называет все устаревшие файлы разом и
 //! не пишет ничего, а чужую команду `regen_command` не запускает.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(
+    clippy::missing_assert_message,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
 
 mod common;
 mod regen_support;

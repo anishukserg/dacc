@@ -5,6 +5,16 @@
 //! крейт движка с нарушением. Проекция `dacc.rules` не менялась ни байтом, а новый крейт уже под
 //! правилом: сборка падает именно в нём. Обратный случай — `members=*;!engine-*`. Строки вердикта
 //! тест сверяет литералами.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use std::fs;
 use std::path::Path;

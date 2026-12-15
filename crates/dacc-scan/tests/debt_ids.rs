@@ -1,6 +1,17 @@
 //! Долг продукта (решение 62): ключ `debt_ids` в `dacc.toml` указывает плоский
 //! файл идентификаторов, а скан реестра порождает из него модуль `debt` —
 //! константу `DebtRef` на каждый идентификатор и таблицу статусов.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::unwrap_in_result, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

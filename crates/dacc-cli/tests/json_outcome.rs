@@ -3,6 +3,21 @@
 //! вывода — один объект `dacc-outcome` с вердиктом, кодом, причиной,
 //! исправлением, следующим шагом и изменёнными файлами. Таблица команд одна на
 //! человеческую справку и на `help --format json`.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 11 мест на 2026-12-15"
+)]
+#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::map_unwrap_or, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 8 мест на 2026-12-15")]
+#![expect(clippy::unnecessary_wraps, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "LINT-DEBT: 5 мест на 2026-12-15"
+)]
 
 mod common;
 mod work_support;
@@ -222,21 +237,6 @@ fn outcome(run: &Run, command: &str, verdict: &str) -> Json {
 
 fn changed(json: &Json) -> Vec<&str> {
     json.get("changed").list().iter().map(Json::text).collect()
-}
-
-/// `commit -F <сообщение> --format json -- <пути>`.
-fn commit_json(repo: &TempRepo, message: &str, paths: &[&str]) -> Run {
-    let file = repo.outside("message.txt", message);
-    let mut args = vec![
-        "commit",
-        "-F",
-        file.to_str().expect("путь в UTF-8"),
-        "--format",
-        "json",
-        "--",
-    ];
-    args.extend_from_slice(paths);
-    repo.tool(&args)
 }
 
 const BASED: &str = "Dacc-Work: w-001\n";

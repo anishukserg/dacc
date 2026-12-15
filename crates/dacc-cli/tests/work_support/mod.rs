@@ -2,6 +2,8 @@
 //! журналом, минимальный крейт для полного яруса калитки, коммит починки.
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 9 мест на 2026-12-15")]
 
 use crate::common::{self, Run, TempRepo};
 
@@ -95,4 +97,25 @@ pub fn state_of(repo: &TempRepo, id: &str) -> String {
 pub fn assert_ok(run: &Run) {
     assert_eq!(run.code, 0, "{}", run.output());
     assert!(run.verdict().starts_with("COMMIT OK "), "{}", run.output());
+}
+
+/// `commit -F <сообщение> --format json -- <пути>`.
+pub fn commit_json(repo: &TempRepo, message: &str, paths: &[&str]) -> Run {
+    let file = repo.outside("message.txt", message);
+    let mut args = vec![
+        "commit",
+        "-F",
+        file.to_str().expect("путь в UTF-8"),
+        "--format",
+        "json",
+        "--",
+    ];
+    args.extend_from_slice(paths);
+    repo.tool(&args)
+}
+
+/// Глубокий каталог внутри каталога сценария: `levels` уровней по 50 знаков.
+pub fn deep(levels: usize) -> String {
+    let level = format!("level-{}", "x".repeat(50));
+    vec![level; levels].join("/")
 }

@@ -1,6 +1,26 @@
 //! Первый круг ревью w-gate-extra-steps (ADR-2026-082): версия сверяется до
 //! границы слова, шаг идёт с окружением сборки калитки, а калитку, убитую
 //! сигналом, не переживает ни шаг, ни его внук.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
+)]
+#![expect(
+    clippy::missing_assert_message,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::similar_names, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 mod common;
 

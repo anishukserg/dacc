@@ -8,6 +8,10 @@
 //! (`=<версия рабочего пространства>`), а члены берут её оттуда. Без `=`
 //! фасад `dacc` тянул бы `dacc-work` любой 1.x, и закрепление проекта, который
 //! `cargo dacc init` привязал к `dacc = "=<версия>"`, уехало бы выше инструмента.
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::assigning_clones, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

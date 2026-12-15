@@ -2,6 +2,7 @@
 //! w-land-independence): поставщик агента — первый сегмент имени модели
 //! (`claude-sonnet-5-5` и `claude-opus-5-5` — один поставщик claude, `mimo-…` —
 //! другой). Это объявленный признак, не аттестация.
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod done_support;

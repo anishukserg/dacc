@@ -3,6 +3,7 @@
 //! из `git config dacc.executor`; `work land` дефекта без `--red-before` ищет
 //! тесты, добавленные или изменённые коммитом, и доказательством делает те, что
 //! падают на родителе.
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

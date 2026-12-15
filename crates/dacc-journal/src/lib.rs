@@ -8,6 +8,53 @@
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
 #![doc(test(attr(forbid(unstable_features))))]
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 12 мест на 2026-12-15"
+)]
+#![expect(clippy::as_conversions, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![cfg_attr(
+    test,
+    expect(clippy::assert_is_empty, reason = "LINT-DEBT: 3 места на 2026-12-15")
+)]
+#![cfg_attr(
+    test,
+    expect(
+        clippy::assertions_on_result_states,
+        reason = "LINT-DEBT: 2 места на 2026-12-15"
+    )
+)]
+#![expect(
+    clippy::cast_possible_wrap,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::integer_division, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
+#![expect(clippy::manual_let_else, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::map_err_ignore, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::missing_errors_doc, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
+#![expect(
+    clippy::must_use_candidate,
+    reason = "LINT-DEBT: 19 мест на 2026-12-15"
+)]
+#![cfg_attr(
+    test,
+    expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")
+)]
+#![expect(clippy::similar_names, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::single_match_else, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![cfg_attr(
+    test,
+    expect(clippy::unwrap_in_result, reason = "LINT-DEBT: 1 место на 2026-12-15")
+)]
+#![expect(missing_docs, reason = "LINT-DEBT: 28 мест на 2026-12-15")]
+#![cfg_attr(
+    test,
+    expect(redundant_imports, reason = "LINT-DEBT: 1 место на 2026-12-15")
+)]
+#![expect(trivial_casts, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 // Правила о форме дерева проверяются при сборке крейта (решение 60, работа w-file-size-rule).
 dacc_rules_macro::check_crate!();

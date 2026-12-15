@@ -3,6 +3,17 @@
 //! и сборка без него падает с сообщением, где названы файл, правило и атрибут. Проверяет
 //! компилятор (clippy), правило лишь гарантирует, что проверку не выключили — решение 68.
 //! Ожидаемый текст вердикта тест берёт у самого `dacc-rules`, а точные строки сверяет литералами.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 3 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 3 места на 2026-12-15"
+)]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 use std::fs;
 use std::path::Path;

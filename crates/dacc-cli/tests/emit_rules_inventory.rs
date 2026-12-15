@@ -3,6 +3,12 @@
 //! чей каталог самый длинный префикс пути. Закрепление не долг: погашения у него нет (в колонке
 //! стоит слово `inventory`), и `debt_capacity` его не считает. Снижение числа записывает правка
 //! записи и порождение: сам `emit` исходников не читает и числа не меняет.
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::missing_assert_message,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

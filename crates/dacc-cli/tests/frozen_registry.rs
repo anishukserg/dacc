@@ -9,6 +9,20 @@
 //! — член рабочего пространства, и его собирает каждый прогон. Тест держит
 //! другое: образец не подправили под новый выпуск вместо того, чтобы сохранить
 //! форму записей.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 9 мест на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::missing_assert_message,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 mod common;
 

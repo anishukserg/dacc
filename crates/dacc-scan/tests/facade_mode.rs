@@ -6,6 +6,21 @@
 //! Что собирается, доказывает образец `examples/frozen-facade`: он член рабочего пространства.
 //! Здесь — что порождено: все шаблоны назвали только слои из таблицы, перепись меняет одни
 //! имена, проза цела.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
+)]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 10 мест на 2026-12-15")]
+#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_scan::{anchors, emit_registry, emit_registry_facade};
 use proc_macro2::{Spacing, TokenStream, TokenTree};

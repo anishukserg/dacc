@@ -1,6 +1,7 @@
 //! Происхождение Defect (работа w-defect-origin, решение 63): починка дефекта
 //! не требует отдельной записи limitation!, но приземляется с тем же
 //! доказательством RedBefore, что и Divergence.
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 mod common;
 mod work_support;

@@ -1,5 +1,7 @@
 //! Сценарии доказательств приземления работы (решение 15): дефект и необратимое
 //! изменение приземляются только с RedBefore, и тест обязан падать до починки.
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod work_support;

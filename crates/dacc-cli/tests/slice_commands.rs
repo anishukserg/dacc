@@ -1,5 +1,7 @@
 //! Сценарии команды slice close (решение 15): закрытие среза требует
 //! исполняемого контракта спецификации и погашенных обязательств.
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 mod common;
 mod work_support;

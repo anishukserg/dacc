@@ -2,6 +2,12 @@
 //! языка (`**`, `[`, `{`, `/`, пробел, `!` не первым, пустой шаблон, голый `!`) — отказ с причиной,
 //! хотя бы один включающий обязателен, повтор элемента — отказ; шаблоны переходят в проекцию
 //! `dacc.rules` как есть, а прежняя проекция с именами без знаков читается и пишется побайтно.
+#![expect(
+    clippy::assertions_on_result_states,
+    reason = "LINT-DEBT: 3 места на 2026-12-15"
+)]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_member, parse_rules, render_rules, Rule, PROJECTION_HEADER};
 use std::path::Path;

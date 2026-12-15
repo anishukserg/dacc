@@ -1,6 +1,21 @@
 //! Фасад — единственная зависимость потребителя (решение 36): каждое имя
 //! публичной схемы и каждый макрос доступны как `dacc::…`. Тест называет их
 //! все; пропущенное имя — ошибка компиляции, то есть красный тест.
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 5 мест на 2026-12-15"
+)]
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
+#![expect(unused_qualifications, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 // Таксономия подсистем для записи уровня: ось объявляет потребитель.
 dacc::declare_taxonomy! { Subsystem => [Demo] }

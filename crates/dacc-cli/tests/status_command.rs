@@ -1,13 +1,19 @@
 //! Сценарии команды status (работа w-status-command, ADR-2026-064): положение
 //! одним вызовом — работы и захваты в полёте, устаревшее, правила, срезы к
 //! закрытию и одна следующая команда; ответ укладывается в 2 КБ.
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::missing_assert_message,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
 
 mod common;
 mod work_support;
 
 use common::{Run, TempRepo};
 use std::path::PathBuf;
-use work_support::{planned_repo, planned_repo_inside};
+use work_support::{deep, planned_repo, planned_repo_inside};
 
 /// Бюджет ответа status (ADR-2026-064): 2 КБ.
 const BUDGET: usize = 2048;
@@ -243,12 +249,6 @@ fn a_claim_of_another_worktree_names_its_owner() {
         "{}",
         run.output()
     );
-}
-
-/// Глубокий каталог внутри каталога сценария: `levels` уровней по 50 знаков.
-fn deep(levels: usize) -> String {
-    let level = format!("level-{}", "x".repeat(50));
-    vec![level; levels].join("/")
 }
 
 /// Владелец захвата — путь его дерева, и строка захвата не обрезается: корень

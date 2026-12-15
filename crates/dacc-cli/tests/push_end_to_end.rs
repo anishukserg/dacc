@@ -2,6 +2,7 @@
 //! локальный bare-репозиторий (путь на диске, не сеть) через `.githooks/pre-push`
 //! на sh и git. Без `cargo dacc push-check` push отказан хуком, после него —
 //! проходит. PATH ребёнка — только системные каталоги: ни cargo, ни инструмента.
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 mod common;
 mod push_support;

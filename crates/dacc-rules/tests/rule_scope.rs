@@ -1,6 +1,9 @@
 //! Охват правила и мера в байтах на крейтах-фикстурах (работа w-rule-scope, ADR-2026-068): члены,
 //! область у мер без собственной области, правила с разными областями и пределами в одном
 //! крейте, размер файла в байтах и двусторонний храповик долга на нём.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_crate, check_member, AllowEntry, MeasureBuf, Rule, Verdict};
 

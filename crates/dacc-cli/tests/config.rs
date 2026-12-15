@@ -6,6 +6,8 @@
 //!
 //! Раскладка без файла настройки проверяется прочими сценариями: их ожидания
 //! не менялись.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
 
 mod common;
 

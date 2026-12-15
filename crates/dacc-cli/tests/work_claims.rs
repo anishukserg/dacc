@@ -2,6 +2,9 @@
 //! `work next` и `work land` захватывают работу ссылкой
 //! `refs/dacc/claims/<работа>` в общем каталоге git. Журнал у каждой копии
 //! свой, поэтому без захвата две копии выдают себе одну и ту же работу.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

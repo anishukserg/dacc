@@ -1,6 +1,17 @@
 //! Строгий храповик известного долга (решение 40, правило `r-file-size`): рост меры и
 //! молчаливое уменьшение — одинаково ошибки, а погашенная запись убирается явно. Код
 //! вердикта один с макросом `check_crate!()` и шагом калитки `rules`.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use dacc_rules::{check_crate, AllowEntry, MeasureBuf, Rule};
 use std::fs;

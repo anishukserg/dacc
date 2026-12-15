@@ -6,6 +6,8 @@
 //! принадлежит работе, приземлённой так (трейлер `Dacc-Work`, достижим из родителя
 //! приземления). Права профиля — права дерева до коммита плюс приземлённые выдачи
 //! (`unlanded-grant`).
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(unused_qualifications, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod done_support;

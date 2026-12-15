@@ -7,6 +7,17 @@
 //! стоит между приговором и снятием, второй ожидающий A успевает снять
 //! брошенную блокировку и создать свою. Порядок шагов задан кодом, а не
 //! временем, поэтому тест не мигает.
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 6 мест на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 5 мест на 2026-12-15"
+)]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
 
 #[expect(dead_code, reason = "модуль подключён целиком, тесту нужна часть")]
 #[path = "../src/lock.rs"]

@@ -3,6 +3,7 @@
 //! `component!` и `rule!` текстом и машинным форматом, а агент не ищет их
 //! поиском по тексту. Схемы ответов прежние: dacc-ls и dacc-show; у новых
 //! видов `show` добавляет поле `fields`.
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 mod common;
 

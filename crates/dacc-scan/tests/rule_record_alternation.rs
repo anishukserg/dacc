@@ -2,6 +2,10 @@
 //! шаблон литералом, обычным или сырым, проверяет его тем же разбором, что читает макрос, и пишет
 //! в проекцию тот же текст, что `dacc_rules::Measure::params`. Негодный шаблон останавливает
 //! сборку реестра с именем файла и параметра, а не доживает до `cargo dacc emit rules`.
+#![expect(
+    clippy::assertions_on_result_states,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
 
 use dacc_scan::rules::scan_rules;
 

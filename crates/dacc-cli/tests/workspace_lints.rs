@@ -7,6 +7,8 @@
 //! true` с добавками, а реестры `doc` и `examples/demo-doc` держат строгий
 //! профиль продукта (решение 16). Член без обоих способов молча выпадает из
 //! запрета, и его не поймает ничего, кроме этого теста.
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 use std::collections::BTreeSet;
 use std::fs;

@@ -6,6 +6,7 @@
 //! Upgrade notes в `CHANGELOG.md`, объявленный уровень подсистемы. Слияние без правки при
 //! разрешении ручки не даёт. Таблица ручек, которые судит `merge_loosening`: пол атак, ёмкость
 //! долга, правила, долг.
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

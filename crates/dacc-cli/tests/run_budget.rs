@@ -2,6 +2,12 @@
 //! w-access-budgets): строка `log:`, перечень и вердикт вместе — не больше 8192
 //! байт, в JSON — весь исход; усечённый ответ называет журнал и `digest <журнал>
 //! --full`. Подставной cargo печатает синтетические журналы.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

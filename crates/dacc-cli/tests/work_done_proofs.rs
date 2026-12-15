@@ -1,6 +1,8 @@
 //! `work done`: доказательства и права приземления одним коммитом
 //! (ADR-2026-063) — RedBefore (названный и найденный сам), ослабление
 //! храповика, право приземления, подпись, машинный исход.
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 mod common;
 mod done_support;

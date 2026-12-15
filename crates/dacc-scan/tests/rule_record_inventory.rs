@@ -2,6 +2,12 @@
 //! скан берёт режим литералом, проверяет его тем же разбором, что читает макрос, называет меру тем
 //! же текстом, что `dacc_rules::Measure::params`, и держит закрепления отдельно от известного
 //! долга. Закрепление — не долг: у него нет исполнителя, и правило с инвентарём долга не имеет.
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(
+    clippy::assertions_on_result_states,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 use dacc_scan::rules::{scan_rules, ScannedPin};
 

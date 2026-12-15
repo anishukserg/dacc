@@ -4,6 +4,21 @@
 //!
 //! Тест сверяет `dacc-registry.rs` с настоящим перечнем файлов `OUT_DIR`, а не с перечнем,
 //! записанным здесь: забытый скану новый файл краснит тест.
+#![expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 8 мест на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_scan::{anchors, emit_registry, emit_registry_facade};
 use std::collections::BTreeSet;

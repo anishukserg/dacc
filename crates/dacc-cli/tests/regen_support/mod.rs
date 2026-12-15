@@ -2,6 +2,12 @@
 //! основанием и репозиторий с записью правила.
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
+#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::missing_assert_message,
+    reason = "LINT-DEBT: 3 места на 2026-12-15"
+)]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 14 мест на 2026-12-15")]
 
 use crate::common::{self, Run, TempRepo};
 

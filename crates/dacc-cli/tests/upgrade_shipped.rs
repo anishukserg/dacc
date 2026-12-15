@@ -4,6 +4,17 @@
 //! находит поставляемую запись, когда в реестре дерева её нет; диапазон без слов идёт от
 //! закрепления дерева до инструмента; `--registry` читает собственные записи проекта.
 //! Настоящая команда на временных каталогах, а не вызов функций.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
+)]
+#![expect(clippy::similar_names, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 mod common;
 

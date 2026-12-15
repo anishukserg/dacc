@@ -6,6 +6,12 @@
 //! ужесточённую границу, октопус) — в `grant_landed_oracle_merges`.
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::struct_excessive_bools,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use crate::common::{Run, TempRepo};
 use crate::grant_support::*;

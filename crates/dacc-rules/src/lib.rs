@@ -156,6 +156,116 @@
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
 #![doc(test(attr(forbid(unstable_features))))]
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 185 мест на 2026-12-15"
+)]
+#![expect(clippy::as_conversions, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![cfg_attr(
+    test,
+    expect(clippy::assert_is_empty, reason = "LINT-DEBT: 62 места на 2026-12-15")
+)]
+#![cfg_attr(
+    test,
+    expect(
+        clippy::assertions_on_result_states,
+        reason = "LINT-DEBT: 13 мест на 2026-12-15"
+    )
+)]
+#![expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![cfg_attr(
+    test,
+    expect(
+        clippy::cast_possible_truncation,
+        reason = "LINT-DEBT: 1 место на 2026-12-15"
+    )
+)]
+#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 28 мест на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::format_push_string,
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
+)]
+#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 76 мест на 2026-12-15")]
+#![cfg_attr(
+    test,
+    expect(clippy::integer_division, reason = "LINT-DEBT: 7 мест на 2026-12-15")
+)]
+#![cfg_attr(
+    test,
+    expect(
+        clippy::items_after_statements,
+        reason = "LINT-DEBT: 2 места на 2026-12-15"
+    )
+)]
+#![cfg_attr(
+    test,
+    expect(
+        clippy::let_underscore_must_use,
+        reason = "LINT-DEBT: 1 место на 2026-12-15"
+    )
+)]
+#![cfg_attr(
+    test,
+    expect(
+        clippy::let_underscore_untyped,
+        reason = "LINT-DEBT: 1 место на 2026-12-15"
+    )
+)]
+#![expect(clippy::map_err_ignore, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![cfg_attr(
+    test,
+    expect(clippy::map_unwrap_or, reason = "LINT-DEBT: 1 место на 2026-12-15")
+)]
+#![cfg_attr(
+    test,
+    expect(clippy::match_bool, reason = "LINT-DEBT: 1 место на 2026-12-15")
+)]
+#![expect(clippy::match_same_arms, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(
+    clippy::maybe_infinite_iter,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::missing_errors_doc, reason = "LINT-DEBT: 9 мест на 2026-12-15")]
+#![expect(
+    clippy::must_use_candidate,
+    reason = "LINT-DEBT: 12 мест на 2026-12-15"
+)]
+#![cfg_attr(
+    test,
+    expect(
+        clippy::needless_raw_string_hashes,
+        reason = "LINT-DEBT: 19 мест на 2026-12-15"
+    )
+)]
+#![expect(clippy::nonminimal_bool, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![cfg_attr(
+    test,
+    expect(clippy::range_plus_one, reason = "LINT-DEBT: 2 места на 2026-12-15")
+)]
+#![expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
+#![cfg_attr(
+    test,
+    expect(clippy::similar_names, reason = "LINT-DEBT: 2 места на 2026-12-15")
+)]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 16 мест на 2026-12-15")]
+#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "LINT-DEBT: 12 мест на 2026-12-15"
+)]
+#![cfg_attr(
+    test,
+    expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")
+)]
 
 mod atom;
 #[cfg(test)]

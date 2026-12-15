@@ -6,6 +6,17 @@
 //! пределами живут вместе; предел в байтах роняет файл, длинный строкой, а не строками. Имя члена
 //! макрос берёт у cargo (`CARGO_PKG_NAME`), а не из каталога. Строки вердикта тест сверяет
 //! литералами.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
+)]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use std::fs;
 use std::path::Path;

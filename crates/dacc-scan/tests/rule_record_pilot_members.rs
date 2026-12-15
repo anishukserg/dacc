@@ -7,6 +7,11 @@
 //!
 //! Множества членов, которые шаблоны выбирают, сверены с прежними списками в тесте
 //! `dacc-rules/tests/members_glob_pilot.rs`.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::format_push_string,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
 
 use std::fs;
 use std::path::{Path, PathBuf};

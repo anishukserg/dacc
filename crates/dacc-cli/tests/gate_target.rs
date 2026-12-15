@@ -4,6 +4,15 @@
 //! коммита хука и выгрузка приземления собирались в один `target/gate` с одним
 //! хэшем единицы, а свежесть решали времена изменения файлов двух разных
 //! деревьев: cargo объявлял единицу `Fresh`, и тесты шли по старому бинарю.
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::duration_suboptimal_units,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 mod common;
 

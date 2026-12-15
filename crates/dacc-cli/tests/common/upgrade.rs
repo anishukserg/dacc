@@ -1,5 +1,13 @@
 //! Реестры записей upgrade! и разбор ответа команды `upgrade` для сценариев
 //! `upgrade_action` и `upgrade_action_json` (работа w-upgrade-action).
+#![expect(clippy::integer_division, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::missing_assert_message,
+    reason = "LINT-DEBT: 3 места на 2026-12-15"
+)]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(unreachable_pub, reason = "LINT-DEBT: 9 мест на 2026-12-15")]
 
 use super::json::{parse, Json};
 use super::{Run, TempRepo};

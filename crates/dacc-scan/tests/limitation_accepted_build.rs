@@ -6,6 +6,11 @@
 //! судит храповик свёртки журнала — тест `limitation_ratchet_build`.
 //! Скан не читает значение поля: утверждения вычисляет компилятор, поэтому проверка —
 //! сборка, и в обеих формах реестра — прямой (слои `dacc-*`) и на одном фасаде `dacc`.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
+#![expect(
+    clippy::format_push_string,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
 
 use std::fs;
 use std::path::Path;

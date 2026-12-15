@@ -2,6 +2,8 @@
 //! w-review-binds-tree): путь в `derived_paths` прощает приземлению различие в
 //! нём, поэтому новый путь ослабляет и требует трейлер `Dacc-Loosen`, а снятие
 //! пути ужесточает.
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 

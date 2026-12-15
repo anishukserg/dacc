@@ -12,6 +12,32 @@
 //! непустых значений: литерал, который `syn` отвергает, а мы читаем, добавил бы лишнее. Границы: `syn` разбирает литерал разбором
 //! `proc-macro2`, а не компилятором, и не нормализует `\r\n` в сырой строке, поэтому для сырых строк
 //! ожидаемое значение нормализуется (компилятор нормализует исходник целиком).
+#![expect(
+    clippy::arithmetic_side_effects,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::cast_possible_truncation,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(
+    clippy::format_push_string,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(clippy::integer_division, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::let_underscore_must_use,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(
+    clippy::let_underscore_untyped,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
+#![expect(clippy::range_plus_one, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use dacc_rules::{check_member, AllowEntry, MeasureBuf, Rule};
 use std::fs;

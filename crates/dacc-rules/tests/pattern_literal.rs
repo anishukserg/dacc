@@ -2,6 +2,11 @@
 //! кавычках в мерах `ForbiddenPattern`, `MarkerNear` и `PatternInventory`; `production_only`;
 //! проекция `dacc.rules` со значениями, у которых есть что экранировать; отказы с названной
 //! причиной; ручка храповика на правиле целиком.
+#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
+#![expect(
+    clippy::needless_raw_string_hashes,
+    reason = "LINT-DEBT: 3 места на 2026-12-15"
+)]
 
 use dacc_rules::{parse_rules, render_rules, AllowEntry, MeasureBuf, Rule};
 

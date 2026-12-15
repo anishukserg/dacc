@@ -7,6 +7,12 @@
 //! ручки — объединение: шире более узкой из сторон. Без `git merge-tree` судится против каждого
 //! родителя. Диапазонная проверка, хук commit-msg по индексу идущего слияния: здесь; приземление
 //! слияния — `grant_landed_by_merge`, граница привязки ревью — `review_through_merge`.
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::format_push_string,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 9 мест на 2026-12-15")]
 
 mod common;
 
