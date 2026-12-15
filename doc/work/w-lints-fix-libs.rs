@@ -8,5 +8,5 @@ dacc_work::work!("w-lints-fix-libs",
     origin: WorkOrigin::Decision(crate::adr::adr_2026_082),
     taxon: taxon!(Subsystem, Methodology),
     radius: BlastRadius::Contract,
-    outcome: NonEmptyStr::new("Места линтов стандарта в библиотечных крейтах (все, кроме dacc-cli) исправлены из 1273 мест замера v2 (доля, не отнесённая к dacc-cli); clippy с новыми линтами чист в этих крейтах; публичный API не изменился, semver-checks чистый"),
+    outcome: NonEmptyStr::new("Пары крейт × линт до 30 мест в библиотечных крейтах (все, кроме dacc-cli) исправлены по замеру w-lints-standard, по крейту на коммит, без изменения поведения; clippy с правилами стандарта чист в этих крейтах, кроме LINT-DEBT; публичный API не изменился, semver-checks чистый"),
 );
