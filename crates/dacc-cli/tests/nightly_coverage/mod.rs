@@ -172,24 +172,70 @@ fn the_count_is_the_sum_of_failed_timed_out_and_exec_failed_and_the_parentheses_
 }
 
 #[test]
-fn a_test_that_failed_to_exec_is_named_and_counted() {
+fn a_test_that_failed_to_exec_is_named_as_xfail_and_counted_with_the_failed() {
     let case = Case::new("cov-exec-failed");
     case.install_llvm_tools();
-    let out = "   EXEC-FAIL [   0.0s] (1/2) a::b no_binary\n     Summary [   0.1s] 2 tests run: 1 passed, 1 exec failed, 0 skipped";
+    // Настоящий вывод nextest 0.9.137: тест, который не удалось запустить, идёт статусом XFAIL.
+    let out = "       XFAIL [   0.003s] (1/3) nx-exec bad
+        PASS [   0.009s] (2/3) nx-exec ok
+        FAIL [   0.008s] (3/3) nx-exec fails
+────────────
+     Summary [   0.009s] 3 tests run: 1 passed, 1 failed, 1 exec failed, 0 skipped
+       XFAIL [   0.003s] (1/3) nx-exec bad
+        FAIL [   0.008s] (3/3) nx-exec fails";
     let (exit, stdout, _) = case.run(COVERAGE, &[], &[("FAKE_NEXTEST_OUT", out)]);
     assert_eq!(exit, 0, "{stdout}");
     assert!(
-        stdout.contains("coverage: 1 tests failed under instrumentation:\n"),
+        stdout.contains("coverage: 2 tests failed under instrumentation:\n"),
+        "{stdout}"
+    );
+    let list = stdout
+        .split("under instrumentation:\n")
+        .nth(1)
+        .expect("список");
+    for name in [
+        "XFAIL [   0.003s] (1/3) nx-exec bad",
+        "FAIL [   0.008s] (3/3) nx-exec fails",
+    ] {
+        assert_eq!(list.matches(name).count(), 1, "{name} в списке: {stdout}");
+    }
+    assert!(
+        !stdout.contains("the Summary of nextest counts"),
         "{stdout}"
     );
     assert!(
-        stdout.contains("EXEC-FAIL [   0.0s] (1/2) a::b no_binary"),
+        last_line(&stdout).contains("tests failed under instrumentation 2;"),
         "{stdout}"
     );
-    assert!(
-        last_line(&stdout).contains("tests failed under instrumentation 1;"),
-        "{stdout}"
-    );
+}
+
+#[test]
+fn the_last_summary_line_is_the_count_whichever_of_two_is_larger() {
+    // nextest повторяет Summary после прогона, а при --no-fail-fast первая может быть
+    // промежуточной: считается последняя.
+    for (name, first, last, count) in [
+        (
+            "cov-two-summaries-up",
+            "1 tests run: 0 passed, 1 failed, 0 skipped",
+            "9 tests run: 3 passed, 4 failed, 2 timed out, 0 skipped",
+            6,
+        ),
+        (
+            "cov-two-summaries-down",
+            "9 tests run: 3 passed, 4 failed, 2 timed out, 0 skipped",
+            "1 tests run: 1 passed, 1 failed, 0 skipped",
+            1,
+        ),
+    ] {
+        let case = Case::new(name);
+        case.install_llvm_tools();
+        let out = format!("     Summary [   1.0s] {first}\n     Summary [   2.0s] {last}");
+        let (exit, stdout, _) = case.run(COVERAGE, &[], &[("FAKE_NEXTEST_OUT", &out)]);
+        assert_eq!(exit, 0, "{name}: {stdout}");
+        let line = last_line(&stdout);
+        let want = format!("tests failed under instrumentation {count};");
+        assert!(line.contains(&want), "{name}: {line}");
+    }
 }
 
 #[test]

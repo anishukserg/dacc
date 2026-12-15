@@ -62,10 +62,12 @@ fi
 # "N failed", "N timed out" and "N exec failed" (nextest prints them apart:
 # "8 failed, 1 timed out"; a test killed by a signal is in "failed"); the names
 # are the lines of every unsuccessful status: FAIL, TIMEOUT, SIGABRT and any
-# other signal, ABORT, LEAK-FAIL, FAIL + LEAK, EXEC-FAIL. TIMEOUT-PASS and XFAIL
-# are not failures. The parentheses of a term ("6 passed (1 flaky)") explain it
-# and add nothing. The Summary is repeated after the run, so the names are unique.
-failed=$(grep -E '^[[:space:]]+(FAIL|FAIL \+ LEAK|LEAK-FAIL|ABORT|TIMEOUT|EXEC-FAIL|SIG[A-Z0-9]+)[[:space:]]+\[' "$log" |
+# other signal, ABORT, LEAK-FAIL, FAIL + LEAK, XFAIL (nextest 0.9.137 prints a
+# test it could not start, "exec failed", as XFAIL, not as an expected failure).
+# TIMEOUT-PASS is not a failure. The parentheses of a term ("6 passed (1 flaky)")
+# explain it and add nothing. The Summary is repeated after the run, so the
+# names are unique.
+failed=$(grep -E '^[[:space:]]+(FAIL|FAIL \+ LEAK|LEAK-FAIL|ABORT|TIMEOUT|XFAIL|SIG[A-Z0-9]+)[[:space:]]+\[' "$log" |
     sed 's/^[[:space:]]*//' | sort -u)
 named=0
 [ -n "$failed" ] && named=$(printf '%s\n' "$failed" | wc -l | tr -d ' ')

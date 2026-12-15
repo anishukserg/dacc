@@ -109,8 +109,8 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
     `N timed out` and `N exec failed` of the Summary line of nextest (nextest prints them
     apart; a test killed by a signal is in `failed`), and
     the step names the tests of every unsuccessful status (`FAIL`, `TIMEOUT`, `SIGABRT` and
-    any other signal, `ABORT`, `LEAK-FAIL`, `FAIL + LEAK`, `EXEC-FAIL`; not `TIMEOUT-PASS`),
-    saying so when the names are fewer than the count; the count stands in the last line,
+    any other signal, `ABORT`, `LEAK-FAIL`, `FAIL + LEAK`, `XFAIL`, which is how nextest
+    prints a test it could not start; not `TIMEOUT-PASS`), saying so when the names are fewer than the count; the count stands in the last line,
     and the step does not fail on them. The output of cargo streams to the log as the run
     goes, so a step killed on its timeout leaves what it printed; the temporary file of the
     wrapper is removed on any exit, a signal included. A profile written by another
@@ -154,9 +154,9 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
     `dacc-journal`, 2 in `dacc-work`, 1 in `dacc` and 1 in `dacc-core`. At the first
     numbers of the shard 0/4000 (caught 2, missed 1) a third are missed: 49 x (2/3 x 36 s +
     1/3 x 265 s) + 322 s + 5 x 150 s of `dacc-scan` + 22 small is about 6 600 s (1.8 h).
-    The worst case, every `dacc-cli` mutant missed, is 49 x 265 s + 322 s + 750 s + 20 s = 14 100 s (3.9 h); with
-    5 of the 49 looping to the timeout and 44 missed it is 6 275 s + 11 660 s + 1 100 s =
-    about 19 000 s (5.3 h). The timeout of the step is 21 600 s (6 h) and holds in both
+    The worst case, every `dacc-cli` mutant missed, is 49 x 265 s + 322 s + 750 s + 20 s =
+    14 100 s (3.9 h); with 5 of the 49 looping to the timeout and 44 missed it is
+    6 275 s + 11 660 s + 1 100 s = about 19 000 s (5.3 h). The timeout of the step is 21 600 s (6 h) and holds in both
     cases. This replaces the first estimate of 251 s per mutant (load average 22-30) and
     the 458 s per mutant that the gate measured before the profile (shard 0/4000 at load
     average 42-47), which gave about 22 600 s for 130 shards and was above the timeout.
