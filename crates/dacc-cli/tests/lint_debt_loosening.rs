@@ -266,6 +266,41 @@ fn every_form_of_the_clippy_lints_arms_the_knob() {
             "crates/a/Cargo.toml",
             "[package]\nname = \"a\"\n\n[lints.clippy.all]\nlevel = \"deny\"\n",
         ),
+        (
+            "indented-key",
+            "crates/a/Cargo.toml",
+            "[package]\nname = \"a\"\n\n[lints]\n  clippy.all = \"deny\"\n",
+        ),
+        (
+            "tab-inline-table",
+            "crates/a/Cargo.toml",
+            "[package]\nname = \"a\"\n\n[lints]\n\tclippy = { all = \"deny\" }\n",
+        ),
+        (
+            "indented-header",
+            "crates/a/Cargo.toml",
+            "[package]\nname = \"a\"\n\n  [lints.clippy]\nall = \"deny\"\n",
+        ),
+        (
+            "spaced-header",
+            "crates/a/Cargo.toml",
+            "[package]\nname = \"a\"\n\n[ lints . clippy ]\nall = \"deny\"\n",
+        ),
+        (
+            "spaced-workspace-header",
+            "Cargo.toml",
+            "[workspace]\nmembers = []\n\n[ workspace . lints . clippy ]\nall = \"deny\"\n",
+        ),
+        (
+            "quoted-key",
+            "crates/a/Cargo.toml",
+            "[package]\nname = \"a\"\n\n[lints]\n\"clippy\".all = \"deny\"\n",
+        ),
+        (
+            "single-quoted-key",
+            "crates/a/Cargo.toml",
+            "[package]\nname = \"a\"\n\n[lints]\n'clippy' = { all = \"deny\" }\n",
+        ),
     ];
     for (name, path, text) in forms {
         let manifests = [("Cargo.toml", PLAIN), (path, text)];
@@ -289,4 +324,20 @@ fn every_form_of_the_clippy_lints_arms_the_knob() {
         &lib(1, true),
         &lib(4, true),
     );
+    // Похожие строки, которые линтами clippy не являются.
+    let lookalikes = [
+        ("rust-dotted", "[lints]\nrust.unsafe_code = \"forbid\"\n"),
+        (
+            "indented-rust",
+            "  [lints.rust]\nunsafe_code = \"forbid\"\n",
+        ),
+        ("clippy-utils", "[dependencies]\nclippy-utils = \"1\"\n"),
+        ("clippy-lints", "[dependencies]\nclippy_lints = \"1\"\n"),
+        ("clippyx", "[lints.clippyx]\nall = \"deny\"\n"),
+    ];
+    for (name, body) in lookalikes {
+        let text = format!("[package]\nname = \"a\"\n\n{body}");
+        let manifests = [("Cargo.toml", PLAIN), ("crates/a/Cargo.toml", &text)];
+        free(name, &manifests, &lib(1, true), &lib(4, true));
+    }
 }
