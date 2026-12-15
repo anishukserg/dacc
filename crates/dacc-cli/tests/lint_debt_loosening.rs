@@ -226,6 +226,9 @@ fn a_range_check_judges_a_commit_by_its_revision() {
         repo.git(&["add", "-A"]);
         let file = repo.outside("message.txt", &message(trailer));
         repo.git(&["commit", "-q", "-F", &file.to_string_lossy()]);
+        // Индекс уже расходится с коммитом: счёт меньше. Ответ по индексу промолчал бы.
+        repo.write("src/lib.rs", &lib(0, true));
+        repo.git(&["add", "-A"]);
         let run = repo.tool(&["msg-check", "--range", "HEAD~1..HEAD"]);
         assert_eq!(run.code, code, "{}", run.output());
         if trailer.is_none() {
@@ -236,4 +239,54 @@ fn a_range_check_judges_a_commit_by_its_revision() {
             );
         }
     }
+}
+
+/// Любая запись линтов clippy в манифесте родителя включает ручку.
+#[test]
+fn every_form_of_the_clippy_lints_arms_the_knob() {
+    let rust_only = "[package]\nname = \"a\"\n\n[lints.rust]\nunsafe_code = \"forbid\"\n";
+    let forms = [
+        (
+            "dotted-key",
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.lints]\nclippy.all = \"deny\"\n",
+        ),
+        (
+            "inline-table",
+            "crates/a/Cargo.toml",
+            "[package]\nname = \"a\"\n\n[lints]\nclippy = { all = \"deny\" }\n",
+        ),
+        (
+            "root-key",
+            "crates/a/Cargo.toml",
+            "lints.clippy.all = \"deny\"\n\n[package]\nname = \"a\"\n",
+        ),
+        (
+            "member-subtable",
+            "crates/a/Cargo.toml",
+            "[package]\nname = \"a\"\n\n[lints.clippy.all]\nlevel = \"deny\"\n",
+        ),
+    ];
+    for (name, path, text) in forms {
+        let manifests = [("Cargo.toml", PLAIN), (path, text)];
+        loosens(
+            name,
+            &manifests,
+            &lib(1, true),
+            &lib(2, true),
+            "lint debt grew (1 → 2)",
+        );
+    }
+    // Только линты rustc: clippy не заведён, долгу не с чем сравниваться.
+    let ws = "[workspace.lints.rust]\nunsafe_code = \"forbid\"\n";
+    for (name, manifest) in [("rust-member", rust_only), ("rust-workspace", ws)] {
+        let manifests = [("Cargo.toml", PLAIN), ("crates/a/Cargo.toml", manifest)];
+        free(name, &manifests, &lib(1, true), &lib(4, true));
+    }
+    free(
+        "rust-root",
+        &[("Cargo.toml", ws)],
+        &lib(1, true),
+        &lib(4, true),
+    );
 }

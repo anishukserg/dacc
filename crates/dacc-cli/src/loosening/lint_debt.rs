@@ -8,8 +8,10 @@
 //!
 //! Рост любого из двух чисел — ручка: `lint debt grew (N → M)` и
 //! `root lint attributes grew (N → M)`. Уменьшение и равенство свободны. Ручка
-//! включена, когда в родителе уже есть таблица линтов clippy — `[workspace.lints.clippy]`
-//! или `[lints.clippy]` — в манифесте вне каталога реестра: до введения линтов
+//! включена, когда в родителе уже заданы линты clippy в манифесте вне каталога реестра, в
+//! любой записи TOML — таблицей `[workspace.lints.clippy]` или `[lints.clippy]`, точечным
+//! ключом `clippy.all = …` и `clippy = { … }` под `[lints]`, ключом корня `lints.clippy.…`
+//! (искомые строки ищет `git grep`, без разбора TOML; лишнее включение только строже): до введения линтов
 //! долгу не с чем сравниваться, и коммиты, которые их заводят, ужесточают.
 //! Ненулевой счёт ручку не включает: внутренние `allow` есть почти везде.
 //! Каталог реестра (`doc` из настройки) не считается ни в числах, ни в условии:
@@ -26,8 +28,11 @@ const LABEL: &str = concat!("LINT", "-DEBT");
 /// Корневой внутренний атрибут: начало `#![expect(`, `#![allow(` или `#![cfg_attr(` в строке.
 const ROOT_ATTR: &str = r"^[[:space:]]*#!\[(expect|allow|cfg_attr)\(";
 
-/// Таблица линтов clippy в манифесте: рабочего пространства или члена.
-const ARMED: &str = r"^\[(workspace\.)?lints\.clippy\]";
+/// Линты clippy в манифесте в любой записи: заголовок таблицы (`[workspace.lints.clippy]`,
+/// `[lints.clippy]`, `[lints.clippy.<имя>]`), ключ `clippy.<имя> = …` или `clippy = { … }` под
+/// `[lints]` / `[workspace.lints]`, ключ с началом `lints.clippy.` или `workspace.lints.clippy.`.
+/// Шаблон шире разбора TOML: строка `clippy = …` в чужой таблице включит ручку зря, а это строже.
+const ARMED: &str = r"^(\[(workspace\.)?lints\.clippy[].]|(workspace\.)?lints\.clippy[.[:space:]=]|clippy[.[:space:]=])";
 
 /// Ручки роста: пусто — оба числа не выросли или ручка ещё не включена. `doc` — каталог реестра.
 pub(super) fn knobs(sides: &Sides, doc: &str, changed: &[String]) -> Result<Vec<String>, String> {
