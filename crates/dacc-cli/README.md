@@ -105,29 +105,77 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
     instrumentation (`dacc-derive::attack_messages`, `dacc-rules-macro::*`, three in
     `dacc-cli`): tests that run a cargo of their own inherit the `RUSTC_WRAPPER` of
     cargo-llvm-cov, and their expected compile errors come with one more error line. The
-    run does not stop on them (`--ignore-run-fail`): the step names each failed test and
-    their count stands in the last line, and the step does not fail on them. A profile
-    written by another toolchain (one file) breaks the merge of the report; the step drops
-    it and counts it in the last line.
+    run does not stop on them (`--ignore-run-fail`): the count is the `N failed` of the
+    Summary line of nextest (tests that failed, timed out or were killed by a signal), and
+    the step names the tests of every unsuccessful status (`FAIL`, `TIMEOUT`, `SIGABRT` and
+    any other signal, `ABORT`, `LEAK-FAIL`, `FAIL + LEAK`, `EXEC-FAIL`; not `TIMEOUT-PASS`),
+    saying so when the names are fewer than the count; the count stands in the last line,
+    and the step does not fail on them. The output of cargo streams to the log as the run
+    goes, so a step killed on its timeout leaves what it printed; the temporary file of the
+    wrapper is removed on any exit, a signal included. A profile written by another
+    toolchain (one file) breaks the merge of the report; the step drops it if the path
+    lies under `$CARGO_TARGET_DIR/llvm-cov-target/` and has no `..`, counts it in the last
+    line and makes the report again; any other path is not touched, the step names it and
+    fails.
   - `mutants` (`tools/nightly/mutants 130`) runs one shard of `cargo mutants --workspace
-    --test-tool nextest --sharding round-robin --shard k/130`, where `k` is the days since
-    the epoch mod 130, so a night takes about 71 of the 9218 mutants and the whole set
-    takes 130 nights. The last line names the shard: `caught, missed, timeout, unviable`.
+    --test-tool nextest --sharding round-robin --shard k/130 -- --profile mutants`, where
+    `k` is the days since the epoch mod 130, so a night takes 71 of the 9218 mutants and
+    the whole set takes 130 nights. `n` and `k` are decimal numbers without a leading zero
+    (`010` is octal for the shell and ten for cargo-mutants), `n` above zero and `k` below
+    `n`; anything else is refused with 64 and the usage line before cargo runs. `date +%s`
+    is not POSIX (GNU, BSD and busybox have it): a date that prints no number is refused
+    in one line. The last line names the shard: `caught, missed, timeout, unviable`.
     cargo-mutants exit 0, 2 (missed mutants) and 3 (timeouts) are a measurement and the
     step passes; 1, 4 (the unmutated tree fails its tests) and any other code fail it.
-    Measured on this machine at a load average of 22-30 (12 cores, another heavy build
-    running alongside): a mutant of `dacc-cli` (68% of the mutants) costs 251 s on average
-    (7 mutants, 29 min; the suite of 1750 tests takes 403 s), a mutant of the small
-    crates costs 1-2 s; the shard of 130 comes to about 3.7 h by that count (an estimate,
-    not a run), and the timeout of the step is 6 h. A quiet machine is faster.
+  - **The nextest profile `mutants`.** cargo-mutants runs every test of the package of the
+    mutant, 1750 tests for `dacc-cli` (68% of the mutants), and three of them are e2e
+    binaries that build a temporary project from scratch with a real cargo
+    (`[patch.crates-io]`, `CARGO_TARGET_DIR` unset): `init_e2e` (313 s), `toil_landing_e2e`
+    (268 s) and `tool_tree_compat_e2e` (175 s), 756 s of the suite. The profile `mutants`
+    of `.config/nextest.toml` leaves exactly these three out with a `default-filter`; the
+    profile `default` is not configured (the gate also passes `--ignore-default-filter`
+    and clears the `NEXTEST_*` environment, so it runs the same as without the file). The
+    wrapper passes the profile after `--`, which reaches `cargo nextest run` (probed with a
+    fake `cargo-nextest`; `NEXTEST_PROFILE` in the environment reaches it too). **By night
+    a mutant that only these e2e tests kill counts as missed.** The e2e tests run at the
+    landing, in the full gate, so no change goes in unchecked by them; the nightly number
+    of missed mutants is an upper bound of the real one.
+  - **Time of the shard.** Measured on this machine at a load average of 39-52 (12 cores,
+    another mutation run alongside), three `dacc-cli` mutants with the profile `mutants`:
+    the unmutated baseline took 322 s (73 s of build, 250 s of tests; 508 s before the
+    profile at load average 42-47), a caught mutant 21, 38 and 49 s (11-17 s of build, the
+    run stops at the first failed test), a missed one costs a build plus the whole suite,
+    about 265 s, a mutant that loops costs up to the automatic timeout of cargo-mutants
+    (1255 s with this baseline), a mutant of the small crates 1-2 s (the earlier
+    measurement; `dacc-scan` with 5 of them has slower tests, taken as 150 s each).
+    Shard 0 of 130 (`cargo mutants --list --workspace --sharding round-robin --shard
+    0/130`) holds 71 mutants: 49 in `dacc-cli`, 11 in `dacc-rules`, 5 in `dacc-scan`, 2 in
+    `dacc-journal`, 2 in `dacc-work`, 1 in `dacc` and 1 in `dacc-core`. At the first
+    numbers of the shard 0/4000 (caught 2, missed 1) a third are missed: 49 x (2/3 x 36 s +
+    1/3 x 265 s) + 322 s + 22 small is about 6 000 s (1.7 h). The worst case, every
+    `dacc-cli` mutant missed, is 49 x 265 s + 322 s + 750 s + 20 s = 14 100 s (3.9 h); with
+    5 of the 49 looping to the timeout and 44 missed it is 6 275 s + 11 660 s + 1 100 s =
+    about 19 000 s (5.3 h). The timeout of the step is 21 600 s (6 h) and holds in both
+    cases. This replaces the first estimate of 251 s per mutant (load average 22-30) and
+    the 458 s per mutant that the gate measured before the profile (shard 0/4000 at load
+    average 42-47), which gave about 22 600 s for 130 shards and was above the timeout.
   - **The mutants never build into the build directory of the gate.** The gate sets
     `CARGO_TARGET_DIR` to its own directory; the wrapper unsets it, so cargo-mutants builds
     each mutant in its own copy of the tree, under `TMPDIR`. Probed with a one-shard run
     (10 mutants) and `CARGO_TARGET_DIR` set to an empty directory: through the wrapper it
     stayed empty, while `cargo mutants` called directly with the same variable put 246 MB
     there. The result of mutants (`mutants.out`) goes to `$DACC_NIGHTLY_OUT`, by default
-    `${TMPDIR:-/tmp}/dacc-nightly`, not into the tree. The coverage step keeps the variable:
-    `cargo llvm-cov` builds into `llvm-cov-target` inside it.
+    `$CARGO_TARGET_DIR/nightly-mutants` (the value is read before the unset, so one tree
+    has one result directory and two trees do not share one), and to
+    `target/nightly-mutants` of the tree when the variable is not set; never to a shared
+    place of `/tmp`. The coverage step keeps the variable: `cargo llvm-cov` builds into
+    `llvm-cov-target` inside it.
+  - **The wrappers and the loosening.** `dacc.toml` pins the command and the version of
+    each step, and a change of the keys is a loosening. What the wrappers do with the
+    exit codes (`0 | 2 | 3` of mutants), `--ignore-run-fail` and the count of failed tests
+    lives in the scripts. Until `w-rules-protection` lands, a change of a wrapper is not
+    judged as a loosening; after it the scripts of the steps are in `quality_files` and
+    are protected like the keys.
 - **The rules entry for any runner**: `cargo dacc rules` judges the shape rules of every
   workspace member by the same code as the gate step `rules`, without a build and
   without the other steps. It prints the full list of violations by member, ends with

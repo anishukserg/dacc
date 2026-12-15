@@ -1,0 +1,185 @@
+//! Общее для тестов обёрток ночного яруса: подставные `cargo` и `rustc`, каталог
+//! сценария, запуск обёртки в дереве.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub const MUTANTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/nightly/mutants");
+pub const COVERAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/nightly/coverage");
+
+/// Подставной `cargo`: записывает argv и CARGO_TARGET_DIR в файлы рядом с собой,
+/// кладёт в каталог `--output` файлы исходов (число строк — из FAKE_CAUGHT,
+/// FAKE_MISSED, FAKE_TIMEOUT, FAKE_UNVIABLE) и выходит с кодом FAKE_CODE; прогон
+/// покрытия печатает FAKE_NEXTEST_OUT, ждёт файл FAKE_GO (до 5 с) и называет, дождался ли, спит FAKE_HANG секунд, отчёт — таблицу
+/// с итоговой строкой TOTAL.
+const FAKE_CARGO: &str = r##"#!/bin/sh
+here=$(dirname "$0")
+sub=$1
+shift
+if [ "$1" = --version ]; then
+    echo "cargo-$sub 0.0.0"
+    exit 0
+fi
+call=$sub
+[ "$sub" = llvm-cov ] && call=$sub-$1
+printf '%s\n' "$sub" "$@" > "$here/argv-$call"
+echo "${CARGO_TARGET_DIR-unset}" > "$here/target"
+lines() {
+    i=0
+    while [ "$i" -lt "$1" ]; do
+        echo "m$i"
+        i=$((i + 1))
+    done
+}
+case $sub in
+mutants)
+    while [ $# -gt 0 ]; do
+        [ "$1" = --output ] && out=$2
+        shift
+    done
+    mkdir -p "$out/mutants.out"
+    lines "${FAKE_CAUGHT:-0}" > "$out/mutants.out/caught.txt"
+    lines "${FAKE_MISSED:-0}" > "$out/mutants.out/missed.txt"
+    lines "${FAKE_TIMEOUT:-0}" > "$out/mutants.out/timeout.txt"
+    [ "${FAKE_UNVIABLE:-0}" -gt 0 ] && lines "$FAKE_UNVIABLE" > "$out/mutants.out/unviable.txt"
+    exit "${FAKE_CODE:-0}"
+    ;;
+llvm-cov)
+    if [ "$1" = nextest ]; then
+        [ -n "${FAKE_NEXTEST_OUT:-}" ] && printf '%s\n' "$FAKE_NEXTEST_OUT"
+        if [ -n "${FAKE_GO:-}" ]; then
+            i=0
+            while [ ! -f "$FAKE_GO" ] && [ "$i" -lt 50 ]; do
+                sleep 0.1
+                i=$((i + 1))
+            done
+            if [ -f "$FAKE_GO" ]; then echo got-go; else echo no-go; fi
+        fi
+        [ -n "${FAKE_HANG:-}" ] && sleep "$FAKE_HANG"
+        exit "${FAKE_CODE:-0}"
+    fi
+    if [ -n "${FAKE_STRAY:-}" ] && [ -f "$FAKE_STRAY" ]; then
+        echo "warning: $FAKE_STRAY: raw profile version mismatch: Profile uses raw profile format version = 10; expected version = 11"
+        echo 'error: no profile can be merged'
+        exit 1
+    fi
+    echo 'Filename   Regions  Missed Regions  Cover  Functions  Missed Functions  Executed  Lines  Missed Lines  Cover  Branches  Missed Branches  Cover'
+    echo 'a.rs       10  1  90.00%  5  1  80.00%  20  4  80.00%  0  0  -'
+    [ -z "${FAKE_NO_TOTAL:-}" ] && echo 'TOTAL      200  50  75.00%  40  8  80.00%  1000  250  75.00%  0  0  -'
+    exit 0
+    ;;
+esac
+"##;
+
+/// Подставной `rustc`: `--print sysroot` называет каталог из FAKE_SYSROOT.
+const FAKE_RUSTC: &str = "#!/bin/sh
+echo \"$FAKE_SYSROOT\"
+";
+
+/// Каталог сценария: подставные программы, дерево с rust-toolchain.toml, результат.
+pub struct Case {
+    pub dir: PathBuf,
+}
+
+impl Case {
+    pub fn new(name: &str) -> Case {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join("dacc-cli")
+            .join(format!("nightly-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        for sub in ["bin", "tree", "sysroot"] {
+            fs::create_dir_all(dir.join(sub)).expect("каталог сценария");
+        }
+        let case = Case { dir };
+        case.fake("cargo", FAKE_CARGO);
+        case.fake("rustc", FAKE_RUSTC);
+        fs::write(
+            case.dir.join("tree/rust-toolchain.toml"),
+            "[toolchain]\nchannel = \"1.2.3\"\ncomponents = [\"rustfmt\"]\n",
+        )
+        .expect("rust-toolchain.toml");
+        case
+    }
+
+    /// Подставная программа в PATH сценария.
+    pub fn fake(&self, name: &str, text: &str) {
+        let path = self.dir.join("bin").join(name);
+        fs::write(&path, text).expect("подставная программа");
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("права");
+    }
+
+    /// Дерево проверки: рабочий каталог обёртки.
+    pub fn tree(&self) -> PathBuf {
+        self.dir.join("tree")
+    }
+
+    /// Запись подставного cargo: argv вызова `<подкоманда>-<первое слово>` (первая строка —
+    /// подкоманда) и CARGO_TARGET_DIR последнего вызова.
+    pub fn argv(&self, call: &str) -> Option<Vec<String>> {
+        let text = fs::read_to_string(self.dir.join("bin").join(format!("argv-{call}"))).ok()?;
+        Some(text.lines().map(str::to_owned).collect())
+    }
+
+    pub fn target(&self) -> String {
+        fs::read_to_string(self.dir.join("bin/target"))
+            .expect("cargo не вызван")
+            .trim()
+            .to_owned()
+    }
+
+    /// Положить компонент llvm-tools-preview в подставной sysroot.
+    pub fn install_llvm_tools(&self) {
+        let bin = self
+            .dir
+            .join("sysroot/lib/rustlib/x86_64-unknown-linux-gnu/bin");
+        fs::create_dir_all(&bin).expect("каталог компонента");
+        fs::write(bin.join("llvm-profdata"), "").expect("llvm-profdata");
+    }
+
+    /// Обёртка в дереве: PATH с подставными программами впереди, CARGO_TARGET_DIR
+    /// калитки задан, результат мутаций — в каталоге сценария.
+    pub fn command(&self, wrapper: &str, args: &[&str], env: &[(&str, &str)]) -> Command {
+        let path = format!(
+            "{}:{}",
+            self.dir.join("bin").display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let mut command = Command::new(wrapper);
+        command
+            .args(args)
+            .current_dir(self.tree())
+            .env("PATH", path)
+            .env("CARGO_TARGET_DIR", "/gate/target")
+            .env("DACC_NIGHTLY_OUT", self.dir.join("out"))
+            .env("TMPDIR", &self.dir)
+            .env("FAKE_SYSROOT", self.dir.join("sysroot"))
+            .envs(env.iter().copied());
+        command
+    }
+
+    pub fn run(&self, wrapper: &str, args: &[&str], env: &[(&str, &str)]) -> (i32, String, String) {
+        let output = self
+            .command(wrapper, args, env)
+            .output()
+            .expect("обёртка не запущена");
+        (
+            output.status.code().expect("обёртка убита сигналом"),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    }
+}
+
+impl Drop for Case {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+}
+
+pub fn last_line(text: &str) -> &str {
+    text.lines().last().unwrap_or_default()
+}

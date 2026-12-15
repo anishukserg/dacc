@@ -1,0 +1,14 @@
+# Настройка nextest дерева. Профиль default не настроен: калитка и tools/agent/test
+# ведут себя так, как без этого файла (калитка к тому же снимает default-filter
+# флагом --ignore-default-filter, см. NEXTEST_FLAGS в crates/dacc-cli/src/gate/cargo_steps.rs).
+
+# Профиль ночных мутантов (tools/nightly/mutants передаёт его через `-- --profile mutants`).
+# cargo-mutants гоняет на каждого мутанта все тесты его пакета; три e2e-бинаря dacc-cli
+# заводят временный проект вне рабочего пространства и собирают его с нуля настоящим
+# cargo (`[patch.crates-io]` на крейты дерева, CARGO_TARGET_DIR снят): init_e2e — 313 с,
+# toil_landing_e2e — 268 с, tool_tree_compat_e2e — 175 с в прогоне 2980 тестов на 12 ядрах
+# при load average 35-47 (разведка 2026-12-15). Вместе 756 с из 3439 с тестов пакета.
+# Мутант, который убивают только они, ночью считается пропущенным; на посадке они идут
+# в полной калитке (профиль default).
+[profile.mutants]
+default-filter = 'not (binary_id(=dacc-cli::init_e2e) | binary_id(=dacc-cli::toil_landing_e2e) | binary_id(=dacc-cli::tool_tree_compat_e2e))'

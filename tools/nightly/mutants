@@ -8,46 +8,74 @@
 # one shard: k = days since the epoch mod n, unless k is given (a manual run,
 # a test). The numbers of the shard are the last line; there are no thresholds
 # until the first measurement, so a run with missed mutants (cargo-mutants exit
-# 2) or timeouts (3) is not a failure. Exit 1 (usage), 4 (the unmutated tree
-# fails its tests) and anything else fail the step with the code of cargo-mutants.
+# 2) or timeouts (3) is not a failure. Exit 1, 4 (the unmutated tree fails its
+# tests) and anything else fail the step with the code of cargo-mutants; a bad
+# argument is refused with 64 and the usage line before cargo runs.
 #
 # CARGO_TARGET_DIR is unset: the gate sets it to the build directory of its
 # tree, and cargo-mutants would build every mutant there instead of in its own
 # copy of the tree, spoiling the build of the gate. The copy is built in its own
-# target. The result goes to $DACC_NIGHTLY_OUT (default
-# ${TMPDIR:-/tmp}/dacc-nightly), never into the tree.
+# target.
+#
+# The tests of a mutant run in the nextest profile `mutants` (.config/nextest.toml):
+# cargo-mutants runs every test of the package of the mutant, and three e2e
+# binaries of dacc-cli that build a project from scratch cost 756 s of them. The
+# profile leaves them out, so a mutant that only they kill is counted missed by
+# night; the landing runs them in the full gate. The words after `--` reach
+# `cargo nextest run` (probed with a fake cargo-nextest).
+#
+# The result goes to $DACC_NIGHTLY_OUT (default $CARGO_TARGET_DIR/nightly-mutants,
+# or target/nightly-mutants without it).
 set -u
 
 if [ "${1:-}" = --version ]; then
     exec cargo mutants --version
 fi
 
-case ${1:-} in
-'' | *[!0-9]* | 0)
-    echo "usage: tools/nightly/mutants <n> [<k>]  (n is a positive integer)" >&2
+usage() {
+    echo "usage: tools/nightly/mutants <n> [<k>]  (n and k are decimal numbers without a leading zero, n > 0, k < n)" >&2
     exit 64
-    ;;
+}
+
+# A shard number is digits only and has no leading zero: the arithmetic of the
+# shell reads 010 as octal, and cargo-mutants reads it as ten.
+case ${1:-} in
+'' | *[!0-9]* | 0*) usage ;;
 esac
 n=$1
-k=${2:-$(($(date +%s) / 86400 % n))}
+if [ -n "${2:-}" ]; then
+    k=$2
+else
+    # date +%s is not POSIX (GNU, BSD and busybox have it): a date that does not
+    # print a number is refused, the shard can be given as the second argument.
+    now=$(date +%s 2>/dev/null)
+    case $now in
+    '' | *[!0-9]* | 0?*)
+        echo "mutants: date +%s did not print a number ('$now'); give the shard k as the second argument" >&2
+        exit 64
+        ;;
+    esac
+    k=$((now / 86400 % n))
+fi
 case $k in
-'' | *[!0-9]*)
-    echo "mutants: shard k must be a number, got '$k'" >&2
-    exit 64
-    ;;
+'' | *[!0-9]* | 0?*) usage ;;
 esac
 if [ "$k" -ge "$n" ]; then
     echo "mutants: shard k=$k is not below n=$n" >&2
-    exit 64
+    usage
 fi
 
-out=${DACC_NIGHTLY_OUT:-${TMPDIR:-/tmp}/dacc-nightly}
+# The default result directory is in the build directory of the gate, taken
+# before the variable is unset (the gate gives one tree one directory, so two
+# trees do not share a result, and nobody else's directory is reused); without
+# the variable it is target/ of the tree.
+out=${DACC_NIGHTLY_OUT:-${CARGO_TARGET_DIR:-target}/nightly-mutants}
 mkdir -p "$out" || exit 1
 unset CARGO_TARGET_DIR
 
 echo "mutants: shard $k/$n, result in $out/mutants.out"
 cargo mutants --workspace --test-tool nextest --sharding round-robin \
-    --shard "$k/$n" --output "$out"
+    --shard "$k/$n" --output "$out" -- --profile mutants
 code=$?
 
 case $code in

@@ -8,7 +8,9 @@
 # project; rust-toolchain.toml does not carry it (it would reach every
 # developer, and the gate runs with RUSTUP_AUTO_INSTALL=0), so without it the
 # step refuses with one line naming the install command. The numbers (TOTAL of
-# the summary, and the count of tests failed under instrumentation) are the last line; there are no thresholds until a measurement.
+# the summary, and the count of tests failed under instrumentation) are the last
+# line; there are no thresholds until a measurement. The output of the tools is
+# streamed as it comes, so a step killed on its timeout leaves it in the log.
 # CARGO_TARGET_DIR stays as the gate set it: cargo-llvm-cov builds into its own
 # llvm-cov-target inside it.
 set -u
@@ -30,43 +32,82 @@ if [ -z "$have" ]; then
 fi
 
 log=$(mktemp "${TMPDIR:-/tmp}/dacc-coverage.XXXXXX") || exit 1
-trap 'rm -f "$log"' EXIT
+trap 'rm -f "$log" "$log.code"' EXIT
+trap 'exit 143' HUP INT TERM
+
+# One command with its output streamed to stdout as it comes and kept in $log
+# for parsing: a step killed on its timeout leaves the output so far in the
+# log of the gate. The exit code of the command goes through $log.code (a pipe
+# loses it), and the traps remove both files on any exit, a signal included.
+logged() {
+    rm -f "$log.code"
+    { "$@"; echo $? >"$log.code"; } 2>&1 | tee "$log"
+    code=$(cat "$log.code" 2>/dev/null)
+    [ -n "$code" ] || code=1
+}
+
 # The tests run first and the report after. Tests that call cargo of their own
 # inherit the instrumentation and may leave a profile of another LLVM, which
 # fails the merge of the whole report: the report names such a file, it is
-# dropped (and counted in the last line), and the report is made once more.
-# A test that fails under instrumentation does not stop the run
-# (--ignore-run-fail) and does not hide the numbers; it is named, not filtered.
-cargo llvm-cov nextest --workspace --ignore-run-fail --no-report >"$log" 2>&1
-code=$?
-cat "$log"
+# dropped if it lies in llvm-cov-target of the build directory (and counted in
+# the last line), and the report is made once more. A test that fails under
+# instrumentation does not stop the run (--ignore-run-fail) and does not hide
+# the numbers; it is named, not filtered.
+logged cargo llvm-cov nextest --workspace --ignore-run-fail --no-report
 if [ "$code" -ne 0 ]; then
     echo "coverage: FAILED, cargo llvm-cov nextest exit $code"
     exit "$code"
 fi
-failed=$(grep -E '^[[:space:]]+FAIL \[' "$log" | sed 's/^[[:space:]]*//' | sort -u)
-nfailed=0
-if [ -n "$failed" ]; then
-    nfailed=$(printf '%s\n' "$failed" | wc -l | tr -d ' ')
+# The count is the one of the Summary line of nextest ("N failed" holds the tests
+# that failed, timed out or were killed by a signal); the names are the lines of
+# every unsuccessful status: FAIL, TIMEOUT, SIGABRT and any other signal, ABORT,
+# LEAK-FAIL, FAIL + LEAK, EXEC-FAIL. TIMEOUT-PASS and XFAIL are not failures.
+# The Summary is repeated after the run, so the names are unique.
+failed=$(grep -E '^[[:space:]]+(FAIL|FAIL \+ LEAK|LEAK-FAIL|ABORT|TIMEOUT|EXEC-FAIL|SIG[A-Z0-9]+)[[:space:]]+\[' "$log" |
+    sed 's/^[[:space:]]*//' | sort -u)
+named=0
+[ -n "$failed" ] && named=$(printf '%s\n' "$failed" | wc -l | tr -d ' ')
+nfailed=$(sed -n 's/^[[:space:]]*Summary \[[^]]*\].*[^0-9]\([0-9][0-9]*\) failed.*/\1/p' "$log" | tail -n 1)
+if [ -z "$nfailed" ]; then
+    if grep -qE '^[[:space:]]*Summary \[' "$log"; then nfailed=0; else nfailed=$named; fi
+fi
+if [ "$nfailed" -gt 0 ]; then
     echo "coverage: $nfailed tests failed under instrumentation:"
-    printf '%s\n' "$failed"
+    [ -n "$failed" ] && printf '%s\n' "$failed"
+    [ "$named" -ne "$nfailed" ] &&
+        echo "coverage: the Summary of nextest counts $nfailed failed, $named are named above"
 fi
 
 # The sources of the standard library that get inlined are not the project.
-report() { cargo llvm-cov report --summary-only --ignore-filename-regex '/rustlib/' >"$log" 2>&1; }
 dropped=0
+report() { logged cargo llvm-cov report --summary-only --ignore-filename-regex '/rustlib/'; }
 report
-code=$?
 if [ "$code" -ne 0 ]; then
     stray=$(sed -n 's/^warning: \(.*\.profraw\): raw profile version mismatch.*/\1/p' "$log")
     if [ -n "$stray" ]; then
-        dropped=$(printf '%s\n' "$stray" | wc -l | tr -d ' ')
-        printf '%s\n' "$stray" | while IFS= read -r file; do rm -f "$file"; done
-        report
-        code=$?
+        base=${CARGO_TARGET_DIR:-target}/llvm-cov-target/
+        refused=0
+        while IFS= read -r file; do
+            case $file in
+            */../* | */..) ok= ;;
+            "$base"*) ok=1 ;;
+            *) ok= ;;
+            esac
+            if [ -n "$ok" ]; then
+                rm -f "$file"
+                dropped=$((dropped + 1))
+            else
+                echo "coverage: not removed, outside ${base}: $file"
+                refused=$((refused + 1))
+            fi
+        done <<EOF
+$stray
+EOF
+        if [ "$refused" -eq 0 ]; then
+            report
+        fi
     fi
 fi
-cat "$log"
 if [ "$code" -ne 0 ]; then
     echo "coverage: FAILED, cargo llvm-cov report exit $code"
     exit "$code"
