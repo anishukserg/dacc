@@ -15,7 +15,8 @@
 //! Так же отказывает каталог в списке (`.`, `crates`), под которым лежит
 //! вложенный репозиторий не из `.gitignore`: отказ называет этот репозиторий.
 //! Сам корень дерева (`.`, начало `./`) вложенным не считается. Проверка одна
-//! для явных путей и для набора по умолчанию. Параллельный коммит ждёт блокировку, а не отказывает. С `--log` вывод
+//! для явных путей и для набора по умолчанию. Параллельный коммит ждёт блокировку, а не отказывает: сначала журнальную
+//! (`DACC_JOURNAL_LOCK_WAIT`, иначе `--timeout`), затем блокировку коммита. С `--log` вывод
 //! git и хуков уходит в файл, на терминал — строки отказа и вердикт.
 //!
 //! Ярус калитки выбирает хук pre-commit по путям коммита (ADR-2026-077): коммит
@@ -39,16 +40,18 @@ use crate::code::{self, Code};
 use crate::format::{self, Format};
 use crate::lock::Lock;
 use crate::render::Report;
-use crate::{cause, git, layout, message, next_step, outcome, regen, version};
+use crate::{cause, git, layout, message, outcome, regen, version, work_journal};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod next;
 mod output;
 pub(crate) mod paths;
 mod stage;
 
+use next::next_after;
 use output::Output;
 use paths::{default_paths, nested_refusal, nested_repository};
 
@@ -64,21 +67,23 @@ pub fn run(args: &[OsString]) -> u8 {
 /// строкой `next:` и вердиктом, чтобы вердикт остался последней строкой
 /// (ADR-2026-064). Хвост вычисляется после коммита.
 ///
-/// Это внутренний коммит `work done`: строку о закреплении (`regen::Derived::announce_pin`)
-/// печатает сама `work done`, а не он.
+/// Это внутренний вход записи журнала и `work done`: они уже держат журнальный замок, и коммит
+/// не берёт его второй раз; строку о закреплении (`regen::Derived::announce_pin`) печатает сама
+/// `work done`, а не он.
 pub(crate) fn run_tailed(args: &[OsString], tail: &dyn Fn() -> String) -> u8 {
     run_with(args, tail, false)
 }
 
-/// Общее тело `run` и `run_tailed`; `announce_pin` — называет ли коммит, что порождённое ведёт
-/// закрепление дерева.
-fn run_with(args: &[OsString], tail: &dyn Fn() -> String, announce_pin: bool) -> u8 {
+/// Общее тело `run` и `run_tailed`; `user_entry` — вход пользователя: коммит берёт журнальный
+/// замок и называет, что порождённое ведёт закрепление дерева. Внутренний вход (`run_tailed`)
+/// идёт уже под журнальным замком вызывающей команды и второй раз его не берёт.
+fn run_with(args: &[OsString], tail: &dyn Fn() -> String, user_entry: bool) -> u8 {
     let format = format::scan(args);
     let args = match Args::parse(args) {
         Ok(args) => args,
         Err(refusal) => return refusal.print(None, format),
     };
-    match commit(&args, announce_pin) {
+    match commit(&args, user_entry) {
         Ok((sha, paths)) => {
             let next = next_after(&args, &paths);
             outcome::committed(&sha, &paths, next.as_deref());
@@ -94,34 +99,6 @@ fn run_with(args: &[OsString], tail: &dyn Fn() -> String, announce_pin: bool) ->
         }
         Err(refusal) => refusal.print(args.log.as_deref(), format),
     }
-}
-
-/// Следующая команда ритуала по сообщению и путям созданного коммита.
-fn next_after(args: &Args, paths: &[OsString]) -> Option<String> {
-    let text = args.message.text()?;
-    let repo = git::Repo::discover(Path::new(".")).ok()?;
-    let journal = repo.config.journal_file();
-    let kind = if paths
-        .iter()
-        .any(|path| path.to_str() == Some(journal.as_str()))
-    {
-        next_step::Kind::Journal
-    } else if is_planning(&repo.config.work_dir(), paths) {
-        next_step::Kind::Planning
-    } else {
-        next_step::Kind::Content
-    };
-    next_step::after_commit(&text, kind)
-}
-
-/// Коммит планирует: все его пути — записи работ реестра.
-fn is_planning(work_dir: &str, paths: &[OsString]) -> bool {
-    let prefix = format!("{}/", work_dir.trim_end_matches('/'));
-    !paths.is_empty()
-        && paths.iter().all(|path| {
-            path.to_str()
-                .is_some_and(|path| path.strip_prefix("./").unwrap_or(path).starts_with(&prefix))
-        })
 }
 
 /// Откуда берётся сообщение коммита.
@@ -336,7 +313,7 @@ impl Refusal {
     }
 }
 
-fn commit(args: &Args, announce_pin: bool) -> Result<(String, Vec<OsString>), Refusal> {
+fn commit(args: &Args, user_entry: bool) -> Result<(String, Vec<OsString>), Refusal> {
     let repo = git::Repo::discover(Path::new("."))
         .map_err(|problem| refuse(2, problem.code, problem.reason))?;
     let root = repo.root.as_path();
@@ -397,6 +374,15 @@ fn commit(args: &Args, announce_pin: bool) -> Result<(String, Vec<OsString>), Re
         return Err(refuse(4, first.code, reason));
     }
 
+    // Журнальный замок — до замка коммита, как у записи события (порядок замков — в
+    // `gate/export_lock.rs`): перепорождение ниже идёт минуты и забрало бы в коммит запись
+    // параллельной команды, которой замок коммита ещё не достался (работа w-journal-race).
+    let _journal = if user_entry {
+        let lock = work_journal::lock(&repo, args.timeout);
+        Some(lock.map_err(|problem| refuse(3, code::LOCK_NOT_ACQUIRED, problem))?)
+    } else {
+        None
+    };
     let _lock = Lock::acquire(&repo.git_dir.join(layout::COMMIT_LOCK), args.timeout)
         .map_err(|problem| refuse(3, code::LOCK_NOT_ACQUIRED, problem))?;
 
@@ -429,7 +415,7 @@ fn commit(args: &Args, announce_pin: bool) -> Result<(String, Vec<OsString>), Re
         }
     }
     regen::announce(&regenerated);
-    if announce_pin {
+    if user_entry {
         derived.announce_pin();
     }
 

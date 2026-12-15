@@ -8,6 +8,7 @@ use dacc_journal::{fold, Event};
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 /// Переменная, задающая ожидание журнального лока в секундах.
 const JOURNAL_LOCK_WAIT_VAR: &str = "DACC_JOURNAL_LOCK_WAIT";
@@ -24,6 +25,17 @@ pub(crate) fn ensure_no_drift(repo: &git::Repo) -> Result<(), Refusal> {
         Some(problem) => Err(refused(code::TOOL_VERSION_DRIFT, problem)),
         None => Ok(()),
     }
+}
+
+/// Журнальный замок рабочей копии: ожидание — `DACC_JOURNAL_LOCK_WAIT` секунд, иначе
+/// `default_wait`. Замок первый в порядке замков (журнал, затем коммит, выгрузка, сборка),
+/// поэтому его берут все, кто пишет журнал или коммитит: запись события, `cargo dacc commit`,
+/// перепорождение `work done` (работа w-journal-race). Замок не повторный: код под замком
+/// входит в коммит внутренним входом `commit::run_tailed`, а не вторым захватом.
+pub(crate) fn lock(repo: &git::Repo, default_wait: Duration) -> Result<Lock, String> {
+    let wait = Lock::wait_from_env(JOURNAL_LOCK_WAIT_VAR, default_wait);
+    Lock::acquire(&repo.git_dir.join(layout::JOURNAL_LOCK), wait)
+        .map_err(|problem| format!("journal write is locked: {problem}"))
 }
 
 pub(crate) fn record_and_commit_under_lock(
@@ -55,14 +67,8 @@ pub(crate) fn record_and_commit_with_paths(
     ensure_no_drift(repo)?;
     // Лок держится на весь commit::run с калиткой на минуты: ожидание не
     // короче ожидания коммита (работа w-lock-takeover).
-    let wait = Lock::wait_from_env(JOURNAL_LOCK_WAIT_VAR, commit::DEFAULT_TIMEOUT);
-    let _lock =
-        Lock::acquire(&repo.git_dir.join(layout::JOURNAL_LOCK), wait).map_err(|problem| {
-            refused(
-                code::LOCK_NOT_ACQUIRED,
-                format!("journal write is locked: {problem}"),
-            )
-        })?;
+    let _lock = lock(repo, commit::DEFAULT_TIMEOUT)
+        .map_err(|problem| refused(code::LOCK_NOT_ACQUIRED, problem))?;
     let (events, message) = crate::journal_tx::ensure_clean(repo).and_then(|()| decide())?;
     let file = repo.root.join(repo.config.journal_file());
     // Событие сверяется со свёрткой под локом: переход поверх нарушения или
@@ -96,7 +102,7 @@ pub(crate) fn record_and_commit_with_paths(
     }
     let message_file = repo.git_dir.join(layout::JOURNAL_MESSAGE);
     if let Err(error) = fs::write(&message_file, &message) {
-        rollback(repo, &file, &previous, existed);
+        rollback(repo, &file, &previous, existed, &text);
         return Err(usage(
             code::COMMIT_MESSAGE_NOT_WRITTEN,
             format!("commit message not written: {error}"),
@@ -122,7 +128,7 @@ pub(crate) fn record_and_commit_with_paths(
     let _ = fs::remove_file(&message_file);
     if code != 0 {
         // Откатить дописанные события: событие без коммита — не история.
-        rollback(repo, &file, &previous, existed);
+        rollback(repo, &file, &previous, existed, &text);
     }
     Ok(code)
 }
@@ -130,7 +136,14 @@ pub(crate) fn record_and_commit_with_paths(
 /// Откат записи журнала (работа w-journal-transaction): файл возвращается в
 /// прежнее состояние — вплоть до отсутствия, — и его staged-копия
 /// вычищается из индекса git, чтобы сбой не оставлял следа в репозитории.
-fn rollback(repo: &git::Repo, file: &Path, previous: &str, existed: bool) {
+/// Откат только своей записи (работа w-journal-race): `written` — текст, который записала эта
+/// команда. Файл, изменённый после неё, и событие, уже вошедшее в HEAD чужим коммитом, не
+/// трогаются — ни файл, ни индекс: откат стёр бы чужое или уже закоммиченное событие.
+fn rollback(repo: &git::Repo, file: &Path, previous: &str, existed: bool, written: &str) {
+    if let Some(why) = skip_reason(repo, file, previous, written) {
+        eprintln!("journal rollback skipped: {why}");
+        return;
+    }
     if existed {
         let _ = crate::journal_tx::write_atomic(file, previous);
     } else {
@@ -142,6 +155,26 @@ fn rollback(repo: &git::Repo, file: &Path, previous: &str, existed: bool) {
             &["reset", "-q", "--", &relative.to_string_lossy()],
         );
     }
+}
+
+/// Почему откат пропускается; `None` — откатывать можно.
+fn skip_reason(
+    repo: &git::Repo,
+    file: &Path,
+    previous: &str,
+    written: &str,
+) -> Option<&'static str> {
+    if fs::read_to_string(file).ok().as_deref() != Some(written) {
+        return Some("the journal file changed after this command wrote it; it is left as is");
+    }
+    let relative = file.strip_prefix(&repo.root).ok()?;
+    let appended = written.strip_prefix(previous).unwrap_or(written).trim_end();
+    let head = git::read(
+        &repo.root,
+        &["show", &format!("HEAD:{}", relative.to_string_lossy())],
+    )?;
+    head.contains(appended)
+        .then_some("the event of this command is already in HEAD (another commit took it); the file equals HEAD")
 }
 
 /// События журнала рабочего дерева: одна запись и прежний каталог вместе.
@@ -169,4 +202,102 @@ pub(crate) fn record_and_commit(
     ensure_no_drift(repo)?;
     let message = message.to_owned();
     record_and_commit_under_lock(repo, move || Ok((events, message)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    const BASE: &str =
+        "[[events]]\nevent = \"started\"\nwork = \"w-base\"\nat = \"2026-10-09T09:00:00Z\"\n";
+    const EVENT: &str = "[[events]]\nevent = \"abandoned\"\nwork = \"w-001\"\nat = \"2026-10-09T10:00:00Z\"\nreason = \"x\"\n";
+
+    /// Репозиторий теста с журналом `BASE` в HEAD.
+    fn repo(name: &str) -> git::Repo {
+        let dir = std::env::temp_dir().join(format!("dacc-rollback-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("doc")).unwrap();
+        for args in [
+            &["init", "-q"][..],
+            &["config", "user.name", "t"],
+            &["config", "user.email", "t@t"],
+            &["config", "commit.gpgsign", "false"],
+        ] {
+            git_in(&dir, args);
+        }
+        fs::write(dir.join("doc/journal.toml"), BASE).unwrap();
+        git_in(&dir, &["add", "-A"]);
+        git_in(&dir, &["commit", "-q", "-m", "base"]);
+        git::Repo::discover(&dir).unwrap()
+    }
+
+    fn git_in(dir: &Path, args: &[&str]) {
+        let status = Command::new("git")
+            .current_dir(dir)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{args:?}");
+    }
+
+    fn read(repo: &git::Repo) -> String {
+        fs::read_to_string(repo.root.join("doc/journal.toml")).unwrap()
+    }
+
+    /// Событие этой команды уже в HEAD (чужой коммит подобрал запись), коммит команды вернул
+    /// nothing-to-commit: откат оставляет файл равным HEAD, а не возвращает его к `previous`.
+    #[test]
+    fn rollback_keeps_an_event_that_is_already_in_head() {
+        let repo = repo("in-head");
+        let written = format!("{BASE}{EVENT}");
+        fs::write(repo.root.join("doc/journal.toml"), &written).unwrap();
+        git_in(
+            &repo.root,
+            &["commit", "-q", "-am", "foreign commit took the event"],
+        );
+
+        let file = repo.root.join("doc/journal.toml");
+        rollback(&repo, &file, BASE, true, &written);
+        assert_eq!(read(&repo), written);
+        let head = git::read(&repo.root, &["show", "HEAD:doc/journal.toml"]).unwrap();
+        assert_eq!(head, written.trim_end());
+        assert!(git::read(&repo.root, &["status", "--porcelain"])
+            .unwrap()
+            .is_empty());
+    }
+
+    /// Файл изменён после записи этой команды (чужая запись): откат его не трогает и не
+    /// сбрасывает индекс журнала.
+    #[test]
+    fn rollback_leaves_a_file_changed_after_the_write() {
+        let repo = repo("foreign");
+        let written = format!("{BASE}{EVENT}");
+        let foreign = format!("{written}[[events]]\nevent = \"started\"\nwork = \"w-002\"\nat = \"2026-10-09T11:00:00Z\"\n");
+        fs::write(repo.root.join("doc/journal.toml"), &foreign).unwrap();
+        git_in(&repo.root, &["add", "doc/journal.toml"]);
+
+        let file = repo.root.join("doc/journal.toml");
+        rollback(&repo, &file, BASE, true, &written);
+        assert_eq!(read(&repo), foreign);
+        let staged = git::read(&repo.root, &["diff", "--cached", "--name-only"]).unwrap();
+        assert_eq!(staged, "doc/journal.toml");
+    }
+
+    /// Контроль: событие этой команды не в HEAD, файл равен записанному — откат работает как
+    /// прежде: файл возвращается к `previous`, индекс вычищен.
+    #[test]
+    fn rollback_restores_the_previous_text_of_an_own_write() {
+        let repo = repo("own");
+        let written = format!("{BASE}{EVENT}");
+        fs::write(repo.root.join("doc/journal.toml"), &written).unwrap();
+        git_in(&repo.root, &["add", "doc/journal.toml"]);
+
+        let file = repo.root.join("doc/journal.toml");
+        rollback(&repo, &file, BASE, true, &written);
+        assert_eq!(read(&repo), BASE);
+        assert!(git::read(&repo.root, &["status", "--porcelain"])
+            .unwrap()
+            .is_empty());
+    }
 }

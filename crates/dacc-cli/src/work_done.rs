@@ -192,6 +192,11 @@ fn attempt(
     let derived = if args.no_regen {
         regen::Derived::none()
     } else {
+        // Под журнальным замком: параллельная запись события не попадёт в «тронутое» команды
+        // перепорождения и в пути приземления. Замок отпускается до калитки — запись журнала
+        // берёт его заново (работа w-journal-race).
+        let _journal = crate::work_journal::lock(repo, crate::commit::DEFAULT_TIMEOUT)
+            .map_err(|problem| refused(code::LOCK_NOT_ACQUIRED, problem))?;
         regen::regenerate_derived(repo, &repo.config)
     };
     let regenerated = derived.changed.clone();
