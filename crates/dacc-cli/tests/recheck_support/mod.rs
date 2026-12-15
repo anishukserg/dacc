@@ -2,7 +2,7 @@
 //! w-gate-landing-recheck): репозиторий с профилем без права приземления и
 //! крейтом документов, дописанные руками события, вердикты калитки.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 
 use crate::common::{Run, TempRepo};
 use crate::done_support::*;

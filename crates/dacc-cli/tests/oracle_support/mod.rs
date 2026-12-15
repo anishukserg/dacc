@@ -5,7 +5,7 @@
 //! `grant_landed_oracle`, строки с особым построением (слияние, которое возвращает снятое право или
 //! ужесточённую границу, октопус) — в `grant_landed_oracle_merges`.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 
 use crate::common::{Run, TempRepo};
 use crate::grant_support::*;

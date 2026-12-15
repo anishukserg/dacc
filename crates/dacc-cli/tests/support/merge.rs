@@ -3,7 +3,7 @@
 //! `loosening-unstated`. Файлы тестов подключают её через `#[path]` поверх `support/loosening.rs`.
 
 // Каждый файл тестов пользуется своей частью помощников.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 
 use crate::common::{Run, TempRepo};
 

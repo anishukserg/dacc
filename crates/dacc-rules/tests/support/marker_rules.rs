@@ -2,7 +2,7 @@
 //! `SAFETY:`, запись долга и текст сообщения.
 
 // Каждый файл тестов пользуется своей частью помощников.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 
 use crate::fixture::Fixture;
 use dacc_rules::{AllowEntry, MeasureBuf, Rule};

@@ -1,6 +1,6 @@
 //! Подставка: репозиторий с приземлением, дописанным в журнал руками мимо хуков
 //! (работы w-push-check и w-gate-landing-recheck).
-#![allow(dead_code)]
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 
 use crate::common::TempRepo;
 use crate::recheck_support::{events, forge, profile, tree_of};

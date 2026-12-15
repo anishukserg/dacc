@@ -2,7 +2,7 @@
 //! w-pattern-string-literal): фикстура-крейт, разбор мест из ошибок и суждение члена.
 
 // Каждый файл тестов пользуется своей частью помощников.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 
 use dacc_rules::{check_member, AllowEntry, Rule};
 use std::path::Path;

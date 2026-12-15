@@ -13,7 +13,10 @@ pub const SCHEMA_VERSION: &str = "1";
 /// документов знания — slug из имени файла, слоя работы — `tNNNN`/`sNNNN`/`wNNNN`.
 /// Семь параметров данных — полный снимок реестра; предупреждение об их числе
 /// отключается осознанно: дробить снимок ради линта — хуже читаемости.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "снимок реестра — по параметру на слой; дробить его ради линта хуже читаемости"
+)]
 pub fn export_graph(
     decisions: &[(&str, &ArchitectureDecision)],
     specs: &[(&str, &DomainSpecification)],

@@ -236,7 +236,7 @@ fn facade_macros_carry_the_limitation_status() {
 fn the_hidden_layers_module_holds_the_layers_the_generated_code_names() {
     macro_rules! held {
         ($($layer:ident),*) => {{
-            $( #[allow(unused_imports)] use dacc::__layers::$layer; )*
+            $( #[expect(unused_imports, reason = "импорт проверяет только путь слоя")] use dacc::__layers::$layer; )*
             [$(stringify!($layer)),*]
         }};
     }

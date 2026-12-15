@@ -109,7 +109,10 @@ impl Intake {
     /// Единственный путь макроса к записи: проверки инвариантов записи в
     /// `const`-контексте, поэтому нарушение — ошибка компиляции.
     #[doc(hidden)]
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "поля записи intake! — по параметру на поле; проверки записи идут в const-контексте"
+    )]
     pub const fn __record(
         id: &'static str,
         title: NonEmptyStr,

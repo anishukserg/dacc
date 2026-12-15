@@ -2,7 +2,7 @@
 //! w-review-binding-through): приземления по висячим снимкам, ключ в `dacc.toml`,
 //! приземление границы командой и пересмотр диапазона.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 
 use crate::common::{Run, TempRepo};
 use crate::done_support::*;

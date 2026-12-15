@@ -84,7 +84,11 @@ macro_rules! declare_taxonomy {
     ($($axis:ident => [$($value:ident),* $(,)?]),* $(,)?) => {
         $(
             #[doc = concat!("Значения оси `", stringify!($axis), "`.")]
-            #[allow(non_upper_case_globals, non_snake_case)]
+            #[allow(
+                non_upper_case_globals,
+                non_snake_case,
+                reason = "имена значений задаёт вызывающий; у развёртки в чужом крейте expect мог бы не сработать"
+            )]
             pub mod $axis {
                 /// Ось значений этого модуля.
                 pub type Axis = $crate::axis::$axis;
@@ -108,6 +112,10 @@ macro_rules! taxon {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::allow_attributes,
+    reason = "allow внутри макроса нужен чужим крейтам; здесь он развёрнут в собственном"
+)]
 mod tests {
     crate::declare_taxonomy! {
         Subsystem => [Executor, Storage],

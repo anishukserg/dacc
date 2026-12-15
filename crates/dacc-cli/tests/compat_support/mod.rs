@@ -2,7 +2,7 @@
 //! репозиторий с закреплением `dacc-work`, каждым порождаемым файлом «выпуска закрепления» и
 //! подменой версии инструмента.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 
 use crate::common::{Run, TempRepo};
 use crate::regen_support::*;

@@ -1,5 +1,8 @@
 //! Крейт-фикстура во временном каталоге для проверок `check_crate`; общая у файлов `tests/`.
 
+// Каждый файл тестов пользуется своей частью помощников (`check` — не всем, `check_root` — не всем).
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
+
 use dacc_rules::{check_crate, AllowEntry, Rule, Verdict};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -27,15 +30,11 @@ impl Fixture {
         self
     }
 
-    // Файлу охвата хватает `check_member` напрямую.
-    #[allow(dead_code)]
     pub fn check(&self, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
         self.check_root("src/lib.rs", rules, allow)
     }
 
     /// Проверка с корневым файлом `root` от каталога крейта: `src/main.rs`, `lib.rs`.
-    // Корень, отличный от `src/lib.rs`, нужен не каждому файлу тестов.
-    #[allow(dead_code)]
     pub fn check_root(&self, root: &str, rules: &[Rule], allow: &[AllowEntry]) -> Verdict {
         check_crate(&self.0, Path::new(root), rules, allow)
     }

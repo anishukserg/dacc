@@ -1,7 +1,7 @@
 //! Общие помощники сценариев `work done`: репозиторий с планом, дефектами и
 //! профилем без права loosen, содержание работ, чтение истории.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 
 use crate::common::{Run, TempRepo};
 use crate::work_support::{minimal_crate, planned_repo};

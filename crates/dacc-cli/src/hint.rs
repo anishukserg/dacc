@@ -14,7 +14,13 @@ pub(crate) enum Hint {
     Derive(fn(&str) -> Option<String>),
     /// Механического исправления нет; причина, почему, — для читателя таблицы
     /// и теста полноты, в рабочем коде не читается.
-    No(#[cfg_attr(not(test), allow(dead_code))] &'static str),
+    No(
+        #[cfg_attr(
+            not(test),
+            expect(dead_code, reason = "причину читает только тест полноты таблицы")
+        )]
+        &'static str,
+    ),
 }
 
 use Hint::{Derive, Fix, No};

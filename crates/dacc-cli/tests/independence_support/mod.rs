@@ -2,7 +2,7 @@
 //! w-land-independence, ADR-2026-066): профили с разными идентичностями, работы
 //! разных радиусов, захват работы автором, запись `review!` проверяющего.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 
 use crate::common::{Run, TempRepo};
 use crate::done_support::{done_repo, fold_into_root};

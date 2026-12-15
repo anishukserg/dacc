@@ -1,7 +1,7 @@
 //! Помощники сценариев `cargo dacc init` (ADR-2026-075, работа w-project-init): настоящий
 //! временный проект на Rust, снимок его файлов и запуск команды без сети.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 
 use crate::common::{Run, TempRepo};
 use std::collections::BTreeMap;

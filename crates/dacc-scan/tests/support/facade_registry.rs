@@ -3,7 +3,7 @@
 //! `build.rs` с одним `dacc::emit_registry`, `lib.rs` из одной строки include.
 
 // Каждый файл тестов пользуется своей частью помощников.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

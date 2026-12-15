@@ -48,7 +48,11 @@ impl fmt::Debug for Channel {
 macro_rules! declare_channels {
     ($($value:ident),* $(,)?) => {
         #[doc = "Каналы публикации продукта."]
-        #[allow(non_upper_case_globals, non_snake_case)]
+        #[allow(
+            non_upper_case_globals,
+            non_snake_case,
+            reason = "имена значений задаёт вызывающий; у развёртки в чужом крейте expect мог бы не сработать"
+        )]
         pub mod channel {
             $(
                 #[doc = concat!("Канал `", stringify!($value), "`.")]
