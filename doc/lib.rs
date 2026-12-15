@@ -80,26 +80,33 @@ mod tests {
 
     /// Дорожная карта (решение 21) порождается скомпилированным реестром и
     /// несёт коммит сборки; она непуста и разворачивает хотя бы одно
-    /// направление.
+    /// направление. Коммит задан тестом, а не `COMMIT` сборки: у дерева вне git
+    /// (выгрузка на тестовой машине, пакет крейта) реестр не знает коммита, и
+    /// оба прогона проверяют одно и то же — обе строки карты.
     #[test]
     fn roadmap_renders_the_plan() {
-        let out = dacc_work::roadmap::render_roadmap(
-            ALL_THRUSTS,
-            ALL_SLICES,
-            ALL_WORK,
-            WORK_STATES,
-            CLOSED_SLICES,
-            COMMIT,
-        );
-        // Коммит берётся из git каталога сборки; у дерева вне git (выгрузка на тестовой
-        // машине, пакет крейта) его нет, и карта называет коммит неизвестным.
-        let built = if COMMIT.is_empty() {
-            "Built from an unknown commit.".to_owned()
-        } else {
-            format!("Built from commit `{COMMIT}`.")
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        let render = |commit: &str| {
+            dacc_work::roadmap::render_roadmap(
+                ALL_THRUSTS,
+                ALL_SLICES,
+                ALL_WORK,
+                WORK_STATES,
+                CLOSED_SLICES,
+                commit,
+            )
         };
-        assert!(out.contains(&built), "{out}");
-        assert!(out.contains("## t-honest-guarantees —"), "{out}");
+        let unknown = render("");
+        assert!(
+            unknown.contains("Built from an unknown commit."),
+            "{unknown}"
+        );
+        let known = render(sha);
+        assert!(
+            known.contains(&format!("Built from commit `{sha}`.")),
+            "{known}"
+        );
+        assert!(known.contains("## t-honest-guarantees —"), "{known}");
     }
 
     /// Экспорт (решение 21): JSON графа и XML среза непусты и несут версию.

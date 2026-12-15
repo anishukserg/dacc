@@ -6,17 +6,25 @@
 //! машине, не должна пойти по ssh. Без настройки шаг идёт, как в 1.1.
 //!
 //! Порядок: проба (ssh доступен, нужные программы на месте, каталоги созданы) → `rsync` проверяемого
-//! дерева → одна ssh-сессия: замок каталога машины, версии `rustc`, `cargo` и `cargo-nextest`, перечень
-//! дерева, `cargo nextest run` с теми же словами и флагами, что у локального прогона (`remote_script`).
+//! дерева под замком каталога машины → одна ssh-сессия под тем же замком: версии `rustc`, `cargo` и
+//! `cargo-nextest`, перечень дерева, `cargo nextest run` с теми же словами и флагами, что у локального
+//! прогона (`remote_script`).
 //! Недоступная машина, сбой `rsync`, потерянная связь, занятый замок — строка и локальный прогон: шаг
 //! не пропускается молча и не слабее. Расхождение версий и дерево на машине, не равное проверяемому —
 //! отказ, а не локальный прогон: машина отвечает, и ответ — «не то дерево» или «не тот инструмент».
 //! Удалённо идут только калитки с хешем содержимого — выгрузки (коммит, посадка): рабочее дерево с
 //! `target` и мусором на машину не переносится.
 //!
-//! Имя и каталог машины остаются в настройке клона: в выводе калитки, журнале и вердикте их нет.
-//! Каталог сборки на машине постоянный, `<testDir>/gate/<имя>/target` (прогрев), дерево — рядом,
-//! `<testDir>/gate/<имя>/tree`, вне любого репозитория; `<имя>` — имя локального каталога сборки.
+//! Имя и каталог машины остаются в настройке клона и не попадают в коммитимые файлы — журнал, вердикт,
+//! записи; отказы и строки калитки их не называют. В выводе на терминал хвост журнала тестов может
+//! содержать пути машины: это вывод самих тестов.
+//!
+//! Каталог на машине свой у каждого локального каталога сборки: `<testDir>/gate/<имя>-<h>/{tree,target}`
+//! (постоянный, прогрев; вне любого репозитория), где `<имя>` — имя локального каталога сборки, а `<h>` —
+//! 12 знаков sha256 от имени этой машины и абсолютного пути каталога сборки. Связанные рабочие деревья
+//! и другие клоны с той же настройкой получают разные каталоги; один каталог сборки уже сериализует
+//! локальный замок сборки, а на машине копия и прогон идут под замком `<имя>-<h>.lock`. Каталоги под
+//! `<testDir>/gate/` можно удалять в любой момент: следующая калитка соберёт заново.
 
 use super::cargo_steps::{nextest_args, Scope};
 use super::remote_script as script;
@@ -24,9 +32,11 @@ use super::runner::{build_env, read_lossy, tree_command, without_nextest_env};
 use super::timed::{run_timed, Ended};
 use super::{fail, start_fail, Fail, Gate};
 use crate::git;
-use std::fs::File;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Ключ настройки git: адресат ssh, можно псевдоним из `~/.ssh/config`.
 const HOST_KEY: &str = "dacc.testHost";
@@ -129,7 +139,7 @@ impl Machine {
     /// Настройка клона `root`; нет адреса — `None`, шаг идёт, как в 1.1.
     pub(super) fn read(root: &Path) -> Result<Option<Machine>, Fail> {
         let value = |key: &str| {
-            git::read(root, &["config", "--get", key])
+            git::read(root, &["config", "--local", "--get", key])
                 .map(|text| text.trim().to_owned())
                 .filter(|text| !text.is_empty())
         };
@@ -158,6 +168,21 @@ impl Machine {
 fn here<T>(reason: &str) -> Result<Option<T>, Fail> {
     println!("test machine: {reason} — tests run here");
     Ok(None)
+}
+
+/// Срок ожидания замка каталога машины, секунды: как у замка сборки.
+fn lock_wait() -> String {
+    crate::lock::Lock::wait_from_env(super::build_lock::WAIT_VAR, crate::commit::DEFAULT_TIMEOUT)
+        .as_secs()
+        .to_string()
+}
+
+/// Одноразовая метка прогона для отметок отказа: вывод cargo и тестов её не знает.
+fn fresh_token() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    format!("{nanos:x}-{:x}", std::process::id())
 }
 
 /// Вывод в одну строку для отказа.
@@ -204,6 +229,7 @@ impl Gate {
         let Some(name) = name else {
             return here("the build directory has no portable name");
         };
+        let name = format!("{name}-{}", self.build_identity()?);
         let paths = machine.paths(&name);
         let mut ssh = machine.ssh();
         ssh.arg(script::probe(&[&paths.tree, &paths.target]));
@@ -235,6 +261,35 @@ impl Gate {
         }))
     }
 
+    /// 12 знаков sha256 от имени этой машины и абсолютного пути каталога сборки: каталог на тестовой
+    /// машине свой у каждого каталога сборки (рабочие деревья и клоны с общей настройкой не делят его).
+    fn build_identity(&self) -> Result<String, Fail> {
+        let host = fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
+        let target = fs::canonicalize(&self.target).unwrap_or_else(|_| self.target.clone());
+        let text = format!("{}\n{}", host.trim(), target.display());
+        let unavailable =
+            || start_fail("sha256sum is needed to name the directory on the test machine");
+        let mut child = Command::new("sha256sum")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| unavailable())?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin
+                .write_all(text.as_bytes())
+                .map_err(|_| unavailable())?;
+        }
+        let output = child.wait_with_output().map_err(|_| unavailable())?;
+        let digest = String::from_utf8_lossy(&output.stdout);
+        let short: String = digest.chars().take(12).collect();
+        if short.len() == 12 && short.chars().all(|c| c.is_ascii_hexdigit()) {
+            Ok(short)
+        } else {
+            Err(unavailable())
+        }
+    }
+
     /// Хеш перечня проверяемого дерева той же командой, что на машине.
     fn local_listing(&self) -> Result<String, Fail> {
         let mut sh = tree_command("sh", &self.tree);
@@ -261,8 +316,11 @@ impl Gate {
         Ok(read_lossy(&log).trim_end_matches('\n').to_owned())
     }
 
-    /// Копия дерева на машину: `rsync -rlt --delete` поверх того же ssh. Времена файлов сохраняются —
-    /// от них зависит инкрементальная сборка; бит исполнения (`-E`) тоже. Лишнее на машине удаляется.
+    /// Копия дерева на машину: `rsync -rlt -c --delete` поверх того же ssh, сам `rsync` машины под её
+    /// замком каталога (`--rsync-path`, `flock -o`). Времена файлов сохраняются — от них зависит
+    /// инкрементальная сборка; бит исполнения (`-E`) тоже; `-c` сравнивает содержимое, а не размер и
+    /// время: файл, испорченный на машине с тем же размером и временем, перекопируется, и отказ
+    /// «tree differs» не повторится. Лишнее на машине удаляется.
     fn remote_copy(&self, machine: &Machine, paths: &Paths) -> bool {
         let mut shell = String::from("ssh");
         for option in SSH_OPTIONS {
@@ -271,7 +329,12 @@ impl Gate {
         }
         let mut rsync = Command::new("rsync");
         rsync
-            .args(["-rlt", "-E", "--delete", "-e", &shell])
+            .args(["-rlt", "-E", "-c", "--delete", "-e", &shell])
+            .arg(format!(
+                "--rsync-path=flock -o -w {} {} rsync",
+                lock_wait(),
+                paths.lock
+            ))
             .arg(format!("{}/", self.tree.display()))
             .arg(format!("{}:{}/", machine.host, paths.tree));
         let log = self.target.join("remote-rsync.log");
@@ -295,13 +358,10 @@ impl Gate {
             .iter()
             .map(|word| word.to_string_lossy().into_owned())
             .collect();
-        let wait = crate::lock::Lock::wait_from_env(
-            super::build_lock::WAIT_VAR,
-            crate::commit::DEFAULT_TIMEOUT,
-        )
-        .as_secs()
-        .to_string();
+        let wait = lock_wait();
+        let token = fresh_token();
         let words = [
+            token.as_str(),
             machine.env.as_deref().unwrap_or(""),
             &paths.tree,
             &paths.target,
@@ -330,28 +390,29 @@ impl Gate {
         drop(held);
         let code = status.ok().and_then(|status| status.code());
         let text = read_lossy(&log);
-        let refusal = |kind: (&str, i32)| code == Some(kind.1) && script::marked(&text, kind.0);
+        let refusal =
+            |kind: (&str, i32)| code == Some(kind.1) && script::marked(&text, &token, kind.0);
         if refusal(script::TREE) {
             return Err(start_fail(
                 "the tree on the test machine differs from the checked tree",
             ));
         }
         if refusal(script::VERSIONS_DIFFER) {
-            let there = flat(
-                text.lines()
-                    .skip(1)
-                    .collect::<Vec<_>>()
-                    .join("\n")
-                    .trim_end(),
-            );
+            let there =
+                flat(script::after_mark(&text, &token, script::VERSIONS_DIFFER.0).trim_end());
             return Err(start_fail(format!(
                 "tool versions on the test machine differ from the local ones — here: {}; there: {there}",
                 flat(&prepared.versions)
             )));
         }
+        if refusal(script::SETUP) {
+            return Err(start_fail(
+                "the test machine could not start the run: its directory, lock file or cargo is not usable",
+            ));
+        }
         if refusal(script::ENV_FILE) {
             return Err(start_fail(format!(
-                "{ENV_KEY} is not readable on the test machine"
+                "{ENV_KEY} is not readable or does not source on the test machine"
             )));
         }
         if refusal(script::BUSY) {

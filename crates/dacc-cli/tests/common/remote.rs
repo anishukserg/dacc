@@ -32,6 +32,7 @@ case "$1" in
 --version) echo "cargo 0.0.0-fake"; exit 0;;
 nextest)
     if [ "$2" = --version ]; then echo "cargo-nextest 0.0.0-fake"; exit 0; fi
+    if [ -n "$FORGE" ]; then echo "dacc-remote:forged:tree"; exit 97; fi
     printf 'cargo %s|%s|%s\n' "$CARGO_TARGET_DIR" "$(pwd)" "$*" >> "$CALL_LOG"
     env | grep -E '^(__)?NEXTEST' | sort > "$ENV_LOG"
     exit 1;;
@@ -97,11 +98,27 @@ impl Fixture {
         ]);
     }
 
-    /// `rsync`, который после настоящей копии портит файл в дереве машины, если задан `TAMPER`.
+    /// Каталог дерева на «машине»: единственный `gate-<хеш>/tree`, если он один.
+    pub(crate) fn machine_trees(&self) -> Vec<PathBuf> {
+        let mut trees: Vec<PathBuf> = fs::read_dir(self.machine.join("gate"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .map(|path| path.join("tree"))
+            .collect();
+        trees.sort();
+        trees
+    }
+
+    /// `rsync`, который после настоящей копии портит дерево машины, если задан `TAMPER`: `content` —
+    /// дописывает файл, `exec` — снимает бит исполнения, `link` — меняет цель ссылки, `same` — меняет
+    /// байт, оставляя размер и время, `nocd` — закрывает каталог дерева.
     pub(crate) fn tampering_rsync(&self) {
         let real = which("rsync");
         let text = format!(
-            "#!/bin/sh\n{} \"$@\" || exit $?\nfor last; do :; done\ndest=${{last#*:}}\nif [ -n \"$TAMPER\" ]; then echo tamper >> \"${{dest}}src/lib.rs\"; fi\n",
+            "#!/bin/sh\n{} \"$@\" || exit $?\nfor last; do :; done\ndest=${{last#*:}}\ncase \"$TAMPER\" in\ncontent) echo tamper >> \"${{dest}}src/lib.rs\";;\nexec) chmod -x \"${{dest}}tool.sh\";;\nlink) ln -sfn Cargo.toml \"${{dest}}lib-link\";;\nsame) f=\"${{dest}}src/lib.rs\"; touch -r \"$f\" \"$f.ref\"; printf X | dd of=\"$f\" bs=1 count=1 conv=notrunc 2>/dev/null; touch -r \"$f.ref\" \"$f\"; rm \"$f.ref\";;\nnocd) chmod 000 \"$dest\";;\nesac\n",
             real.display()
         );
         script(&self.bin.join("rsync"), &text);
@@ -116,6 +133,19 @@ impl Fixture {
     /// Калитка над рабочим деревом: без хеша содержимого.
     pub(crate) fn gate_working_tree(&self, env: &[(&str, &str)]) -> Run {
         self.run(&["gate"], env)
+    }
+
+    /// Калитка в другом рабочем дереве клона с той же настройкой, над той же выгрузкой.
+    pub(crate) fn gate_in(&self, dir: &std::path::Path, env: &[(&str, &str)]) -> Run {
+        let path = self.repo.path_with(&self.bin);
+        let mut all = vec![
+            ("PATH", path.as_str()),
+            ("CALL_LOG", self.calls.to_str().expect("путь")),
+            ("ENV_LOG", self.env_log.to_str().expect("путь")),
+        ];
+        all.extend_from_slice(env);
+        let export = self.export.to_str().expect("путь");
+        super::tool_at(dir, &["gate", "--content-hash", "0123abcd", export], &all)
     }
 
     fn run(&self, args: &[&str], env: &[(&str, &str)]) -> Run {

@@ -53,7 +53,7 @@
   and a cleared environment; the verdict and the names of failed tests are those of a local run.
   Other versions or another tree refuse the gate; an unreachable machine, a failed copy, a lost
   connection or a busy lock print a line and the tests run here. Without `dacc.testHost` the gate
-  is the same as in 1.1. The system libraries of the machine are not compared.
+  is the same as in 1.1. The machine directory is per local build directory (`<dir>/gate/<name>-<hash>`) and can be deleted at any time. The system libraries of the machine are not compared.
 
 ### Upgrade notes
 

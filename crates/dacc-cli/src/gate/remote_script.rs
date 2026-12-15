@@ -1,24 +1,25 @@
 //! Скрипты шага тестов на назначенной машине (решение 85, работа w-remote-tests): тексты для `sh`,
 //! экранирование слов и отметки отказов. Логика обмена — в `remote`.
 //!
-//! Команда на машине — одна ssh-сессия: обёртка ([`WRAPPER`]) держит прогон, внутри него под замком
-//! каталога машины [`inner`] сверяет версии и перечень дерева и заменяется на `cargo nextest run`.
-//! Отказ внутри сессии — строка-отметка первой в журнале и свой код выхода: код `nextest` с отметкой
-//! первой строкой не спутать, она печатается раньше всего, что печатает cargo.
+//! Команда на машине — одна ssh-сессия: обёртка ([`WRAPPER`]) держит прогон, внутри него [`outer`] берёт
+//! замок каталога машины (`flock -o`: замок держит сам `flock`, дети его не наследуют), а [`inner`]
+//! сверяет версии и перечень дерева и заменяется на `cargo nextest run`. Отказ внутри сессии — строка-
+//! отметка с одноразовой меткой прогона (`dacc-remote:<метка>:<вид>`) и свой код выхода; отказом считается
+//! код вместе со строкой, равной отметке, где бы она ни стояла: метку знает только эта калитка, вывод
+//! cargo и тестов её не напечатает.
 
 use super::runner::{NEXTEST_ENV, TREE_ENV};
 
-/// Начало отметки: первая строка журнала сессии, когда её остановила сверка, а не прогон.
-pub(super) const MARK: &str = "dacc-remote:";
-
-/// Замок каталога машины занят дольше срока ожидания.
-pub(super) const BUSY: (&str, i32) = ("busy", 98);
+/// Замок каталога машины занят дольше срока ожидания (код `flock -E`).
+pub(super) const BUSY: (&str, i32) = ("busy", 99);
 /// Перечень дерева на машине не равен перечню проверяемого дерева.
 pub(super) const TREE: (&str, i32) = ("tree", 97);
 /// Версии инструментов на машине не равны локальным; после отметки — версии машины.
 pub(super) const VERSIONS_DIFFER: (&str, i32) = ("versions", 96);
-/// Файл окружения `dacc.testEnv` не читается на машине.
+/// Файл окружения `dacc.testEnv` не читается или не подключается на машине.
 pub(super) const ENV_FILE: (&str, i32) = ("env", 95);
+/// Сбой до `cargo`: файл замка, каталог дерева, нет `cargo` в окружении машины.
+pub(super) const SETUP: (&str, i32) = ("setup", 94);
 /// В пробе не хватает программы; первая строка вывода называет её.
 pub(super) const MISSING: i32 = 90;
 
@@ -39,17 +40,19 @@ find . -type f -perm /111 -print0 | sort -z | xargs -0 -r -n1 printf 'X %s\\n'
 
 /// Обёртка прогона: `"$@"` идёт в своём сеансе (`setsid`) со стандартным вводом из `/dev/null`, а
 /// сторож держит копию стандартного ввода обёртки и при её конце (калитка умерла, связь оборвалась,
-/// sshd закрыл сессию) шлёт группе `TERM`, через 10 секунд — `KILL`. Без неё прогон на машине
-/// пережил бы разрыв: у ssh без tty сигнала `SIGHUP` нет. Обычный конец прогона снимает сторожа;
-/// код выхода обёртки — код прогона.
+/// sshd закрыл сессию) снимает все процессы сеанса: `TERM`, через 10 секунд `KILL` (`pkill -s`).
+/// Группой не обойтись: nextest держит тесты в своих группах. Без неё прогон на машине пережил бы
+/// разрыв: у ssh без tty сигнала `SIGHUP` нет. Конец прогона снимает сторожа и добивает остатки сеанса
+/// (`KILL`); код выхода обёртки — код прогона. Процесс, ушедший в свой сеанс, не снимается.
 pub(super) const WRAPPER: &str = "exec 3<&0
 setsid \"$@\" </dev/null 3<&- &
 job=$!
-setsid sh -c 'cat <&3 >/dev/null; kill -TERM -- \"-$1\" \"$1\"; sleep 10; kill -KILL -- \"-$1\" \"$1\"' sh \"$job\" 3<&3 >/dev/null 2>&1 &
+setsid sh -c 'cat <&3 >/dev/null; pkill -TERM -s \"$1\"; sleep 10; pkill -KILL -s \"$1\"' sh \"$job\" 3<&3 >/dev/null 2>&1 &
 guard=$!
 wait \"$job\"
 code=$?
 kill -TERM -- \"-$guard\" \"$guard\" 2>/dev/null
+pkill -KILL -s \"$job\" 2>/dev/null
 exit \"$code\"";
 
 /// Слово для `sh` одним словом: в одинарных кавычках, кавычка внутри — `'\''`.
@@ -57,12 +60,17 @@ pub(super) fn quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
 }
 
+/// Отметка отказа `kind` в журнале прогона с меткой `token`.
+pub(super) fn mark(token: &str, kind: &str) -> String {
+    format!("dacc-remote:{token}:{kind}")
+}
+
 /// Проба машины: каталоги есть, нужные программы на месте. Первая нехватка — выход [`MISSING`] и имя
 /// программы строкой.
 pub(super) fn probe(directories: &[&str]) -> String {
     let dirs: Vec<String> = directories.iter().map(|dir| quote(dir)).collect();
     format!(
-        "mkdir -p {} || exit 1; for tool in flock setsid sha256sum find sort xargs cut rsync; do command -v \"$tool\" >/dev/null 2>&1 || {{ echo \"missing $tool\"; exit {MISSING}; }}; done",
+        "mkdir -p {} || exit 1; for tool in flock setsid pkill sha256sum find sort xargs cut rsync; do command -v \"$tool\" >/dev/null 2>&1 || {{ echo \"missing $tool\"; exit {MISSING}; }}; done",
         dirs.join(" ")
     )
 }
@@ -80,35 +88,33 @@ fn cleared_pattern() -> String {
     format!("^-u ({})", names.join("|"))
 }
 
-/// Скрипт внутри обёртки. Слова: `$1` файл окружения (пусто — нет), `$2` дерево, `$3` каталог сборки,
-/// `$4` ожидаемый хеш перечня, `$5` ожидаемые версии, `$6` файл замка, `$7` ожидание замка в
-/// секундах; остальное — аргументы `cargo`. Порядок: замок, окружение машины, очистка, версии и
-/// перечень в каталоге дерева, `exec cargo`.
-pub(super) fn inner() -> String {
+/// Скрипт под замком. Слова: `$1` метка прогона, `$2` файл окружения (пусто — нет), `$3` дерево, `$4`
+/// каталог сборки, `$5` ожидаемый хеш перечня, `$6` ожидаемые версии; остальное — аргументы `cargo`.
+/// Порядок: окружение машины, очистка, версии и перечень в каталоге дерева, `exec cargo`.
+fn inner() -> String {
     format!(
-        "env_file=$1; tree=$2; target=$3; want_list=$4; want_versions=$5; lock=$6; wait=$7
-shift 7
-mark() {{ printf '%s\\n' \"{MARK}$1\"; }}
-exec 9>\"$lock\" || exit 1
-flock -w \"$wait\" 9 || {{ mark {busy}; exit {busy_code}; }}
+        "token=$1; env_file=$2; tree=$3; target=$4; want_list=$5; want_versions=$6
+shift 6
+mark() {{ printf '%s\\n' \"dacc-remote:$token:$1\"; }}
 if [ -n \"$env_file\" ]; then
-    [ -r \"$env_file\" ] || {{ mark {env}; exit {env_code}; }}
+    {{ [ -r \"$env_file\" ] && ( . \"$env_file\" ) >/dev/null 2>&1; }} || {{ mark {env}; exit {env_code}; }}
     . \"$env_file\"
 fi
 opts=$(env | sed -n 's/^\\([^= ]*\\)=.*/-u \\1/p' | grep -E {cleared})
 clean() {{ env $opts \"$@\"; }}
 RUSTUP_AUTO_INSTALL=0; CARGO_TARGET_DIR=$target; export RUSTUP_AUTO_INSTALL CARGO_TARGET_DIR
-cd \"$tree\" || exit 1
+cd \"$tree\" 2>/dev/null || {{ mark {setup}; exit {setup_code}; }}
 have=$(clean sh -c {versions_script})
 if [ \"$have\" != \"$want_versions\" ]; then mark {versions}; printf '%s\\n' \"$have\"; exit {versions_code}; fi
 have=$(clean sh -c {listing_script})
 if [ \"$have\" != \"$want_list\" ]; then mark {tree_mark}; exit {tree_code}; fi
+command -v cargo >/dev/null 2>&1 || {{ mark {setup}; exit {setup_code}; }}
 exec env $opts cargo \"$@\"",
-        busy = BUSY.0,
-        busy_code = BUSY.1,
         env = ENV_FILE.0,
         env_code = ENV_FILE.1,
         cleared = quote(&cleared_pattern()),
+        setup = SETUP.0,
+        setup_code = SETUP.1,
         versions_script = quote(VERSIONS),
         listing_script = quote(LISTING),
         versions = VERSIONS_DIFFER.0,
@@ -118,9 +124,30 @@ exec env $opts cargo \"$@\"",
     )
 }
 
-/// Слова сессии, как их примет ssh одной строкой: обёртка, внутри неё `inner` и его слова.
+/// Скрипт сеанса: файл замка, замок `flock -o` на срок ожидания, [`inner`] под ним. Слова: `$1` метка,
+/// `$2`..`$6` как у [`inner`], `$7` файл замка, `$8` ожидание замка в секундах; остальное — аргументы
+/// `cargo`. Занятый замок — отметка и код [`BUSY`] (код выхода `flock -E`).
+fn outer() -> String {
+    format!(
+        "token=$1; env_file=$2; tree=$3; target=$4; want_list=$5; want_versions=$6; lock=$7; wait=$8
+shift 8
+mark() {{ printf '%s\\n' \"dacc-remote:$token:$1\"; }}
+: >> \"$lock\" 2>/dev/null || {{ mark {setup}; exit {setup_code}; }}
+flock -o -w \"$wait\" -E {busy_code} \"$lock\" sh -c {inner} sh \"$token\" \"$env_file\" \"$tree\" \"$target\" \"$want_list\" \"$want_versions\" \"$@\"
+code=$?
+if [ \"$code\" = {busy_code} ]; then mark {busy}; fi
+exit \"$code\"",
+        setup = SETUP.0,
+        setup_code = SETUP.1,
+        busy = BUSY.0,
+        busy_code = BUSY.1,
+        inner = quote(&inner()),
+    )
+}
+
+/// Слова сессии, как их примет ssh одной строкой: обёртка, внутри неё [`outer`] и его слова.
 pub(super) fn session(words: &[&str], cargo_args: &[String]) -> String {
-    let mut line = format!("sh -c {} sh sh -c {} sh", quote(WRAPPER), quote(&inner()));
+    let mut line = format!("sh -c {} sh sh -c {} sh", quote(WRAPPER), quote(&outer()));
     for word in words
         .iter()
         .copied()
@@ -137,9 +164,20 @@ pub(super) fn first_line(text: &str) -> &str {
     text.lines().next().unwrap_or_default()
 }
 
-/// Отметка в журнале: первая строка называет отказ `kind`.
-pub(super) fn marked(log: &str, kind: &str) -> bool {
-    first_line(log).strip_prefix(MARK) == Some(kind)
+/// Журнал несёт отметку `kind` прогона с меткой `token`: строка, равная отметке, где бы она ни стояла.
+pub(super) fn marked(log: &str, token: &str, kind: &str) -> bool {
+    let line = mark(token, kind);
+    log.lines().any(|candidate| candidate == line)
+}
+
+/// Строки журнала после отметки `kind`: версии машины при расхождении.
+pub(super) fn after_mark(log: &str, token: &str, kind: &str) -> String {
+    let line = mark(token, kind);
+    log.lines()
+        .skip_while(|candidate| *candidate != line)
+        .skip(1)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[cfg(test)]
@@ -169,11 +207,21 @@ mod tests {
     }
 
     #[test]
-    fn a_mark_is_the_first_line_only() {
-        assert!(marked("dacc-remote:tree\nrest", "tree"));
-        assert!(!marked("dacc-remote:tree\nrest", "versions"));
-        assert!(!marked("   Compiling\ndacc-remote:tree", "tree"));
-        assert!(!marked("", "tree"));
+    fn a_mark_is_a_whole_line_with_the_token_of_this_run() {
+        assert!(marked("dacc-remote:t1:tree\nrest", "t1", "tree"));
+        assert!(marked("out\ndacc-remote:t1:tree\n", "t1", "tree"));
+        assert!(!marked("dacc-remote:t1:tree\nrest", "t1", "versions"));
+        assert!(!marked("dacc-remote:t1:tree\nrest", "t2", "tree"));
+        assert!(!marked("x dacc-remote:t1:tree", "t1", "tree"));
+        assert!(!marked("", "t1", "tree"));
+        assert_eq!(
+            after_mark(
+                "a\ndacc-remote:t1:versions\nrustc 1\ncargo 2\n",
+                "t1",
+                "versions"
+            ),
+            "rustc 1\ncargo 2"
+        );
     }
 
     /// Прогон под обёрткой, у которой стандартный ввод — труба; `command` — слова прогона.

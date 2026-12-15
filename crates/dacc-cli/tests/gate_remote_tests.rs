@@ -7,6 +7,7 @@ mod common;
 use common::gate_probe::{refused_at_the_test_step, script};
 use common::remote::{listing, words_after_the_manifest, Fixture, HOST};
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 /// Слова шага после пути манифеста, как их закрепило решение 74: охват и девять флагов.
@@ -55,11 +56,20 @@ fn with_a_machine_the_run_goes_through_ssh_with_the_same_words_and_the_same_tree
     // Слова те же, что у прогона без машины; путь манифеста и каталог сборки — на машине.
     let line = nextest_run(&fixture);
     assert_eq!(words_after_the_manifest(&line), WORDS, "{line}");
-    let tree = fixture.machine.join("gate/gate/tree");
-    let target = fixture.machine.join("gate/gate/target");
+    let trees = fixture.machine_trees();
+    assert_eq!(trees.len(), 1, "{trees:?}");
+    let tree = trees[0].clone();
+    let target = tree.with_file_name("target");
     let parts: Vec<&str> = line.trim_start_matches("cargo ").splitn(3, '|').collect();
     assert_eq!(parts[0], target.to_str().expect("путь"), "{line}");
-    assert!(parts[1].ends_with("gate/gate/tree"), "{line}");
+    assert_eq!(parts[1], tree.to_str().expect("путь"), "{line}");
+    let name = tree.parent().and_then(|dir| dir.file_name()).expect("имя");
+    let name = name.to_string_lossy();
+    let hash = name.strip_prefix("gate-").expect("gate-<хеш>");
+    assert!(
+        hash.len() == 12 && hash.chars().all(|c| c.is_ascii_hexdigit()),
+        "{name}"
+    );
     assert!(
         parts[2].contains(&format!("--manifest-path {}/Cargo.toml", tree.display())),
         "{line}"
@@ -150,24 +160,134 @@ fn an_unreachable_machine_runs_the_tests_here_with_a_line() {
     assert!(!fixture.machine.join("gate").exists());
 }
 
+/// Порча дерева на машине после копии, каждая — свой вид сверки: содержимое, бит исполнения, цель
+/// ссылки, тот же размер и время. Каждая — отказ без запуска тестов; следующая калитка перекопирует
+/// дерево (`-c`, `-E`) и проходит до шага тестов.
 #[test]
-fn a_tree_changed_on_the_machine_after_the_copy_is_a_refusal_and_no_tests_run() {
+fn every_kind_of_change_on_the_machine_after_the_copy_is_a_refusal_and_the_next_gate_recopies() {
     let fixture = Fixture::new("remote-tamper");
     fixture.assign();
     fixture.tampering_rsync();
-    let run = fixture.gate(&[("TAMPER", "1")]);
+    let mut passes = 0;
+    for kind in ["content", "exec", "link", "same"] {
+        let run = fixture.gate(&[("TAMPER", kind)]);
+        assert_eq!(run.code, 2, "{kind}: {}", run.output());
+        assert_eq!(
+            run.verdict(),
+            "GATE FAIL: the tree on the test machine differs from the checked tree [start-error]",
+            "{kind}: {}",
+            run.output()
+        );
+        assert_eq!(fixture.lines("cargo ").len(), passes, "{kind}");
+
+        // Тот же rsync без порчи — дерево перекопировано, тесты идут.
+        let again = fixture.gate(&[]);
+        refused_at_the_test_step(&again);
+        passes += 1;
+        assert_eq!(fixture.lines("cargo ").len(), passes, "{kind}");
+    }
+}
+
+/// Бит исполнения у неизменного файла между двумя калитками подряд переносится (`rsync -E`).
+#[test]
+fn a_changed_executable_bit_is_carried_to_the_machine_by_the_next_gate() {
+    let fixture = Fixture::new("remote-exec-bit");
+    fixture.assign();
+    refused_at_the_test_step(&fixture.gate(&[]));
+    let tool = fixture.export.join("tool.sh");
+    let mut mode = fs::metadata(&tool).expect("права").permissions();
+    mode.set_mode(0o644);
+    fs::set_permissions(&tool, mode).expect("права сняты");
+    refused_at_the_test_step(&fixture.gate(&[]));
+    assert_eq!(fixture.lines("cargo ").len(), 2, "{}", fixture.calls());
+    let trees = fixture.machine_trees();
+    assert_eq!(listing(&trees[0]), listing(&fixture.export));
+}
+
+/// Сбой до `cargo` на машине — отметка `setup` и понятный отказ, а не провал nextest с кодом 1.
+#[test]
+fn a_failure_before_cargo_on_the_machine_is_a_setup_refusal() {
+    let fixture = Fixture::new("remote-setup");
+    fixture.assign();
+    fixture.tampering_rsync();
+    let run = fixture.gate(&[("TAMPER", "nocd")]);
+    for tree in fixture.machine_trees() {
+        fs::set_permissions(&tree, fs::Permissions::from_mode(0o755)).expect("права");
+    }
     assert_eq!(run.code, 2, "{}", run.output());
-    assert_eq!(
-        run.verdict(),
-        "GATE FAIL: the tree on the test machine differs from the checked tree [start-error]",
+    assert!(
+        run.verdict()
+            .starts_with("GATE FAIL: the test machine could not start the run"),
         "{}",
         run.output()
     );
     assert!(fixture.lines("cargo ").is_empty(), "{}", fixture.calls());
+}
 
-    // Тот же rsync без порчи — тесты идут.
-    let again = fixture.gate(&[]);
-    refused_at_the_test_step(&again);
+/// Строка вывода тестов, похожая на отметку, но без метки этого прогона, отказом сверки не считается.
+#[test]
+fn a_mark_without_the_token_of_the_run_in_the_test_output_is_only_a_failed_test() {
+    let fixture = Fixture::new("remote-forged");
+    fixture.assign();
+    let run = fixture.gate(&[("FORGE", "1")]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.verdict()
+            .starts_with("GATE FAIL: cargo nextest run --all-targets (code 97)"),
+        "{}",
+        run.output()
+    );
+}
+
+/// Два рабочих дерева клона с одной настройкой получают разные каталоги на машине.
+#[test]
+fn two_worktrees_with_one_setting_get_different_directories_on_the_machine() {
+    let fixture = Fixture::new("remote-worktrees");
+    fixture.assign();
+    fixture.repo.git(&["add", "-A"]);
+    fixture.repo.git(&["commit", "-q", "-m", "tree"]);
+    let linked = fixture.repo.beside("linked");
+    fixture.repo.git(&[
+        "worktree",
+        "add",
+        "-q",
+        linked.to_str().expect("путь"),
+        "-b",
+        "linked",
+    ]);
+    refused_at_the_test_step(&fixture.gate(&[]));
+    let run = fixture.gate_in(&linked, &[]);
+    refused_at_the_test_step(&run);
+    assert_eq!(
+        fixture.machine_trees().len(),
+        2,
+        "{:?}",
+        fixture.machine_trees()
+    );
+    let targets: Vec<String> = fixture
+        .lines("cargo ")
+        .iter()
+        .map(|line| line.split('|').next().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(targets.len(), 2, "{targets:?}");
+    assert_ne!(targets[0], targets[1], "{targets:?}");
+}
+
+/// Глобальная настройка git машину не назначает: ключи — настройка клона.
+#[test]
+fn a_global_git_setting_does_not_assign_a_machine() {
+    let fixture = Fixture::new("remote-global");
+    let global = fixture.repo.outside(
+        "global.gitconfig",
+        &format!(
+            "[dacc]\n\ttestHost = {HOST}\n\ttestDir = {}\n",
+            fixture.machine.display()
+        ),
+    );
+    let run = fixture.gate(&[("GIT_CONFIG_GLOBAL", global.to_str().expect("путь"))]);
+    refused_at_the_test_step(&run);
+    assert!(fixture.lines("ssh ").is_empty(), "{}", fixture.calls());
+    assert!(!run.output().contains("test machine"), "{}", run.output());
     assert_eq!(fixture.lines("cargo ").len(), 1, "{}", fixture.calls());
 }
 
