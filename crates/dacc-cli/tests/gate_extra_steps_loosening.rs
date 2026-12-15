@@ -1,8 +1,7 @@
-//! Добавочные шаги калитки как ручка ослабления (ADR-2026-082, работа
-//! w-gate-extra-steps): ключи шагов и закреплённые версии под защитой. Убранный
-//! шаг, новая команда, пониженный ярус, больший или снятый тайм-аут и изменённая
-//! или снятая версия ослабляют и требуют трейлер `Dacc-Loosen`; добавление шага,
-//! повышение яруса, меньший тайм-аут и новая закреплённая версия ужесточают.
+//! Добавочные шаги калитки как ручка ослабления (ADR-2026-082, работа w-gate-extra-steps,
+//! w-rules-protection): ключи шагов и закреплённые версии под защитой. Любая правка шага —
+//! убранный или добавленный шаг, новая команда, другой ярус, другой или снятый тайм-аут, введённая,
+//! изменённая или снятая версия — ослабляет и требует трейлер `Dacc-Loosen`.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(elided_lifetimes_in_paths, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
@@ -91,11 +90,6 @@ fn loosens(name: &str, from: Step, to: Step, knob: &str) {
     assert_eq!(run.code, 0, "{}", run.output());
 }
 
-fn tightens(name: &str, from: Step, to: Step) {
-    let run = change(name, from, to, None);
-    assert_eq!(run.code, 0, "{}", run.output());
-}
-
 const STEP: Step = Some((
     "true",
     "land",
@@ -176,27 +170,58 @@ fn a_changed_or_removed_version_pin_is_a_loosening() {
     );
 }
 
-/// Ужесточение свободно: новый шаг, ярус выше, предел меньше, новая версия.
+/// Ужесточение от ослабления не отличают (решение 82, «Четвёртое»): новый шаг, ярус выше, предел
+/// меньше и новая закреплённая версия — тоже ручки.
 #[test]
-fn tightening_a_step_needs_no_trailer() {
-    tightens("extra-added", None, STEP);
+fn tightening_a_step_is_a_loosening_too() {
+    loosens("extra-added", None, STEP, "extra step `a` added");
     let higher = Some((
         "true",
         "commit",
         "step_a_timeout = \"60\"\nstep_a_version = \"tool 1\"\n",
     ));
-    tightens("extra-higher", STEP, higher);
+    loosens(
+        "extra-higher",
+        STEP,
+        higher,
+        "extra step `a` tier raised (land → commit)",
+    );
     let shorter = Some((
         "true",
         "land",
         "step_a_timeout = \"30\"\nstep_a_version = \"tool 1\"\n",
     ));
-    tightens("extra-shorter", STEP, shorter);
+    loosens(
+        "extra-shorter",
+        STEP,
+        shorter,
+        "extra step `a` timeout lowered (60 s → 30 s)",
+    );
     let loose = Some(("true", "land", ""));
     let pinned = Some((
         "true",
         "land",
         "step_a_timeout = \"60\"\nstep_a_version = \"tool 1\"\n",
     ));
-    tightens("extra-pinned", loose, pinned);
+    loosens(
+        "extra-pinned",
+        loose,
+        pinned,
+        "extra step `a` version pin set (tool 1)",
+    );
+}
+
+/// Правка, не меняющая настройку шагов, свободна: порядок ключей и комментарий.
+#[test]
+fn an_edit_that_leaves_the_steps_as_they_were_is_free() {
+    let reordered = "# шаг\ndoctest_floor = \"47\"\nstep_a_version = \"tool 1\"\nstep_a_timeout = \"60\"\nstep_a_tier = \"land\"\nstep_a_command = \"true\"\nextra_steps = \"a\"\n";
+    let repo = base("extra-same", STEP);
+    repo.write("dacc.toml", reordered);
+    let file = repo.outside(
+        "message.txt",
+        "[FEAT](cli): шаги калитки\n\nDacc-Work: w-dec\n",
+    );
+    let message = file.display().to_string();
+    let run = repo.tool(&["commit", "--no-regen", "-F", &message, "--", "dacc.toml"]);
+    assert_eq!(run.code, 0, "{}", run.output());
 }

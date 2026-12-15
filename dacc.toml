@@ -61,3 +61,10 @@ step_mutants_command = "tools/nightly/mutants 130"
 step_mutants_tier = "nightly"
 step_mutants_timeout = "21600"
 step_mutants_version = "cargo-mutants 27.1.0"
+
+# Файлы правил качества сверх умолчания (clippy.toml, .clippy.toml, deny.toml, rustqual.toml,
+# .cargo/config.toml в любом каталоге и строки линтов каждого Cargo.toml защищены без записи): любая
+# правка названного — ослабление (решение 82, «Первое» и «Четвёртое»; работа w-rules-protection),
+# с трейлером Dacc-Loosen и правом loosen. Профили nextest (решение 84), обёртки ночных шагов и
+# перечень границы имён (решение 81). Ключи шагов выше защищены так же.
+quality_files = ".config/nextest.toml tools/nightly/coverage tools/nightly/mutants doc/names-boundary.txt"

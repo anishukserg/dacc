@@ -85,9 +85,14 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `KILL` after 15 s; `timed out after N s`); a gate that is itself killed takes the group of
   its step with it within seconds; the gate prints the step verdict first and at most 8 KB
   of its output (the first line and the tail, the middle cut with `… shown X of Y bytes …`), and keeps
-  the whole output in `extra-<name>.log` next to the logs of the gate. A removed step, a
-  changed command, a lowered tier, a longer or removed timeout and a changed or removed version
-  pin are loosenings (`Dacc-Loosen`).
+  the whole output in `extra-<name>.log` next to the logs of the gate. Every edit of the keys
+  of the steps is a loosening (`Dacc-Loosen`, the loosen right; decision 82, "Fourth", work
+  `w-rules-protection`): text does not tell a tightening from a loosening, so an added or
+  removed step, a changed command, a tier or a timeout changed in either direction (also a
+  timeout set or removed), a version pin entered, changed or removed and a changed order of
+  the steps each name a knob (`extra step `a` added`, `… tier raised (land → commit)`,
+  `… timeout lowered (60 s → 30 s)`, `… version pin set (tool 1)`, `extra steps reordered`).
+  An edit that leaves the steps as they were (key order, comments, spaces) is free.
 - **Test tiers** (decision 84): `commit_test_profile = "fast"` in `dacc.toml` names a profile of
   nextest (letters, digits, `_` and `-`, not starting with `-`), and the commit tier of the gate
   runs the tests of that profile: `cargo nextest run … --profile fast`, with every other pinned
@@ -103,9 +108,9 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `skipped tests` is the `skipped` of the nextest Summary (tests left out inside a binary that
   ran), `binaries` is the count nextest prints for binaries the profile left out whole; nextest
   does not count the tests of those binaries, so their number is not named. Entering the key and
-  changing the profile name are loosenings (`Dacc-Loosen`); removing the key is not. Until the
-  rules protection covers `.config/nextest.toml`, widening the profile exclusion there is not
-  a loosening of the gate. The profile `fast` of this repository leaves out the 20 binaries
+  changing the profile name are loosenings (`Dacc-Loosen`); removing the key is not. Widening the
+  profile exclusion in `.config/nextest.toml` is a loosening of the gate: the file is named in
+  `quality_files` of this repository. The profile `fast` of this repository leaves out the 20 binaries
   of 40 s or more of summed test time (the three e2e that build a project from scratch, the
   grants and review scenarios, the scan builds), and the profile `default` starts them first
   with `priority`; the key itself is not set in `dacc.toml` of this repository yet.
@@ -200,9 +205,34 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   - **The wrappers and the loosening.** `dacc.toml` pins the command and the version of
     each step, and a change of the keys is a loosening. What the wrappers do with the
     exit codes (`0 | 2 | 3` of mutants), `--ignore-run-fail` and the count of failed tests
-    lives in the scripts. Until `w-rules-protection` lands, a change of a wrapper is not
-    judged as a loosening; after it the scripts of the steps are in `quality_files` and
-    are protected like the keys.
+    lives in the scripts: the scripts of the steps (`tools/nightly/coverage`,
+    `tools/nightly/mutants`) are in `quality_files` of `dacc.toml` and are protected like the
+    keys, so a change of a wrapper is a loosening too.
+- **Rules protection** (decision 82, "First" and "Fourth"; decision 84; work
+  `w-rules-protection`): an edit of a file of quality rules cannot be told from a tightening
+  by its text, so every edit is a loosening. The commit-msg hook (and `msg-check --range`, the
+  gate and the landing, which judge the same pairs of states) refuses it as `loosening-unstated`
+  without a `Dacc-Loosen: <reason>` trailer, and `work land` refuses it with `loosen-denied`
+  to a profile without the loosen right. Protected: `clippy.toml`, `.clippy.toml`,
+  `deny.toml` and `rustqual.toml` in any directory, `.cargo/config.toml` from the root of the
+  repository, every file named in the key `quality_files` of `dacc.toml` (it adds to that
+  list; an element without a `/` is a file name in any directory, an element with a `/` is a
+  path from the root; `quality_files = ".config/nextest.toml tools/nightly/coverage"`), and
+  the lint tables of every `Cargo.toml` (`[lints]`, `[lints.*]`, `[workspace.lints]`,
+  `[workspace.lints.*]` and dotted keys `lints.*`, `workspace.lints.*`), compared by their
+  code lines: comments, blank lines and indents do not count, and `[workspace.dependencies]`
+  and the rest of a manifest are free. A file named in `quality_baselines` (a list of accepted
+  violations) may only shrink: deleted and reordered lines are free, an added line or a line
+  repeated more often is a knob. Narrowing either key (an element removed, the key removed)
+  is a knob; adding an element or the first declaration is free. The knobs read
+  `quality file changed: <path>`, `lints table changed: <path>`, `quality baseline grew:
+  <path>`, `quality_files narrowed: <element>` and `quality_baselines narrowed: <element>`.
+  A path protected by either side of the comparison counts, so adding a file to the key and
+  editing it in one commit is a knob. A merge that edits a protected file when it resolves a
+  conflict is judged against the automatic merge of its parents like any other knob. The
+  hook is `commit-msg`: the pre-commit hook does not judge loosenings. A tool older than
+  1.2.0 does not read a `dacc.toml` with these keys (unknown key); the record `upgrade!`
+  `u-1-2-0-quality-files` says so.
 - **The rules entry for any runner**: `cargo dacc rules` judges the shape rules of every
   workspace member by the same code as the gate step `rules`, without a build and
   without the other steps. It prints the full list of violations by member, ends with

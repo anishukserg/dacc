@@ -1,16 +1,15 @@
 //! Добавочные шаги калитки — `extra_steps` и `step_<имя>_*` в `dacc.toml`
-//! (ADR-2026-082 «Четвёртое», работа w-gate-extra-steps). Ключи шагов и
-//! закреплённые версии инструментов под защитой, и защита без разбора смысла
-//! правки не отличила бы ужесточение от ослабления, поэтому ручки названы по
-//! тому, что шаг перестаёт проверять: шаг убран из списка, команда изменена,
-//! ярус понижен (commit → land → nightly: шаг идёт реже), тайм-аут вырос или
-//! снят, закреплённая версия изменена или снята. Добавление шага, закрепление
-//! версии, повышение яруса и уменьшение тайм-аута ужесточают и свободны.
+//! (ADR-2026-082 «Четвёртое», работа w-gate-extra-steps; w-rules-protection сняла различие
+//! ужесточения и ослабления). Ключи шагов и закреплённые версии инструментов под защитой, и
+//! защита без разбора смысла правки не отличает ужесточение от ослабления: любая правка — ручка.
+//! Шаг добавлен или убран, команда изменена, ярус или тайм-аут любой сменён (в том числе новый
+//! или снятый предел), закреплённая версия введена, изменена или снята, порядок шагов в списке
+//! другой — каждое названо отдельной ручкой. Правка, не меняющая настройку (пробелы, порядок
+//! ключей, комментарии `dacc.toml`), свободна.
 
 use crate::config::{Config, ExtraStep};
 
-/// Ручки между двумя настройками: по одной на каждое ослабление каждого шага,
-/// бывшего в прежней настройке.
+/// Ручки между двумя настройками: по одной на каждую правку каждого шага.
 pub(super) fn knobs(old: &Config, new: &Config) -> Vec<String> {
     let mut out = Vec::new();
     for was in &old.extra_steps {
@@ -19,10 +18,26 @@ pub(super) fn knobs(old: &Config, new: &Config) -> Vec<String> {
             Some(now) => step_knobs(was, now, &mut out),
         }
     }
+    for now in &new.extra_steps {
+        if !old.extra_steps.iter().any(|step| step.name == now.name) {
+            out.push(format!("extra step `{}` added", now.name));
+        }
+    }
+    let kept = |config: &Config, other: &Config| -> Vec<String> {
+        config
+            .extra_steps
+            .iter()
+            .filter(|step| other.extra_steps.iter().any(|o| o.name == step.name))
+            .map(|step| step.name.clone())
+            .collect()
+    };
+    if kept(old, new) != kept(new, old) {
+        out.push("extra steps reordered".to_owned());
+    }
     out
 }
 
-/// Ослабления одного шага, который есть в обеих настройках.
+/// Правки одного шага, который есть в обеих настройках.
 fn step_knobs(was: &ExtraStep, now: &ExtraStep, out: &mut Vec<String>) {
     let name = &was.name;
     if was.command != now.command {
@@ -32,9 +47,14 @@ fn step_knobs(was: &ExtraStep, now: &ExtraStep, out: &mut Vec<String>) {
             now.command.join(" ")
         ));
     }
-    if now.tier > was.tier {
+    if now.tier != was.tier {
+        let verb = if now.tier > was.tier {
+            "lowered"
+        } else {
+            "raised"
+        };
         out.push(format!(
-            "extra step `{name}` tier lowered ({} → {})",
+            "extra step `{name}` tier {verb} ({} → {})",
             was.tier.word(),
             now.tier.word()
         ));
@@ -45,23 +65,28 @@ fn step_knobs(was: &ExtraStep, now: &ExtraStep, out: &mut Vec<String>) {
                 "extra step `{name}` timeout removed ({before} s → none)"
             ));
         }
-        (Some(before), Some(after)) if after > before => {
+        (None, Some(after)) => {
             out.push(format!(
-                "extra step `{name}` timeout raised ({before} s → {after} s)"
+                "extra step `{name}` timeout set (none → {after} s)"
+            ));
+        }
+        (Some(before), Some(after)) if after != before => {
+            let verb = if after > before { "raised" } else { "lowered" };
+            out.push(format!(
+                "extra step `{name}` timeout {verb} ({before} s → {after} s)"
             ));
         }
         _ => {}
     }
-    if let Some(pin) = &was.version {
-        match &now.version {
-            None => out.push(format!("extra step `{name}` version pin removed ({pin})")),
-            Some(after) if after != pin => {
-                out.push(format!(
-                    "extra step `{name}` version pin changed ({pin} → {after})"
-                ));
-            }
-            Some(_) => {}
+    match (&was.version, &now.version) {
+        (Some(pin), None) => out.push(format!("extra step `{name}` version pin removed ({pin})")),
+        (None, Some(pin)) => out.push(format!("extra step `{name}` version pin set ({pin})")),
+        (Some(before), Some(after)) if after != before => {
+            out.push(format!(
+                "extra step `{name}` version pin changed ({before} → {after})"
+            ));
         }
+        _ => {}
     }
 }
 
@@ -95,15 +120,33 @@ mod tests {
     }
 
     #[test]
-    fn a_removed_step_loosens_and_an_added_one_does_not() {
+    fn a_removed_or_added_step_loosens() {
         assert_eq!(
             knobs(&with(vec![step("a"), step("b")]), &with(vec![step("a")])),
             ["extra step `b` removed"]
         );
         assert_eq!(knobs(&with(vec![step("a")]), &with(vec![])).len(), 1);
-        assert!(knobs(&with(vec![step("a")]), &with(vec![step("a"), step("b")])).is_empty());
-        assert!(knobs(&with(vec![]), &with(vec![step("a")])).is_empty());
+        assert_eq!(
+            knobs(&with(vec![step("a")]), &with(vec![step("a"), step("b")])),
+            ["extra step `b` added"]
+        );
+        assert_eq!(
+            knobs(&with(vec![]), &with(vec![step("a")])),
+            ["extra step `a` added"]
+        );
         assert!(edit(|_| {}).is_empty());
+        assert!(knobs(&with(vec![]), &with(vec![])).is_empty());
+    }
+
+    #[test]
+    fn a_changed_order_loosens_and_a_same_order_does_not() {
+        let ab = with(vec![step("a"), step("b")]);
+        let ba = with(vec![step("b"), step("a")]);
+        assert_eq!(knobs(&ab, &ba), ["extra steps reordered"]);
+        assert!(knobs(&ab, &ab).is_empty());
+        // Добавленный шаг порядок прочих не меняет: ручка одна.
+        let acb = with(vec![step("a"), step("c"), step("b")]);
+        assert_eq!(knobs(&ab, &acb), ["extra step `c` added"]);
     }
 
     #[test]
@@ -113,17 +156,20 @@ mod tests {
     }
 
     #[test]
-    fn only_a_lowered_tier_loosens() {
+    fn any_tier_change_loosens() {
         assert_eq!(
             edit(|step| step.tier = StepTier::Nightly),
             ["extra step `a` tier lowered (land → nightly)"]
         );
-        assert!(edit(|step| step.tier = StepTier::Commit).is_empty());
+        assert_eq!(
+            edit(|step| step.tier = StepTier::Commit),
+            ["extra step `a` tier raised (land → commit)"]
+        );
         assert!(edit(|step| step.tier = StepTier::Land).is_empty());
     }
 
     #[test]
-    fn only_a_longer_or_removed_timeout_loosens() {
+    fn any_timeout_change_loosens() {
         assert_eq!(
             edit(|step| step.timeout = Some(61)),
             ["extra step `a` timeout raised (60 s → 61 s)"]
@@ -132,15 +178,22 @@ mod tests {
             edit(|step| step.timeout = None),
             ["extra step `a` timeout removed (60 s → none)"]
         );
-        assert!(edit(|step| step.timeout = Some(59)).is_empty());
-        // Шаг без предела получил предел: ужесточение.
+        assert_eq!(
+            edit(|step| step.timeout = Some(59)),
+            ["extra step `a` timeout lowered (60 s → 59 s)"]
+        );
+        assert!(edit(|step| step.timeout = Some(60)).is_empty());
+        // Шаг без предела получил предел: тоже правка.
         let mut limited = step("a");
         limited.timeout = None;
-        assert!(knobs(&with(vec![limited]), &with(vec![step("a")])).is_empty());
+        assert_eq!(
+            knobs(&with(vec![limited]), &with(vec![step("a")])),
+            ["extra step `a` timeout set (none → 60 s)"]
+        );
     }
 
     #[test]
-    fn a_changed_or_removed_pin_loosens_and_a_new_pin_does_not() {
+    fn any_pin_change_loosens() {
         assert_eq!(
             edit(|step| step.version = Some("tool 2".to_owned())),
             ["extra step `a` version pin changed (tool 1 → tool 2)"]
@@ -149,8 +202,12 @@ mod tests {
             edit(|step| step.version = None),
             ["extra step `a` version pin removed (tool 1)"]
         );
+        assert!(edit(|step| step.version = Some("tool 1".to_owned())).is_empty());
         let mut loose = step("a");
         loose.version = None;
-        assert!(knobs(&with(vec![loose]), &with(vec![step("a")])).is_empty());
+        assert_eq!(
+            knobs(&with(vec![loose]), &with(vec![step("a")])),
+            ["extra step `a` version pin set (tool 1)"]
+        );
     }
 }
