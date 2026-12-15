@@ -1,15 +1,19 @@
 //! Долг линтов — ручка ослабления (стандарт линтов портфеля, работа
 //! w-lints-standard). Исключения линтов в корнях целей — долг, и число таких
 //! строк только уменьшается: строки с меткой долга и строки внутренних
-//! атрибутов `#![expect(` и `#![cfg_attr(` (корневое исключение с другой
-//! причиной — тот же обход, только без метки). Считает `git grep -c` по ревизии,
-//! без своего разбора Rust: проверка защищает от небрежности, а не от умысла.
+//! атрибутов `#![expect(`, `#![allow(` и `#![cfg_attr(` (корневое исключение с
+//! другой причиной или молчаливый `allow`, которого `allow_attributes` не ловит, —
+//! тот же обход, только без метки). Считает `git grep -c` по ревизии, без своего
+//! разбора Rust: проверка защищает от небрежности, а не от умысла.
 //!
 //! Рост любого из двух чисел — ручка: `lint debt grew (N → M)` и
-//! `root expects grew (N → M)`. Уменьшение и равенство свободны. Ручка включена,
-//! когда в родителе уже есть раздел `[workspace.lints.clippy]`: до его ввода
-//! долгу не с чем сравниваться, и коммиты, которые его заводят, ужесточают.
-//! Записи реестра (`doc/`) не считаются: они пишут о долге прозой.
+//! `root lint attributes grew (N → M)`. Уменьшение и равенство свободны. Ручка
+//! включена, когда в родителе уже есть таблица линтов clippy — `[workspace.lints.clippy]`
+//! или `[lints.clippy]` — в манифесте вне каталога реестра: до введения линтов
+//! долгу не с чем сравниваться, и коммиты, которые их заводят, ужесточают.
+//! Ненулевой счёт ручку не включает: внутренние `allow` есть почти везде.
+//! Каталог реестра (`doc` из настройки) не считается ни в числах, ни в условии:
+//! записи пишут о долге прозой, а `dacc init` держит там свой манифест.
 
 use super::Sides;
 use crate::git;
@@ -19,30 +23,31 @@ use std::path::Path;
 /// инструмента не попадала в счёт.
 const LABEL: &str = concat!("LINT", "-DEBT");
 
-/// Корневой внутренний атрибут: начало `#![expect(` или `#![cfg_attr(` в строке.
-const ROOT_EXPECT: &str = r"^[[:space:]]*#!\[(expect\(|cfg_attr\()";
+/// Корневой внутренний атрибут: начало `#![expect(`, `#![allow(` или `#![cfg_attr(` в строке.
+const ROOT_ATTR: &str = r"^[[:space:]]*#!\[(expect|allow|cfg_attr)\(";
 
-/// Раздел манифеста, с которого ручка действует.
-const ARMED: &str = r"^\[workspace\.lints\.clippy\]";
+/// Таблица линтов clippy в манифесте: рабочего пространства или члена.
+const ARMED: &str = r"^\[(workspace\.)?lints\.clippy\]";
 
-/// Что считается: файлы Rust вне записей реестра.
-const SCOPE: [&str; 3] = ["--", "*.rs", ":(exclude)doc"];
-
-/// Ручки роста: пусто — оба числа не выросли или ручка ещё не включена.
-pub(super) fn knobs(sides: &Sides, changed: &[String]) -> Result<Vec<String>, String> {
+/// Ручки роста: пусто — оба числа не выросли или ручка ещё не включена. `doc` — каталог реестра.
+pub(super) fn knobs(sides: &Sides, doc: &str, changed: &[String]) -> Result<Vec<String>, String> {
+    let registry = format!("{doc}/");
     if !changed
         .iter()
-        .any(|path| path.ends_with(".rs") && !path.starts_with("doc/"))
+        .any(|path| path.ends_with(".rs") && !path.starts_with(&registry))
     {
         return Ok(Vec::new());
     }
-    if !has_match(sides.dir, sides.parent, ARMED, &["--", "Cargo.toml"])? {
+    let skip = format!(":(exclude){doc}");
+    let manifests = ["--", ":(glob)**/Cargo.toml", skip.as_str()];
+    if !has_match(sides.dir, sides.parent, ARMED, &manifests)? {
         return Ok(Vec::new());
     }
+    let scope = ["--", "*.rs", skip.as_str()];
     let mut out = Vec::new();
-    for (name, pattern) in [("lint debt", LABEL), ("root expects", ROOT_EXPECT)] {
-        let was = count(sides.dir, sides.parent, pattern)?;
-        let now = count(sides.dir, sides.now, pattern)?;
+    for (name, pattern) in [("lint debt", LABEL), ("root lint attributes", ROOT_ATTR)] {
+        let was = count(sides.dir, sides.parent, pattern, &scope)?;
+        let now = count(sides.dir, sides.now, pattern, &scope)?;
         if now > was {
             out.push(format!("{name} grew ({was} → {now})"));
         }
@@ -56,8 +61,8 @@ fn has_match(dir: &Path, tree: &str, pattern: &str, scope: &[&str]) -> Result<bo
 }
 
 /// Число строк по шаблону во всех файлах охвата `tree`.
-fn count(dir: &Path, tree: &str, pattern: &str) -> Result<usize, String> {
-    let out = grep(dir, tree, pattern, &SCOPE)?.unwrap_or_default();
+fn count(dir: &Path, tree: &str, pattern: &str, scope: &[&str]) -> Result<usize, String> {
+    let out = grep(dir, tree, pattern, scope)?.unwrap_or_default();
     Ok(sum(&out))
 }
 

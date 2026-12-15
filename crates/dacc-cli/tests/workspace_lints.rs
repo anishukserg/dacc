@@ -6,7 +6,9 @@
 //! рабочего пространства на том же уровне — Cargo не соединяет `workspace =
 //! true` с добавками, а реестры `doc` и `examples/demo-doc` держат строгий
 //! профиль продукта (решение 16). Член без обоих способов молча выпадает из
-//! запрета, и его не поймает ничего, кроме этого теста.
+//! запрета, и его не поймает ничего, кроме этого теста. Весь стандарт линтов
+//! (`[workspace.lints.clippy]` и уровень 4) наследуют только члены с `[lints]
+//! workspace = true`; собственный профиль разрешён явному списку `OWN_PROFILE`.
 #![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
@@ -14,9 +16,20 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Запреты, которые обязан держать каждый член. Остальные записи рабочего пространства
-/// (стандарт линтов портфеля) реестры `doc` и `examples/*` не повторяют: у них свой
-/// строгий профиль, а замороженные образцы не меняются.
+/// Члены без `[lints] workspace = true`: у реестров свой строгий профиль продукта
+/// (решение 16), замороженные образцы не меняются (хэш каталога, решение 76), а порождённый
+/// ими код не проходит стандарт линтов портфеля. Им хватает запретов из `GUARDED`.
+const OWN_PROFILE: [(&str, &str); 4] = [
+    ("doc", "реестр проекта: строгий профиль продукта"),
+    (
+        "examples/demo-doc",
+        "образец реестра: тот же профиль продукта",
+    ),
+    ("examples/frozen-registry", "замороженный образец формы 1.1"),
+    ("examples/frozen-facade", "замороженный образец фасада 1.1"),
+];
+
+/// Запреты, которые обязан держать каждый член с собственным профилем.
 const GUARDED: [&str; 2] = ["unsafe_code", "unstable_features"];
 
 /// Запись lint: таблица (`rust`, `clippy`, …), имя и уровень.
@@ -133,15 +146,25 @@ fn every_member_carries_the_workspace_lints() {
     );
     let members = members(&root, &manifest);
     assert!(members.len() >= 10, "члены не прочитаны: {members:?}");
+    for (own, _reason) in OWN_PROFILE {
+        assert!(
+            members.iter().any(|m| m == own),
+            "{own} не член: список устарел"
+        );
+    }
     let mut failures = Vec::new();
     for member in &members {
         let text = fs::read_to_string(root.join(member).join("Cargo.toml"))
             .unwrap_or_else(|error| panic!("{member}/Cargo.toml не прочитан: {error}"));
-        let lacking = missing(&workspace, &text);
-        if !lacking.is_empty() {
-            failures.push(format!(
-                "{member}: нет `[lints] workspace = true` и нет записей {lacking:?}"
-            ));
+        if OWN_PROFILE.iter().any(|(own, _)| own == member) {
+            let lacking = missing(&workspace, &text);
+            if !lacking.is_empty() {
+                failures.push(format!(
+                    "{member}: нет `[lints] workspace = true` и нет записей {lacking:?}"
+                ));
+            }
+        } else if !inherits(&text) {
+            failures.push(format!("{member}: нет `[lints] workspace = true`"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

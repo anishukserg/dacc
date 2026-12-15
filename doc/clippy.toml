@@ -1,3 +1,22 @@
-# Порождённый код реестра (derived.rs) вложен глубже порога стандарта: генератор в dacc-scan
-# не менялся в работе w-lints-standard. Крейт не наследует линты рабочего пространства, поэтому
-# здесь пороги по умолчанию; снять, когда генератор перестанет порождать глубокую вложенность.
+# Крейт doc держит строгий профиль реестра сам и линты рабочего пространства не наследует, а порождённый
+# derived.rs вложен глубже порога стандарта (генератор в dacc-scan не менялся в работе
+# w-lints-standard). Поэтому копия корневого clippy.toml без excessive-nesting-threshold (по умолчанию).
+# Снять, когда генератор перестанет порождать такую вложенность. Тест clippy_toml_copies держит копию
+# равной корню без этой строки.
+too-many-lines-threshold = 100
+cognitive-complexity-threshold = 20
+too-many-arguments-threshold = 6
+type-complexity-threshold = 250
+max-fn-params-bools = 2
+max-struct-bools = 3
+avoid-breaking-exported-api = false
+# Тесты: база портфеля — true.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-dbg-in-tests = false
+disallowed-methods = [
+    { path = "std::process::abort", reason = "остановка без объяснения причины" },
+]
