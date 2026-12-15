@@ -5,7 +5,7 @@
 //! этим местом (`--workspace` или пары `-p <пакет>`), остальное одно.
 
 use super::runner::{show_failure, without_nextest_env};
-use super::{fail, Fail, Gate};
+use super::{fail, Fail, Gate, TestsProfile};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
@@ -24,7 +24,9 @@ pub(super) const NEXTEST: &str = "cargo-nextest";
 /// вердикт не меняется): `--all-targets` — все цели; `--no-fail-fast` — прогон
 /// не останавливается на первом провале, как и у `cargo test --no-fail-fast`;
 /// `--retries 0` — повтор превратил бы падающий тест в FLAKY и проход;
-/// `--ignore-default-filter` — `default-filter` профиля молча выкинул бы тесты;
+/// `--ignore-default-filter` — `default-filter` профиля молча выкинул бы тесты (кроме яруса
+/// коммита с `commit_test_profile`, ADR-2026-084: там фильтр профиля и есть выбор тестов, и
+/// флаг не передаётся, а передаётся `--profile <имя>`);
 /// `--no-tests=pass` — дерево без тестов проходит, как у `cargo test`;
 /// `--status-level fail` и `--failure-output immediate` — журнал остаётся
 /// договором с digest: при `status-level = "none"` или `failure-output =
@@ -45,16 +47,35 @@ pub(super) const NEXTEST_FLAGS: [&str; 9] = [
 
 /// Аргументы `cargo nextest run`: подкоманда, манифест, охват и флаги шага. Одно место на локальный
 /// прогон и прогон на тестовой машине: слова — те же, различается только путь манифеста.
-pub(super) fn nextest_args(manifest: &OsStr, scope: &Scope<'_>) -> Vec<OsString> {
+/// С `profile` (ярус коммита с ключом) уходят `--profile <имя>` и все флаги, кроме
+/// `--ignore-default-filter`; без него — прежние слова.
+pub(super) fn nextest_args(
+    manifest: &OsStr,
+    scope: &Scope<'_>,
+    profile: Option<&str>,
+) -> Vec<OsString> {
     let mut args: Vec<OsString> = ["nextest", "run", "--manifest-path"]
         .into_iter()
         .map(OsString::from)
         .collect();
     args.push(manifest.to_owned());
     args.extend(scope.args().into_iter().map(OsString::from));
-    args.extend(NEXTEST_FLAGS.into_iter().map(OsString::from));
+    let keep = |flag: &&str| profile.is_none() || *flag != IGNORE_DEFAULT_FILTER;
+    args.extend(
+        NEXTEST_FLAGS
+            .iter()
+            .copied()
+            .filter(keep)
+            .map(OsString::from),
+    );
+    if let Some(name) = profile {
+        args.extend(["--profile", name].map(OsString::from));
+    }
     args
 }
+
+/// Флаг, снимающий `default-filter` профиля; ярус коммита с профилем его не передаёт.
+const IGNORE_DEFAULT_FILTER: &str = "--ignore-default-filter";
 
 /// Охват шага cargo.
 pub(super) enum Scope<'a> {
@@ -116,16 +137,29 @@ impl Gate {
     /// отдельным шагом под RUSTC_BOOTSTRAP: nextest доктестов не запускает.
     /// Окружение очищено от переменных nextest: вложенный прогон (калитка в
     /// тесте под nextest) унаследовал бы чужой профиль.
-    pub(super) fn tests_step(&mut self, manifest: &Path, scope: &Scope<'_>) -> Result<(), Fail> {
+    ///
+    /// Ярус коммита с `commit_test_profile` (ADR-2026-084) гоняет тесты профиля и возвращает
+    /// профиль и не запущенное им (`nextest_skips`); посадка,
+    /// `--full`, ярус записей и дерево без ключа гоняют все тесты и возвращают `None`.
+    pub(super) fn tests_step(
+        &mut self,
+        manifest: &Path,
+        scope: &Scope<'_>,
+    ) -> Result<Option<TestsProfile>, Fail> {
         let label = scope.label("cargo nextest run --all-targets");
+        let profile = self.tier_profile(scope);
         // Шаг идёт на назначенной тестовой машине, если клон её назначил (решение 85,
         // работа w-remote-tests); без назначения или с недоступной машиной — здесь.
-        let log = match self.remote_tests(manifest, scope, &label)? {
+        let log = match self.remote_tests(manifest, scope, profile.as_deref(), &label)? {
             Some(log) => log,
             None => {
                 let mut test = self.cargo(&self.target);
                 without_nextest_env(&mut test);
-                test.args(nextest_args(manifest.as_os_str(), scope));
+                test.args(nextest_args(
+                    manifest.as_os_str(),
+                    scope,
+                    profile.as_deref(),
+                ));
                 self.cargo_step(&label, "test", &mut test)?
             }
         };
@@ -142,7 +176,23 @@ impl Gate {
                 "{label} (the log has no nextest summary, so the tests did not run; an alias nextest in .cargo/config.toml of the tree can replace the subcommand)"
             )));
         }
-        Ok(())
+        Ok(profile.map(|name| {
+            let skips = crate::access::nextest_skips(&log);
+            TestsProfile {
+                name,
+                skipped_tests: skips.map_or(0, |skips| skips.tests),
+                skipped_binaries: skips.map_or(0, |skips| skips.binaries),
+            }
+        }))
+    }
+
+    /// Профиль яруса коммита: ключ `commit_test_profile` действует только на ярусе коммита —
+    /// охват рабочего пространства, не `--full`, без команды проекта.
+    fn tier_profile(&self, scope: &Scope<'_>) -> Option<String> {
+        let tier =
+            matches!(scope, Scope::Workspace) && !self.full && self.config.gate_command.is_none();
+        tier.then(|| self.config.commit_test_profile.clone())
+            .flatten()
     }
 
     /// Документация без предупреждений и битых внутренних ссылок.
@@ -174,7 +224,7 @@ mod tests {
 
     #[test]
     fn the_nextest_arguments_carry_the_manifest_the_scope_and_the_pinned_flags() {
-        let args = nextest_args(OsStr::new("/t/Cargo.toml"), &Scope::Workspace);
+        let args = nextest_args(OsStr::new("/t/Cargo.toml"), &Scope::Workspace, None);
         let words: Vec<_> = args.iter().map(|word| word.to_string_lossy()).collect();
         assert_eq!(
             words[..5],
@@ -187,6 +237,21 @@ mod tests {
             ]
         );
         assert_eq!(words[5..], NEXTEST_FLAGS);
+    }
+
+    #[test]
+    fn a_profile_replaces_the_filter_override_and_names_itself() {
+        let args = nextest_args(OsStr::new("/t/Cargo.toml"), &Scope::Workspace, Some("fast"));
+        let words: Vec<_> = args.iter().map(|word| word.to_string_lossy()).collect();
+        assert!(!words.iter().any(|word| word == IGNORE_DEFAULT_FILTER));
+        assert_eq!(words[words.len() - 2..], ["--profile", "fast"]);
+        let others = NEXTEST_FLAGS
+            .iter()
+            .filter(|f| **f != IGNORE_DEFAULT_FILTER);
+        assert_eq!(
+            words[5..words.len() - 2],
+            others.copied().collect::<Vec<_>>()
+        );
     }
 
     #[test]

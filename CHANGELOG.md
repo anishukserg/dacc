@@ -15,6 +15,17 @@
 - `cargo dacc hook pre-push` only reads the verdicts of `cargo dacc push-check` now:
   run `push-check` before every push.
 
+- Test tiers (decision 84): the optional `dacc.toml` key `commit_test_profile` names a nextest
+  profile, and the commit tier of the gate runs the tests of that profile
+  (`--profile <name>` instead of `--ignore-default-filter`, on the test machine too); without
+  the key the commit tier runs every test, as in 1.1. `gate --full`, a landing, the records
+  tier and a project with `gate_command` always run every test. The verdict of the commit
+  tier with the key names what the profile did not run (`tests: profile fast, skipped tests N,
+  binaries M`; `tests_profile`, `tests_skipped`, `binaries_skipped` in JSON). Entering the key
+  and changing the profile name are loosenings (`Dacc-Loosen`). `.config/nextest.toml` of this
+  repository gains the profile `fast` and the start order of the heavy test binaries; the key
+  is not set in its `dacc.toml` yet.
+
 - The gate runs the extra steps of a project (decision 82): `dacc.toml` names them with
   the flat keys `extra_steps` and `step_<name>_command|tier|timeout|version`, and a step
   of the tier `commit` or `land` runs after the built-in steps, a step of the tier

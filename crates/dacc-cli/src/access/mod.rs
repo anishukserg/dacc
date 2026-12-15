@@ -28,6 +28,7 @@ mod level_report;
 mod limitation;
 mod locate;
 mod map;
+mod nextest_skips;
 mod place;
 mod place_view;
 mod registry;
@@ -53,6 +54,7 @@ use std::fs;
 pub(crate) use digest::{nextest_summary_seen, show_log};
 pub(crate) use emit::directives;
 pub(crate) use form::error_json;
+pub(crate) use nextest_skips::nextest_skips;
 pub(crate) use report::orphaned_anchors;
 
 /// `cargo dacc map [--format json]` — карта реестра одной командой.

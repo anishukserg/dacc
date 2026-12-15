@@ -19,6 +19,8 @@
 //! - компонент переведён с `RulesEntry::Macro` на `RulesEntry::Exempt`;
 //! - `doctest_floor` в `dacc.toml` снижен;
 //! - `debt_capacity` в `dacc.toml` вырос или снят (добавление — ужесточение);
+//! - `commit_test_profile` в `dacc.toml` введён или сменён (ярус коммита гоняет тесты профиля, а не
+//!   все; снятие ключа — ужесточение, ADR-2026-084);
 //! - `review_binding_through` в `dacc.toml` введён или перенесён вперёд, не к предку прежней
 //!   (граница, до которой приземления не судятся по привязке ревью; снятие и перенос назад —
 //!   ужесточение, ADR-2026-080);
@@ -64,6 +66,7 @@
 
 mod admission;
 mod changelog;
+mod commit_test_profile;
 mod cutoff;
 mod debt_capacity;
 mod derived_paths;
@@ -270,6 +273,7 @@ fn knobs_in(sides: &Sides, config: &Config, changed: &[String]) -> Result<Vec<St
         }
         out.extend(cutoff::knobs(dir, &old, config));
         out.extend(review_through::knobs(dir, &old, config));
+        out.extend(commit_test_profile::knobs(&old, config));
         out.extend(debt_capacity::knobs(&old, config));
         out.extend(derived_paths::knobs(&old, config));
         out.extend(extra_steps::knobs(&old, config));

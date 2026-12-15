@@ -251,3 +251,30 @@ fn files_in(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     files.sort();
     files
 }
+
+/// Рабочее пространство яруса тестов коммита (ADR-2026-084): ключ `commit_test_profile = "fast"`,
+/// профиль `fast` без бинаря `boom` (в нём падающий тест) и без теста `left_out` бинаря `pair`;
+/// закоммичено мимо хуков, как в `records_tier_gate`. `Some(false)` у `with_key` — без ключа.
+pub fn tiered_workspace(name: &str, with_key: bool) -> TempRepo {
+    let repo = workspace(name);
+    repo.write("other/tests/boom.rs", FAILING_TEST);
+    repo.write(
+        "other/tests/pair.rs",
+        "#[test]\nfn kept() {}\n\n#[test]\nfn left_out() {}\n",
+    );
+    repo.write(
+        ".config/nextest.toml",
+        "[profile.fast]\ndefault-filter = 'not (binary_id(=other::boom) | test(left_out))'\n",
+    );
+    if with_key {
+        let config = fs::read_to_string(repo.path("dacc.toml")).expect("dacc.toml");
+        repo.write(
+            "dacc.toml",
+            &format!("{config}commit_test_profile = \"fast\"\n"),
+        );
+    }
+    repo.write(".gitignore", "target/\n");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "--no-verify", "-m", "база"]);
+    repo
+}

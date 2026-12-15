@@ -19,6 +19,10 @@
 //! проекту: DACC запускает её и считает её вердикт своим. `regen_command`
 //! делегирует проекту перепорождение его собственных порождённых файлов.
 //!
+//! `commit_test_profile` (ADR-2026-084) называет профиль nextest яруса коммита:
+//! калитка коммита гоняет тесты этого профиля, посадка и `gate --full` — все.
+//! Без ключа ярус коммита гоняет все тесты, как в 1.1.
+//!
 //! Настройка читается из того же дерева, что и проверяемое: калитка — из
 //! проверяемого дерева, проверка сообщения — из индекса или из дерева коммита,
 //! команды журнала — из рабочего дерева. Иначе правка настройки в рабочей копии
@@ -38,7 +42,7 @@ pub use extra::ExtraStep;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
-use values::{command, commit_ref, debt_capacity, directory, paths, template, types};
+use values::{command, commit_ref, debt_capacity, directory, paths, profile_name, template, types};
 
 /// Настройка продукта; умолчания — соглашения DACC.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +119,10 @@ pub struct Config {
     /// Добавочные шаги калитки по ярусам commit, land и nightly (ADR-2026-082);
     /// ключи `extra_steps` и `step_<имя>_*`. Пусто — шагов нет.
     pub extra_steps: Vec<ExtraStep>,
+    /// Профиль nextest яруса коммита (ADR-2026-084): калитка коммита гоняет тесты
+    /// этого профиля, посадка и `gate --full` — все тесты. `None` — все тесты
+    /// и на ярусе коммита, как в 1.1.
+    pub commit_test_profile: Option<String>,
 }
 
 impl Default for Config {
@@ -149,6 +157,7 @@ impl Default for Config {
             regen_command: None,
             derived_paths: Vec::new(),
             extra_steps: Vec::new(),
+            commit_test_profile: None,
         }
     }
 }
@@ -277,6 +286,9 @@ impl Config {
                 "message_command" => config.message_command = Some(command(key, value)?),
                 "regen_command" => config.regen_command = Some(command(key, value)?),
                 "derived_paths" => config.derived_paths = paths(key, value, "site/src")?,
+                "commit_test_profile" => {
+                    config.commit_test_profile = Some(profile_name(key, value)?);
+                }
                 "extra_steps" => step_list = Some(value),
                 _ if key.starts_with("step_") => step_keys.push((key.clone(), value.to_owned())),
                 // Переименованный ключ отказывается явно, без псевдонима: проект
@@ -526,6 +538,34 @@ mod tests {
             let problem = capacity(text).expect_err(text);
             assert!(
                 problem.contains("key `debt_capacity` takes a number"),
+                "{text}: {problem}"
+            );
+        }
+    }
+
+    /// Профиль яруса коммита — имя профиля nextest; нет ключа — все тесты.
+    #[test]
+    fn the_commit_test_profile_is_a_nextest_profile_name() {
+        let profile = |text: &str| Config::parse(&format!("commit_test_profile = \"{text}\"\n"));
+        for text in ["fast", "Fast_2", "a-b"] {
+            let config = profile(text).expect(text);
+            assert_eq!(config.commit_test_profile.as_deref(), Some(text));
+        }
+        assert_eq!(Config::default().commit_test_profile, None);
+        for text in [
+            "",
+            "  ",
+            "a b",
+            "fast;rm",
+            "--x y",
+            "бысрый",
+            "a/b",
+            "a.b",
+            "-x",
+        ] {
+            let problem = profile(text).expect_err(text);
+            assert!(
+                problem.contains("key `commit_test_profile`"),
                 "{text}: {problem}"
             );
         }

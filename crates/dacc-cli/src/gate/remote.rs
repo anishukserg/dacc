@@ -202,6 +202,7 @@ impl Gate {
         &mut self,
         manifest: &Path,
         scope: &Scope<'_>,
+        profile: Option<&str>,
         label: &str,
     ) -> Result<Option<PathBuf>, Fail> {
         let Some(machine) = Machine::read(&self.root)? else {
@@ -213,7 +214,7 @@ impl Gate {
         let Some(prepared) = self.remote_prepare(&machine, manifest)? else {
             return Ok(None);
         };
-        self.remote_run(&machine, &prepared, scope, label)
+        self.remote_run(&machine, &prepared, scope, profile, label)
     }
 
     /// Проба, локальные сведения для сверки и копирование дерева.
@@ -351,10 +352,11 @@ impl Gate {
         machine: &Machine,
         prepared: &Prepared,
         scope: &Scope<'_>,
+        profile: Option<&str>,
         label: &str,
     ) -> Result<Option<PathBuf>, Fail> {
         let paths = &prepared.paths;
-        let cargo: Vec<String> = nextest_args(prepared.manifest.as_os_str(), scope)
+        let cargo: Vec<String> = nextest_args(prepared.manifest.as_os_str(), scope, profile)
             .iter()
             .map(|word| word.to_string_lossy().into_owned())
             .collect();

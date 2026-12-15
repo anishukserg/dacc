@@ -88,6 +88,26 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   the whole output in `extra-<name>.log` next to the logs of the gate. A removed step, a
   changed command, a lowered tier, a longer or removed timeout and a changed or removed version
   pin are loosenings (`Dacc-Loosen`).
+- **Test tiers** (decision 84): `commit_test_profile = "fast"` in `dacc.toml` names a profile of
+  nextest (letters, digits, `_` and `-`, not starting with `-`), and the commit tier of the gate
+  runs the tests of that profile: `cargo nextest run … --profile fast`, with every other pinned
+  flag as before but without `--ignore-default-filter`, so the `default-filter` of the profile
+  (in `.config/nextest.toml`) chooses the tests; the same words go to the test machine of the
+  clone. Without the key the commit tier runs every test, as in 1.1. `cargo dacc gate --full`
+  and so every landing (`work land`), the records tier and the nightly tier run every test
+  always, and a project with `gate_command` does not use the key (the project command replaces
+  the test step). The verdict of the commit tier with the key names what the profile did not
+  run: `GATE OK (…; tests: profile fast, skipped tests 1, binaries 21)`, and `tests_profile`,
+  `tests_skipped` and `binaries_skipped` in JSON. Both numbers come from the log of the run:
+  `skipped tests` is the `skipped` of the nextest Summary (tests left out inside a binary that
+  ran), `binaries` is the count nextest prints for binaries the profile left out whole; nextest
+  does not count the tests of those binaries, so their number is not named. Entering the key and
+  changing the profile name are loosenings (`Dacc-Loosen`); removing the key is not. Until the
+  rules protection covers `.config/nextest.toml`, widening the profile exclusion there is not
+  a loosening of the gate. The profile `fast` of this repository leaves out the 20 binaries
+  of 40 s or more of summed test time (the three e2e that build a project from scratch, the
+  grants and review scenarios, the scan builds), and the profile `default` starts them first
+  with `priority`; the key itself is not set in `dacc.toml` of this repository yet.
 - **The nightly tier of this repository**: `dacc.toml` of DACC itself names two nightly
   steps, run by `cargo dacc gate --nightly` by hand or from the scheduler of the machine
   (nothing on the server). Both are POSIX `sh` wrappers in `tools/nightly/`, which answer

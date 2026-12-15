@@ -90,6 +90,7 @@ impl Gate {
             journal_only: false,
             records_tier: Some(packages),
             extra: None,
+            tests_profile: None,
             nightly: None,
         })
     }

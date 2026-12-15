@@ -83,7 +83,11 @@
 //!     провале (решение 74). Настройка дерева `.config/nextest.toml` действует
 //!     (группы тестов, сроки), но вердикт не меняет: шаг закрепляет повторы,
 //!     фильтр по умолчанию, пустой набор тестов и уровни вывода флагами, а
-//!     профиль и прочие переменные nextest — очисткой окружения. Без
+//!     профиль и прочие переменные nextest — очисткой окружения. Ключ
+//!     `commit_test_profile` (решение 84) сужает ярус коммита до профиля nextest:
+//!     `--profile <имя>` вместо `--ignore-default-filter`, и вердикт называет
+//!     не запущенное; `--full`, посадка, ярус записей и `gate_command` ключ не
+//!     читают. Без
 //!     cargo-nextest калитка отказывает до первого шага cargo, на `cargo test`
 //!     не откатывается. Клон может назначить тестовую машину (`dacc.testHost`,
 //!     `dacc.testDir`, `dacc.testEnv` в локальной настройке git, решение 85): калитка
@@ -211,7 +215,7 @@ pub use self::tree::{
     has_external_name, lowercase_names, parse_boundary, read_external_names, scope_of, Scope,
 };
 pub(crate) use self::verdict::Fail;
-pub use self::verdict::Verdict;
+pub use self::verdict::{TestsProfile, Verdict};
 
 /// Число шагов полной калитки — длина таблицы предметов (решение 28, 59).
 const DACC_TOTAL: usize = steps::STEPS.len();

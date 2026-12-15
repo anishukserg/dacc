@@ -88,6 +88,11 @@ impl Fixture {
         }
     }
 
+    /// Пишет файл в выгрузку, которую судит калитка.
+    pub(crate) fn write_export(&self, relative: &str, text: &str) {
+        fs::write(self.export.join(relative), text).expect("файл выгрузки");
+    }
+
     /// Назначает машину настройкой клона; каталог — рядом с репозиторием.
     pub(crate) fn assign(&self) {
         self.repo.git(&["config", "dacc.testHost", HOST]);

@@ -92,10 +92,11 @@ impl Gate {
 
         // Форматирование, clippy и тесты (решения 28, 71, 74) — общие шаги
         // обоих ярусов (`cargo_steps`); команда проекта заменяет их.
+        let mut tests_profile = None;
         if !delegated {
             self.fmt_step(&manifest)?;
             self.clippy_step(&manifest, &Scope::Workspace)?;
-            self.tests_step(&manifest, &Scope::Workspace)?;
+            tests_profile = self.tests_step(&manifest, &Scope::Workspace)?;
         }
 
         // rustdoc сверяет коды compile_fail только в nightly-режиме; на stable его
@@ -209,6 +210,7 @@ impl Gate {
             journal_only: false,
             records_tier: None,
             extra: (!extra.is_empty()).then_some((extra_passed, extra.len())),
+            tests_profile,
             nightly: None,
         })
     }
@@ -236,6 +238,7 @@ impl Gate {
             journal_only: false,
             records_tier: None,
             extra: None,
+            tests_profile: None,
             nightly: Some(steps.into_iter().map(|step| step.name).collect()),
         })
     }
@@ -267,6 +270,7 @@ impl Gate {
             journal_only: true,
             records_tier: None,
             extra: None,
+            tests_profile: None,
             nightly: None,
         })
     }

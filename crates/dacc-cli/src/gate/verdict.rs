@@ -59,6 +59,20 @@ pub struct Verdict {
     /// Ночной прогон: имена пройденных ночных шагов; `passed` и `total` тогда —
     /// их число, встроенных шагов в нём нет.
     pub nightly: Option<Vec<String>>,
+    /// Ярус коммита с `commit_test_profile` (ADR-2026-084): профиль nextest и то, что
+    /// прогон не запустил. У прочих ярусов и без ключа поля нет.
+    pub tests_profile: Option<TestsProfile>,
+}
+
+/// Профиль яруса коммита и не запущенное им, из журнала шага тестов.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestsProfile {
+    /// Имя профиля nextest (`commit_test_profile`).
+    pub name: String,
+    /// Тесты запущенных бинарей, которые прогон пропустил (`skipped` строки Summary).
+    pub skipped_tests: usize,
+    /// Бинари, исключённые профилем целиком: их тесты nextest не считает.
+    pub skipped_binaries: usize,
 }
 
 impl Verdict {
@@ -105,6 +119,12 @@ impl Verdict {
             // Ярус коммита (решение 33): атаки есть, MSRV не проверялся.
             format!("GATE OK ({count}; attacks {}", self.attacks.unwrap_or(0))
         };
+        if let Some(tests) = &self.tests_profile {
+            verdict.push_str(&format!(
+                "; tests: profile {}, skipped tests {}, binaries {}",
+                tests.name, tests.skipped_tests, tests.skipped_binaries
+            ));
+        }
         if !self.skipped.is_empty() {
             verdict.push_str("; not run: ");
             verdict.push_str(&self.skipped.join(", "));
@@ -144,6 +164,14 @@ impl Verdict {
             if let Some(msrv_attacks) = self.msrv_attacks {
                 verdict.push_str(&format!(",\"msrv_attacks\":{msrv_attacks}"));
             }
+        }
+        if let Some(tests) = &self.tests_profile {
+            verdict.push_str(&format!(
+                ",\"tests_profile\":{},\"tests_skipped\":{},\"binaries_skipped\":{}",
+                format::string(&tests.name),
+                tests.skipped_tests,
+                tests.skipped_binaries
+            ));
         }
         if !self.skipped.is_empty() {
             verdict.push_str(",\"skipped\":[");
@@ -199,6 +227,7 @@ mod tests {
             journal_only: false,
             records_tier: None,
             extra: None,
+            tests_profile: None,
             nightly: None,
         };
         // Число шагов — длина таблицы: новый шаг не ломает снимок формы.
@@ -226,6 +255,7 @@ mod tests {
             journal_only: false,
             records_tier: None,
             extra: None,
+            tests_profile: None,
             nightly: None,
         };
         let total = DACC_TOTAL - FULL_TIER_STEPS;
@@ -253,6 +283,7 @@ mod tests {
             journal_only: true,
             records_tier: None,
             extra: None,
+            tests_profile: None,
             nightly: None,
         };
         assert_eq!(
@@ -278,6 +309,7 @@ mod tests {
             journal_only: false,
             records_tier: Some(vec!["app".to_owned(), "reg".to_owned()]),
             extra: None,
+            tests_profile: None,
             nightly: None,
         };
         assert_eq!(
@@ -314,6 +346,7 @@ mod tests {
             journal_only: false,
             records_tier: None,
             extra: Some((1, 1)),
+            tests_profile: None,
             nightly: None,
         };
         assert_eq!(
@@ -328,6 +361,22 @@ mod tests {
         assert_eq!(
             plain.json(),
             "{\"ok\":true,\"passed\":16,\"total\":16,\"attacks\":20}"
+        );
+        let tiered = Verdict {
+            tests_profile: Some(TestsProfile {
+                name: "fast".to_owned(),
+                skipped_tests: 3,
+                skipped_binaries: 20,
+            }),
+            ..plain
+        };
+        assert_eq!(
+            tiered.text(),
+            "GATE OK (16 of 16; attacks 20; tests: profile fast, skipped tests 3, binaries 20)"
+        );
+        assert_eq!(
+            tiered.json(),
+            "{\"ok\":true,\"passed\":16,\"total\":16,\"attacks\":20,\"tests_profile\":\"fast\",\"tests_skipped\":3,\"binaries_skipped\":20}"
         );
     }
 
@@ -344,6 +393,7 @@ mod tests {
             journal_only: false,
             records_tier: None,
             extra: None,
+            tests_profile: None,
             nightly: Some(vec!["cov".to_owned(), "mutants".to_owned()]),
         };
         assert_eq!(

@@ -42,6 +42,31 @@ fn without_a_machine_the_step_is_the_old_one_and_ssh_is_not_called() {
 }
 
 #[test]
+fn with_the_profile_key_the_machine_gets_the_profile_and_not_the_filter_override() {
+    // Ярус тестов коммита (ADR-2026-084): слова собирает одна функция, и на машину уходит то же,
+    // что идёт локально: `--profile fast` вместо `--ignore-default-filter`.
+    let fixture = Fixture::new("remote-profile");
+    fixture.write_export("dacc.toml", "commit_test_profile = \"fast\"\n");
+    fixture.assign();
+    let run = fixture.gate(&[]);
+    refused_at_the_test_step(&run);
+    assert!(
+        run.stdout.contains("the tests run on the test machine"),
+        "{}",
+        run.output()
+    );
+    let line = nextest_run(&fixture);
+    let kept = WORDS
+        .into_iter()
+        .filter(|w| *w != "--ignore-default-filter");
+    let expected: Vec<String> = kept
+        .chain(["--profile", "fast"])
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(words_after_the_manifest(&line), expected, "{line}");
+}
+
+#[test]
 fn with_a_machine_the_run_goes_through_ssh_with_the_same_words_and_the_same_tree() {
     let fixture = Fixture::new("remote-run");
     fixture.assign();

@@ -100,3 +100,20 @@ pub(super) fn debt_capacity(key: &str, value: &str) -> Result<usize, String> {
         format!("key `{key}` takes a number of known debt entries, not `{value}`; a valid entry is `20`")
     })
 }
+
+/// Имя профиля nextest: латинские буквы, цифры, `_` и `-`, первым не `-`. Имя уходит в командную
+/// строку `cargo nextest run --profile <имя>`, и всё прочее — пробел, `/`, `.` — не
+/// профиль, а ошибка, которую nextest назвал бы позже и хуже.
+pub(super) fn profile_name(key: &str, value: &str) -> Result<String, String> {
+    let valid = !value.starts_with('-')
+        && !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    if !valid {
+        return Err(format!(
+            "key `{key}` takes a nextest profile name of letters, digits, `_` and `-`, not `{value}`; a valid entry is `fast`"
+        ));
+    }
+    Ok(value.to_owned())
+}

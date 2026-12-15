@@ -3,6 +3,7 @@
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
 
+use super::json::{parse, Json};
 use super::{minimal_crate_files, Run, TempRepo};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -56,4 +57,50 @@ pub const FAKE_NEXTEST: &str = "#!/bin/sh\necho 'cargo-nextest 0.0.0'\n";
 pub fn script(path: &Path, text: &str) {
     fs::write(path, text).expect("скрипт подмены");
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("права подмены");
+}
+
+/// Подставной `cargo`: пишет аргументы запуска `nextest` в `CALL_LOG` и отказывает на нём.
+const FAKE_CARGO_LOGGING_NEXTEST: &str = "#!/bin/sh\nif [ \"$1\" = nextest ]; then\n    printf '%s\\n' \"$*\" >> \"$CALL_LOG\"\n    exit 1\nfi\nexit 0\n";
+
+/// Слова строки запуска `nextest` после пути манифеста: охват и флаги шага.
+pub fn words_after_manifest(line: &str) -> Vec<String> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let at = words
+        .iter()
+        .position(|word| *word == "--manifest-path")
+        .expect("манифест назван");
+    words
+        .iter()
+        .skip(at)
+        .skip(2)
+        .map(|word| (*word).to_owned())
+        .collect()
+}
+
+/// Слова `cargo nextest run`, которые видит подставной `cargo` на калитке с аргументами `args`
+/// над пробой с настройкой `config` (`dacc.toml`); калитка отказывает на шаге тестов.
+pub fn gate_nextest_words(name: &str, config: &str, args: &[&str]) -> Vec<String> {
+    let repo = probe(name, "", &[], "");
+    repo.write("dacc.toml", config);
+    let bin = repo.beside("bin");
+    fs::create_dir_all(&bin).expect("каталог подмены");
+    script(&bin.join("cargo"), FAKE_CARGO_LOGGING_NEXTEST);
+    script(&bin.join("cargo-nextest"), FAKE_NEXTEST);
+    let calls = repo.outside("calls.log", "");
+    let path = repo.path_with(&bin);
+    let log = calls.display().to_string();
+    let run = repo.tool_env(args, &[("PATH", &path), ("CALL_LOG", &log)]);
+    refused_at_the_test_step(&run);
+    let calls = fs::read_to_string(&calls).expect("журнал запусков");
+    words_after_manifest(calls.lines().next().expect("nextest не запускался"))
+}
+
+/// Машинный вердикт прогона: строка JSON калитки.
+pub fn json_verdict(run: &Run) -> Json {
+    let line = run
+        .stdout
+        .lines()
+        .find(|line| line.starts_with("{\"ok\""))
+        .expect("в выводе нет строки вердикта");
+    parse(line)
 }

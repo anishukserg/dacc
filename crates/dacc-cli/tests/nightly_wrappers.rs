@@ -89,49 +89,177 @@ fn mutants_run_in_the_nextest_profile_mutants_after_the_double_dash() {
     assert_eq!(&argv[tail..], ["--", "--profile", "mutants"], "{argv:?}");
 }
 
-/// Тело таблицы `[<name>]` файла настройки nextest: строки до следующей таблицы.
-fn nextest_table(text: &str, name: &str) -> Option<String> {
-    let head = format!("[{name}]");
-    let mut lines = text.lines().skip_while(|l| l.trim() != head);
-    lines.next()?;
-    let body: Vec<&str> = lines
-        .take_while(|l| !l.trim_start().starts_with('['))
-        .collect();
-    Some(body.join("\n"))
+/// Таблицы файла настройки nextest без комментариев: заголовок (`[a]` или `[[a]]`) и тело.
+fn nextest_tables() -> Vec<(String, String)> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.config/nextest.toml");
+    let text = fs::read_to_string(path).expect(".config/nextest.toml");
+    let mut tables: Vec<(String, String)> = Vec::new();
+    for line in text.lines().filter(|l| !l.trim_start().starts_with('#')) {
+        if line.trim_start().starts_with('[') {
+            tables.push((line.trim().to_owned(), String::new()));
+        } else if let Some((_, body)) = tables.last_mut() {
+            body.push_str(line);
+            body.push('\n');
+        }
+    }
+    tables
+}
+
+/// Значение строки `key = ...` тела таблицы: всё после знака равенства.
+fn nextest_value<'a>(body: &'a str, key: &str) -> Option<&'a str> {
+    let line = body.lines().find(|l| l.trim_start().starts_with(key))?;
+    Some(line.split_once('=')?.1.trim())
+}
+
+/// Бинари из `binary_id(=<крейт>::<бинарь>)` фильтра.
+fn filter_binaries(filter: &str) -> Vec<&str> {
+    filter
+        .split("binary_id(=")
+        .skip(1)
+        .filter_map(|part| part.split(')').next())
+        .collect()
+}
+
+/// Тяжёлые бинари (сумма времени по бинарю от 40 с, разведка 2026-12-15), которые профиль
+/// fast исключает с яруса коммита, кроме dacc-derive::attack_messages: иначе крейт остался бы
+/// без тестов на коммите.
+const HEAVY: [&str; 20] = [
+    "dacc-cli::init_e2e",
+    "dacc-cli::toil_landing_e2e",
+    "dacc-cli::tool_tree_compat_e2e",
+    "dacc-cli::grant_landed_oracle",
+    "dacc-cli::grant_landed_by_work",
+    "dacc-cli::grant_landed_by_merge",
+    "dacc-cli::grant_landed_by_ritual",
+    "dacc-cli::grant_landed_oracle_merges",
+    "dacc-cli::merge_attributes_grants",
+    "dacc-cli::review_through",
+    "dacc-cli::review_through_merge",
+    "dacc-cli::admission_bootstrap",
+    "dacc-cli::work_range_checks",
+    "dacc-scan::limitation_accepted_build",
+    "dacc-scan::graph_acyclic",
+    "dacc-scan::limitation_ratchet_build",
+    "dacc-scan::graph_lints_inherited",
+    "dacc-scan::graph_build_scripts",
+    "dacc-scan::intake_outcomes",
+    "dacc-rules-macro::check_crate",
+];
+
+#[test]
+fn nextest_profile_default_has_no_filter_and_mutants_leaves_out_the_e2e_binaries() {
+    let tables = nextest_tables();
+    // Калитка и tools/agent/test гоняют все тесты: у default фильтра нет ни в профиле, ни в
+    // переопределениях (там только порядок, `priority`).
+    for (head, body) in &tables {
+        if head.contains("profile.default") {
+            assert!(!body.contains("default-filter"), "{head}: {body}");
+        }
+    }
+    let table = |name: &str| {
+        let head = format!("[{name}]");
+        tables
+            .iter()
+            .find(|(h, _)| *h == head)
+            .expect(name)
+            .1
+            .clone()
+    };
+    let mutants = table("profile.mutants");
+    let filter = nextest_value(&mutants, "default-filter").expect("у mutants нет default-filter");
+    assert!(filter.contains("not ("), "{filter}");
+    // Исключены ровно три бинаря: больше названий — меньше мутантов, убитых тестами.
+    assert_eq!(
+        filter_binaries(filter),
+        [
+            "dacc-cli::init_e2e",
+            "dacc-cli::toil_landing_e2e",
+            "dacc-cli::tool_tree_compat_e2e"
+        ]
+    );
 }
 
 #[test]
-fn nextest_profile_default_is_bare_and_mutants_leaves_out_the_e2e_binaries() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.config/nextest.toml");
-    let text = fs::read_to_string(path).expect(".config/nextest.toml");
-    let code: String = text
-        .lines()
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .collect::<Vec<_>>()
-        .join("\n");
-    // Калитка ведёт себя как без файла: профиль default не настроен вовсе.
-    assert!(
-        nextest_table(&code, "profile.default").is_none_or(|b| b.trim().is_empty()),
-        "профиль default настроен: {code}"
-    );
-    assert!(
-        !code.contains("[profile.default"),
-        "под-таблица профиля default: {code}"
-    );
-    let mutants = nextest_table(&code, "profile.mutants").expect("нет профиля mutants");
-    let filter = mutants
-        .lines()
-        .find(|l| l.trim_start().starts_with("default-filter"))
-        .expect("у профиля mutants нет default-filter");
-    assert!(filter.contains("not ("), "{filter}");
-    for binary in ["init_e2e", "toil_landing_e2e", "tool_tree_compat_e2e"] {
-        assert!(
-            filter.contains(&format!("binary_id(=dacc-cli::{binary})")),
-            "{binary} не исключён: {filter}"
-        );
+fn nextest_profile_default_starts_the_heavy_binaries_first() {
+    let tables = nextest_tables();
+    let mut priority_of: Vec<(&str, i32)> = Vec::new();
+    for (head, body) in &tables {
+        if head != "[[profile.default.overrides]]" {
+            continue;
+        }
+        let filter = nextest_value(body, "filter").expect("у переопределения нет filter");
+        let priority: i32 = nextest_value(body, "priority")
+            .expect("у переопределения нет priority")
+            .parse()
+            .expect("priority — число");
+        assert!((1..=100).contains(&priority), "{priority}");
+        for binary in filter_binaries(filter) {
+            priority_of.push((binary, priority));
+        }
     }
-    // Исключены ровно три бинаря: больше названий — меньше мутантов, убитых тестами.
-    assert_eq!(filter.matches("binary_id(").count(), 3, "{filter}");
+    let of = |binary: &str| {
+        priority_of
+            .iter()
+            .find(|(b, _)| *b == binary)
+            .unwrap_or_else(|| panic!("у {binary} нет priority в default: {priority_of:?}"))
+            .1
+    };
+    // Каждый тяжёлый бинарь получает приоритет, самые долгие (три e2e) — старше остальных.
+    for binary in HEAVY {
+        assert!(of(binary) > 0, "{binary}");
+    }
+    let e2e = ["init_e2e", "toil_landing_e2e", "tool_tree_compat_e2e"]
+        .map(|b| of(&format!("dacc-cli::{b}")));
+    let rest = HEAVY[3..]
+        .iter()
+        .map(|binary| of(binary))
+        .max()
+        .expect("есть бинари");
+    assert!(e2e.iter().all(|p| *p > rest), "{e2e:?} против {rest}");
+    assert!(of("dacc-cli::grant_landed_oracle") > of("dacc-cli::work_range_checks"));
+}
+
+#[test]
+fn nextest_profile_fast_leaves_out_the_heavy_binaries_and_keeps_every_crate() {
+    let tables = nextest_tables();
+    let (_, fast) = tables
+        .iter()
+        .find(|(h, _)| h == "[profile.fast]")
+        .expect("нет профиля fast");
+    let filter = nextest_value(fast, "default-filter").expect("у fast нет default-filter");
+    assert!(filter.starts_with("'not ("), "{filter}");
+    let excluded = filter_binaries(filter);
+    for binary in HEAVY {
+        assert!(excluded.contains(&binary), "{binary} не исключён: {filter}");
+    }
+    assert_eq!(
+        excluded.len(),
+        HEAVY.len(),
+        "лишний бинарь в исключении: {excluded:?}"
+    );
+    // Крейт, у которого исключены все тестовые бинари, остался бы без тестов на коммите:
+    // бинарей крейта — файлы `tests/*.rs` и модульные тесты в `src` (один бинарь).
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for entry in fs::read_dir(&crates).expect("crates") {
+        let dir = entry.expect("запись").path();
+        let name = dir.file_name().expect("имя").to_string_lossy().into_owned();
+        let tests = fs::read_dir(dir.join("tests")).map_or(0, |files| {
+            files
+                .filter_map(Result::ok)
+                .filter(|f| f.path().extension().is_some_and(|e| e == "rs"))
+                .count()
+        });
+        let left = excluded
+            .iter()
+            .filter(|b| b.starts_with(&format!("{name}::")))
+            .count();
+        if left > 0 {
+            assert!(
+                left < tests,
+                "у крейта {name} не осталось тестов в профиле fast"
+            );
+        }
+    }
 }
 
 /// Обёртка мутантов без `DACC_NIGHTLY_OUT` и с `CARGO_TARGET_DIR` калитки или без него.
