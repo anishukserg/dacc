@@ -14,6 +14,11 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Запреты, которые обязан держать каждый член. Остальные записи рабочего пространства
+/// (стандарт линтов портфеля) реестры `doc` и `examples/*` не повторяют: у них свой
+/// строгий профиль, а замороженные образцы не меняются.
+const GUARDED: [&str; 2] = ["unsafe_code", "unstable_features"];
+
 /// Запись lint: таблица (`rust`, `clippy`, …), имя и уровень.
 type Entry = (String, String, String);
 
@@ -118,7 +123,10 @@ fn members(root: &Path, manifest: &str) -> Vec<String> {
 fn every_member_carries_the_workspace_lints() {
     let root = root();
     let manifest = fs::read_to_string(root.join("Cargo.toml")).expect("корневой Cargo.toml");
-    let workspace = entries(&manifest, "workspace.lints");
+    let workspace: BTreeSet<Entry> = entries(&manifest, "workspace.lints")
+        .into_iter()
+        .filter(|(table, name, _)| table == "rust" && GUARDED.contains(&name.as_str()))
+        .collect();
     assert!(
         workspace.len() >= 2,
         "в [workspace.lints] нечего повторять: {workspace:?}"

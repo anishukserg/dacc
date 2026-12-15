@@ -33,6 +33,9 @@
 //!   меньший тайм-аут и новая закреплённая версия ужесточают, ADR-2026-082);
 //! - `derived_paths` в `dacc.toml` получил путь, которого не было (различие в
 //!   нём больше не обесценивает проверку `review!`, привязанную к дереву);
+//! - число строк с меткой долга линтов или корневых `#![expect(` и `#![cfg_attr(` выросло (считает
+//!   `git grep -c`, работа w-lints-standard; ручка включена с введением `[workspace.lints.clippy]`
+//!   в родителе, уменьшение свободно);
 //! - размеченный блок Upgrade notes в `CHANGELOG.md` был в родителе, а в коммите
 //!   его нет (шаг калитки `changelog` судит выпуски не старше самого старого
 //!   блока, и снятый блок сужает, что судится; добавить блок свободно).
@@ -68,6 +71,7 @@ mod extra_steps;
 mod grants;
 mod intake;
 mod level;
+mod lint_debt;
 mod reference;
 mod review_through;
 
@@ -247,6 +251,7 @@ fn knobs_in(sides: &Sides, config: &Config, changed: &[String]) -> Result<Vec<St
     out.extend(intake::knobs(sides, config, changed));
     out.extend(level::knobs(sides, config, changed));
     out.extend(changelog::knobs(sides, changed));
+    out.extend(lint_debt::knobs(sides, changed)?);
     if changed.iter().any(|path| path == crate::layout::CONFIG) {
         // Пол родителя, не заданный явно, — умолчание, а не принятый предел:
         // его первая явная запись ничего не снижает. Настройка родителя, которую нынешний
