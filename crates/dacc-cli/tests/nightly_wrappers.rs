@@ -26,7 +26,9 @@
 mod nightly_coverage;
 mod nightly_support;
 
-use nightly_support::{last_line, Case, COVERAGE, MUTANTS};
+use nightly_support::{
+    last_line, package_name, test_binaries, workspace_members, Case, COVERAGE, MUTANTS,
+};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -237,26 +239,18 @@ fn nextest_profile_fast_leaves_out_the_heavy_binaries_and_keeps_every_crate() {
         HEAVY.len(),
         "лишний бинарь в исключении: {excluded:?}"
     );
-    // Крейт, у которого исключены все тестовые бинари, остался бы без тестов на коммите:
-    // бинарей крейта — файлы `tests/*.rs` и модульные тесты в `src` (один бинарь).
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    for entry in fs::read_dir(&crates).expect("crates") {
-        let dir = entry.expect("запись").path();
-        let name = dir.file_name().expect("имя").to_string_lossy().into_owned();
-        let tests = fs::read_dir(dir.join("tests")).map_or(0, |files| {
-            files
-                .filter_map(Result::ok)
-                .filter(|f| f.path().extension().is_some_and(|e| e == "rs"))
-                .count()
-        });
-        let left = excluded
-            .iter()
-            .filter(|b| b.starts_with(&format!("{name}::")))
-            .count();
-        if left > 0 {
+    // Член, у которого исключены все тестовые бинари, остался бы без тестов на коммите. Члены —
+    // из `members` корневого Cargo.toml (включая `doc` и примеры вне `crates/`: у них исключений
+    // нет, и проверка их не касается), имя пакета — из Cargo.toml члена, а не из имени каталога.
+    for member in workspace_members() {
+        let name = package_name(&member);
+        let prefix = format!("{name}::");
+        let left_out = excluded.iter().filter(|b| b.starts_with(&prefix)).count();
+        if left_out > 0 {
+            let all = test_binaries(&member);
             assert!(
-                left < tests,
-                "у крейта {name} не осталось тестов в профиле fast"
+                all > left_out,
+                "у {name} не осталось тестовых бинарей в профиле fast: {all} всего, {left_out} исключено"
             );
         }
     }

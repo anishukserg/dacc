@@ -183,3 +183,71 @@ impl Drop for Case {
 pub fn last_line(text: &str) -> &str {
     text.lines().last().unwrap_or_default()
 }
+
+/// Каталоги членов рабочего пространства из `members` корневого Cargo.toml; `dir/*` — каталоги
+/// с манифестом внутри `dir`.
+pub fn workspace_members() -> Vec<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let text = fs::read_to_string(root.join("Cargo.toml")).expect("корневой Cargo.toml");
+    let list = text
+        .split_once("members")
+        .and_then(|(_, rest)| rest.split_once('['))
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(list, _)| list)
+        .expect("в корневом Cargo.toml нет members");
+    let mut dirs = Vec::new();
+    for entry in list.split('"').skip(1).step_by(2) {
+        match entry.strip_suffix("/*") {
+            Some(parent) => dirs.extend(
+                fs::read_dir(root.join(parent))
+                    .expect("каталог членов")
+                    .flatten()
+                    .map(|sub| sub.path())
+                    .filter(|path| path.join("Cargo.toml").is_file()),
+            ),
+            None => dirs.push(root.join(entry)),
+        }
+    }
+    assert!(!dirs.is_empty(), "членов рабочего пространства нет");
+    dirs
+}
+
+/// Имя пакета члена: первая строка `name = "…"` его Cargo.toml.
+pub fn package_name(member: &Path) -> String {
+    let text = fs::read_to_string(member.join("Cargo.toml")).expect("Cargo.toml члена");
+    let line = text
+        .lines()
+        .find(|l| l.trim_start().starts_with("name") && l.contains('='))
+        .expect("в Cargo.toml нет name");
+    line.split('"').nth(1).expect("имя в кавычках").to_owned()
+}
+
+/// Тестовых бинарей у члена: `tests/*.rs`, `tests/*/main.rs` и один на модульные тесты в `src`
+/// (файл с `#[test]` или `#[cfg(test)]`).
+pub fn test_binaries(member: &Path) -> usize {
+    let integration = fs::read_dir(member.join("tests")).map_or(0, |files| {
+        files
+            .flatten()
+            .filter(|f| {
+                let path = f.path();
+                path.extension().is_some_and(|e| e == "rs") || path.join("main.rs").is_file()
+            })
+            .count()
+    });
+    integration.saturating_add(usize::from(has_unit_tests(&member.join("src"))))
+}
+
+/// Есть ли под `dir` исходник с `#[test]` или `#[cfg(test)]`.
+fn has_unit_tests(dir: &Path) -> bool {
+    fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                return has_unit_tests(&path);
+            }
+            path.extension().is_some_and(|e| e == "rs")
+                && fs::read_to_string(&path)
+                    .is_ok_and(|text| text.contains("#[test]") || text.contains("#[cfg(test)]"))
+        })
+    })
+}

@@ -10,6 +10,7 @@
 //! журналу неизвестно, и вердикт его не выдумывает.
 
 use super::digest_parse;
+use super::digest_text::clean_line;
 use std::fs;
 use std::path::Path;
 
@@ -34,7 +35,10 @@ pub(crate) fn nextest_skips(log: &Path) -> Option<NextestSkips> {
 
 /// Число бинарей, исключённых профилем, в строке `Starting …`: слова `N binary|binaries`
 /// (`skipped`) `via profile.<имя>.default-filter`. Прочая строка — нуль.
+/// Цвет ANSI (`CARGO_TERM_COLOR=always`, калитка его не снимает) срезается до разбора: в цветной
+/// строке перед каждым словом стоит `ESC[…m`, и без среза `Starting` не опознаётся.
 fn profile_binaries(line: &str) -> usize {
+    let line = clean_line(line);
     let line = line.trim();
     if !line.starts_with("Starting ") {
         return 0;
@@ -70,6 +74,13 @@ mod tests {
     #[test]
     fn the_binaries_of_the_profile_are_read_from_every_real_shape_of_the_starting_line() {
         for (line, binaries) in [
+            // Строки настоящего nextest 0.9.137 на пробном крейте, профиль с `default-filter`
+            // по бинарю и по имени теста (2026-12-16): без цвета и при `CARGO_TERM_COLOR=always`.
+            ("    Starting 1 test across 2 binaries (1 test and 1 binary skipped via profile.fast.default-filter)", 1),
+            (
+                "\u{1b}[32;1m    Starting\u{1b}[0m \u{1b}[1m1\u{1b}[0m test across \u{1b}[1m2\u{1b}[0m binaries (\u{1b}[1m1\u{1b}[0m test and \u{1b}[1m1\u{1b}[0m binary \u{1b}[33;1mskipped\u{1b}[0m via \u{1b}[1mprofile.fast.default-filter\u{1b}[0m)",
+                1,
+            ),
             ("Starting 3 tests across 7 binaries (1 binary skipped via profile.fast.default-filter)", 1),
             ("    Starting 9 tests across 7 binaries (20 binaries skipped via profile.fast.default-filter)", 20),
             ("Starting 0 tests across 294 binaries (2852 tests and 20 binaries skipped, including 20 binaries via profile.fast.default-filter)", 20),

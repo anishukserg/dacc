@@ -94,10 +94,11 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   flag as before but without `--ignore-default-filter`, so the `default-filter` of the profile
   (in `.config/nextest.toml`) chooses the tests; the same words go to the test machine of the
   clone. Without the key the commit tier runs every test, as in 1.1. `cargo dacc gate --full`
-  and so every landing (`work land`), the records tier and the nightly tier run every test
-  always, and a project with `gate_command` does not use the key (the project command replaces
-  the test step). The verdict of the commit tier with the key names what the profile did not
-  run: `GATE OK (…; tests: profile fast, skipped tests 1, binaries 21)`, and `tests_profile`,
+  and so every landing (`work land`) and the records tier run every test always, and a project
+  with `gate_command` does not use the key (the project command replaces the test step). The
+  nightly tier has no test step of its own: the `mutants` step of this repository runs the
+  nextest profile `mutants`, without the three e2e binaries. The verdict of the commit tier with the key names what the profile did not
+  run: `GATE OK (…; tests: profile fast, skipped tests 0, binaries 20)`, and `tests_profile`,
   `tests_skipped` and `binaries_skipped` in JSON. Both numbers come from the log of the run:
   `skipped tests` is the `skipped` of the nextest Summary (tests left out inside a binary that
   ran), `binaries` is the count nextest prints for binaries the profile left out whole; nextest
