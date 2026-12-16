@@ -275,3 +275,42 @@ fn done_refuses_a_nested_repository_below_the_dot_path() {
     );
     assert!(state_of(&repo, "w-002").contains("planned"));
 }
+
+/// Путь, которого нет: отказ `git-add-failed` несёт причину от git — имя пути
+/// и строку `pathspec … did not match`, как у `commit`; временный индекс
+/// убран, коммита нет, журнал нетронут.
+#[test]
+fn done_names_the_cause_of_a_failed_git_add() {
+    let repo = done_repo("done-git-add-cause");
+    let before = head(&repo);
+    let journal = journal_at_head(&repo);
+    feature(&repo);
+    let run = repo.tool_env(
+        &[
+            "work",
+            "done",
+            "w-002",
+            "-m",
+            "[FEAT](cli): значение",
+            "--",
+            "src/lib.rs",
+            "doc/review/v-test-tiers-ena",
+        ],
+        &[("LC_ALL", "C")],
+    );
+    assert_refused_untouched(&repo, &run, &before, &journal);
+    assert!(
+        run.verdict().ends_with("[git-add-failed]"),
+        "{}",
+        run.output()
+    );
+    let text = run.output();
+    assert!(
+        text.lines().any(|line| line.contains("pathspec")
+            && line.contains("doc/review/v-test-tiers-ena")
+            && line.contains("did not match")),
+        "{text}"
+    );
+    let temp_index = repo.root.join(".git").join("dacc-done-index");
+    assert!(!temp_index.exists(), "временный индекс остался");
+}

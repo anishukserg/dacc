@@ -302,7 +302,7 @@ fn attempt(
         // Под локом: файлы за время калитки не менялись, иначе событие
         // ссылалось бы на дерево, которого в коммите нет.
         match candidate_tree(repo, &paths) {
-            Some(now) if now == tree_id => {}
+            Ok(now) if now == tree_id => {}
             _ => {
                 return Err(refused(
                     code::TREE_CHANGED,

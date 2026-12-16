@@ -91,9 +91,17 @@ pub struct Refusal {
     exit_code: u8,
     refusal: Code,
     reason: String,
+    /// Строки вывода git, относящиеся к причине; печатаются перед вердиктом.
+    lines: Vec<String>,
 }
 
 impl Refusal {
+    /// Отказ с строками причины от git.
+    pub(crate) fn with_lines(mut self, lines: Vec<String>) -> Self {
+        self.lines = lines;
+        self
+    }
+
     /// Код причины отказа — машинный контракт (решение 22).
     pub(crate) fn code(&self) -> Code {
         self.refusal
@@ -115,6 +123,7 @@ pub fn refused(refusal: Code, reason: impl Into<String>) -> Refusal {
         exit_code: 1,
         refusal,
         reason: reason.into(),
+        lines: Vec::new(),
     }
 }
 
@@ -123,6 +132,7 @@ pub fn usage(refusal: Code, reason: impl Into<String>) -> Refusal {
         exit_code: 2,
         refusal,
         reason: reason.into(),
+        lines: Vec::new(),
     }
 }
 
@@ -133,7 +143,9 @@ pub(crate) fn finish(outcome: Result<u8, Refusal>) -> u8 {
             crate::outcome::refused(refusal.refusal, &refusal.reason);
             print!(
                 "{}",
-                crate::render::Report::new("WORK REFUSED", refusal.refusal, &refusal.reason).text()
+                crate::render::Report::new("WORK REFUSED", refusal.refusal, &refusal.reason)
+                    .evidence(&refusal.lines)
+                    .text()
             );
             refusal.exit_code
         }

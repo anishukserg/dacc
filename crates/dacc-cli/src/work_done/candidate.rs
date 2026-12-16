@@ -1,46 +1,65 @@
 //! Кандидат приземления: дерево и висячий коммит будущего коммита работы и
 //! проверка его сообщения. Ссылки не двигаются, хуки не запускаются.
 
-use crate::code;
 use crate::work::{refused, usage, Refusal};
-use crate::{git, layout, message};
+use crate::{cause, code, git, layout, message};
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::process::Stdio;
 
 /// Дерево будущего коммита: HEAD с путями из рабочего дерева, во временном
-/// индексе. `None` — git отказал.
-pub(super) fn candidate_tree(repo: &git::Repo, paths: &[OsString]) -> Option<String> {
+/// индексе. `Err` — git отказал; в нём строки stderr git, не больше
+/// [`cause::EVIDENCE_LINES`].
+pub(super) fn candidate_tree(repo: &git::Repo, paths: &[OsString]) -> Result<String, Vec<String>> {
     let index = repo.git_dir.join(layout::DONE_INDEX);
     let _ = fs::remove_file(&index);
     let run = |args: &[&str], paths: &[OsString]| {
-        git::command(&repo.root)
+        let output = git::command(&repo.root)
             .env("GIT_INDEX_FILE", &index)
             .args(args)
             .args(paths)
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
+            .output();
+        match output {
+            Ok(out) if out.status.success() => Ok(()),
+            Ok(out) => Err(cause_lines(&out.stderr)),
+            Err(error) => Err(vec![format!("git did not start: {error}")]),
+        }
     };
     // Без путей `git add -A --` добавил бы всё дерево: пустой набор — это HEAD.
-    let built =
-        run(&["read-tree", "HEAD"], &[]) && (paths.is_empty() || run(&["add", "-A", "--"], paths));
-    let tree = built
-        .then(|| {
-            git::command(&repo.root)
-                .env("GIT_INDEX_FILE", &index)
-                .arg("write-tree")
-                .stderr(Stdio::null())
-                .output()
-                .ok()
-                .filter(|out| out.status.success())
-                .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-        })
-        .flatten();
+    let built = run(&["read-tree", "HEAD"], &[]).and_then(|()| {
+        if paths.is_empty() {
+            Ok(())
+        } else {
+            run(&["add", "-A", "--"], paths)
+        }
+    });
+    let tree = built.and_then(|()| {
+        let out = git::command(&repo.root)
+            .env("GIT_INDEX_FILE", &index)
+            .arg("write-tree")
+            .output()
+            .map_err(|error| vec![format!("git did not start: {error}")])?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        } else {
+            Err(cause_lines(&out.stderr))
+        }
+    });
     let _ = fs::remove_file(&index);
     tree
+}
+
+/// Строки stderr git: непустые, не больше [`cause::EVIDENCE_LINES`].
+fn cause_lines(stderr: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(stderr)
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.trim().is_empty())
+        .take(cause::EVIDENCE_LINES)
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Висячий коммит дерева будущего коммита поверх HEAD с сообщением из файла.
@@ -52,11 +71,12 @@ pub(super) fn candidate_commit(
     message: &Path,
 ) -> Result<(String, String), Refusal> {
     let root = repo.root.as_path();
-    let tree = candidate_tree(repo, paths).ok_or_else(|| {
+    let tree = candidate_tree(repo, paths).map_err(|lines| {
         refused(
             code::GIT_ADD_FAILED,
             "git add failed on the listed paths: the tree of the future commit is not built",
         )
+        .with_lines(lines)
     })?;
     if !paths.is_empty()
         && git::read(root, &["rev-parse", "HEAD^{tree}"]).as_deref() == Some(tree.as_str())
