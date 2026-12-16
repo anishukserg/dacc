@@ -6999,3 +6999,8 @@ executor = "a-maintainer"
 event = "closed"
 slice = "s-ceremony-friction"
 at = "2026-12-16T09:36:11Z"
+[[events]]
+event = "abandoned"
+work = "w-guide-rehearsal"
+at = "2026-12-16T11:22:56Z"
+reason = "Перенесена в 1.3 решением владельца 2026-12-16 (обзор направлений): повторная репетиция руководства перехода — после выпуска 1.2; хвост выпуска 1.1 не держит срез открытым"
