@@ -34,7 +34,8 @@ priority = 70
 # Профиль яруса коммита: default без тяжёлых бинарей (сумма по бинарю от 40 с в прогоне
 # 2980 тестов: сборка проекта или фикстуры с нуля, git и `work done` в сценариях дольше 10 с).
 # Каждый крейт рабочего пространства сохраняет тесты в профиле; тяжёлое идёт на посадке.
-# Расширение исключения — ослабление, а файл пока не под защитой (w-rules-protection).
+# Расширение исключения — ослабление: файл назван в quality_files (dacc.toml), правка
+# несёт трейлер Dacc-Loosen.
 [profile.fast]
 default-filter = 'not (binary_id(=dacc-cli::init_e2e) | binary_id(=dacc-cli::toil_landing_e2e) | binary_id(=dacc-cli::tool_tree_compat_e2e) | binary_id(=dacc-cli::grant_landed_oracle) | binary_id(=dacc-cli::grant_landed_by_work) | binary_id(=dacc-cli::grant_landed_by_merge) | binary_id(=dacc-cli::grant_landed_by_ritual) | binary_id(=dacc-cli::grant_landed_oracle_merges) | binary_id(=dacc-cli::merge_attributes_grants) | binary_id(=dacc-cli::review_through) | binary_id(=dacc-cli::review_through_merge) | binary_id(=dacc-cli::admission_bootstrap) | binary_id(=dacc-cli::work_range_checks) | binary_id(=dacc-scan::limitation_accepted_build) | binary_id(=dacc-scan::graph_acyclic) | binary_id(=dacc-scan::limitation_ratchet_build) | binary_id(=dacc-scan::graph_lints_inherited) | binary_id(=dacc-scan::graph_build_scripts) | binary_id(=dacc-scan::intake_outcomes) | binary_id(=dacc-rules-macro::check_crate))'
 
