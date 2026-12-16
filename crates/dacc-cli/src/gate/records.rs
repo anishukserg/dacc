@@ -83,7 +83,7 @@ impl Gate {
         Ok(Verdict {
             passed: self.passed,
             total: RECORDS_TOTAL,
-            skipped: self.skipped,
+            skipped: self.skipped.into_iter().map(str::to_owned).collect(),
             attacks: None,
             msrv: None,
             msrv_attacks: None,

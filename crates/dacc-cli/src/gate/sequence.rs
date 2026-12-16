@@ -203,7 +203,7 @@ impl Gate {
         Ok(Verdict {
             passed: self.passed,
             total: total(&self.config, self.full),
-            skipped: self.skipped,
+            skipped: self.skipped.into_iter().map(str::to_owned).collect(),
             attacks: Some(attacks),
             msrv,
             msrv_attacks,
@@ -263,7 +263,7 @@ impl Gate {
         Ok(Verdict {
             passed: self.passed,
             total: JOURNAL_ONLY_TOTAL,
-            skipped: self.skipped,
+            skipped: self.skipped.into_iter().map(str::to_owned).collect(),
             attacks: None,
             msrv: None,
             msrv_attacks: None,

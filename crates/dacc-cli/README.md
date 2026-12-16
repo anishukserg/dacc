@@ -80,7 +80,10 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   steps with `--full` only, `nightly` steps only with `cargo dacc gate --nightly`, and then
   nothing else runs. The records tier and `--journal-only` run none. The built-in count
   stays as it was and the extra steps are named beside it: `GATE OK (16 of 16; extra 1 of 1;
-  attacks 20)`; a nightly run says `GATE OK (nightly tier: 2 of 2; steps: cov, lint)`. A
+  attacks 20)` (`extra_passed` and `extra_total` in JSON, only with extra steps); a nightly
+  run says `GATE OK (nightly tier: 2 of 2; steps: cov, lint)`. The pre-commit hook of a tree
+  with a tool of its own prints this line whole: it reads the JSON of the external gate back
+  and prints the text of the same verdict. A
   step that is not done in its timeout is killed with its whole process group (`TERM`, then
   `KILL` after 15 s; `timed out after N s`); a gate that is itself killed takes the group of
   its step with it within seconds; the gate prints the step verdict first and at most 8 KB

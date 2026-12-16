@@ -2,6 +2,8 @@
 //! JSON — человекочитаемая строка GATE, и отказ печатается отказом (работа
 //! w-hook-verdict-prose).
 
+use crate::gate::Verdict;
+
 /// Строка `fix:` для отказа калитки по строке прозы `GATE FAIL: …`: пусто для
 /// успеха и для шага без механического исправления.
 pub(crate) fn fix_line(prose: &str) -> Option<String> {
@@ -9,30 +11,19 @@ pub(crate) fn fix_line(prose: &str) -> Option<String> {
     crate::render::fix_line(code?, &step)
 }
 
-/// Короткий человекочитаемый вердикт из JSON-вердикта внешней калитки: проза
-/// для терминала и доказательства, структура уходит отдельно.
+/// Человекочитаемый вердикт из JSON-вердикта внешней калитки: проза для
+/// терминала и доказательства, структура уходит отдельно. Успех читается обратно
+/// в `Verdict` и печатается его `text()`, как у прямого `cargo dacc gate`:
+/// второго сборщика строки нет (работа w-hook-verdict-tests).
 pub(crate) fn prose_from_json(json: &str) -> String {
-    let number = |key: &str| {
-        let needle = format!("\"{key}\":");
-        json.find(&needle)
-            .and_then(|at| json[at + needle.len()..].split([',', '}']).next())
-            .and_then(|value| value.parse::<usize>().ok())
-    };
-    // Отказ печатается отказом (работа w-hook-verdict-prose): шаг и код из JSON.
+    // Отказ печатается отказом (работа w-hook-verdict-prose): шаг и код из JSON, в
+    // той же форме, что у `Fail::text`.
     if json.starts_with("{\"ok\":false") {
         let text = |key: &str| json_string(json, key).unwrap_or_else(|| "?".to_owned());
         return format!("GATE FAIL: {} [{}]", text("step"), text("code"));
     }
-    // Ярус записей называет себя в вердикте (ADR-2026-077), остальные — нет.
-    let tier = if json.contains("\"tier\":\"records\"") {
-        "records tier: "
-    } else {
-        ""
-    };
-    match (number("passed"), number("total")) {
-        (Some(passed), Some(total)) => format!("GATE OK ({tier}{passed} of {total})"),
-        _ => "GATE OK".to_owned(),
-    }
+    // Строка, которую не прочесть, не отказ: вердикт без счёта.
+    Verdict::from_json(json).map_or_else(|| "GATE OK".to_owned(), |verdict| verdict.text())
 }
 
 /// Строковое значение ключа плоского JSON калитки с раскрытыми `\"` и `\\`.
@@ -52,16 +43,148 @@ fn json_string(json: &str, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::prose_from_json;
+    use crate::gate::{TestsProfile, Verdict};
+
+    /// Вердикт без частей: тест называет только то, что ему нужно.
+    fn bare() -> Verdict {
+        Verdict {
+            passed: 16,
+            total: 16,
+            skipped: vec![],
+            attacks: None,
+            msrv: None,
+            msrv_attacks: None,
+            journal_only: false,
+            records_tier: None,
+            extra: None,
+            nightly: None,
+            tests_profile: None,
+        }
+    }
+
+    fn profile() -> TestsProfile {
+        TestsProfile {
+            name: "fast".to_owned(),
+            skipped_tests: 3,
+            skipped_binaries: 20,
+        }
+    }
+
+    /// Красный до правки: хук терял из строки `attacks` и `tests` (профиль,
+    /// пропущенные тесты и бинари), хотя прямая калитка их печатает.
+    #[test]
+    fn the_prose_keeps_the_attacks_and_the_tests_profile() {
+        let verdict = Verdict {
+            attacks: Some(20),
+            tests_profile: Some(profile()),
+            ..bare()
+        };
+        assert_eq!(
+            prose_from_json(&verdict.json()),
+            "GATE OK (16 of 16; attacks 20; tests: profile fast, skipped tests 3, binaries 20)"
+        );
+    }
 
     #[test]
-    fn the_prose_names_the_records_tier_and_leaves_the_others_as_they_were() {
+    fn the_prose_names_the_records_tier_and_the_attacks() {
         assert_eq!(
             prose_from_json("{\"ok\":true,\"passed\":14,\"total\":14,\"tier\":\"records\",\"packages\":[\"reg\"]}"),
-            "GATE OK (records tier: 14 of 14)"
+            "GATE OK (records tier: 14 of 14; checked: reg)"
         );
         assert_eq!(
             prose_from_json("{\"ok\":true,\"passed\":16,\"total\":16,\"attacks\":20}"),
-            "GATE OK (16 of 16)"
+            "GATE OK (16 of 16; attacks 20)"
         );
+    }
+
+    /// Круг: проза хука равна прозе калитки для каждой формы вердикта.
+    #[test]
+    fn the_prose_of_the_hook_is_the_prose_of_the_gate_for_every_form() {
+        let forms = [
+            (
+                "commit tier with attacks",
+                Verdict {
+                    attacks: Some(20),
+                    ..bare()
+                },
+            ),
+            (
+                "commit tier with the tests profile",
+                Verdict {
+                    attacks: Some(20),
+                    tests_profile: Some(profile()),
+                    ..bare()
+                },
+            ),
+            (
+                "commit tier with extra steps",
+                Verdict {
+                    attacks: Some(20),
+                    extra: Some((1, 2)),
+                    ..bare()
+                },
+            ),
+            (
+                "commit tier with steps not run",
+                Verdict {
+                    passed: 8,
+                    total: 9,
+                    skipped: vec!["external names".to_owned(), "markdown links".to_owned()],
+                    attacks: Some(20),
+                    ..bare()
+                },
+            ),
+            (
+                "full tier with msrv",
+                Verdict {
+                    attacks: Some(20),
+                    msrv: Some("1.83.0".to_owned()),
+                    msrv_attacks: Some(19),
+                    ..bare()
+                },
+            ),
+            (
+                "records tier",
+                Verdict {
+                    total: 14,
+                    passed: 13,
+                    skipped: vec!["external names".to_owned()],
+                    records_tier: Some(vec!["app".to_owned(), "reg".to_owned()]),
+                    ..bare()
+                },
+            ),
+            (
+                "nightly tier",
+                Verdict {
+                    nightly: Some(vec!["cov".to_owned(), "mutants".to_owned()]),
+                    ..bare()
+                },
+            ),
+            (
+                "journal only",
+                Verdict {
+                    total: 4,
+                    passed: 3,
+                    journal_only: true,
+                    ..bare()
+                },
+            ),
+        ];
+        for (form, verdict) in forms {
+            assert_eq!(prose_from_json(&verdict.json()), verdict.text(), "{form}");
+        }
+    }
+
+    #[test]
+    fn a_failure_reads_like_the_failure_of_the_gate() {
+        assert_eq!(
+            prose_from_json("{\"ok\":false,\"code\":\"step-failed\",\"step\":\"cargo \\\"x\\\"\",\"exit_code\":1}"),
+            "GATE FAIL: cargo \"x\" [step-failed]"
+        );
+    }
+
+    #[test]
+    fn a_line_that_cannot_be_read_is_a_verdict_without_the_count() {
+        assert_eq!(prose_from_json("{\"ok\":true}"), "GATE OK");
     }
 }

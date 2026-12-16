@@ -40,7 +40,7 @@ pub struct Verdict {
     /// Общее число шагов.
     pub total: usize,
     /// Невыполненные шаги (без предмета проверки).
-    pub skipped: Vec<&'static str>,
+    pub skipped: Vec<String>,
     /// Полная калитка: число прошедших атак.
     pub attacks: Option<usize>,
     /// Полная калитка: минимальный тулчейн, на котором проверяли.
@@ -173,6 +173,11 @@ impl Verdict {
                 tests.skipped_binaries
             ));
         }
+        if let Some((passed, total)) = self.extra {
+            verdict.push_str(&format!(
+                ",\"extra_passed\":{passed},\"extra_total\":{total}"
+            ));
+        }
         if !self.skipped.is_empty() {
             verdict.push_str(",\"skipped\":[");
             verdict.push_str(
@@ -220,7 +225,7 @@ mod tests {
         let verdict = Verdict {
             passed: 11,
             total: DACC_TOTAL,
-            skipped: vec!["external names", "markdown links"],
+            skipped: vec!["external names".to_owned(), "markdown links".to_owned()],
             attacks: Some(20),
             msrv: Some("1.83.0".to_owned()),
             msrv_attacks: Some(20),
@@ -248,7 +253,7 @@ mod tests {
         let verdict = Verdict {
             passed: 8,
             total: DACC_TOTAL - FULL_TIER_STEPS,
-            skipped: vec!["external names"],
+            skipped: vec!["external names".to_owned()],
             attacks: Some(20),
             msrv: None,
             msrv_attacks: None,
@@ -302,7 +307,7 @@ mod tests {
         let verdict = Verdict {
             passed: 13,
             total: 14,
-            skipped: vec!["external names"],
+            skipped: vec!["external names".to_owned()],
             attacks: None,
             msrv: None,
             msrv_attacks: None,
@@ -331,9 +336,9 @@ mod tests {
         );
     }
 
-    /// Добавочные шаги называются отдельно в той же строке; встроенный счёт не
-    /// меняется, JSON ярусов коммита и приземления не растёт. Без них строка
-    /// прежняя.
+    /// Добавочные шаги называются отдельно в той же строке и полями
+    /// `extra_passed`, `extra_total` в JSON; встроенный счёт не меняется. Без них
+    /// строка и JSON прежние.
     #[test]
     fn extra_steps_are_named_beside_the_builtin_count() {
         let verdict = Verdict {

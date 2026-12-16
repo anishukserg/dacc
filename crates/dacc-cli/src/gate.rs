@@ -159,7 +159,8 @@
 //! Код возврата: 0 — пройдено; 1 — шаг упал; 2 — ошибка запуска. Последняя
 //! строка — `GATE OK (<n> of <m>; …)` или `GATE FAIL: <step>`; с
 //! `--format json` — объект с полями `ok`, `passed`, `total`, `attacks`, `msrv`,
-//! `msrv_attacks`, `skipped` (у яруса записей — `tier` и `packages` вместо атак),
+//! `msrv_attacks`, `skipped`, `extra_passed` и `extra_total` (только при добавочных
+//! шагах; у яруса записей — `tier` и `packages` вместо атак),
 //! либо `step` и `code` при отказе.
 
 mod args;
@@ -195,6 +196,7 @@ pub(crate) mod steps;
 mod timed;
 mod tree;
 mod verdict;
+mod verdict_json;
 
 use self::args::Args;
 use self::runner::show_failure;

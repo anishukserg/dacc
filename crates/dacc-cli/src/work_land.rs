@@ -136,11 +136,7 @@ pub(crate) fn structured(verdict: &gate::Verdict) -> GateVerdict {
     GateVerdict::Structured {
         passed: verdict.passed,
         total: verdict.total,
-        skipped: verdict
-            .skipped
-            .iter()
-            .map(|step| step.to_string())
-            .collect(),
+        skipped: verdict.skipped.clone(),
         attacks: verdict.attacks.unwrap_or(0),
         msrv: verdict.msrv.clone(),
     }
