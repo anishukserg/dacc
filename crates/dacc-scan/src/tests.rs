@@ -12,12 +12,15 @@ pub(crate) fn assert_no_swallowed_checks(name: &str, code: &str) {
             number + 1
         );
     }
-    for (offset, _) in code.match_indices("const _: () = assert!") {
-        let line_start = code[..offset].rfind('\n').map_or(0, |at| at + 1);
-        assert!(
-            code[line_start..offset].trim().is_empty(),
-            "{name}: an assertion at offset {offset} does not start its own line"
-        );
+    for (number, line) in code.lines().enumerate() {
+        for (offset, _) in line.match_indices("const _: () = assert!") {
+            assert!(
+                line.get(..offset)
+                    .is_some_and(|before| before.trim().is_empty()),
+                "{name}:{}: an assertion at column {offset} does not start its own line",
+                number + 1
+            );
+        }
     }
 }
 

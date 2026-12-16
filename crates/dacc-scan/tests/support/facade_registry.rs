@@ -13,10 +13,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(
-    clippy::unnecessary_debug_formatting,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
@@ -148,10 +144,10 @@ pub fn facade_fixture(group: &str, tag: &str) -> PathBuf {
         format!(
             "[package]\nname = \"fixture-facade\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\
              build = \"build.rs\"\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n\
-             dacc = {{ path = {facade:?} }}\n\
+             dacc = {{ path = {facade} }}\n\
              chrono = {{ version = \"0.4.32\", default-features = false, features = [\"std\"] }}\n\n\
-             [build-dependencies]\ndacc = {{ path = {facade:?} }}\n",
-            facade = repo.join("crates/dacc"),
+             [build-dependencies]\ndacc = {{ path = {facade} }}\n",
+            facade = toml_path(&repo.join("crates/dacc")),
         ),
     )
     .expect("манифест записан");
@@ -164,4 +160,10 @@ pub fn facade_fixture(group: &str, tag: &str) -> PathBuf {
     )
     .expect("lib.rs записан");
     root
+}
+
+/// Путь как строка TOML в кавычках: обратная косая и кавычка экранированы, остальное дословно.
+fn toml_path(path: &Path) -> String {
+    let text = path.display().to_string();
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }

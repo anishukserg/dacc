@@ -11,7 +11,6 @@
     reason = "LINT-DEBT: 4 места на 2026-12-15"
 )]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 10 мест на 2026-12-15")]
-#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(
     clippy::let_underscore_must_use,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
@@ -111,9 +110,9 @@ fn paths_started_by_a_dacc_crate(text: &str) -> Vec<String> {
         }
         let continues = at >= 3
             && colons(at - 2)
-            && atoms_out[at - 3]
-                .chars()
-                .next()
+            && atoms_out
+                .get(at - 3)
+                .and_then(|before| before.chars().next())
                 .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '>');
         if !continues {
             found.push(atom.clone());

@@ -45,16 +45,17 @@ pub(super) fn pins_of(
 
 fn pin_of(expr: &Expr, fail: &dyn Fn(String) -> ScanError) -> Result<ScannedPin, ScanError> {
     let pair = match expr {
-        Expr::Tuple(tuple) if tuple.elems.len() == 2 => (&tuple.elems[0], &tuple.elems[1]),
-        other => {
-            return Err(fail(format!(
-                "an inventory entry must be a `(path, count)` pair, found `{}`",
-                tokens(other)
-            )))
-        }
+        Expr::Tuple(tuple) if tuple.elems.len() == 2 => tuple.elems.first().zip(tuple.elems.last()),
+        _ => None,
     };
-    let path = path_literal("an inventory entry", pair.0, fail)?;
-    let count = number(&format!("the count of `{path}`"), pair.1, fail)?;
+    let Some((path_expr, count_expr)) = pair else {
+        return Err(fail(format!(
+            "an inventory entry must be a `(path, count)` pair, found `{}`",
+            tokens(expr)
+        )));
+    };
+    let path = path_literal("an inventory entry", path_expr, fail)?;
+    let count = number(&format!("the count of `{path}`"), count_expr, fail)?;
     Ok(ScannedPin { path, count })
 }
 

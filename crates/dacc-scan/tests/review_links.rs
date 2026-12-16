@@ -11,7 +11,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(clippy::unwrap_in_result, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::{
@@ -65,7 +64,9 @@ fn fixture(tag: &str, reviews: &[(&str, String)]) -> PathBuf {
 
 fn emit(root: &Path) -> Result<String, dacc_scan::ScanError> {
     dacc_scan::emit_registry(root, &[], &root.join("out"))?;
-    Ok(fs::read_to_string(root.join("out/plan.rs")).expect("plan.rs записан"))
+    let plan = root.join("out/plan.rs");
+    fs::read_to_string(&plan)
+        .map_err(|error| dacc_scan::ScanError::Io(format!("{}: {error}", plan.display())))
 }
 
 /// Запись проверки порождает ссылку, список и таблицу связей, по строке на запись.

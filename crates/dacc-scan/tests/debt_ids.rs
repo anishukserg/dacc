@@ -10,7 +10,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(clippy::unwrap_in_result, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
@@ -56,7 +55,9 @@ fn fixture(tag: &str, config: &str, ids: Option<&str>) -> PathBuf {
 fn emit(root: &Path) -> Result<String, dacc_scan::ScanError> {
     let out = root.join("out");
     dacc_scan::emit_registry(&root.join("registry"), &[], &out)?;
-    Ok(fs::read_to_string(out.join("debt.rs")).expect("debt.rs порождён"))
+    let debt = out.join("debt.rs");
+    fs::read_to_string(&debt)
+        .map_err(|error| dacc_scan::ScanError::Io(format!("{}: {error}", debt.display())))
 }
 
 const CONFIG: &str = "debt_ids = \"debt.ids\"\n";

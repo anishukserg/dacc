@@ -135,7 +135,7 @@ fn check_against(governed: &[ScannedGoverned], decisions: &[ScannedSlug]) -> Res
     for mark in governed {
         let refusal = |detail: String| ScanError::Governed {
             file: mark.file.clone(),
-            line: mark.line as usize,
+            line: super::widen_line(mark.line),
             detail,
         };
         let Some(decision) = decisions.iter().find(|d| d.slug == mark.adr) else {

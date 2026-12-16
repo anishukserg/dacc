@@ -72,7 +72,12 @@ impl AnchorMode {
     /// форма правила живёт в одном месте, и копия не расходится.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
-        ANCHOR_MODES[self as usize]
+        let [reference, embed, snippet] = ANCHOR_MODES;
+        match self {
+            Self::Ref => reference,
+            Self::Embed => embed,
+            Self::Snippet => snippet,
+        }
     }
 }
 
@@ -105,17 +110,33 @@ pub(crate) fn scan_markup(roots: &[&Path]) -> Result<Markup, super::ScanError> {
     found.sort_by(|a, b| a.id.cmp(&b.id));
     // Один идентификатор в двух местах дал бы две одноимённые константы
     // и ошибку в порождённом файле; здесь ошибка называет оба места.
-    if let Some(pair) = found.windows(2).find(|w| w[0].id == w[1].id) {
+    let twins = found.windows(2).find_map(|w| match w {
+        [first, second] if first.id == second.id => Some((first, second)),
+        _ => None,
+    });
+    if let Some((first, second)) = twins {
         return Err(super::ScanError::Anchor {
-            file: pair[1].file.clone(),
-            line: pair[1].line_start as usize,
+            file: second.file.clone(),
+            line: widen_line(second.line_start),
             detail: format!(
                 "identifier {:?} is already taken in {}:{}",
-                pair[1].id, pair[0].file, pair[0].line_start
+                second.id, first.file, first.line_start
             ),
         });
     }
     Ok(markup)
+}
+
+/// Номер строки для поля `u32`: номер строки разобранного исходника не доходит
+/// до `u32::MAX`, насыщение здесь — страховка типа, а не рабочая ветка.
+pub(crate) fn narrow_line(line: usize) -> u32 {
+    u32::try_from(line).unwrap_or(u32::MAX)
+}
+
+/// Номер строки из поля `u32` в `usize`: на целях с указателем не уже 32 бит
+/// преобразование не теряет значения.
+pub(crate) fn widen_line(line: u32) -> usize {
+    usize::try_from(line).unwrap_or(usize::MAX)
 }
 
 fn walk(dir: &Path, out: &mut Markup) -> Result<(), super::ScanError> {
@@ -200,7 +221,7 @@ impl Collector<'_> {
                 .extend(marks.into_iter().map(|(adr, line)| ScannedGoverned {
                     adr,
                     file: self.file.to_owned(),
-                    line: line as u32,
+                    line: narrow_line(line),
                 })),
             Err((line, detail)) => {
                 self.error = Some(super::ScanError::Governed {
@@ -229,8 +250,8 @@ impl Collector<'_> {
             ident: slug_ident(&id),
             id,
             file: self.file.to_owned(),
-            line_start: start as u32,
-            line_end: end as u32,
+            line_start: narrow_line(start),
+            line_end: narrow_line(end),
             mode,
             source_text: self
                 .lines

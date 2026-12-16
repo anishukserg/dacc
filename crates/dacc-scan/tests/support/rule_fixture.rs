@@ -12,7 +12,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(clippy::unwrap_in_result, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 8 мест на 2026-12-15")]
 
@@ -71,7 +70,9 @@ pub fn fixture(tag: &str, rules: &[(&str, &str)]) -> PathBuf {
 pub fn emit(root: &Path) -> Result<String, dacc_scan::ScanError> {
     let out = root.join("out");
     dacc_scan::emit_registry(root, &[], &out)?;
-    Ok(fs::read_to_string(out.join("plan.rs")).expect("plan.rs порождён"))
+    let plan = out.join("plan.rs");
+    fs::read_to_string(&plan)
+        .map_err(|error| dacc_scan::ScanError::Io(format!("{}: {error}", plan.display())))
 }
 
 /// Отказ называет файл правила и причину — и скан данных, и порождение.

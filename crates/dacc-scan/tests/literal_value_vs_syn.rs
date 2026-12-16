@@ -24,18 +24,8 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
-#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::cast_possible_truncation,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(
-    clippy::format_push_string,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
 
 use dacc_rules::{check_member, AllowEntry, MeasureBuf, Rule};
 use std::fs;
@@ -48,7 +38,9 @@ impl Rng {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
-        (self.0 % n as u64) as usize
+        // Остаток меньше `n`, а `n` — `usize`: обе сверки типа не срабатывают на целях до 64 бит.
+        let bound = u64::try_from(n).unwrap_or(u64::MAX);
+        usize::try_from(self.0 % bound).unwrap_or_default()
     }
 }
 
@@ -111,11 +103,32 @@ fn atom_text(value: &str) -> String {
         if c.is_ascii_alphanumeric() || c == ' ' {
             out.push(c);
         } else {
-            out.push_str(&format!("\\u{{{:x}}}", u32::from(c)));
+            let hex = format!("{:x}", u32::from(c));
+            out.push_str("\\u{");
+            out.push_str(&hex);
+            out.push('}');
         }
     }
     out.push('"');
     out
+}
+
+/// Ошибки проверки файла `src/lits.rs` правилом `rule` при известном долге в `count` мест.
+fn judge_debt(dir: &Path, rule: &Rule, count: usize) -> Vec<String> {
+    let debt = vec![AllowEntry {
+        rule: rule.id.clone(),
+        path: "src/lits.rs".to_owned(),
+        measure: count,
+        discharge: "w-values".to_owned(),
+    }];
+    check_member(
+        Some("fixture"),
+        dir,
+        Path::new("src/lib.rs"),
+        std::slice::from_ref(rule),
+        &debt,
+    )
+    .errors
 }
 
 #[test]
@@ -143,7 +156,11 @@ fn string_values_in_a_pattern_agree_with_the_literal_parser() {
             format!("\"{body}\"")
         };
         total += 1;
-        source.push_str(&format!("pub const C{index}: &str = {literal};\n"));
+        source.push_str("pub const C");
+        source.push_str(&index.to_string());
+        source.push_str(": &str = ");
+        source.push_str(&literal);
+        source.push_str(";\n");
         if let Ok(parsed) = syn::parse_str::<syn::LitStr>(&literal) {
             let value = parsed.value();
             let value = if raw {
@@ -181,25 +198,8 @@ fn string_values_in_a_pattern_agree_with_the_literal_parser() {
             production_only: false,
         },
     );
-    let debt = |count: usize| {
-        vec![AllowEntry {
-            rule: "r-values".to_owned(),
-            path: "src/lits.rs".to_owned(),
-            measure: count,
-            discharge: "w-values".to_owned(),
-        }]
-    };
-    let judge = |count: usize| {
-        check_member(
-            Some("fixture"),
-            &dir,
-            Path::new("src/lib.rs"),
-            std::slice::from_ref(&rule),
-            &debt(count),
-        )
-        .errors
-    };
     // Найдено ровно столько литералов, сколько принял `syn`: ни пропущенных, ни лишних.
+    let judge = |count: usize| judge_debt(&dir, &rule, count);
     assert!(judge(valid).is_empty(), "{:?}", judge(valid));
     // Контроль, что равенство не случайно: долг на единицу меньше или больше — ошибка.
     assert_eq!(judge(valid - 1).len(), 1);
@@ -209,7 +209,7 @@ fn string_values_in_a_pattern_agree_with_the_literal_parser() {
     // набора, ловится префиксным атомом; таких должно быть ровно столько, сколько принял `syn`.
     let starters: Vec<String> = ('\u{0}'..='\u{ff}')
         .chain(['日', '\u{1F600}', '\u{FFFD}', '\u{10FFFF}'])
-        .map(|c| format!("{}*", atom_text(&c.to_string())))
+        .map(|c| [atom_text(&c.to_string()).as_str(), "*"].concat())
         .collect();
     let starts = Rule::new(
         "r-starts",
@@ -219,24 +219,7 @@ fn string_values_in_a_pattern_agree_with_the_literal_parser() {
             production_only: false,
         },
     );
-    let debt = |count: usize| {
-        vec![AllowEntry {
-            rule: "r-starts".to_owned(),
-            path: "src/lits.rs".to_owned(),
-            measure: count,
-            discharge: "w-values".to_owned(),
-        }]
-    };
-    let judge = |count: usize| {
-        check_member(
-            Some("fixture"),
-            &dir,
-            Path::new("src/lib.rs"),
-            std::slice::from_ref(&starts),
-            &debt(count),
-        )
-        .errors
-    };
+    let judge = |count: usize| judge_debt(&dir, &starts, count);
     assert!(judge(non_empty).is_empty(), "{:?}", judge(non_empty));
     assert_eq!(judge(non_empty - 1).len(), 1);
     assert_eq!(judge(non_empty + 1).len(), 1);

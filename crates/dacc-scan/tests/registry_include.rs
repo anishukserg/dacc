@@ -17,7 +17,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_scan::{anchors, emit_registry, emit_registry_facade};
@@ -94,8 +93,9 @@ fn generated(out: &Path) -> BTreeSet<String> {
 
 /// Имена, которые подключает `dacc-registry.rs`: строки точной формы `include!`. Любая другая
 /// строка, кроме комментария и пустой, — отказ: файл не прячет в себе ничего, кроме подключений.
-fn included(out: &Path) -> BTreeSet<String> {
-    let text = fs::read_to_string(out.join(REGISTRY_FILE)).expect("dacc-registry.rs порождён");
+fn included(out: &Path) -> Result<BTreeSet<String>, String> {
+    let text = fs::read_to_string(out.join(REGISTRY_FILE))
+        .map_err(|error| format!("dacc-registry.rs не прочитан: {error}"))?;
     let mut names = BTreeSet::new();
     for line in text
         .lines()
@@ -104,10 +104,12 @@ fn included(out: &Path) -> BTreeSet<String> {
         let name = line
             .strip_prefix("include!(concat!(env!(\"OUT_DIR\"), \"/")
             .and_then(|rest| rest.strip_suffix("\"));"))
-            .unwrap_or_else(|| panic!("строка не подключение порождённого файла: {line}"));
-        assert!(names.insert(name.to_owned()), "{name} подключён дважды");
+            .ok_or_else(|| format!("строка не подключение порождённого файла: {line}"))?;
+        if !names.insert(name.to_owned()) {
+            return Err(format!("{name} подключён дважды"));
+        }
     }
-    names
+    Ok(names)
 }
 
 /// Один `emit_registry`: в `dacc-registry.rs` каждый порождённый файл, и никакого лишнего.
@@ -117,8 +119,8 @@ fn the_registry_file_includes_every_generated_file_of_one_emit_registry() {
     emit_registry(&f.root, &[f.src.as_path()], &f.out).expect("скан");
     let files = generated(&f.out);
     assert_eq!(
-        included(&f.out),
-        files,
+        included(&f.out).as_ref(),
+        Ok(&files),
         "dacc-registry.rs и перечень OUT_DIR разошлись"
     );
     for name in [
@@ -143,7 +145,7 @@ fn the_registry_file_includes_every_generated_file_after_registry_and_markup() {
     let f = fixture("registry-markup");
     emit_registry(&f.root, &[f.src.as_path()], &f.out).expect("скан");
     anchors::emit_markup(&f.root, &[f.src.as_path()], &f.out).expect("разметка");
-    assert_eq!(included(&f.out), generated(&f.out));
+    assert_eq!(included(&f.out), Ok(generated(&f.out)));
     let anchors_rs = fs::read_to_string(f.out.join("anchors.rs")).expect("anchors.rs");
     assert!(anchors_rs.contains("first_anchor"), "{anchors_rs}");
     let governed = fs::read_to_string(f.out.join("governed.rs")).expect("governed.rs");
@@ -173,7 +175,7 @@ fn the_markup_written_first_is_not_replaced_by_the_defaults() {
     let f = fixture("markup-first");
     anchors::emit_markup(&f.root, &[f.src.as_path()], &f.out).expect("разметка");
     emit_registry(&f.root, &[f.src.as_path()], &f.out).expect("скан");
-    assert_eq!(included(&f.out), generated(&f.out));
+    assert_eq!(included(&f.out), Ok(generated(&f.out)));
     let anchors_rs = fs::read_to_string(f.out.join("anchors.rs")).expect("anchors.rs");
     assert!(anchors_rs.contains("first_anchor"), "{anchors_rs}");
     let governed = fs::read_to_string(f.out.join("governed.rs")).expect("governed.rs");
@@ -186,7 +188,7 @@ fn the_anchors_written_by_emit_anchors_are_not_replaced_by_the_defaults() {
     let f = fixture("anchors-first");
     dacc_scan::emit_anchors(&[f.src.as_path()], &f.out).expect("якоря");
     emit_registry(&f.root, &[f.src.as_path()], &f.out).expect("скан");
-    assert_eq!(included(&f.out), generated(&f.out));
+    assert_eq!(included(&f.out), Ok(generated(&f.out)));
     let anchors_rs = fs::read_to_string(f.out.join("anchors.rs")).expect("anchors.rs");
     assert!(anchors_rs.contains("first_anchor"), "{anchors_rs}");
 }
@@ -224,10 +226,12 @@ fn a_markup_file_written_by_the_project_itself_is_kept_and_included() {
         );
         let names = included(&f.out);
         assert!(
-            names.contains("anchors.rs") && names.contains("governed.rs"),
+            names
+                .as_ref()
+                .is_ok_and(|n| n.contains("anchors.rs") && n.contains("governed.rs")),
             "{names:?}"
         );
-        assert_eq!(names, generated(&f.out));
+        assert_eq!(names, Ok(generated(&f.out)));
     }
 }
 
@@ -279,7 +283,7 @@ fn the_facade_mode_writes_the_same_registry_file() {
     let f = fixture("facade");
     emit_registry_facade(&f.root, &[f.src.as_path()], &f.out).expect("скан");
     anchors::emit_markup_facade(&f.root, &[f.src.as_path()], &f.out).expect("разметка");
-    assert_eq!(included(&f.out), generated(&f.out));
+    assert_eq!(included(&f.out), Ok(generated(&f.out)));
 
     let direct = fixture("facade-direct");
     emit_registry(&direct.root, &[direct.src.as_path()], &direct.out).expect("скан");
@@ -297,5 +301,7 @@ fn a_generated_file_missing_from_the_registry_file_is_seen_by_the_comparison() {
     let f = fixture("forgotten");
     emit_registry(&f.root, &[f.src.as_path()], &f.out).expect("скан");
     fs::write(f.out.join("extra.rs"), "// новый файл\n").expect("лишний файл");
-    assert_ne!(included(&f.out), generated(&f.out));
+    let listed = included(&f.out);
+    assert!(listed.is_ok(), "{listed:?}");
+    assert_ne!(listed, Ok(generated(&f.out)));
 }

@@ -47,15 +47,15 @@ pub(super) fn measure_of(
         let Member::Named(key) = member else {
             return Err(fail("measure parameters must be named".to_owned()));
         };
-        let slot = schema
-            .params
-            .iter()
-            .position(|def| key == def.name)
+        let (cell, def) = values
+            .iter_mut()
+            .zip(schema.params.iter())
+            .find(|(_, def)| key == def.name)
             .ok_or_else(|| fail(format!("unknown parameter `{key}` of `{variant}`")))?;
-        if values[slot].is_some() {
+        if cell.is_some() {
             return Err(fail(format!("duplicate parameter `{key}`")));
         }
-        values[slot] = Some(literal_of(schema.params[slot].ty, key, expr, fail)?);
+        *cell = Some(literal_of(def.ty, key, expr, fail)?);
     }
     let mut ordered = Vec::with_capacity(values.len());
     for (def, value) in schema.params.iter().zip(values) {

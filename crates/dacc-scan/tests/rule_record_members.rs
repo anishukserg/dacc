@@ -10,12 +10,6 @@
 //!
 //! Отказ называет файл записи, правило и элемент; без снимка шаблоны так же неизвестны, как имена.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::format_push_string,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -35,9 +29,12 @@ const SNAPSHOT: [&str; 5] = ["engine-core", "engine-wal", "tool-a", "app", "xtas
 fn write_snapshot(root: &Path, names: &[&str]) {
     let mut text = String::from("# порождено cargo dacc emit workspace — не править\n");
     for name in names {
-        text.push_str(&format!(
-            "{name}\tcrates/{name}\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n"
-        ));
+        text.extend([
+            name,
+            "\tcrates/",
+            name,
+            "\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n",
+        ]);
     }
     fs::write(root.join("workspace.tsv"), text).expect("снимок записан");
 }
@@ -60,8 +57,11 @@ fn root_of(tag: &str, members: &[&str], snapshot: &[&str]) -> PathBuf {
 /// Скан принимает запись и отдаёт элементы как записаны.
 fn accepted(tag: &str, members: &[&str]) {
     let root = root_of(tag, members, &SNAPSHOT);
-    let rules = scan_rules(&root).unwrap_or_else(|e| panic!("{tag}: {members:?}: {e}"));
-    assert_eq!(rules[0].members, members, "{tag}");
+    let found = scan_rules(&root)
+        .map(|rules| rules.into_iter().next().map(|rule| rule.members))
+        .map_err(|error| error.to_string());
+    let expected = members.iter().map(|m| (*m).to_owned()).collect::<Vec<_>>();
+    assert_eq!(found, Ok(Some(expected)), "{tag}: {members:?}");
 }
 
 /// Скан отказывает; сообщение называет файл записи, правило и каждую из `needles`.

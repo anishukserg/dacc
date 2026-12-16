@@ -14,15 +14,8 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::unnecessary_debug_formatting,
-    reason = "LINT-DEBT: 5 мест на 2026-12-15"
-)]
-#![expect(clippy::unwrap_in_result, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -101,7 +94,7 @@ pub fn line(name: &str, dir: &str, lints: &str, build: &str, deps: &str) -> Stri
 
 /// Запись `rule!` с мерой и долгом: пары «путь манифеста — мера» с работой `w-x`.
 pub fn rule(id: &str, measure: &str, known: &[(&str, usize)]) -> String {
-    let entries: String = known
+    let entries = known
         .iter()
         .map(|(path, count)| {
             format!(
@@ -109,7 +102,8 @@ pub fn rule(id: &str, measure: &str, known: &[(&str, usize)]) -> String {
                  discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_x) }},\n"
             )
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     format!(
         "dacc_work::rule!(\"{id}\",\n    origin: crate::adr::adr_direct_plan,\n    \
          measure: {measure},\n    known: &[{entries}],\n);\n"
@@ -154,106 +148,8 @@ pub fn fixture(
         .join(format!("{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let registry = root.join("registry");
-    for dir in [
-        "adr",
-        "rfc",
-        "thrust",
-        "slice",
-        "work",
-        "obligation",
-        "limitation",
-        "upgrade",
-        "invariant",
-        "review",
-        "guarantee",
-        "level",
-        "admission",
-        "journal",
-        "component",
-        "rule",
-    ] {
-        fs::create_dir_all(registry.join(dir)).expect("каталог создан");
-    }
-    fs::write(registry.join("adr/adr-direct-plan.rs"), ADR).expect("решение записано");
-    for (path, text) in [
-        ("rfc/rfc-x.rs", RFC),
-        ("thrust/t-x.rs", THRUST),
-        ("slice/s-x.rs", SLICE),
-        ("work/w-x.rs", WORK),
-        ("journal.toml", JOURNAL),
-    ] {
-        fs::write(registry.join(path), text).expect("запись создана");
-    }
-    if let Some(text) = snapshot {
-        fs::write(registry.join("workspace.tsv"), text).expect("снимок записан");
-        for name in members(text) {
-            fs::write(
-                registry.join("component").join(format!("c-{name}.rs")),
-                component(name),
-            )
-            .expect("запись компонента записана");
-        }
-    }
-    for (name, text) in rules {
-        fs::write(registry.join("rule").join(name), text).expect("правило записано");
-    }
-    fs::write(root.join("dacc.toml"), "").expect("настройка записана");
-    fs::write(
-        registry.join("taxonomy.rs"),
-        "dacc_core::declare_channels! { Public }\n\
-         dacc_core::declare_taxonomy! { Subsystem => [Core], Team => [Core] }\n",
-    )
-    .expect("таксономия записана");
-    fs::write(
-        registry.join("Cargo.toml"),
-        format!(
-            "[package]\nname = \"fixture-registry\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\
-             build = \"build.rs\"\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n\
-             dacc-core = {{ path = {core:?} }}\ndacc-knowledge = {{ path = {knowledge:?} }}\n\
-             dacc-work = {{ path = {work:?} }}\ndacc-rules = {{ path = {rules:?} }}\n\
-             chrono = {{ version = \"0.4.32\", default-features = false, features = [\"std\"] }}\n\n\
-             [build-dependencies]\ndacc-scan = {{ path = {scan:?} }}\n",
-            core = repo.join("crates/dacc-core"),
-            knowledge = repo.join("crates/dacc-knowledge"),
-            work = repo.join("crates/dacc-work"),
-            rules = repo.join("crates/dacc-rules"),
-            scan = repo.join("crates/dacc-scan"),
-        ),
-    )
-    .expect("манифест записан");
-    // Версии зависимостей те же, что у репозитория: сборка идёт без сети.
-    fs::copy(repo.join("Cargo.lock"), registry.join("Cargo.lock")).expect("Cargo.lock скопирован");
-    fs::write(
-        registry.join("build.rs"),
-        "use std::{env, path::PathBuf};\n\
-         fn main() {\n\
-         \x20   let manifest = PathBuf::from(env::var(\"CARGO_MANIFEST_DIR\").unwrap());\n\
-         \x20   let out = PathBuf::from(env::var(\"OUT_DIR\").unwrap());\n\
-         \x20   if let Err(error) = dacc_scan::emit_registry(&manifest, &[], &out) {\n\
-         \x20       println!(\"cargo::error=dacc: {error}\");\n\
-         \x20       std::process::exit(1);\n\
-         \x20   }\n\
-         }\n",
-    )
-    .expect("build.rs записан");
-    let includes: String = [
-        "adr",
-        "rfc",
-        "derived",
-        "plan",
-        "journal",
-        "commit",
-        "debt",
-        "workspace",
-    ]
-    .iter()
-    .map(|name| format!("include!(concat!(env!(\"OUT_DIR\"), \"/{name}.rs\"));\n"))
-    .collect();
-    fs::write(
-        registry.join("lib.rs"),
-        format!("#![allow(warnings)]\npub mod taxonomy;\n{includes}"),
-    )
-    .expect("lib.rs записан");
+    write_records(&registry, snapshot, rules);
+    write_crate(&root, &registry, repo);
     root
 }
 
@@ -299,7 +195,127 @@ pub fn stderr(output: &Output) -> String {
 /// Скан без компиляции: порождённый `plan.rs`, либо ошибка скана.
 pub fn emit(root: &Path) -> Result<String, dacc_scan::ScanError> {
     let out = root.join("out");
-    fs::create_dir_all(&out).expect("каталог out создан");
+    let io = |path: &Path, error: std::io::Error| {
+        dacc_scan::ScanError::Io(format!("{}: {error}", path.display()))
+    };
+    fs::create_dir_all(&out).map_err(|error| io(&out, error))?;
     dacc_scan::emit_registry(&root.join("registry"), &[], &out)?;
-    Ok(fs::read_to_string(out.join("plan.rs")).expect("plan.rs порождён"))
+    let plan = out.join("plan.rs");
+    fs::read_to_string(&plan).map_err(|error| io(&plan, error))
+}
+
+/// Путь как строка TOML в кавычках: обратная косая и кавычка экранированы, остальное дословно.
+fn toml_path(path: &Path) -> String {
+    let text = path.display().to_string();
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// Каталоги записей реестра фикстуры и сами записи: решение, спецификация, тяга, срез, работа,
+/// журнал, снимок с записями компонентов и записи правил.
+fn write_records(registry: &Path, snapshot: Option<&str>, rules: &[(&str, String)]) {
+    for dir in [
+        "adr",
+        "rfc",
+        "thrust",
+        "slice",
+        "work",
+        "obligation",
+        "limitation",
+        "upgrade",
+        "invariant",
+        "review",
+        "guarantee",
+        "level",
+        "admission",
+        "journal",
+        "component",
+        "rule",
+    ] {
+        fs::create_dir_all(registry.join(dir)).expect("каталог создан");
+    }
+    fs::write(registry.join("adr/adr-direct-plan.rs"), ADR).expect("решение записано");
+    for (path, text) in [
+        ("rfc/rfc-x.rs", RFC),
+        ("thrust/t-x.rs", THRUST),
+        ("slice/s-x.rs", SLICE),
+        ("work/w-x.rs", WORK),
+        ("journal.toml", JOURNAL),
+    ] {
+        fs::write(registry.join(path), text).expect("запись создана");
+    }
+    if let Some(text) = snapshot {
+        fs::write(registry.join("workspace.tsv"), text).expect("снимок записан");
+        for name in members(text) {
+            fs::write(
+                registry.join("component").join(format!("c-{name}.rs")),
+                component(name),
+            )
+            .expect("запись компонента записана");
+        }
+    }
+    for (name, text) in rules {
+        fs::write(registry.join("rule").join(name), text).expect("правило записано");
+    }
+}
+
+/// Настройка, таксономия, манифест, `build.rs` и `lib.rs` крейта реестра фикстуры.
+fn write_crate(root: &Path, registry: &Path, repo: &Path) {
+    fs::write(root.join("dacc.toml"), "").expect("настройка записана");
+    fs::write(
+        registry.join("taxonomy.rs"),
+        "dacc_core::declare_channels! { Public }\n\
+         dacc_core::declare_taxonomy! { Subsystem => [Core], Team => [Core] }\n",
+    )
+    .expect("таксономия записана");
+    fs::write(
+        registry.join("Cargo.toml"),
+        format!(
+            "[package]\nname = \"fixture-registry\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\
+             build = \"build.rs\"\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n\
+             dacc-core = {{ path = {core} }}\ndacc-knowledge = {{ path = {knowledge} }}\n\
+             dacc-work = {{ path = {work} }}\ndacc-rules = {{ path = {rules} }}\n\
+             chrono = {{ version = \"0.4.32\", default-features = false, features = [\"std\"] }}\n\n\
+             [build-dependencies]\ndacc-scan = {{ path = {scan} }}\n",
+            core = toml_path(&repo.join("crates/dacc-core")),
+            knowledge = toml_path(&repo.join("crates/dacc-knowledge")),
+            work = toml_path(&repo.join("crates/dacc-work")),
+            rules = toml_path(&repo.join("crates/dacc-rules")),
+            scan = toml_path(&repo.join("crates/dacc-scan")),
+        ),
+    )
+    .expect("манифест записан");
+    // Версии зависимостей те же, что у репозитория: сборка идёт без сети.
+    fs::copy(repo.join("Cargo.lock"), registry.join("Cargo.lock")).expect("Cargo.lock скопирован");
+    fs::write(
+        registry.join("build.rs"),
+        "use std::{env, path::PathBuf};\n\
+         fn main() {\n\
+         \x20   let manifest = PathBuf::from(env::var(\"CARGO_MANIFEST_DIR\").unwrap());\n\
+         \x20   let out = PathBuf::from(env::var(\"OUT_DIR\").unwrap());\n\
+         \x20   if let Err(error) = dacc_scan::emit_registry(&manifest, &[], &out) {\n\
+         \x20       println!(\"cargo::error=dacc: {error}\");\n\
+         \x20       std::process::exit(1);\n\
+         \x20   }\n\
+         }\n",
+    )
+    .expect("build.rs записан");
+    let includes = [
+        "adr",
+        "rfc",
+        "derived",
+        "plan",
+        "journal",
+        "commit",
+        "debt",
+        "workspace",
+    ]
+    .iter()
+    .map(|name| format!("include!(concat!(env!(\"OUT_DIR\"), \"/{name}.rs\"));\n"))
+    .collect::<Vec<_>>()
+    .concat();
+    fs::write(
+        registry.join("lib.rs"),
+        format!("#![allow(warnings)]\npub mod taxonomy;\n{includes}"),
+    )
+    .expect("lib.rs записан");
 }

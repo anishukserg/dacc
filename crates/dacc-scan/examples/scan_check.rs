@@ -1,9 +1,7 @@
 #![expect(missing_docs, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::print_stdout, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(clippy::unwrap_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-fn main() {
-    let anchors =
-        dacc_scan::scan_anchors(&[std::path::Path::new("examples/demo-product/src")]).unwrap();
+fn main() -> Result<(), dacc_scan::ScanError> {
+    let anchors = dacc_scan::scan_anchors(&[std::path::Path::new("examples/demo-product/src")])?;
     for a in &anchors {
         println!(
             "{:<20} {}:{}-{} mode={}",
@@ -15,4 +13,5 @@ fn main() {
         );
     }
     println!("total: {}", anchors.len());
+    Ok(())
 }

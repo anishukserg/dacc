@@ -12,15 +12,7 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(
-    clippy::unnecessary_debug_formatting,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::format_push_string,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -57,8 +49,8 @@ fn write_fixture(root: &Path, decisions: &[ScannedSlug], specs: &[ScannedSlug]) 
         root.join("Cargo.toml"),
         format!(
             "[package]\nname = \"fixture-consumer\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
-             [workspace]\n\n[dependencies]\ndacc-knowledge = {{ path = {:?} }}\n",
-            repo.join("crates/dacc-knowledge"),
+             [workspace]\n\n[dependencies]\ndacc-knowledge = {{ path = {} }}\n",
+            toml_path(&repo.join("crates/dacc-knowledge")),
         ),
     )
     .expect("манифест записан");
@@ -73,9 +65,11 @@ fn write_fixture(root: &Path, decisions: &[ScannedSlug], specs: &[ScannedSlug]) 
     );
     for entry in decisions.iter().chain(specs) {
         let ident = entry.slug.replace('-', "_");
-        lib.push_str(&format!(
-            "pub mod {ident} {{\n    pub const DECISION: super::Doc = super::Doc {{ status: ::dacc_knowledge::DocStatus::Active }};\n    pub const SPEC: super::Doc = super::Doc {{ status: ::dacc_knowledge::DocStatus::Active }};\n}}\n"
-        ));
+        lib.extend([
+            "pub mod ",
+            &ident,
+            " {\n    pub const DECISION: super::Doc = super::Doc { status: ::dacc_knowledge::DocStatus::Active };\n    pub const SPEC: super::Doc = super::Doc { status: ::dacc_knowledge::DocStatus::Active };\n}\n",
+        ]);
     }
     lib.push_str("\ninclude!(\"derived.rs\");\n");
     fs::write(root.join("src/lib.rs"), lib).expect("lib.rs записан");
@@ -151,4 +145,10 @@ fn a_gap_in_the_ordinals_still_breaks_the_build() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success(), "пропуск в номерах собрался");
     assert!(stderr.contains("is not contiguous"), "{stderr}");
+}
+
+/// Путь как строка TOML в кавычках: обратная косая и кавычка экранированы, остальное дословно.
+fn toml_path(path: &Path) -> String {
+    let text = path.display().to_string();
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }

@@ -11,27 +11,18 @@ use crate::{Presence, ScanError};
 /// ссылкой не является и не извлекается.
 #[must_use]
 pub fn extract_inline_links(text: &str) -> Vec<String> {
-    let mut links = Vec::new();
-    let mut i = 0;
-    while i < text.len() {
-        let Some(pos) = text[i..].find('`') else {
-            break;
-        };
-        let at = i + pos;
-        let after = &text[at + 1..];
-        if let Some(rest) = after.strip_prefix('[') {
-            if let Some(end) = rest.find(']') {
-                let id = &rest[..end];
-                if rest[end + 1..].starts_with('`')
-                    && dacc_core::anchor_rules::check_slug_id(id).is_ok()
-                {
-                    links.push(id.to_owned());
-                }
-            }
-        }
-        i = at + 1;
-    }
-    links
+    // Каждая обратная кавычка — возможное начало ссылки, в том числе закрывающая прежней.
+    text.match_indices('`')
+        .filter_map(|(at, _)| link_after_tick(text.get(at + 1..)?))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Идентификатор ссылки `[id]` с закрывающей обратной кавычкой, если текст после открывающей
+/// кавычки — именно она.
+fn link_after_tick(after: &str) -> Option<&str> {
+    let (id, tail) = after.strip_prefix('[')?.split_once(']')?;
+    (tail.starts_with('`') && dacc_core::anchor_rules::check_slug_id(id).is_ok()).then_some(id)
 }
 
 /// Сверяет инлайн-ссылки прозы файла реестра с разметкой: несуществующий

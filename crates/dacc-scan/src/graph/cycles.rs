@@ -40,14 +40,14 @@ pub(super) fn find_cycle(members: &[Member], kinds: &[String]) -> Option<Vec<Str
     let mut state = vec![Visit::New; members.len()];
     let mut path: Vec<usize> = Vec::new();
     for start in 0..members.len() {
-        if state[start] == Visit::New {
+        if state.get(start) == Some(&Visit::New) {
             if let Some(cycle) = walk(start, members, kinds, &mut state, &mut path) {
-                return Some(
-                    cycle
-                        .into_iter()
-                        .map(|at| members[at].name.clone())
-                        .collect(),
-                );
+                // Индексы цикла выданы обходом по тому же снимку; выход за него — «цикла нет»,
+                // как и любой другой случай, когда подсказка не нашлась.
+                return cycle
+                    .into_iter()
+                    .map(|at| members.get(at).map(|member| member.name.clone()))
+                    .collect();
             }
         }
     }
@@ -61,9 +61,11 @@ fn walk(
     state: &mut [Visit],
     path: &mut Vec<usize>,
 ) -> Option<Vec<usize>> {
-    state[at] = Visit::OnPath;
+    // Индексы `at` и `next` берутся из позиций в `members`, а `state` заведён по его длине.
+    *state.get_mut(at)? = Visit::OnPath;
     path.push(at);
-    for dep in members[at]
+    for dep in members
+        .get(at)?
         .deps
         .iter()
         .filter(|dep| counts(kinds, dep.kind))
@@ -71,10 +73,10 @@ fn walk(
         let Some(next) = members.iter().position(|member| member.name == dep.name) else {
             continue;
         };
-        match state[next] {
+        match *state.get(next)? {
             Visit::OnPath => {
                 let from = path.iter().position(|&member| member == next)?;
-                let mut cycle = path[from..].to_vec();
+                let mut cycle = path.get(from..)?.to_vec();
                 cycle.push(next);
                 return Some(cycle);
             }
@@ -87,7 +89,7 @@ fn walk(
         }
     }
     path.pop();
-    state[at] = Visit::Done;
+    *state.get_mut(at)? = Visit::Done;
     None
 }
 

@@ -4,10 +4,6 @@
 //! снимок рабочего пространства. Запись без новых полей читается как прежде.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
-#![expect(
-    clippy::format_push_string,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 use std::fs;
 use std::path::Path;
@@ -25,9 +21,12 @@ const ORIGIN: &str = "origin: crate::adr::adr_direct_plan";
 fn snapshot(names: &[&str]) -> String {
     let mut text = String::from("# порождено cargo dacc emit workspace — не править\n");
     for name in names {
-        text.push_str(&format!(
-            "{name}\tcrates/{name}\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n"
-        ));
+        text.extend([
+            name,
+            "\tcrates/",
+            name,
+            "\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n",
+        ]);
     }
     text
 }

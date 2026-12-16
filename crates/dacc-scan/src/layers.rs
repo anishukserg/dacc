@@ -17,7 +17,7 @@
 //! остаются прежними. Строковые литералы — одна лексема, внутрь они не заходят.
 
 use crate::ScanError;
-use proc_macro2::{LineColumn, Spacing, Span, TokenStream, TokenTree};
+use proc_macro2::{Ident, LineColumn, Spacing, Span, TokenStream, TokenTree};
 use std::ops::Range;
 
 /// Как порождённый код называет крейты слоёв.
@@ -58,22 +58,30 @@ pub(crate) fn rewrite(text: &str, file: &str) -> Result<String, ScanError> {
             ),
         )
     })?;
+    // Место лексемы, не лежащее в тексте, — расхождение лексера с текстом, а не рабочая ветка:
+    // оно отказ, а не паника на срезе.
+    let outside = || {
+        ScanError::parse(
+            file,
+            "a token lies outside the generated text, so its layer name cannot be rewritten",
+        )
+    };
     let offsets = Offsets::new(text);
     let mut edits = Vec::new();
-    collect(stream, &offsets, &mut edits);
+    collect(stream, &offsets, &mut edits).ok_or_else(outside)?;
     let mut out = String::with_capacity(text.len() + edits.len() * 24);
     let mut done = 0;
     for (range, layer) in edits {
-        out.push_str(&text[done..range.start]);
+        out.push_str(text.get(done..range.start).ok_or_else(outside)?);
         // `x:dacc_core::T` без пробела стало бы `x:::dacc…`: лексер прочёл бы `::` и `:`.
-        if text[..range.start].ends_with(':') {
+        if text.get(..range.start).ok_or_else(outside)?.ends_with(':') {
             out.push(' ');
         }
         out.push_str(FACADE_LAYERS);
         out.push_str(layer);
         done = range.end;
     }
-    out.push_str(&text[done..]);
+    out.push_str(text.get(done..).ok_or_else(outside)?);
     Ok(out)
 }
 
@@ -94,53 +102,68 @@ impl<'a> Offsets<'a> {
         Self { text, line_starts }
     }
 
-    fn at(&self, place: LineColumn) -> usize {
-        let start = self.line_starts[place.line - 1];
-        let line = &self.text[start..];
-        start
-            + line
-                .char_indices()
-                .nth(place.column)
-                .map_or(line.len(), |(offset, _)| offset)
+    /// Смещение места в тексте; `None` — место вне текста.
+    fn at(&self, place: LineColumn) -> Option<usize> {
+        let start = *self.line_starts.get(place.line.checked_sub(1)?)?;
+        let line = self.text.get(start..)?;
+        Some(
+            start
+                + line
+                    .char_indices()
+                    .nth(place.column)
+                    .map_or(line.len(), |(offset, _)| offset),
+        )
     }
 
-    fn range(&self, span: Span) -> Range<usize> {
-        self.at(span.start())..self.at(span.end())
+    fn range(&self, span: Span) -> Option<Range<usize>> {
+        Some(self.at(span.start())?..self.at(span.end())?)
     }
 }
 
 /// Правки потока в порядке текста: диапазон исходного текста и имя слоя, которое его заменяет.
+/// `None` — место лексемы вне текста.
 fn collect(
     stream: TokenStream,
     offsets: &Offsets<'_>,
     edits: &mut Vec<(Range<usize>, &'static str)>,
-) {
+) -> Option<()> {
     let tokens: Vec<TokenTree> = stream.into_iter().collect();
     for (at, token) in tokens.iter().enumerate() {
         match token {
-            TokenTree::Group(group) => collect(group.stream(), offsets, edits),
-            TokenTree::Ident(ident) => {
-                let Some(layer) = LAYER_CRATES.iter().find(|layer| ident == *layer) else {
-                    continue;
-                };
-                if !is_colon_colon(&tokens, at + 1) {
-                    continue;
-                }
-                let range = offsets.range(ident.span());
-                if is_colon_colon(&tokens, at.wrapping_sub(2)) {
-                    // Ведущее `::` — часть пути: если до него стоит имя, это сегмент чужого пути.
-                    if continues_path(&tokens, at.wrapping_sub(2)) {
-                        continue;
-                    }
-                    let start = offsets.range(tokens[at - 2].span()).start;
-                    edits.push((start..range.end, layer));
-                } else if !is_method_call(&tokens, at) {
-                    edits.push((range, layer));
-                }
-            }
+            TokenTree::Group(group) => collect(group.stream(), offsets, edits)?,
+            TokenTree::Ident(ident) => collect_ident(&tokens, at, ident, offsets, edits)?,
             _ => {}
         }
     }
+    Some(())
+}
+
+/// Правка для идентификатора `ident` на месте `at`, если он называет слой в начале пути.
+fn collect_ident(
+    tokens: &[TokenTree],
+    at: usize,
+    ident: &Ident,
+    offsets: &Offsets<'_>,
+    edits: &mut Vec<(Range<usize>, &'static str)>,
+) -> Option<()> {
+    let Some(layer) = LAYER_CRATES.iter().find(|layer| ident == *layer) else {
+        return Some(());
+    };
+    if !is_colon_colon(tokens, at + 1) {
+        return Some(());
+    }
+    let range = offsets.range(ident.span())?;
+    if is_colon_colon(tokens, at.wrapping_sub(2)) {
+        // Ведущее `::` — часть пути: если до него стоит имя, это сегмент чужого пути.
+        if continues_path(tokens, at.wrapping_sub(2)) {
+            return Some(());
+        }
+        let start = offsets.range(tokens.get(at.wrapping_sub(2))?.span())?.start;
+        edits.push((start..range.end, layer));
+    } else if !is_method_call(tokens, at) {
+        edits.push((range, layer));
+    }
+    Some(())
 }
 
 /// Стоят ли на `at` и следом две двоеточия `::`: первое склеено со вторым.

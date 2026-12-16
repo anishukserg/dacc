@@ -15,10 +15,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
-#![expect(
-    clippy::unnecessary_debug_formatting,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use std::fs;
@@ -53,10 +49,10 @@ fn write_fixture(root: &Path) {
         format!(
             "[package]\nname = \"fixture-registry\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\
              build = \"build.rs\"\n\n[workspace]\n\n[dependencies]\n\
-             dacc-core = {{ path = {core:?} }}\n\n[build-dependencies]\n\
-             dacc-scan = {{ path = {scan:?} }}\n",
-            core = repo.join("crates/dacc-core"),
-            scan = repo.join("crates/dacc-scan"),
+             dacc-core = {{ path = {core} }}\n\n[build-dependencies]\n\
+             dacc-scan = {{ path = {scan} }}\n",
+            core = toml_path(&repo.join("crates/dacc-core")),
+            scan = toml_path(&repo.join("crates/dacc-scan")),
         ),
     )
     .expect("манифест записан");
@@ -167,4 +163,10 @@ fn deleting_annotated_code_breaks_the_next_incremental_build() {
     );
 
     let _ = fs::remove_dir_all(&root);
+}
+
+/// Путь как строка TOML в кавычках: обратная косая и кавычка экранированы, остальное дословно.
+fn toml_path(path: &Path) -> String {
+    let text = path.display().to_string();
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }

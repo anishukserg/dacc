@@ -7,10 +7,6 @@
 //! Скан не читает значение поля: утверждения вычисляет компилятор, поэтому проверка —
 //! сборка, и в обеих формах реестра — прямой (слои `dacc-*`) и на одном фасаде `dacc`.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
-#![expect(
-    clippy::format_push_string,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 use std::fs;
 use std::path::Path;
@@ -222,9 +218,14 @@ fn journal_event(root: &Path, work: &str, event: &str) {
     } else {
         ""
     };
-    text.push_str(&format!(
-        "[[events]]\nevent = \"{event}\"\nwork = \"{work}\"\nat = \"2026-10-09T11:00:00Z\"\n{reason}"
-    ));
+    text.extend([
+        "[[events]]\nevent = \"",
+        event,
+        "\"\nwork = \"",
+        work,
+        "\"\nat = \"2026-10-09T11:00:00Z\"\n",
+        reason,
+    ]);
     fs::write(&journal, text).expect("журнал записан");
 }
 

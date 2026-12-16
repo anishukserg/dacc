@@ -11,12 +11,7 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(
-    clippy::unnecessary_debug_formatting,
-    reason = "LINT-DEBT: 5 мест на 2026-12-15"
-)]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -151,14 +146,14 @@ fn fixture(tag: &str, ids: &str, debt: &str) -> PathBuf {
         format!(
             "[package]\nname = \"fixture-registry\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\
              build = \"build.rs\"\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n\
-             dacc-core = {{ path = {core:?} }}\ndacc-knowledge = {{ path = {knowledge:?} }}\n\
-             dacc-work = {{ path = {work:?} }}\ndacc-rules = {{ path = {rules:?} }}\n\
-             chrono = {{ version = \"0.4.32\", default-features = false, features = [\"std\"] }}\n\n[build-dependencies]\ndacc-scan = {{ path = {scan:?} }}\n",
-            core = repo.join("crates/dacc-core"),
-            knowledge = repo.join("crates/dacc-knowledge"),
-            work = repo.join("crates/dacc-work"),
-            rules = repo.join("crates/dacc-rules"),
-            scan = repo.join("crates/dacc-scan"),
+             dacc-core = {{ path = {core} }}\ndacc-knowledge = {{ path = {knowledge} }}\n\
+             dacc-work = {{ path = {work} }}\ndacc-rules = {{ path = {rules} }}\n\
+             chrono = {{ version = \"0.4.32\", default-features = false, features = [\"std\"] }}\n\n[build-dependencies]\ndacc-scan = {{ path = {scan} }}\n",
+            core = toml_path(&repo.join("crates/dacc-core")),
+            knowledge = toml_path(&repo.join("crates/dacc-knowledge")),
+            work = toml_path(&repo.join("crates/dacc-work")),
+            rules = toml_path(&repo.join("crates/dacc-rules")),
+            scan = toml_path(&repo.join("crates/dacc-scan")),
         ),
     )
     .expect("манифест записан");
@@ -177,7 +172,7 @@ fn fixture(tag: &str, ids: &str, debt: &str) -> PathBuf {
          }\n",
     )
     .expect("build.rs записан");
-    let includes: String = [
+    let includes = [
         "adr",
         "rfc",
         "derived",
@@ -189,7 +184,8 @@ fn fixture(tag: &str, ids: &str, debt: &str) -> PathBuf {
     ]
     .iter()
     .map(|name| format!("include!(concat!(env!(\"OUT_DIR\"), \"/{name}.rs\"));\n"))
-    .collect();
+    .collect::<Vec<_>>()
+    .concat();
     fs::write(
         registry.join("lib.rs"),
         format!("#![allow(warnings)]\npub mod taxonomy;\n{includes}"),
@@ -277,4 +273,10 @@ fn unknown_product_debt_breaks_the_registry_build() {
         text.contains("TD_NO_SUCH") && text.contains("debt ids"),
         "сообщение не называет долг и файл идентификаторов:\n{text}"
     );
+}
+
+/// Путь как строка TOML в кавычках: обратная косая и кавычка экранированы, остальное дословно.
+fn toml_path(path: &Path) -> String {
+    let text = path.display().to_string();
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }

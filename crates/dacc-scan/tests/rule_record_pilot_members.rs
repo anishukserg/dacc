@@ -8,10 +8,6 @@
 //! Множества членов, которые шаблоны выбирают, сверены с прежними списками в тесте
 //! `dacc-rules/tests/members_glob_pilot.rs`.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::format_push_string,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -79,9 +75,12 @@ fn registry(tag: &str, snapshot: &[&str]) -> PathBuf {
 fn write_snapshot(root: &Path, names: &[&str]) {
     let mut text = String::from("# порождено cargo dacc emit workspace — не править\n");
     for name in names {
-        text.push_str(&format!(
-            "{name}\tcrates/{name}\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n"
-        ));
+        text.extend([
+            name,
+            "\tcrates/",
+            name,
+            "\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n",
+        ]);
     }
     fs::write(root.join("workspace.tsv"), text).expect("снимок записан");
 }

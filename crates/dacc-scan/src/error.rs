@@ -89,7 +89,10 @@ const QUOTE_HINT: &str = "a quote inside a pattern ends an ordinary Rust string:
 /// и верно экранированная кавычка её не вызывают.
 fn pattern_with_inner_quote(text: &str) -> bool {
     text.match_indices("pattern:").any(|(at, key)| {
-        let Some(rest) = text[at + key.len()..].trim_start().strip_prefix('"') else {
+        let Some(rest) = text
+            .get(at + key.len()..)
+            .and_then(|tail| tail.trim_start().strip_prefix('"'))
+        else {
             return false;
         };
         let mut chars = rest.chars();
