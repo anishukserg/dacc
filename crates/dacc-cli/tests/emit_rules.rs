@@ -2,10 +2,6 @@
 //! `cargo dacc emit rules` порождает `dacc.rules` в корне и `dacc.allow` в
 //! каждом члене рабочего пространства, `--check` сверяет свежесть, а калитка
 //! исполняет ту же сверку отдельным шагом `rules projections`.
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
@@ -39,7 +35,8 @@ fn rules_repo(name: &str) -> TempRepo {
         );
         repo.write(&format!("crates/{member}/src/lib.rs"), "//! Member.\n");
     }
-    assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
+    let emitted = repo.tool(&["emit", "workspace"]);
+    assert_eq!(emitted.code, 0, "{}", emitted.output());
     // Скан сверяет исполнителя долга с реестром: работа должна существовать.
     repo.write(
         "doc/adr/adr-direct-plan.rs",

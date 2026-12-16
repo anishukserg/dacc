@@ -307,12 +307,12 @@ mod tests {
         let declared = parse("level-cli", RECORD).expect("запись");
         assert_eq!(declared.subsystem, "cli");
         assert_eq!(declared.level, Level::L2);
-        assert!(parse("x", "dacc_work::level!(\"x\", level: Level::L9,);").is_err());
-        assert!(parse(
+        parse("x", "dacc_work::level!(\"x\", level: Level::L9,);").expect_err("уровень L9 принят");
+        parse(
             "x",
-            "dacc_work::level!(\"x\", subsystem: taxon!(Subsystem, Cli),);"
+            "dacc_work::level!(\"x\", subsystem: taxon!(Subsystem, Cli),);",
         )
-        .is_err());
+        .expect_err("запись без уровня принята");
     }
 
     #[test]

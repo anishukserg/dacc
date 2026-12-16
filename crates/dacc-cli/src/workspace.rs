@@ -394,8 +394,8 @@ mod tests {
         assert_eq!(kind(r#"{"name": "a", "kind": "build"}"#), Ok(Kind::Build));
         assert_eq!(kind(r#"{"name": "a", "kind": "dev"}"#), Ok(Kind::Dev));
         // Незнакомый или отсутствующий вид — отказ, а не молчаливая подмена.
-        assert!(kind(r#"{"name": "a", "kind": "peer"}"#).is_err());
-        assert!(kind(r#"{"name": "a"}"#).is_err());
+        kind(r#"{"name": "a", "kind": "peer"}"#).expect_err("незнакомый вид принят");
+        kind(r#"{"name": "a"}"#).expect_err("отсутствующий вид принят");
     }
 
     #[test]
@@ -419,7 +419,7 @@ mod tests {
             "crates/a"
         );
         assert_eq!(relative(base, Path::new("/w")).unwrap(), ".");
-        assert!(relative(base, Path::new("/other")).is_err());
+        relative(base, Path::new("/other")).expect_err("путь вне базы принят");
     }
 
     #[test]

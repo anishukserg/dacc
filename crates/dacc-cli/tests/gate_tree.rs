@@ -14,10 +14,6 @@
     clippy::arithmetic_side_effects,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(
-    clippy::duration_suboptimal_units,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
 #![expect(
     clippy::let_underscore_must_use,
@@ -64,7 +60,7 @@ fn probe_repo(name: &str, lib: &str, test: &str) -> TempRepo {
 /// любой сборки, — как у файлов, что `sync` не перезаписал.
 fn commit_tree(repo: &TempRepo) -> String {
     let to = repo.beside("commit-tree");
-    let old = UNIX_EPOCH + Duration::from_secs(86_400);
+    let old = UNIX_EPOCH + Duration::from_hours(24);
     for file in repo.git(&["ls-files"]).lines() {
         let target = to.join(file);
         fs::create_dir_all(target.parent().expect("у файла есть каталог")).expect("каталог копии");

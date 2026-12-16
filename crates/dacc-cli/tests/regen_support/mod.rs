@@ -3,10 +3,6 @@
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 #![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 3 места на 2026-12-15"
-)]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 14 мест на 2026-12-15")]
 
 use crate::common::{self, Run, TempRepo};
@@ -58,7 +54,8 @@ pub fn crate_repo(name: &str, config: &str) -> TempRepo {
     }
     repo.write("dacc.toml", &format!("gate_command = \"true\"\n{config}"));
     plan(&repo, true);
-    assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
+    let emitted = repo.tool(&["emit", "workspace"]);
+    assert_eq!(emitted.code, 0, "{}", emitted.output());
     base(&repo);
     repo
 }
@@ -136,8 +133,10 @@ pub fn rules_repo_with(name: &str, known: &[&str], hooked: bool) -> TempRepo {
     }
     repo.write("doc/rule/r-file-size.rs", &rule_record(500, known));
     repo.write("tracked.txt", "one\n");
-    assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
-    assert_eq!(repo.tool(&["emit", "rules"]).code, 0);
+    let emitted = repo.tool(&["emit", "workspace"]);
+    assert_eq!(emitted.code, 0, "{}", emitted.output());
+    let ruled = repo.tool(&["emit", "rules"]);
+    assert_eq!(ruled.code, 0, "{}", ruled.output());
     base(&repo);
     repo
 }

@@ -140,7 +140,9 @@ mod tests {
             "{\"packages\":[{\"name\":\"reg\",\"manifest_path\":\"/w/doc/Cargo.toml\",\"dependencies\":[{}]}]}",
         )
         .unwrap();
-        assert!(checked_packages(&nameless, Path::new("/w/doc/Cargo.toml")).is_err());
-        assert!(checked_packages(&Value::Null, Path::new("/w/doc/Cargo.toml")).is_err());
+        checked_packages(&nameless, Path::new("/w/doc/Cargo.toml"))
+            .expect_err("пакет без имени принят");
+        checked_packages(&Value::Null, Path::new("/w/doc/Cargo.toml"))
+            .expect_err("пустое значение принято за список пакетов");
     }
 }

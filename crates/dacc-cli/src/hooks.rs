@@ -280,12 +280,10 @@ fn sync(src: &Path, dst: &Path) -> io::Result<()> {
     for entry in fs::read_dir(dst)? {
         let entry = entry?;
         let kind = entry.file_type()?;
-        let same_kind = fs::symlink_metadata(src.join(entry.file_name()))
-            .map(|theirs| {
-                let theirs = theirs.file_type();
-                theirs.is_dir() == kind.is_dir() && theirs.is_symlink() == kind.is_symlink()
-            })
-            .unwrap_or(false);
+        let same_kind = fs::symlink_metadata(src.join(entry.file_name())).is_ok_and(|theirs| {
+            let theirs = theirs.file_type();
+            theirs.is_dir() == kind.is_dir() && theirs.is_symlink() == kind.is_symlink()
+        });
         if !same_kind {
             if kind.is_dir() {
                 fs::remove_dir_all(entry.path())?;

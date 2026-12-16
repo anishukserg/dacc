@@ -1,10 +1,6 @@
 //! Реестры записей upgrade! и разбор ответа команды `upgrade` для сценариев
 //! `upgrade_action` и `upgrade_action_json` (работа w-upgrade-action).
 #![expect(clippy::integer_division, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 3 места на 2026-12-15"
-)]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 9 мест на 2026-12-15")]
@@ -90,11 +86,18 @@ pub fn at(out: &str, needle: &str) -> usize {
 pub fn outcome_of(run: &Run) -> Json {
     assert_eq!(run.code, 0, "{}", run.output());
     let outcome = parse(run.stdout.lines().last().unwrap_or(""));
-    assert_eq!(outcome.get("schema").text(), "dacc-outcome");
-    assert_eq!(outcome.get("command").text(), "upgrade");
+    assert_eq!(
+        outcome.get("schema").text(),
+        "dacc-outcome",
+        "{}",
+        run.output()
+    );
+    assert_eq!(outcome.get("command").text(), "upgrade", "{}", run.output());
     assert_eq!(
         outcome.get("data").get("upgrade").get("schema").text(),
-        "dacc-upgrade"
+        "dacc-upgrade",
+        "{}",
+        run.output()
     );
     outcome
 }

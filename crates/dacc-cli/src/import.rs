@@ -53,7 +53,7 @@ pub fn run_import(args: &[OsString]) -> u8 {
                 "--land" => {
                     attestations.push(rest.next().ok_or_else(|| {
                         usage(code::USAGE, "--land needs a work id or work=commit")
-                    })?)
+                    })?);
                 }
                 "--close-finished-slices" => close_slices = true,
                 _ => return Err(usage(code::USAGE, IMPORT_USAGE)),

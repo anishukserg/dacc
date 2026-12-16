@@ -288,11 +288,11 @@ pub(crate) fn right_for(
     let identity = if identity_text.contains("Identity::Agent") {
         format!(
             "agent {} ({})",
-            names.first().map(String::as_str).unwrap_or("?"),
-            names.get(1).map(String::as_str).unwrap_or("?")
+            names.first().map_or("?", String::as_str),
+            names.get(1).map_or("?", String::as_str)
         )
     } else {
-        format!("human {}", names.first().map(String::as_str).unwrap_or("?"))
+        format!("human {}", names.first().map_or("?", String::as_str))
     };
     let held = rights::holds(&text, name);
     Admission {
@@ -347,11 +347,11 @@ pub(super) fn verdict(doc: &Path, records: Records, works: &[Work]) -> Admission
     let identity = if identity_text.contains("Identity::Agent") {
         format!(
             "agent {} ({})",
-            names.first().map(String::as_str).unwrap_or("?"),
-            names.get(1).map(String::as_str).unwrap_or("?")
+            names.first().map_or("?", String::as_str),
+            names.get(1).map_or("?", String::as_str)
         )
     } else {
-        format!("human {}", names.first().map(String::as_str).unwrap_or("?"))
+        format!("human {}", names.first().map_or("?", String::as_str))
     };
     let authorship = rights::holds(&text, "authorship");
     let irreversible = rights::holds(&text, "irreversible");

@@ -7,7 +7,6 @@
 //! приземления). Права профиля — права дерева до коммита плюс приземлённые выдачи
 //! (`unlanded-grant`).
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(unused_qualifications, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod done_support;
@@ -304,7 +303,7 @@ fn a_record_of_a_profile_with_a_colon_in_its_name_does_not_restrict_another_prof
     let repo = repo("grant-work-colon-prefix");
     repo.write(
         "doc/admission/a-boris: x.rs",
-        &recheck_support::profile("a-boris: x", true, true),
+        &profile("a-boris: x", true, true),
     );
     commit_all(&repo, "[CHORE](cli): запись профиля", "w-012", true);
 

@@ -56,8 +56,7 @@ fn metrics(since: Option<&str>) -> Result<u8, Refusal> {
     // ничего, кроме отказа.
     let window = Window::open(root, since, total)?;
     let with_basis = crate::git::read(root, &["log", "--format=%x1e%H%n%B"])
-        .map(|log| basis_commits(&log))
-        .unwrap_or(0);
+        .map_or(0, |log| basis_commits(&log));
 
     // Стадии работ и радиусы из плана.
     let works = context.works()?;

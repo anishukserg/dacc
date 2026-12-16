@@ -260,7 +260,7 @@ fn append_section(text: &str, eol: &str, has_package: bool, member: &str) -> Str
 }
 
 /// Текст до начала строки `at` и после неё: правка строки или вставка рядом.
-fn split_at_line<'a>(parsed: &[Line<'a>], at: usize) -> (String, String) {
+fn split_at_line(parsed: &[Line<'_>], at: usize) -> (String, String) {
     let before: String = parsed[..at].iter().map(|line| line.raw).collect();
     let after: String = parsed[at + 1..].iter().map(|line| line.raw).collect();
     (before, after)

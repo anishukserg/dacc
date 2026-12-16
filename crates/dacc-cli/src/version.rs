@@ -219,7 +219,6 @@ mod rule_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     fn repo_with_lock(name: &str, text: &str) -> std::path::PathBuf {
         let root = std::env::temp_dir()

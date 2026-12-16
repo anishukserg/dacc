@@ -50,12 +50,11 @@ pub(crate) fn record_fields(text: &str) -> Vec<(String, String)> {
                             level += 1;
                             i += 1;
                         }
-                        ')' | ']' | '}' if level == 0 => break,
+                        ')' | ']' | '}' | ',' | ';' if level == 0 => break,
                         ')' | ']' | '}' => {
                             level -= 1;
                             i += 1;
                         }
-                        ',' | ';' if level == 0 => break,
                         _ => i += 1,
                     }
                 }

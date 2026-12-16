@@ -128,15 +128,12 @@ fn outside_code_spans(line: &str) -> Vec<&str> {
             }
             cursor = found + run;
         };
-        match close {
-            Some(end) => {
-                at = end;
-                start = end;
-            }
-            None => {
-                at = bytes.len();
-                start = bytes.len();
-            }
+        if let Some(end) = close {
+            at = end;
+            start = end;
+        } else {
+            at = bytes.len();
+            start = bytes.len();
         }
     }
     parts.push(&line[start..]);

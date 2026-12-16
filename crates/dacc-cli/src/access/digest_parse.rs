@@ -430,11 +430,11 @@ impl Digest {
         head: &str,
     ) {
         let spot = (!file.is_empty()).then(|| Spot {
-            file: self
-                .names
-                .entry(file)
-                .or_insert_with_key(|f| f.as_str().into())
-                .clone(),
+            file: std::rc::Rc::clone(
+                self.names
+                    .entry(file)
+                    .or_insert_with_key(|f| f.as_str().into()),
+            ),
             line,
             column,
         });

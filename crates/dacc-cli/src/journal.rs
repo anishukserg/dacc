@@ -37,8 +37,10 @@ pub fn run(args: &[OsString]) -> u8 {
         Some("void") => crate::journal_void::run(&args[1..]),
         _ => {
             // Использование — из таблицы команд: справка и отказ не расходятся.
-            let usage = crate::commands::find("journal")
-                .map_or_else(|| "journal".to_owned(), |command| command.usage_line());
+            let usage = crate::commands::find("journal").map_or_else(
+                || "journal".to_owned(),
+                crate::commands::Command::usage_line,
+            );
             eprintln!("{usage}");
             outcome::refused(code::USAGE, &usage);
             2
@@ -56,19 +58,16 @@ fn hash(revision: Option<&str>) -> u8 {
         }
     };
     let revision = revision.unwrap_or("HEAD");
-    match proof::content_hash(&repo.root, &repo.config.journal_dir(), revision) {
-        Some(hash) => {
-            println!("{hash}");
-            outcome::data("hash", crate::format::string(&hash));
-            0
-        }
-        None => {
-            eprintln!("journal hash: revision {revision} cannot be read");
-            outcome::refused(
-                code::REVISION_NOT_COMMIT,
-                &format!("revision {revision} cannot be read"),
-            );
-            2
-        }
+    if let Some(hash) = proof::content_hash(&repo.root, &repo.config.journal_dir(), revision) {
+        println!("{hash}");
+        outcome::data("hash", crate::format::string(&hash));
+        0
+    } else {
+        eprintln!("journal hash: revision {revision} cannot be read");
+        outcome::refused(
+            code::REVISION_NOT_COMMIT,
+            &format!("revision {revision} cannot be read"),
+        );
+        2
     }
 }

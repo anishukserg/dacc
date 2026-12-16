@@ -11,7 +11,6 @@
 #![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 3 места на 2026-12-15")]
-#![expect(clippy::map_unwrap_or, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 8 мест на 2026-12-15")]
 #![expect(clippy::unnecessary_wraps, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(
@@ -39,11 +38,10 @@ enum Json {
 impl Json {
     fn get(&self, key: &str) -> &Json {
         match self {
-            Json::Object(fields) => fields
-                .iter()
-                .find(|(name, _)| name == key)
-                .map(|(_, value)| value)
-                .unwrap_or_else(|| panic!("no field {key:?} in {self:?}")),
+            Json::Object(fields) => fields.iter().find(|(name, _)| name == key).map_or_else(
+                || panic!("no field {key:?} in {self:?}"),
+                |(_, value)| value,
+            ),
             other => panic!("{other:?} is not an object"),
         }
     }

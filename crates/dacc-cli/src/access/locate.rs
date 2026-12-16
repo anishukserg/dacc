@@ -160,9 +160,10 @@ pub(super) fn locate(tree: &Path, config: &Config, file: &str) -> Locus {
         let owner = record::field_value(&fields, "owner")
             .and_then(|value| taxon_name(value, "Team"))
             .unwrap_or_else(|| "unknown (unreadable owner)".to_owned());
-        let rules = record::field_value(&fields, "rules")
-            .map(rules_entry)
-            .unwrap_or_else(|| "unknown (unreadable rules entry)".to_owned());
+        let rules = record::field_value(&fields, "rules").map_or_else(
+            || "unknown (unreadable rules entry)".to_owned(),
+            rules_entry,
+        );
         let mut locus = Locus::of_member(&member.name, &id, &owner, &rules);
         locus.subsystem = subsystem;
         return locus;

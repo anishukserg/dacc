@@ -85,7 +85,7 @@ mod tests {
         assert_eq!(parse("json"), Ok(Format::Json));
         assert_eq!(parse("text"), Ok(Format::Text));
         assert_eq!(parse("xml"), Ok(Format::Xml));
-        assert!(parse("yaml").is_err());
+        parse("yaml").expect_err("формат yaml не поддерживается");
     }
 
     #[test]

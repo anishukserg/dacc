@@ -1,10 +1,6 @@
 //! Отказы `cargo dacc init` (ADR-2026-075, работа w-project-init): каждый — до первой записи, и
 //! дерево после него то же, что до: те же файлы и каталоги, пустой `git status`. Повторный запуск —
 //! отказ, а не дополнение; запись, оборвавшаяся посередине, откатывается.
-#![expect(
-    clippy::items_after_statements,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 mod common;
 mod init_support;
@@ -143,9 +139,9 @@ fn a_repository_without_a_commit_is_refused() {
 /// который нужно создать.
 #[test]
 fn a_compiler_below_the_minimum_is_refused_with_the_version_and_the_pin_file() {
-    let needed = env!("CARGO_PKG_RUST_VERSION");
     /// Закрепление компилятора в сценарии: файл и его текст; пустое имя — без закрепления.
     type Pin = Option<(&'static str, &'static str)>;
+    let needed = env!("CARGO_PKG_RUST_VERSION");
     let cases: [(&str, Pin, &str); 3] = [
         ("toml", None, "raise the channel in rust-toolchain.toml"),
         (

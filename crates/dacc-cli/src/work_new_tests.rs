@@ -94,7 +94,7 @@ fn escapes_quotes_backslashes_and_newlines() {
 
 #[test]
 fn parses_a_decision_invocation() {
-    let words = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let words = |list: &[&str]| list.iter().map(ToString::to_string).collect::<Vec<_>>();
     let parsed = WorkSpec::parse(&words(&[
         "w-fix",
         "--slice",
@@ -121,7 +121,7 @@ fn parses_a_decision_invocation() {
 
 #[test]
 fn parses_an_obligation_invocation() {
-    let words = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let words = |list: &[&str]| list.iter().map(ToString::to_string).collect::<Vec<_>>();
     let parsed = WorkSpec::parse(&words(&[
         "w-fix",
         "--slice",
@@ -145,8 +145,8 @@ fn parses_an_obligation_invocation() {
 
 #[test]
 fn obligation_origin_requires_the_obligation() {
-    let words = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let err = match WorkSpec::parse(&words(&[
+    let words = |list: &[&str]| list.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let Err(err) = WorkSpec::parse(&words(&[
         "w-fix",
         "--slice",
         "s-minimal-work-layer",
@@ -160,9 +160,8 @@ fn obligation_origin_requires_the_obligation() {
         "local",
         "--origin",
         "obligation",
-    ])) {
-        Err(err) => err,
-        Ok(_) => panic!("obligation origin without --obligation was accepted"),
+    ])) else {
+        panic!("obligation origin without --obligation was accepted")
     };
     assert!(err.reason().contains("--obligation"), "{}", err.reason());
 }

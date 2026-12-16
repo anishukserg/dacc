@@ -93,29 +93,26 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         let rel = Rel::of(&tool, &pin);
         (pin, rel)
     });
-    match scan.format {
-        Format::Json => {
-            let tree = pin.as_ref().map_or_else(
-                || "null".to_owned(),
-                |(pin, rel)| {
-                    format!(
-                        "{{\"pin\": {}, \"relation\": {}, \"note\": {}}}",
-                        json_string(pin),
-                        json_string(rel.name()),
-                        outcome::optional(rel.note())
-                    )
-                },
-            );
-            println!(
-                "{{\"schema\": \"dacc-version\", \"tool\": {}, \"tree\": {tree}}}",
-                json_string(&tool)
-            );
-        }
-        _ => {
-            println!("cargo-dacc {tool}");
-            if let Some((pin, rel)) = &pin {
-                println!("dacc-work {pin} pinned by the tree: {}", rel.phrase());
-            }
+    if scan.format == Format::Json {
+        let tree = pin.as_ref().map_or_else(
+            || "null".to_owned(),
+            |(pin, rel)| {
+                format!(
+                    "{{\"pin\": {}, \"relation\": {}, \"note\": {}}}",
+                    json_string(pin),
+                    json_string(rel.name()),
+                    outcome::optional(rel.note())
+                )
+            },
+        );
+        println!(
+            "{{\"schema\": \"dacc-version\", \"tool\": {}, \"tree\": {tree}}}",
+            json_string(&tool)
+        );
+    } else {
+        println!("cargo-dacc {tool}");
+        if let Some((pin, rel)) = &pin {
+            println!("dacc-work {pin} pinned by the tree: {}", rel.phrase());
         }
     }
     Ok(0)

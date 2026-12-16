@@ -3,10 +3,6 @@
 //! принятая записью с полным путём перед типом считается принятой. Настоящие команды на временном
 //! репозитории. Рядом `limitation_accepted.rs`; его размер у предела `r-file-size`, поэтому тесты
 //! нечитаемого статуса стоят в отдельном файле.
-#![expect(
-    clippy::redundant_closure_for_method_calls,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 mod common;
 mod work_support;
@@ -111,7 +107,7 @@ fn status_json_carries_the_unreadable_statuses_only_when_there_are_some() {
         .get("slugs")
         .list()
         .iter()
-        .map(|slug| slug.text())
+        .map(Json::text)
         .collect();
     assert_eq!(slugs, ["l-call", "l-cond", "l-const"]);
     assert_eq!(answer.get("items").number(), Some(0));

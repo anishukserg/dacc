@@ -4,10 +4,6 @@
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 #![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 20 мест на 2026-12-15")]
 
 use crate::common::{Run, TempRepo};
@@ -129,7 +125,7 @@ pub fn done(repo: &TempRepo, work: &str, rest: &[&str]) -> Run {
 pub fn assert_refused_untouched(repo: &TempRepo, run: &Run, before: &str, journal: &str) {
     assert_eq!(run.code, 1, "{}", run.output());
     assert_eq!(head(repo), before, "{}", run.output());
-    assert_eq!(journal_at_head(repo), journal);
+    assert_eq!(journal_at_head(repo), journal, "{}", run.output());
     assert!(
         repo.git(&["status", "--porcelain", "--", "doc/journal.toml"])
             .is_empty(),

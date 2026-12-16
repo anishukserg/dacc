@@ -104,7 +104,7 @@ pub(crate) fn ruling(tree: &Path, config: &Config) -> Result<Ruling, Fail> {
     if !rules_path.is_file() {
         // Записи правил — файлы `.rs` каталога, а не сам каталог: пустой
         // каталог правил не объявляет.
-        let declared = std::fs::read_dir(&records).is_ok_and(|entries| {
+        let declared = fs::read_dir(&records).is_ok_and(|entries| {
             entries
                 .flatten()
                 .any(|entry| entry.path().extension().is_some_and(|ext| ext == "rs"))

@@ -25,15 +25,7 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::panic, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(
-    clippy::unnecessary_debug_formatting,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::unwrap_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 22 места на 2026-12-15")]
@@ -99,8 +91,8 @@ pub fn patch_table() -> String {
         "dacc-work",
     ] {
         text.push_str(&format!(
-            "{name} = {{ path = {:?} }}\n",
-            root.join("crates").join(name)
+            "{name} = {{ path = \"{}\" }}\n",
+            root.join("crates").join(name).display()
         ));
     }
     text
@@ -210,7 +202,11 @@ pub fn project_with_lock(name: &str) -> TempRepo {
     let path = repo.path_with_fake_tools().to_string_lossy().into_owned();
     let lock = shell(&repo, "cargo generate-lockfile --offline", &path);
     assert_eq!(lock.code, 0, "{}", lock.output());
-    assert_eq!(locked_dacc_work(&repo), None);
+    assert_eq!(
+        locked_dacc_work(&repo),
+        None,
+        "в Cargo.lock образца уже есть запись dacc-work"
+    );
     repo.git(&["add", "-A"]);
     repo.git(&["commit", "-q", "-m", "initial commit"]);
     repo

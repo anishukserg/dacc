@@ -47,11 +47,10 @@ pub(crate) fn after_commit(message: &str, kind: Kind) -> Option<String> {
     let implement = format!("implement {id}, then cargo dacc work done {id}");
     match context.journal.stage(&number) {
         Stage::Planned | Stage::Started if kind == Kind::Planning => Some(implement),
-        Stage::Planned => Some(land_step(&context, id)),
         Stage::Started if journal_commit => Some(format!(
             "implement {id}, commit it with the trailer \"Dacc-Work: {id}\" (cargo dacc commit -F <message-file> -- <paths>), then cargo dacc work land {id}"
         )),
-        Stage::Started => Some(land_step(&context, id)),
+        Stage::Planned | Stage::Started => Some(land_step(&context, id)),
         Stage::Abandoned => Some(WORK_NEXT.to_owned()),
         Stage::Landed | Stage::LandedFromHistory => {
             let Some(slice) = record.slice else {

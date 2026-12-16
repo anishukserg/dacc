@@ -226,8 +226,8 @@ pub(crate) fn finish_json(format: Format, outcome: Result<u8, Refusal>) -> u8 {
             let fix = crate::hint::fix(refusal.code(), refusal.reason());
             println!(
                 "{{\"schema\": \"dacc-error\", \"legitimate\": true, \"code\": {}, \"reason\": {}, \"fix\": {}, \"next\": null}}",
-                crate::format::string(refusal.code()),
-                crate::format::string(refusal.reason()),
+                format::string(refusal.code()),
+                format::string(refusal.reason()),
                 crate::outcome::optional(fix.as_deref())
             );
             // Строки причины от git не меняют схему: как у commit, они идут в
@@ -293,13 +293,12 @@ pub(super) fn scan_args(args: &[OsString], accepted: &str) -> Result<Scan, Refus
                     "--status" => {
                         scan.status = Some(value.ok_or_else(|| {
                             usage(code::FLAG_NEEDS_VALUE, "--status needs a value")
-                        })?)
+                        })?);
                     }
                     _ => {
-                        scan.file =
-                            Some(value.ok_or_else(|| {
-                                usage(code::FLAG_NEEDS_VALUE, "--file needs a value")
-                            })?)
+                        scan.file = Some(value.ok_or_else(|| {
+                            usage(code::FLAG_NEEDS_VALUE, "--file needs a value")
+                        })?);
                     }
                 }
             }

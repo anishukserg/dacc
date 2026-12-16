@@ -185,5 +185,5 @@ fn a_line_added_by_hand_is_recognized_in_an_unknown_form() {
     let by_hand = "[workspace]\nmembers = [\n    \"a\",\n    \"b\", \"doc\"]\n";
     assert_eq!(plan(Some(by_hand), "doc"), Ok(Planned::Unchanged));
     let package_named_doc = "[package]\nname = \"doc\"\nworkspace = \"..\"\n";
-    assert!(plan(Some(package_named_doc), "doc").is_err());
+    plan(Some(package_named_doc), "doc").expect_err("пакет с именем doc принят за участника");
 }

@@ -391,24 +391,24 @@ mod tests {
     #[test]
     fn refuses_nesting_beyond_the_limit() {
         let deep = format!("{}{}", "[".repeat(MAX_DEPTH + 2), "]".repeat(MAX_DEPTH + 2));
-        assert!(parse(&deep).is_err());
+        parse(&deep).expect_err("глубина выше предела принята");
         let fine = format!("{}{}", "[".repeat(MAX_DEPTH), "]".repeat(MAX_DEPTH));
-        assert!(parse(&fine).is_ok());
+        parse(&fine).expect("ровно предельная глубина отвергнута");
     }
 
     #[test]
     fn a_line_beyond_the_limit_is_refused_without_overflow() {
         // Стек теста — 2 МБ: отказ приходит по пределу, а не по переполнению.
         let deep = format!("{}{}", "[".repeat(MAX_DEPTH * 4), "]".repeat(MAX_DEPTH * 4));
-        assert!(parse(&deep).is_err());
+        parse(&deep).expect_err("глубокий массив принят");
         let deep_objects = format!(
             "{}1{}",
             "{\"a\":".repeat(MAX_DEPTH + 2),
             "}".repeat(MAX_DEPTH + 2)
         );
-        assert!(parse(&deep_objects).is_err());
+        parse(&deep_objects).expect_err("глубокие объекты приняты");
         let fine = format!("{}{}", "[".repeat(MAX_DEPTH), "]".repeat(MAX_DEPTH));
-        assert!(parse(&fine).is_ok());
+        parse(&fine).expect("ровно предельная глубина отвергнута");
     }
 
     #[test]

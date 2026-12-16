@@ -1,5 +1,5 @@
 use super::super::grants::introduced;
-use super::automatic::{empty_named_driver, merge_tree};
+use super::automatic::merge_tree;
 use super::*;
 use std::path::PathBuf;
 use std::process::Command;

@@ -327,10 +327,11 @@ mod tests {
     fn identity_is_a_name_for_humans_and_a_pair_for_agents() {
         let by = |a: &Party, b: &Party| satisfies(Kind::DifferentIdentity, Role::Author, a, b);
         assert!(by(&human("a-1", "Анна"), &human("a-2", " анна ")).is_err());
-        assert!(by(&human("a-1", "Анна"), &human("a-2", "Борис")).is_ok());
+        by(&human("a-1", "Анна"), &human("a-2", "Борис")).expect("разные люди независимы");
         assert!(by(&agent("a-1", "C", "m"), &agent("a-2", "C", "m")).is_err());
-        assert!(by(&agent("a-1", "C", "m"), &agent("a-2", "C", "n")).is_ok());
-        assert!(by(&agent("a-1", "C", "m"), &human("a-2", "C")).is_ok());
+        by(&agent("a-1", "C", "m"), &agent("a-2", "C", "n"))
+            .expect("агенты разных моделей независимы");
+        by(&agent("a-1", "C", "m"), &human("a-2", "C")).expect("агент и человек независимы");
     }
 
     #[test]
@@ -341,36 +342,39 @@ mod tests {
             &agent("a-2", "B", "claude-opus")
         )
         .is_err());
-        assert!(model(
+        model(
             &agent("a-1", "A", "claude-opus"),
-            &agent("a-2", "B", "claude-sonnet")
+            &agent("a-2", "B", "claude-sonnet"),
         )
-        .is_ok());
-        assert!(model(&human("a-1", "Анна"), &agent("a-2", "B", "claude-opus")).is_ok());
+        .expect("разные модели независимы");
+        model(&human("a-1", "Анна"), &agent("a-2", "B", "claude-opus"))
+            .expect("человек и агент независимы по модели");
         let vendor_of = |a: &Party, b: &Party| satisfies(Kind::DifferentVendor, Role::Author, a, b);
         assert!(vendor_of(
             &agent("a-1", "A", "Claude-opus"),
             &agent("a-2", "B", "claude-sonnet")
         )
         .is_err());
-        assert!(vendor_of(
+        vendor_of(
             &agent("a-1", "A", "claude-opus"),
-            &agent("a-2", "B", "mimo-v2")
+            &agent("a-2", "B", "mimo-v2"),
         )
-        .is_ok());
+        .expect("разные вендоры независимы");
         assert_eq!(vendor("gpt/4o"), "gpt");
     }
 
     #[test]
     fn two_humans_compare_the_reviewer_with_the_landing_executor() {
         let landing = |r: &Party, l: &Party| satisfies(Kind::TwoHumans, Role::Landing, r, l);
-        assert!(landing(&human("a-1", "Анна"), &human("a-2", "Борис")).is_ok());
+        landing(&human("a-1", "Анна"), &human("a-2", "Борис"))
+            .expect("двое разных людей независимы при посадке");
         assert!(landing(&human("a-1", "Анна"), &human("a-2", "Анна")).is_err());
         assert!(landing(&agent("a-1", "A", "m"), &human("a-2", "Борис")).is_err());
         assert!(landing(&human("a-1", "Анна"), &agent("a-2", "A", "m")).is_err());
         // Относительно автора вид слабее: автором может быть агент.
         let author = |r: &Party, a: &Party| satisfies(Kind::TwoHumans, Role::Author, r, a);
-        assert!(author(&human("a-1", "Анна"), &agent("a-2", "A", "m")).is_ok());
+        author(&human("a-1", "Анна"), &agent("a-2", "A", "m"))
+            .expect("человек ревьюит автора-агента");
         assert!(author(&human("a-1", "Анна"), &human("a-2", "Анна")).is_err());
     }
 

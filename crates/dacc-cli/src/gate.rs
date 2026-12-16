@@ -214,7 +214,8 @@ pub(crate) use self::export_lock::ExportLock;
 pub use self::runner::{cargo_command, installed, read_lossy};
 pub(crate) use self::runner::{run_logged, tree_command};
 pub use self::tree::{
-    has_external_name, lowercase_names, parse_boundary, read_external_names, scope_of, Scope,
+    has_external_name, lowercase_names, parse_boundary, read_external_names, scope_of, Boundary,
+    Scope,
 };
 pub(crate) use self::verdict::Fail;
 pub use self::verdict::{TestsProfile, Verdict};
@@ -302,7 +303,7 @@ pub(crate) fn land_args(root: &Path, commit: &str, tree: &Path) -> Vec<OsString>
     ];
     // Хэш дерева без журнала нужен сверке приземлений `self`, которые внёс сам
     // коммит (ADR-2026-063): его нет в истории базы.
-    let journal = crate::config::Config::read_tree(root, commit).map(|config| config.journal_dir());
+    let journal = Config::read_tree(root, commit).map(|config| config.journal_dir());
     if let Some(hash) = journal
         .ok()
         .and_then(|journal| crate::proof::content_hash(root, &journal, commit))
@@ -364,7 +365,7 @@ pub(crate) fn recheck_range(repo: &git::Repo, range: Vec<String>, tip: &str) -> 
         content_hash: None,
         range,
         step: None,
-        through: Default::default(),
+        through: journal_through::Cached::default(),
         passed: 0,
         skipped: Vec::new(),
     };
@@ -465,7 +466,7 @@ impl Gate {
                 _ => Vec::new(),
             },
             step: None,
-            through: Default::default(),
+            through: journal_through::Cached::default(),
             passed: 0,
             skipped: Vec::new(),
         })

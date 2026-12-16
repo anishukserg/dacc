@@ -139,7 +139,7 @@ fn parse_args(args: &[OsString]) -> Result<Mode, String> {
 /// причины в stderr; с `--format json` stdout несёт только исход `dacc-outcome`
 /// (его печатает `main`): код и причина первой проблемы, её исправление.
 fn run_file(file: &OsString, form_only: bool, format: Format) -> u8 {
-    let Ok(text) = std::fs::read_to_string(file) else {
+    let Ok(text) = fs::read_to_string(file) else {
         let reason = "a readable message file is required";
         if format != Format::Json {
             eprintln!("msg-check: {reason}");
@@ -388,12 +388,11 @@ fn delegated(
     // Своего файла у сообщения из git нет — оно пишется во временный файл в
     // каталоге git и убирается за собой вместе с `written`.
     let written;
-    let path = match file {
-        Some(path) => path,
-        None => {
-            written = CheckedMessage::write(dir, text)?;
-            written.path.as_path()
-        }
+    let path = if let Some(path) = file {
+        path
+    } else {
+        written = CheckedMessage::write(dir, text)?;
+        written.path.as_path()
     };
     let out = Command::new(program)
         .current_dir(dir)
@@ -460,7 +459,7 @@ mod tests {
                 assert_eq!(range, OsString::from("HEAD~1..HEAD"));
                 assert_eq!(format, Format::Json);
             }
-            other => panic!("expected Range, got {other:?}"),
+            other @ Mode::File { .. } => panic!("expected Range, got {other:?}"),
         }
         match parse_args(&args(&["--form-only", "--format", "json", "msg.txt"])).unwrap() {
             Mode::File {
@@ -472,9 +471,9 @@ mod tests {
                 assert!(form_only);
                 assert_eq!(format, Format::Json);
             }
-            other => panic!("expected File, got {other:?}"),
+            other @ Mode::Range { .. } => panic!("expected File, got {other:?}"),
         }
-        assert!(parse_args(&args(&[])).is_err());
-        assert!(parse_args(&args(&["--format", "yaml", "msg.txt"])).is_err());
+        parse_args(&args(&[])).expect_err("пустые аргументы приняты");
+        parse_args(&args(&["--format", "yaml", "msg.txt"])).expect_err("формат yaml принят");
     }
 }

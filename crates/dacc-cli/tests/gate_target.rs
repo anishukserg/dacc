@@ -8,10 +8,6 @@
     clippy::arithmetic_side_effects,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(
-    clippy::duration_suboptimal_units,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 mod common;
@@ -80,7 +76,7 @@ fn probe_repo(name: &str) -> TempRepo {
 /// единицы целиком зависит от того, чей каталог сборки он читает. Это
 /// детерминированный образ гонки, наблюдавшейся при выгрузке хука.
 fn copy_with_old_mtimes(repo: &TempRepo, to: &Path) {
-    let old = UNIX_EPOCH + Duration::from_secs(86_400);
+    let old = UNIX_EPOCH + Duration::from_hours(24);
     for file in repo.git(&["ls-files"]).lines() {
         let target = to.join(file);
         fs::create_dir_all(target.parent().expect("у файла есть каталог")).expect("каталог копии");

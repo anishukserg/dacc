@@ -2,10 +2,6 @@
 //! 56): член, компонент, подсистема, владелец и запись правил берутся из
 //! снимка рабочего пространства и записей component!, а не из документов,
 //! цитирующих якоря. Файл без якоря получает тот же ответ.
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 mod common;
 
@@ -37,7 +33,8 @@ fn component_repo(name: &str, with_snapshot: bool) -> TempRepo {
     repo.write("crates/beta/src/plain.rs", "pub struct Plain;\n");
     repo.write("outside/loose.rs", "pub struct Loose;\n");
     if with_snapshot {
-        assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
+        let emitted = repo.tool(&["emit", "workspace"]);
+        assert_eq!(emitted.code, 0, "{}", emitted.output());
     }
     repo.write(
         "doc/component/c-alpha-core.rs",

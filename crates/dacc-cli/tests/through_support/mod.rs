@@ -4,10 +4,6 @@
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 #![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(
     clippy::needless_pass_by_value,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
@@ -164,7 +160,8 @@ pub fn evil_merge(name: &str) -> (TempRepo, String) {
     repo.commit_work("[CHORE](cli): основная", "w-001");
     assert_ne!(
         repo.git_code(&["merge", "--no-commit", "--no-ff", "side"]),
-        0
+        0,
+        "слияние боковой ветки с правкой dacc.toml должно остановиться на конфликте"
     );
     repo.write("dacc.toml", &through_text(&journal));
     repo.git(&["add", "-A"]);

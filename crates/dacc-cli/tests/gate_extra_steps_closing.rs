@@ -14,10 +14,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 4 места на 2026-12-15"
 )]
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::similar_names, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 4 места на 2026-12-15")]
@@ -163,7 +159,7 @@ fn the_step_does_not_outlive_the_gate(name: &str, signal: &str) {
         .args([signal, &gate.0.id().to_string()])
         .status()
         .expect("kill");
-    assert!(status.success());
+    assert!(status.success(), "kill не доставил сигнал: {status}");
     gate.0.wait().expect("калитка завершилась");
     wait_for(
         || pids.iter().all(|pid| !alive(pid)),

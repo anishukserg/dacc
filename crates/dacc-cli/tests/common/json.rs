@@ -9,7 +9,6 @@
 #![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 #![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
-#![expect(clippy::map_unwrap_or, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 #![expect(
     clippy::wildcard_enum_match_arm,
@@ -35,8 +34,7 @@ impl Json {
             Json::Object(fields) => fields
                 .iter()
                 .find(|(name, _)| name == key)
-                .map(|(_, value)| value)
-                .unwrap_or_else(|| panic!("нет поля {key:?} в {self:?}")),
+                .map_or_else(|| panic!("нет поля {key:?} в {self:?}"), |(_, value)| value),
             other => panic!("{other:?} не объект"),
         }
     }

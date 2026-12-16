@@ -12,10 +12,6 @@
     clippy::format_push_string,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(
-    clippy::needless_raw_string_hashes,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
@@ -385,7 +381,7 @@ fn a_multibyte_character_is_never_cut() {
     sound(&one, 1);
 }
 
-const SKIPPED_FAIL: &str = r#"    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.54s
+const SKIPPED_FAIL: &str = r"    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.54s
 ────────────
  Nextest run ID f4f9af81-dba5-41d4-861f-5f37cff3f9cf with nextest profile: quiet
     Starting 1 tests across 1 binary (708 tests skipped)
@@ -400,7 +396,7 @@ const SKIPPED_FAIL: &str = r#"    Finished `test` profile [unoptimized + debugin
      Summary [   0.023s] 1 tests run: 0 passed, 1 failed, 708 skipped
         FAIL [   0.015s] (1/1) helper::bin/audit decoder::tests::round_trip
 error: test run failed
-"#;
+";
 
 const IGNORED_OK: &str = "running 2 tests\ntest a ... ok\ntest b ... ignored\n\ntest result: ok. 1 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out;\n";
 

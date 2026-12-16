@@ -238,12 +238,13 @@ mod tests {
             let closed = parse("i-x", &record("date!(2026, 10, 15)", outcome));
             assert!(closed.is_ok_and(|intake| !intake.open), "{outcome}");
         }
-        assert!(parse(
+        parse(
             "i-x",
-            &record("date!(2026, 10, 15)", "IntakeOutcome::Weird")
+            &record("date!(2026, 10, 15)", "IntakeOutcome::Weird"),
         )
-        .is_err());
-        assert!(parse("i-x", &record("2026-10-15", "IntakeOutcome::Open")).is_err());
+        .expect_err("неизвестный исход записи принят");
+        parse("i-x", &record("2026-10-15", "IntakeOutcome::Open"))
+            .expect_err("дата строкой вместо date! принята");
     }
 
     #[test]

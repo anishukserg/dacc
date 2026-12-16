@@ -163,10 +163,7 @@ fn anchors_in(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = text.as_str();
     while let Some(at) = rest.find("doc_anchor(") {
-        let end = rest[at..]
-            .find(")]")
-            .map(|close| at + close)
-            .unwrap_or(rest.len());
+        let end = rest[at..].find(")]").map_or(rest.len(), |close| at + close);
         let segment = &rest[at..end];
         if let Some(id_at) = segment.find("id = \"") {
             let after = &segment[id_at + 6..];

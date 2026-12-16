@@ -3,10 +3,6 @@
 //! исполняемым контрактом несёт событие closed в том же коммите; иначе срез
 //! остаётся открытым, и ответ называет причину. Подсказка после планового
 //! коммита не зовёт `work land`: плановый коммит основанием приземления не служит.
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 mod common;
 mod done_support;
@@ -23,10 +19,8 @@ const CLOSED: &str = "event = \"closed\"\nslice = \"s-001\"";
 fn last_work_repo(name: &str) -> TempRepo {
     let repo = done_repo(name);
     for work in ["w-001", "w-003", "w-004"] {
-        assert_eq!(
-            repo.tool(&["work", "drop", work, "--reason", "снята"]).code,
-            0
-        );
+        let dropped = repo.tool(&["work", "drop", work, "--reason", "снята"]);
+        assert_eq!(dropped.code, 0, "{}", dropped.output());
     }
     repo
 }

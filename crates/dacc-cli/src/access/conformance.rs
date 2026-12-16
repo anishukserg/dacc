@@ -76,7 +76,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
                 out.push_str(&format!(
                     "{{\"name\": {}, \"level\": {}, \"decisions\": {}, \"works\": {}{}}}",
                     json_string(sub),
-                    json_string(levels.get(sub).map(String::as_str).unwrap_or("-")),
+                    json_string(levels.get(sub).map_or("-", String::as_str)),
                     decisions.get(sub).copied().unwrap_or(0),
                     works.get(sub).copied().unwrap_or(0),
                     requirements
@@ -93,7 +93,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
             for sub in &subsystems {
                 println!(
                     "{sub} [{}]: {} decisions, {} works",
-                    levels.get(sub).map(String::as_str).unwrap_or("-"),
+                    levels.get(sub).map_or("-", String::as_str),
                     decisions.get(sub).copied().unwrap_or(0),
                     works.get(sub).copied().unwrap_or(0)
                 );

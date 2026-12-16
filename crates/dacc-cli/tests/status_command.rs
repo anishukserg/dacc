@@ -3,10 +3,6 @@
 //! закрытию и одна следующая команда; ответ укладывается в 2 КБ.
 #![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 mod common;
 mod work_support;
@@ -64,7 +60,8 @@ fn workspace_repo(name: &str) -> TempRepo {
         "[package]\nname = \"alpha\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
     );
     repo.write("crates/alpha/src/lib.rs", "//! Alpha.\n");
-    assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
+    let emitted = repo.tool(&["emit", "workspace"]);
+    assert_eq!(emitted.code, 0, "{}", emitted.output());
     repo.git(&["add", "-A"]);
     repo.git(&["commit", "-q", "-m", "[CHORE](cli): рабочее пространство"]);
     repo

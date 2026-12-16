@@ -5,15 +5,7 @@
 //! же теми же функциями, что шаги калитки, называет все устаревшие файлы разом и
 //! не пишет ничего, а чужую команду `regen_command` не запускает.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::redundant_closure_for_method_calls,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
 
 mod common;
 mod regen_support;
@@ -62,7 +54,8 @@ fn project(name: &str) -> TempRepo {
     );
     repo.write("CHANGELOG.md", &changelog("- `release`: do it\n"));
     // AGENTS.md, которого у проекта ещё нет, создаёт сама команда.
-    assert_eq!(repo.tool(&["emit", "all"]).code, 0);
+    let emitted = repo.tool(&["emit", "all"]);
+    assert_eq!(emitted.code, 0, "{}", emitted.output());
     base(&repo);
     repo
 }
@@ -161,7 +154,7 @@ fn the_json_outcome_names_every_changed_file() {
         .get("changed")
         .list()
         .iter()
-        .map(|p| p.text())
+        .map(common::json::Json::text)
         .collect();
     for path in FOUR.iter().chain(&["generated.txt"]) {
         assert!(changed.contains(path), "{path} not in {changed:?}");
@@ -277,7 +270,7 @@ fn a_failing_regen_command_refuses_and_keeps_what_was_written() {
         .get("changed")
         .list()
         .iter()
-        .map(|p| p.text())
+        .map(common::json::Json::text)
         .collect();
     assert!(changed.contains(&"AGENTS.md"), "{changed:?}");
 }

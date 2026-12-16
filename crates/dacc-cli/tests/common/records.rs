@@ -1,10 +1,6 @@
 //! Реестр с одной записью каждого вида для сценариев слоя доступа (работа
 //! w-access-new-records): заявки всех исходов, компоненты с входом `Macro` и
 //! `Exempt`, правила с долгом и без, а также записи, на которые они ссылаются.
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use super::json::{parse, Json};
@@ -52,7 +48,8 @@ pub fn registry(name: &str) -> TempRepo {
         );
         repo.write(&format!("crates/{member}/src/lib.rs"), "//! Member.\n");
     }
-    assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
+    let emitted = repo.tool(&["emit", "workspace"]);
+    assert_eq!(emitted.code, 0, "{}", emitted.output());
     repo.write(
         "doc/adr/adr-2026-001.rs",
         "dacc_knowledge::adr!(\n    title: \"Решение\",\n    status: DocStatus::Active,\n);\n",

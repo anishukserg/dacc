@@ -14,7 +14,7 @@ pub const COVERAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/nig
 /// FAKE_MISSED, FAKE_TIMEOUT, FAKE_UNVIABLE) и выходит с кодом FAKE_CODE; прогон
 /// покрытия печатает FAKE_NEXTEST_OUT, ждёт файл FAKE_GO (до 5 с) и называет, дождался ли, спит FAKE_HANG секунд, отчёт — таблицу
 /// с итоговой строкой TOTAL.
-const FAKE_CARGO: &str = r##"#!/bin/sh
+const FAKE_CARGO: &str = r#"#!/bin/sh
 here=$(dirname "$0")
 sub=$1
 shift
@@ -71,7 +71,7 @@ llvm-cov)
     exit 0
     ;;
 esac
-"##;
+"#;
 
 /// Подставной `rustc`: `--print sysroot` называет каталог из FAKE_SYSROOT.
 const FAKE_RUSTC: &str = "#!/bin/sh

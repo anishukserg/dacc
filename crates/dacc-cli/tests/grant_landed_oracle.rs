@@ -40,10 +40,6 @@
 //! `merge_loosening_knobs`: этот файл не вмещается в предел строк.
 #![expect(clippy::doc_markdown, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::semicolon_if_nothing_returned,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 mod common;
 mod done_support;
@@ -170,7 +166,7 @@ struct World {
 fn run_step(repo: &TempRepo, world: &World, step: Step) {
     match step {
         Step::OtherGrant => {
-            work_support::assert_ok(&land_grant_with_paths(repo, "w-013", "a-boris", "loosen"))
+            work_support::assert_ok(&land_grant_with_paths(repo, "w-013", "a-boris", "loosen"));
         }
         Step::OtherRevoke => work_support::assert_ok(&land_revocation_with_paths(
             repo, "w-014", "a-boris", "loosen",

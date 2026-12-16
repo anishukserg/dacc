@@ -18,10 +18,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 mod common;
@@ -75,7 +71,11 @@ fn the_check_sees_changes(sample: Sample, expected: u64, record: &str, word: &st
         ));
     let _ = fs::remove_dir_all(&case);
     sample.copy(&case);
-    assert_eq!(directory_hash(&case), directory_hash(&sample.dir()));
+    assert_eq!(
+        directory_hash(&case),
+        directory_hash(&sample.dir()),
+        "копия образца отличается от образца"
+    );
     assert_eq!(sample.verify(&case, expected), Ok(()), "копия образца");
 
     let record_path = case.join(record);

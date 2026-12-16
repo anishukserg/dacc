@@ -9,14 +9,11 @@ use dacc_journal::{time, Event, Kind, Stage, Subject};
 use std::fs;
 
 pub(crate) fn close(id: &str, trailers: &[String]) -> Result<u8, Refusal> {
-    let number = match Subject::parse(id) {
-        Some(Subject::Slice(number)) => number,
-        _ => {
-            return Err(usage(
-                code::SLICE_ID,
-                format!("{id} is not a slice id of the form s-versioning"),
-            ))
-        }
+    let Some(Subject::Slice(number)) = Subject::parse(id) else {
+        return Err(usage(
+            code::SLICE_ID,
+            format!("{id} is not a slice id of the form s-versioning"),
+        ));
     };
     let context = Context::open_for_write()?;
     let (slice, works) = check_closable(&context, id, &number)?;

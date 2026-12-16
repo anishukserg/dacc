@@ -4,10 +4,6 @@
 //! Одноимённая функция другой цели не засчитывается никогда, юнит-тест в `src/` разрешается
 //! в `--lib` по пути модуля, голое имя с несколькими кандидатами — отказ «ambiguous».
 #![expect(clippy::doc_markdown, reason = "LINT-DEBT: 3 места на 2026-12-15")]
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
 
 mod common;
 mod done_support;
@@ -30,8 +26,12 @@ fn done_w004(repo: &TempRepo, extra: &[&str]) -> Run {
 }
 
 fn untouched(repo: &TempRepo, before: &str, journal: &str) {
-    assert_eq!(head(repo), before);
-    assert_eq!(journal_at_head(repo), journal);
+    assert_eq!(head(repo), before, "HEAD сдвинут отказом");
+    assert_eq!(
+        journal_at_head(repo),
+        journal,
+        "журнал в HEAD изменён отказом"
+    );
 }
 
 const RED: &str = "#[test]\nfn probe_was_red() {\n    assert!(probe::fixed());\n}\n";

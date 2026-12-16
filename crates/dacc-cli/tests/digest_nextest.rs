@@ -5,10 +5,6 @@
 //! SIGABRT, код выхода) названы своей причиной, а вывод самих тестов не
 //! судится. Формы сняты с настоящего `cargo nextest run` 0.9.137 и с журналов
 //! пилота A; профили default и quiet отличаются только наличием строк PASS.
-#![expect(
-    clippy::needless_raw_string_hashes,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 mod common;
 
@@ -185,7 +181,7 @@ fn the_machine_form_keeps_its_fields_and_fills_them() {
 }
 
 /// Профиль quiet из журнала пилота A: ни одной строки PASS, только упавшие и итог.
-const QUIET_FAILED: &str = r#"   Compiling helper v0.1.0 (/work/helper)
+const QUIET_FAILED: &str = r"   Compiling helper v0.1.0 (/work/helper)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 12.54s
 ────────────
  Nextest run ID f4f9af81-dba5-41d4-861f-5f37cff3f9cf with nextest profile: quiet
@@ -228,7 +224,7 @@ const QUIET_FAILED: &str = r#"   Compiling helper v0.1.0 (/work/helper)
         FAIL [   0.015s] (1/2) helper::bin/audit decoder::tests::round_trip
         FAIL [   0.015s] (2/2) helper::bin/audit snapshot::tests::counts
 error: test run failed
-"#;
+";
 
 const QUIET_GREEN: &str = r"    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.54s
 ────────────

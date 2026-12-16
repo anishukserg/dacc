@@ -3,7 +3,6 @@
 //! каталог сборки и печатает digest тем же кодом, что и отказ калитки, и путь к
 //! журналу. Код выхода решает cargo: 0 — успех, 1 — провал, 2 — отказ запуска.
 //! Каждый сценарий гоняет настоящий cargo на пробном крейте.
-#![expect(clippy::map_unwrap_or, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
@@ -32,8 +31,10 @@ fn source_of(run: &Run) -> PathBuf {
     run.stdout
         .lines()
         .find_map(|line| line.strip_prefix("source: "))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| panic!("в выводе нет строки source:\n{}", run.output()))
+        .map_or_else(
+            || panic!("в выводе нет строки source:\n{}", run.output()),
+            PathBuf::from,
+        )
 }
 
 const TESTED: &str = "pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn adds() {\n        assert_eq!(super::add(2, 2), 4);\n    }\n\n    #[test]\n    fn adds_again() {\n        assert_eq!(super::add(1, 1), 2);\n    }\n\n    #[test]\n    #[ignore]\n    fn slow() {}\n}\n";

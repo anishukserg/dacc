@@ -276,12 +276,12 @@ pub(crate) fn fn_is_a_test(text: &str, name: &str) -> bool {
             if above.starts_with("#[") {
                 attributes.push(above);
                 in_tail = false;
-            } else if above.is_empty() || above.starts_with("//") {
-                continue;
-            } else if in_tail || above.ends_with(']') {
-                in_tail = true;
-            } else {
-                break;
+            } else if !(above.is_empty() || above.starts_with("//")) {
+                if in_tail || above.ends_with(']') {
+                    in_tail = true;
+                } else {
+                    break;
+                }
             }
         }
         let kinds: Vec<Attribute> = attributes.into_iter().map(attribute).collect();

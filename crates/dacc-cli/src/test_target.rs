@@ -466,7 +466,8 @@ mod tests {
             subject("crates/app/src/work_tests.rs").unwrap(),
             ["tool::work_tests::t"]
         );
-        assert!(subject("crates/lib/tests/helper/mod.rs").is_err());
+        subject("crates/lib/tests/helper/mod.rs")
+            .expect_err("вспомогательный модуль принят за тест");
         let _ = std::fs::remove_dir_all(&root);
     }
 

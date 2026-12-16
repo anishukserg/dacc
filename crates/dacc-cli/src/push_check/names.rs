@@ -114,7 +114,7 @@ fn files_with_names(
         .find(|(path, _)| path == layout::NAMES_BOUNDARY)
     {
         Some((_, id)) => gate::parse_boundary(&String::from_utf8_lossy(&reader.read(id)?)),
-        None => Default::default(),
+        None => gate::Boundary::default(),
     };
     let mut found = Vec::new();
     for (path, id) in blobs {
@@ -122,13 +122,12 @@ fn files_with_names(
         if scope == Scope::Nothing {
             continue;
         }
-        let hit = match verdicts.get(&(id.clone(), scope)) {
-            Some(&hit) => hit,
-            None => {
-                let hit = gate::has_external_name(&reader.read(&id)?, lowered, scope);
-                verdicts.insert((id, scope), hit);
-                hit
-            }
+        let hit = if let Some(&hit) = verdicts.get(&(id.clone(), scope)) {
+            hit
+        } else {
+            let hit = gate::has_external_name(&reader.read(&id)?, lowered, scope);
+            verdicts.insert((id, scope), hit);
+            hit
         };
         if hit {
             found.push(path);

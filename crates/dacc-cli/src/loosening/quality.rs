@@ -140,15 +140,12 @@ fn has_package(manifest: &str) -> bool {
     let mut in_table = false;
     manifest.lines().any(|raw| {
         let line = code_part(raw).trim();
-        match header(line) {
-            Some(name) => {
-                in_table = true;
-                name == "package" || name.starts_with("package.")
-            }
-            None => {
-                let key = line.replace(' ', "");
-                !in_table && (key.starts_with("package.") || key.starts_with("package="))
-            }
+        if let Some(name) = header(line) {
+            in_table = true;
+            name == "package" || name.starts_with("package.")
+        } else {
+            let key = line.replace(' ', "");
+            !in_table && (key.starts_with("package.") || key.starts_with("package="))
         }
     })
 }

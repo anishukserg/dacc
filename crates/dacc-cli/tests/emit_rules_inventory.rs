@@ -4,10 +4,6 @@
 //! стоит слово `inventory`), и `debt_capacity` его не считает. Снижение числа записывает правка
 //! записи и порождение: сам `emit` исходников не читает и числа не меняет.
 #![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::missing_assert_message,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
@@ -45,7 +41,8 @@ fn repo(name: &str, mode: &str, pins: &[(&str, usize)]) -> TempRepo {
         );
         repo.write(&format!("crates/{member}/src/lib.rs"), "//! Member.\n");
     }
-    assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
+    let emitted = repo.tool(&["emit", "workspace"]);
+    assert_eq!(emitted.code, 0, "{}", emitted.output());
     repo.write(
         "doc/adr/adr-direct-plan.rs",
         "dacc_knowledge::adr!(status: DocStatus::Active,);",

@@ -3,8 +3,6 @@
 
 use super::*;
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
 
 /// Версия выпуска: `(major, minor, patch)`.
 type Release = (u64, u64, u64);

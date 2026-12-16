@@ -8,10 +8,6 @@
 //! `pre-commit: commit tier — <причина>` до первого шага калитки. У пробных
 //! репозиториев нет `Cargo.toml`, и калитка отказывает сразу после дешёвых
 //! шагов, не запуская cargo: сценарии судят выбор, а не прогон.
-#![expect(
-    clippy::semicolon_if_nothing_returned,
-    reason = "LINT-DEBT: 6 мест на 2026-12-15"
-)]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 16 мест на 2026-12-15")]
 
 mod common;
@@ -50,7 +46,7 @@ fn each_record_directory_of_the_list_is_the_records_tier() {
     let repo = hooked("tier-dirs", &[("README.md", "база\n")]);
     for dir in RECORD_DIRS {
         let output = try_change(&repo, |repo| {
-            repo.write(&format!("doc/{dir}/x.rs"), "// x\n")
+            repo.write(&format!("doc/{dir}/x.rs"), "// x\n");
         });
         assert!(records(&output), "{dir}: {}", chosen(&output));
     }
@@ -129,7 +125,7 @@ fn every_path_outside_the_list_is_the_commit_tier() {
     let output = try_change(&repo, |repo| repo.write("Cargo.toml", "not a manifest\n"));
     assert!(commit_tier(&output), "Cargo.toml: {}", chosen(&output));
     let output = try_change(&repo, |repo| {
-        repo.write("dacc.toml", "doctest_floor = \"0\"\n")
+        repo.write("dacc.toml", "doctest_floor = \"0\"\n");
     });
     assert!(commit_tier(&output), "dacc.toml: {}", chosen(&output));
 }
@@ -222,18 +218,18 @@ fn the_registry_directory_comes_from_the_config() {
         ],
     );
     let output = try_change(&repo, |repo| {
-        repo.write("docs/registry/work/w-1.rs", "// x\n")
+        repo.write("docs/registry/work/w-1.rs", "// x\n");
     });
     assert!(records(&output), "{}", chosen(&output));
     let output = try_change(&repo, |repo| {
-        repo.write("docs/registry/journal.toml", STARTED)
+        repo.write("docs/registry/journal.toml", STARTED);
     });
     assert!(records(&output), "{}", chosen(&output));
     // Каталог по умолчанию больше не реестр.
     let output = try_change(&repo, |repo| repo.write("doc/work/w-1.rs", "// x\n"));
     assert!(commit_tier(&output), "{}", chosen(&output));
     let output = try_change(&repo, |repo| {
-        repo.write("docs/registry/rule/r-1.rs", "// x\n")
+        repo.write("docs/registry/rule/r-1.rs", "// x\n");
     });
     assert!(commit_tier(&output), "{}", chosen(&output));
 }
@@ -302,7 +298,7 @@ fn a_landing_is_found_by_the_journal_not_by_the_path() {
     assert!(commit_tier(&output), "{}", chosen(&output));
     // Журнал, который не читается, — сомнение, а сомнение ведёт на длинный ярус.
     let output = try_change(&repo, |repo| {
-        repo.write("doc/journal.toml", "[[events]\nbroken\n")
+        repo.write("doc/journal.toml", "[[events]\nbroken\n");
     });
     assert!(commit_tier(&output), "{}", chosen(&output));
 }

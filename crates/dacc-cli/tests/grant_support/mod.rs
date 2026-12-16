@@ -16,7 +16,6 @@
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 36 мест на 2026-12-15")]
-#![expect(unused_qualifications, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use crate::common::{Run, TempRepo};
 use crate::done_support::*;
@@ -47,8 +46,7 @@ pub fn repo(name: &str) -> TempRepo {
     // a-holder держит loosen и не держит irreversible: ему есть что выдать себе.
     repo.write(
         "doc/admission/a-holder.rs",
-        &crate::recheck_support::profile("a-holder", true, true)
-            .replace("irreversible: true", "irreversible: false"),
+        &profile("a-holder", true, true).replace("irreversible: true", "irreversible: false"),
     );
     repo.git(&["add", "-A"]);
     repo.git(&[

@@ -268,18 +268,15 @@ impl Nextest {
         self.close(digest);
         self.total.seen = true;
         let run = std::mem::take(&mut self.run);
-        let counted = match run.summary {
-            Some(summary) => {
-                self.total.summarized += 1;
-                self.total.passed += summary.passed;
-                self.total.skipped += summary.skipped;
-                summary.failed
-            }
-            None => {
-                self.total.passed += run.passes;
-                self.total.unfinished += 1;
-                0
-            }
+        let counted = if let Some(summary) = run.summary {
+            self.total.summarized += 1;
+            self.total.passed += summary.passed;
+            self.total.skipped += summary.skipped;
+            summary.failed
+        } else {
+            self.total.passed += run.passes;
+            self.total.unfinished += 1;
+            0
         };
         let named = run.failed.len();
         for out in run.failed {

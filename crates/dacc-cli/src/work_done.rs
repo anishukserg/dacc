@@ -250,7 +250,7 @@ fn attempt(
         // Подпись нужна коммиту, который ослабляет: коммиту приземления, которого ещё нет,
         // подписи не поставить; ослабляющий коммит работы до него — можно.
         if refusal.code() == code::LOOSEN_UNSIGNED
-            && refusal.reason().contains(crate::proof::short(&commit))
+            && refusal.reason().contains(proof::short(&commit))
         {
             refused(
                 code::LOOSEN_SIGN_DONE,

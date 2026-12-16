@@ -150,9 +150,10 @@ impl Gate {
         let profile = self.tier_profile(scope);
         // Шаг идёт на назначенной тестовой машине, если клон её назначил (решение 85,
         // работа w-remote-tests); без назначения или с недоступной машиной — здесь.
-        let log = match self.remote_tests(manifest, scope, profile.as_deref(), &label)? {
-            Some(log) => log,
-            None => {
+        let log =
+            if let Some(log) = self.remote_tests(manifest, scope, profile.as_deref(), &label)? {
+                log
+            } else {
                 let mut test = self.cargo(&self.target);
                 without_nextest_env(&mut test);
                 test.args(nextest_args(
@@ -161,8 +162,7 @@ impl Gate {
                     profile.as_deref(),
                 ));
                 self.cargo_step(&label, "test", &mut test)?
-            }
-        };
+            };
         // Код выхода шага о прогоне ничего не говорит: псевдоним `nextest` в
         // `.cargo/config.toml` дерева заменяет внешнюю подкоманду другой
         // командой, и та выходит с нулём, не запустив ни одного теста.
