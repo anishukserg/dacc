@@ -266,8 +266,8 @@ fn facade_names_what_a_facade_only_registry_uses() {
         test_limit: 500,
     };
     let _: dacc::MeasureOf<dacc::Static> = measure;
-    let no_buf: Option<dacc::MeasureBuf> = None;
-    assert!(no_buf.is_none());
+    // Строка держит имя типа `MeasureBuf` в фасаде.
+    let _: fn(dacc::MeasureBuf) = drop;
     let by = dacc::KnowledgeRef::Adr(dacc::AdrRef::__from_scan("adr-2026-001"));
     assert!(matches!(by, dacc::KnowledgeRef::Adr(_)));
 }
