@@ -10,7 +10,7 @@ use dacc_journal::Stage;
 const WORK_NEXT: &str = "cargo dacc work next";
 
 /// Значение трейлера `key` сообщения.
-fn trailer<'a>(message: &'a str, key: &str) -> Option<&'a str> {
+pub(crate) fn trailer<'a>(message: &'a str, key: &str) -> Option<&'a str> {
     message
         .lines()
         .find_map(|line| line.strip_prefix(key))

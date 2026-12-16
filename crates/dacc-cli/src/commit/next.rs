@@ -9,8 +9,13 @@ use std::path::Path;
 pub(super) fn next_after(args: &Args, paths: &[OsString]) -> Option<String> {
     let text = args.message.text()?;
     let repo = git::Repo::discover(Path::new(".")).ok()?;
+    next_step::after_commit(&text, kind_of(&repo, paths))
+}
+
+/// Что записал коммит с путями `paths`: журнал, планирование или содержание.
+pub(super) fn kind_of(repo: &git::Repo, paths: &[OsString]) -> next_step::Kind {
     let journal = repo.config.journal_file();
-    let kind = if paths
+    if paths
         .iter()
         .any(|path| path.to_str() == Some(journal.as_str()))
     {
@@ -19,8 +24,7 @@ pub(super) fn next_after(args: &Args, paths: &[OsString]) -> Option<String> {
         next_step::Kind::Planning
     } else {
         next_step::Kind::Content
-    };
-    next_step::after_commit(&text, kind)
+    }
 }
 
 /// Коммит планирует: все его пути — записи работ реестра.
