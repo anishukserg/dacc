@@ -3,7 +3,6 @@
 //! хотя бы один включающий обязателен, повтор элемента — отказ; шаблоны переходят в проекцию
 //! `dacc.rules` как есть, а прежняя проекция с именами без знаков читается и пишется побайтно.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_member, parse_rules, render_rules, Rule, PROJECTION_HEADER};
 use std::path::Path;
@@ -16,11 +15,14 @@ use member_probe::{lines, Probe};
 
 // --- отказы ---
 
-fn refusal(members: &[&str]) -> String {
-    Rule::new("r-size", lines(3))
+fn refusal(members: &[&str]) -> Result<String, String> {
+    match Rule::new("r-size", lines(3))
         .with_members(members)
         .validate()
-        .expect_err(&format!("{members:?} принято"))
+    {
+        Ok(()) => Err(format!("{members:?} принято")),
+        Err(reason) => Ok(reason),
+    }
 }
 
 /// Все отказы решения: других знаков нет, и каждый отказ называет элемент и причину.
@@ -51,7 +53,7 @@ fn every_sign_outside_the_pattern_language_is_refused_with_its_reason() {
         ("", "empty"),
         ("!", "nothing"),
     ] {
-        let error = refusal(&["x", member]);
+        let error = refusal(&["x", member]).expect("отказ ожидается");
         assert!(error.contains("parameter `members`"), "{member:?}: {error}");
         assert!(error.contains("member name"), "{member:?}: {error}");
         assert!(error.contains(needle), "{member:?}: нет {needle}: {error}");
@@ -64,7 +66,7 @@ fn every_sign_outside_the_pattern_language_is_refused_with_its_reason() {
         // Тот же отказ у одного элемента и у исключения: `!` перед негодным шаблоном его не спасает.
         if !member.starts_with('!') && !member.is_empty() {
             let excluded = format!("!{member}");
-            let error = refusal(&["x", &excluded]);
+            let error = refusal(&["x", &excluded]).expect("отказ ожидается");
             assert!(error.contains("member name"), "{excluded:?}: {error}");
         }
     }
@@ -75,7 +77,7 @@ fn every_sign_outside_the_pattern_language_is_refused_with_its_reason() {
 #[test]
 fn at_least_one_include_is_required_and_an_empty_list_still_means_all_members() {
     for members in [&["!engine-*"][..], &["!a", "!b"], &["!*"]] {
-        let error = refusal(members);
+        let error = refusal(members).expect("отказ ожидается");
         assert!(error.contains("no include"), "{members:?}: {error}");
     }
     Rule::new("r-size", lines(3)).validate().unwrap();
@@ -99,7 +101,7 @@ fn an_element_written_twice_is_refused() {
         &["*", "!x", "!x"],
         &["a", "b", "a"],
     ] {
-        let error = refusal(members);
+        let error = refusal(members).expect("отказ ожидается");
         assert!(error.contains("twice"), "{members:?}: {error}");
     }
     Rule::new("r-size", lines(3))

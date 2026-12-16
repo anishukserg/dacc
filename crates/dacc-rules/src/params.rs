@@ -382,18 +382,17 @@ fn unescape(text: &str) -> Result<String, String> {
 
 /// Части текста между разделителями `sep`, не экранированными обратной косой чертой.
 fn split_unescaped(text: &str, sep: char) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let (mut start, mut escaped) = (0, false);
-    for (index, c) in text.char_indices() {
+    let mut escaped = false;
+    text.split(|c: char| {
         if escaped {
             escaped = false;
+            false
         } else if c == '\\' {
             escaped = true;
-        } else if c == sep {
-            parts.push(&text[start..index]);
-            start = index + c.len_utf8();
+            false
+        } else {
+            c == sep
         }
-    }
-    parts.push(&text[start..]);
-    parts
+    })
+    .collect()
 }

@@ -207,33 +207,40 @@ fn a_gap_is_shown_with_a_space_on_both_sides_even_when_written_without() {
 }
 
 /// Круг на переборе коротких вариантов: слова, знаки, атомы и разрывы в любых допустимых местах.
+/// Показ разобранного шаблона `first g1 second g2 third` читается обратно в равный шаблон. `None` —
+/// последовательность не проверяется (не шаблон или слитные `'`), иначе: есть ли в показе разрыв.
+fn round_trip([first, second, third]: [&str; 3], (g1, g2): (&str, &str)) -> Option<bool> {
+    // Три `'` подряд показаны слитно и читаются как символ: прежняя граница показа
+    // (`needs_space`), к разрыву она не относится.
+    if [first, second, third] == ["'"; 3] && g1.is_empty() && g2.is_empty() {
+        return None;
+    }
+    let text = format!("{first} {g1} {second} {g2} {third}");
+    let parsed = Pattern::parse(&text).ok()?;
+    let shown = parsed.display();
+    let again =
+        Pattern::parse(&shown).unwrap_or_else(|e| panic!("{text:?} shown as {shown:?}: {e}"));
+    assert_eq!(again, parsed, "{text:?} shown as {shown:?}");
+    Some(shown.contains("..1") || shown.contains("..64"))
+}
+
 #[test]
 fn display_round_trips_on_every_short_sequence_with_gaps() {
-    let elements = [
+    let elements = &[
         "a", "b", "(", ".", "#", "*", "\\|", "r", "'", r#""a""#, r#""a"*"#, r#"i"A""#,
     ];
     let gaps = ["..1", "..64"];
     let (mut checked, mut gapped) = (0, 0);
-    for first in elements {
-        for second in elements {
-            for third in elements {
-                for (g1, g2) in [("", ""), (gaps[0], ""), ("", gaps[1]), (gaps[1], gaps[0])] {
-                    // Три `'` подряд показаны слитно и читаются как символ: прежняя граница показа
-                    // (`needs_space`), к разрыву она не относится.
-                    if [first, second, third] == ["'"; 3] && g1.is_empty() && g2.is_empty() {
-                        continue;
-                    }
-                    let text = format!("{first} {g1} {second} {g2} {third}");
-                    let Ok(parsed) = Pattern::parse(&text) else {
-                        continue;
-                    };
-                    let shown = parsed.display();
-                    let again = Pattern::parse(&shown)
-                        .unwrap_or_else(|e| panic!("{text:?} shown as {shown:?}: {e}"));
-                    assert_eq!(again, parsed, "{text:?} shown as {shown:?}");
-                    checked += 1;
-                    gapped += usize::from(shown.contains("..1") || shown.contains("..64"));
-                }
+    let sequences = elements.iter().flat_map(|&first| {
+        elements
+            .iter()
+            .flat_map(move |&second| elements.iter().map(move |&third| [first, second, third]))
+    });
+    for sequence in sequences {
+        for gap_pair in [("", ""), (gaps[0], ""), ("", gaps[1]), (gaps[1], gaps[0])] {
+            if let Some(shown_gap) = round_trip(sequence, gap_pair) {
+                checked += 1;
+                gapped += usize::from(shown_gap);
             }
         }
     }

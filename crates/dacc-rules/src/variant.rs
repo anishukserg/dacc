@@ -258,24 +258,7 @@ impl Variant {
             let Sym::Punct(c) = sym else { continue };
             match c {
                 '(' | '[' | '{' => open.push(*c),
-                ')' | ']' | '}' => {
-                    let want = match c {
-                        ')' => '(',
-                        ']' => '[',
-                        _ => '{',
-                    };
-                    if open.pop() != Some(want) {
-                        return Err(format!(
-                            "attribute has unbalanced or mismatched brackets at `{c}` — close every `(`, `[` and `{{`"
-                        ));
-                    }
-                    if open.is_empty() && at + 1 != self.syms.len() {
-                        return Err("attribute must be exactly one attribute — tokens follow its closing `]`; write one rule per attribute".to_owned());
-                    }
-                    if open.is_empty() && at == 3 {
-                        return Err("attribute names nothing between `[` and `]` — write the lint or the attribute, for example `#![forbid(unsafe_code)]`".to_owned());
-                    }
-                }
+                ')' | ']' | '}' => self.close_bracket(&mut open, *c, at)?,
                 _ => {}
             }
         }
@@ -284,5 +267,27 @@ impl Variant {
         } else {
             Err("attribute has unbalanced brackets — the `[` after `#!` is never closed".to_owned())
         }
+    }
+
+    /// Закрывающая скобка `c` на месте `at` внутреннего атрибута: она парна последней открытой, а
+    /// если закрыла внешнюю, то стоит на последнем токене и не прямо за `#![`.
+    fn close_bracket(&self, open: &mut Vec<char>, c: char, at: usize) -> Result<(), String> {
+        let want = match c {
+            ')' => '(',
+            ']' => '[',
+            _ => '{',
+        };
+        if open.pop() != Some(want) {
+            return Err(format!(
+                "attribute has unbalanced or mismatched brackets at `{c}` — close every `(`, `[` and `{{`"
+            ));
+        }
+        if open.is_empty() && at + 1 != self.syms.len() {
+            return Err("attribute must be exactly one attribute — tokens follow its closing `]`; write one rule per attribute".to_owned());
+        }
+        if open.is_empty() && at == 3 {
+            return Err("attribute names nothing between `[` and `]` — write the lint or the attribute, for example `#![forbid(unsafe_code)]`".to_owned());
+        }
+        Ok(())
     }
 }

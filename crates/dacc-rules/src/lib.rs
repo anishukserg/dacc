@@ -170,9 +170,7 @@
     clippy::case_sensitive_file_extension_comparisons,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 28 мест на 2026-12-15")]
 #![expect(clippy::map_err_ignore, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::string_slice, reason = "LINT-DEBT: 16 мест на 2026-12-15")]
 
 mod atom;
 #[cfg(test)]

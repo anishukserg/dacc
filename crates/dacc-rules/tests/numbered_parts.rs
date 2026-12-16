@@ -2,7 +2,6 @@
 //! `part_<цифры>.rs` — нарушение везде, кроме каталогов `*_hardening_tests/`; разрешённый
 //! каталог — исключение области правила, а не параметр меры; `part_<буква>.rs` по-прежнему
 //! запрещает `NoPartFiles` без исключений.
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_member, AllowEntry, MeasureBuf, Rule, Verdict};
 
@@ -16,7 +15,7 @@ const HARDENING: &str = "src/store/engine/stats_hardening_tests";
 const CARVE_OUT: [&str; 2] = ["**", "!**/*_hardening_tests/**"];
 
 fn numbered() -> MeasureBuf {
-    MeasureBuf::parse("no-numbered-parts", "").expect("a valid measure")
+    MeasureBuf::NoNumberedParts
 }
 
 /// Правила проекта пилота A: `NoPartFiles` без охвата и `NoNumberedParts` с исключением.

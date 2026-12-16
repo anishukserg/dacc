@@ -343,39 +343,49 @@ pub(crate) fn explore(
         }
         tally.free += 1;
         tally.free_gapped += usize::from(old_text.contains("..") || new_text.contains(".."));
-        let (old, new) = (
-            Pattern::parse(&old_text).expect("old pattern"),
-            Pattern::parse(&new_text).expect("new pattern"),
+        compare(&mut tally, (&old_text, &new_text), &texts, production);
+    }
+    tally
+}
+
+/// Сверка пары шаблонов `(прежний, новый)` на текстах: потерянные и сдвинутые вхождения, первый пример.
+fn compare(
+    tally: &mut Tally,
+    (old_text, new_text): (&str, &str),
+    texts: &[Vec<String>],
+    production: bool,
+) {
+    let (old, new) = (
+        Pattern::parse(old_text).expect("old pattern"),
+        Pattern::parse(new_text).expect("new pattern"),
+    );
+    for words in texts {
+        let source = words.join("\n");
+        let parsed = parse_file(&source).expect("the text lexes");
+        let (before, after) = (
+            occurrences(&old, &parsed, production),
+            occurrences(&new, &parsed, production),
         );
-        for words in &texts {
-            let source = words.join("\n");
-            let parsed = parse_file(&source).expect("the text lexes");
-            let (before, after) = (
-                occurrences(&old, &parsed, production),
-                occurrences(&new, &parsed, production),
-            );
-            let mut note = |kind: &str| {
-                tally.sample.get_or_insert_with(|| {
-                    format!(
-                        "{kind} `{old_text}` -> `{new_text}` on `{}`: {before:?} -> {after:?}",
-                        words.join(" ")
-                    )
-                });
-            };
-            if after.len() < before.len() {
-                tally.lost += 1;
-                note("LOST");
-            }
-            for &(start, len) in &before {
-                let inside = after
-                    .iter()
-                    .any(|&(s, l)| s >= start && s + l <= start + len);
-                if !inside {
-                    tally.moved += 1;
-                    note("MOVED");
-                }
+        let mut note = |kind: &str| {
+            tally.sample.get_or_insert_with(|| {
+                format!(
+                    "{kind} `{old_text}` -> `{new_text}` on `{}`: {before:?} -> {after:?}",
+                    words.join(" ")
+                )
+            });
+        };
+        if after.len() < before.len() {
+            tally.lost += 1;
+            note("LOST");
+        }
+        for &(start, len) in &before {
+            let inside = after
+                .iter()
+                .any(|&(s, l)| s >= start && s + l <= start + len);
+            if !inside {
+                tally.moved += 1;
+                note("MOVED");
             }
         }
     }
-    tally
 }

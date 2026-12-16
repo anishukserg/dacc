@@ -186,13 +186,9 @@ impl Scan<'_, '_> {
         let n = self.t.len();
         let (mut i, mut depth) = (0, 0usize);
         while i < n {
-            if self.punct(i, '#') {
-                let inner = self.punct(i + 1, '!');
-                let open = i + 1 + usize::from(inner);
-                if self.punct(open, '[') && self.is_open(open) {
-                    i = self.attribute_run(i, inner, depth);
-                    continue;
-                }
+            if let Some(next) = self.attribute_run(i, depth) {
+                i = next;
+                continue;
             }
             if depth == 0 && self.ident(i, "pub") && self.ident(i + 1, "mod") {
                 self.out.pub_mods += 1;
@@ -206,15 +202,23 @@ impl Scan<'_, '_> {
         }
     }
 
-    /// Атрибут (или серия внешних) с токена `i`; возвращает индекс, с которого продолжать.
-    fn attribute_run(&mut self, i: usize, inner: bool, depth: usize) -> usize {
+    /// Атрибут `#[…]` или `#![…]` (или серия внешних) с токена `i`: `None`, если атрибута нет, иначе
+    /// индекс, с которого продолжать.
+    fn attribute_run(&mut self, i: usize, depth: usize) -> Option<usize> {
+        if !self.punct(i, '#') {
+            return None;
+        }
+        let inner = self.punct(i + 1, '!');
         let open = i + 1 + usize::from(inner);
+        if !(self.punct(open, '[') && self.is_open(open)) {
+            return None;
+        }
         let after = self.close[open] + 1;
         if inner {
             if depth == 0 && self.is_cfg_test(open) {
                 self.out.whole_file_test = true;
             }
-            return after;
+            return Some(after);
         }
         // Серия внешних атрибутов: тестовый среди них делает тестовым весь элемент.
         let (mut end, mut test) = (after, self.is_cfg_test(open));
@@ -223,7 +227,7 @@ impl Scan<'_, '_> {
             end = self.close[end + 1] + 1;
         }
         if !test {
-            return end;
+            return Some(end);
         }
         let item_end = self.item_end(end, depth);
         if self.inline_mod_at(end) {
@@ -233,7 +237,7 @@ impl Scan<'_, '_> {
             *flag = true;
         }
         self.ranges.push((self.t[i].line, self.t[item_end - 1].end));
-        item_end
+        Some(item_end)
     }
 
     /// `[cfg(<предикат>)]` с открывающей `[` на `open`: предикат заведомо тестовый.
@@ -274,9 +278,7 @@ impl Scan<'_, '_> {
             if self.is_open(i) {
                 i = self.close[i];
             } else if self.punct(i, ',') {
-                if i > start {
-                    args.push((start, i));
-                }
+                args.extend((i > start).then_some((start, i)));
                 start = i + 1;
             }
             i += 1;
@@ -285,6 +287,16 @@ impl Scan<'_, '_> {
             args.push((start, to));
         }
         args
+    }
+
+    /// Токен после `pub` на `at`: за ним может стоять ограничение видимости `(crate)`, `(super)`.
+    fn past_pub(&self, at: usize) -> usize {
+        let next = at + 1;
+        if self.punct(next, '(') && self.is_open(next) {
+            self.close[next] + 1
+        } else {
+            next
+        }
     }
 
     /// Токен после квалификаторов (`pub(..)`, `unsafe`, `async`, `extern "C"`, …).
@@ -298,10 +310,7 @@ impl Scan<'_, '_> {
                 })
             );
             if self.ident(j, "pub") {
-                j += 1;
-                if self.punct(j, '(') && self.is_open(j) {
-                    j = self.close[j] + 1;
-                }
+                j = self.past_pub(j);
             } else if ((self.ident(j, "unsafe")
                 || self.ident(j, "async")
                 || self.ident(j, "default")
@@ -426,37 +435,41 @@ impl Scan<'_, '_> {
                 return i;
             }
             if self.punct(i, '{') {
-                let end = self.close[i] + 1;
-                let arm = i >= 2 && self.punct(i - 1, '>') && self.punct(i - 2, '=');
-                if i == start || arm {
-                    return if self.punct(end, ',') { end + 1 } else { end };
+                match self.block_end(i, start) {
+                    Some(end) => return end,
+                    None => i = self.close[i] + 1,
                 }
-                // За разделителем (`;` оператора, `,` варианта) единица кончается блоком.
-                // Исключение: у if/match/loop/while/for и голого блока `;` не требуется,
-                // поэтому одиночная `;` на своей строке — отдельный пустой оператор, и его
-                // строка уходит в тестовые. Теряется одна строка и помечается сам токен `;`;
-                // других токенов у пустого оператора нет, поэтому production_only задет
-                // только для шаблона, совпадающего с самой `;`.
-                if self.punct(end, ',') || self.punct(end, ';') {
-                    return end + 1;
-                }
-                // Иначе блок либо часть выражения/паттерна (структурный литерал,
-                // паттерн, постфикс, бинарный оператор, `else`/`in`/`as`) — разбор
-                // продолжается, либо конец выражения-оператора без `;` (if, match,
-                // unsafe-блок) — и следующий оператор остаётся производственным.
-                if !self.continues_after_block(end) {
-                    return end;
-                }
-                i = end;
+            } else if self.is_open(i) {
+                i = self.close[i] + 1;
             } else {
-                i = if self.is_open(i) {
-                    self.close[i] + 1
-                } else {
-                    i + 1
-                };
+                i += 1;
             }
         }
         self.t.len()
+    }
+
+    /// Единица, начатая с `start`, со скобкой `{` на `i`: `Some(конец)` — единица кончилась на
+    /// этом блоке, `None` — разбор продолжается за блоком.
+    fn block_end(&self, i: usize, start: usize) -> Option<usize> {
+        let end = self.close[i] + 1;
+        let arm = i >= 2 && self.punct(i - 1, '>') && self.punct(i - 2, '=');
+        if i == start || arm {
+            return Some(if self.punct(end, ',') { end + 1 } else { end });
+        }
+        // За разделителем (`;` оператора, `,` варианта) единица кончается блоком.
+        // Исключение: у if/match/loop/while/for и голого блока `;` не требуется,
+        // поэтому одиночная `;` на своей строке — отдельный пустой оператор, и его
+        // строка уходит в тестовые. Теряется одна строка и помечается сам токен `;`;
+        // других токенов у пустого оператора нет, поэтому production_only задет
+        // только для шаблона, совпадающего с самой `;`.
+        if self.punct(end, ',') || self.punct(end, ';') {
+            return Some(end + 1);
+        }
+        // Иначе блок либо часть выражения/паттерна (структурный литерал,
+        // паттерн, постфикс, бинарный оператор, `else`/`in`/`as`) — разбор
+        // продолжается, либо конец выражения-оператора без `;` (if, match,
+        // unsafe-блок) — и следующий оператор остаётся производственным.
+        (!self.continues_after_block(end)).then_some(end)
     }
 
     /// Строки файла, не принадлежащие целиком вырезанным элементам. Строка, на которой есть
@@ -470,11 +483,14 @@ impl Scan<'_, '_> {
                 *flag = true;
             }
         }
-        for (tok, skipped) in self.t.iter().zip(&self.skip) {
-            if !skipped {
-                for flag in &mut cut[tok.line..=tok.end] {
-                    *flag = false;
-                }
+        for (tok, _) in self
+            .t
+            .iter()
+            .zip(&self.skip)
+            .filter(|&(_, &skipped)| !skipped)
+        {
+            for flag in &mut cut[tok.line..=tok.end] {
+                *flag = false;
             }
         }
         (1..=self.out.total).filter(|&l| !cut[l]).count()

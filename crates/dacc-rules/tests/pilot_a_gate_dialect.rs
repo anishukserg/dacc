@@ -88,7 +88,7 @@ fn dialect_governance_names_the_literal_everywhere_but_in_the_excluded_file() {
     let f = dialect_fixture();
     let errors = judge(&f, "engine-g", &[dialect_rule()], &[]);
     assert_eq!(
-        places(&errors),
+        places(&errors).expect("места разбираются"),
         expect(&[
             ("src/sql/other.rs", &[2]),
             ("src/sql/consts.rs", &[1, 2, 5]),
@@ -125,7 +125,8 @@ fn dialect_governance_differs_from_the_script_on_prose_and_longer_values() {
             production_only: false,
         },
     );
-    let wide = places(&judge(&f, "engine-g", &[without_exclusion], &[]));
+    let wide =
+        places(&judge(&f, "engine-g", &[without_exclusion], &[])).expect("места разбираются");
     assert!(
         wide.contains(&("src/sql/grammar.rs".to_owned(), 1)),
         "{wide:?}"

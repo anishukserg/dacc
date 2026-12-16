@@ -2,7 +2,6 @@
 
 // Каждый файл тестов пользуется своей частью помощников.
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use crate::fixture::Fixture;
 use dacc_rules::{check_member, MeasureBuf, Rule};
@@ -13,8 +12,10 @@ pub(crate) const VIOLATION: &str =
     "src/big.rs: r-size: 5 production lines, limit 3 — fix the violation or record known debt";
 
 pub(crate) fn lines(limit: usize) -> MeasureBuf {
-    MeasureBuf::parse("file-lines", &format!("limit={limit},test_limit={limit}"))
-        .expect("a valid measure")
+    MeasureBuf::FileLines {
+        limit,
+        test_limit: limit,
+    }
 }
 
 /// Крейт с файлом длиннее предела: правило «не больше трёх строк» в нём срабатывает.

@@ -67,11 +67,13 @@ pub(crate) fn lex(text: &str) -> Result<(Vec<Token<'_>>, Vec<Comment<'_>>), Stri
         out: Vec::new(),
         comments: Vec::new(),
     };
-    if text.starts_with('\u{feff}') {
+    let mut rest = text;
+    if let Some(after_bom) = text.strip_prefix('\u{feff}') {
         lx.i = '\u{feff}'.len_utf8();
+        rest = after_bom;
     }
     // Шебанг `#!/…` — не атрибут; `#![` — внутренний атрибут.
-    if text[lx.i..].starts_with("#!") && !text[lx.i..].starts_with("#![") {
+    if rest.starts_with("#!") && !rest.starts_with("#![") {
         while lx.i < lx.b.len() && lx.b[lx.i] != b'\n' {
             lx.i += 1;
         }
@@ -105,12 +107,23 @@ impl<'a> Lexer<'a> {
         self.b.get(self.i + offset).copied().unwrap_or(0)
     }
 
-    fn ident_run(&mut self) -> &'a str {
+    /// Срез текста по смещениям, которые нашёл сам лексер: они стоят на границах символов, а если
+    /// нет — это ошибка лексера, а не паника.
+    fn slice(&self, from: usize, to: usize) -> Result<&'a str, String> {
+        self.text.get(from..to).ok_or_else(|| {
+            format!(
+                "line {}: lexer offsets {from}..{to} are not on character boundaries",
+                self.line
+            )
+        })
+    }
+
+    fn ident_run(&mut self) -> Result<&'a str, String> {
         let start = self.i;
         while self.i < self.b.len() && is_ident_byte(self.b[self.i]) {
             self.i += 1;
         }
-        &self.text[start..self.i]
+        self.slice(start, self.i)
     }
 
     fn step(&mut self) -> Result<(), String> {
@@ -130,7 +143,7 @@ impl<'a> Lexer<'a> {
                 }
                 self.comments.push(Comment {
                     line,
-                    body: &self.text[from..self.i],
+                    body: self.slice(from, self.i)?,
                 });
             }
             b'/' if self.at(1) == b'*' => self.block_comment()?,
@@ -138,10 +151,10 @@ impl<'a> Lexer<'a> {
                 self.i += 1;
                 let body = self.i;
                 self.cooked_string(line)?;
-                let text = self.text;
-                self.push(Tok::Str(Str::new(&text[body..self.i - 1], false)), line);
+                let value = self.slice(body, self.i - 1)?;
+                self.push(Tok::Str(Str::new(value, false)), line);
             }
-            b'\'' => self.quote(line),
+            b'\'' => self.quote(line)?,
             c if c.is_ascii_digit() => {
                 self.number();
                 self.push(Tok::Lit, line);
@@ -166,16 +179,15 @@ impl<'a> Lexer<'a> {
                     depth += 1;
                     self.i += 2;
                 }
+                (b'*', b'/') if depth == 1 => {
+                    self.i += 2;
+                    let body = self.slice(from, self.i - 2)?;
+                    self.comments.push(Comment { line: start, body });
+                    return Ok(());
+                }
                 (b'*', b'/') => {
                     depth -= 1;
                     self.i += 2;
-                    if depth == 0 {
-                        self.comments.push(Comment {
-                            line: start,
-                            body: &self.text[from..self.i - 2],
-                        });
-                        return Ok(());
-                    }
                 }
                 (b'\n', _) => {
                     self.line += 1;
@@ -192,9 +204,7 @@ impl<'a> Lexer<'a> {
         while self.i < self.b.len() {
             match self.b[self.i] {
                 b'\\' => {
-                    if self.at(1) == b'\n' {
-                        self.line += 1;
-                    }
+                    self.line += usize::from(self.at(1) == b'\n');
                     self.i += 2;
                 }
                 b'"' => {
@@ -217,10 +227,9 @@ impl<'a> Lexer<'a> {
         let body = self.i;
         while self.i < self.b.len() {
             if self.b[self.i] == b'"' && (1..=hashes).all(|k| self.at(k) == b'#') {
-                let text = self.text;
                 let tail = self.i;
                 self.i += hashes + 1;
-                return Ok(&text[body..tail]);
+                return self.slice(body, tail);
             }
             if self.b[self.i] == b'\n' {
                 self.line += 1;
@@ -232,12 +241,12 @@ impl<'a> Lexer<'a> {
 
     /// Символьный литерал `'x'` или `'\…'` (за `'` на `self.i`); конец за закрывающей кавычкой.
     fn char_literal_end(&self) -> Option<usize> {
-        let rest = &self.text[self.i + 1..];
+        let rest = self.text.get(self.i + 1..)?;
         let first = rest.chars().next()?;
         if first == '\\' {
             // Экранированный символ: пропускаем `\` и следующий символ, дальше до `'`.
-            let skip = 1 + rest[1..].chars().next()?.len_utf8();
-            let close = rest[skip..].find('\'')?;
+            let skip = 1 + rest.get(1..)?.chars().next()?.len_utf8();
+            let close = rest.get(skip..)?.find('\'')?;
             return Some(self.i + 1 + skip + close + 1);
         }
         let len = first.len_utf8();
@@ -245,18 +254,19 @@ impl<'a> Lexer<'a> {
     }
 
     /// `'` — символьный литерал или время жизни/метка.
-    fn quote(&mut self, line: usize) {
+    fn quote(&mut self, line: usize) -> Result<(), String> {
         if let Some(end) = self.char_literal_end() {
             self.i = end;
             self.push(Tok::Lit, line);
         } else if is_ident_start(self.at(1)) {
             self.i += 1;
-            self.ident_run();
+            self.ident_run()?;
             self.push(Tok::Lifetime, line);
         } else {
             self.i += 1;
             self.push(Tok::Punct('\''), line);
         }
+        Ok(())
     }
 
     /// Число: цифры, буквы суффикса, `_` и дробная точка перед цифрой.
@@ -272,10 +282,36 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// Слово `r`, `br` или `cr`: за ним сырая строка, сырой идентификатор или обычный идентификатор.
+    fn raw_word(&mut self, word: &'a str, start: usize, line: usize) -> Result<(), String> {
+        let hashes = (0..self.b.len())
+            .take_while(|&k| self.at(k) == b'#')
+            .count();
+        if self.at(hashes) == b'"' {
+            let body = self.raw_string(hashes, line)?;
+            // Только `r"…"` — строка со значением; `br"…"` и `cr"…"` — байтовая и C-строка.
+            let tok = if word == "r" {
+                Tok::Str(Str::new(body, true))
+            } else {
+                Tok::Lit
+            };
+            self.push(tok, line);
+        } else if word == "r" && hashes == 1 && is_ident_start(self.at(1)) {
+            // Сырой идентификатор `r#type`: остаётся одним токеном с префиксом.
+            self.i += 1;
+            self.ident_run()?;
+            let raw = self.slice(start, self.i)?;
+            self.push(Tok::Ident(raw), line);
+        } else {
+            self.push(Tok::Ident(word), line);
+        }
+        Ok(())
+    }
+
     /// Слово: идентификатор, ключевое слово или префикс литерала (`r`, `b`, `br`, `c`, `cr`).
     fn word(&mut self, line: usize) -> Result<(), String> {
         let start = self.i;
-        let word = self.ident_run();
+        let word = self.ident_run()?;
         match word {
             "b" | "c" if self.at(0) == b'"' => {
                 self.i += 1;
@@ -289,30 +325,7 @@ impl<'a> Lexer<'a> {
                 }
                 None => return Err(format!("line {line}: malformed byte literal")),
             },
-            "r" | "br" | "cr" => {
-                let hashes = (0..self.b.len())
-                    .take_while(|&k| self.at(k) == b'#')
-                    .count();
-                if self.at(hashes) == b'"' {
-                    let body = self.raw_string(hashes, line)?;
-                    // Только `r"…"` — строка со значением; `br"…"` и `cr"…"` — байтовая и C-строка.
-                    self.push(
-                        if word == "r" {
-                            Tok::Str(Str::new(body, true))
-                        } else {
-                            Tok::Lit
-                        },
-                        line,
-                    );
-                } else if word == "r" && hashes == 1 && is_ident_start(self.at(1)) {
-                    // Сырой идентификатор `r#type`: остаётся одним токеном с префиксом.
-                    self.i += 1;
-                    self.ident_run();
-                    self.push(Tok::Ident(&self.text[start..self.i]), line);
-                } else {
-                    self.push(Tok::Ident(word), line);
-                }
-            }
+            "r" | "br" | "cr" => self.raw_word(word, start, line)?,
             _ => self.push(Tok::Ident(word), line),
         }
         Ok(())

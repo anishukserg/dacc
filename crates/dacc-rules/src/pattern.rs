@@ -176,21 +176,7 @@ impl Pattern {
             let token = toks[at];
             at += 1;
             out.push(match token.tok {
-                Tok::Ident(name) => {
-                    let direct = atoms
-                        && toks.get(at).is_some_and(|next| {
-                            matches!(next.tok, Tok::Str(_)) && next.start == token.stop
-                        });
-                    if direct && name == "i" {
-                        Pattern::atom(text, &toks, &mut at, true, what)?
-                    } else if direct || (atoms && Pattern::hashed_quote_follows(&toks, at, token.stop)) {
-                        return Err(format!(
-                            "{what} holds the identifier `{name}` directly before a quote — only `i` (case folding) may stand there, written `i\"…\"` with no space; a raw atom r\"…\" or r#\"…\"# takes no prefix, write its text with escapes instead, and `{name}` and a string that are two elements are separated by a space"
-                        ));
-                    } else {
-                        Piece::Sym(Sym::Ident(name.to_owned()))
-                    }
-                }
+                Tok::Ident(name) => Pattern::ident_piece(text, &toks, &mut at, name, atoms, what)?,
                 Tok::Str(_) if atoms => {
                     at -= 1;
                     Pattern::atom(text, &toks, &mut at, false, what)?
@@ -204,22 +190,7 @@ impl Pattern {
                     None => Piece::Sym(Sym::Punct('.')),
                 },
                 Tok::Punct('|') => Piece::Bar,
-                Tok::Punct('\\') => match toks.get(at).map(|next| next.tok) {
-                    Some(Tok::Punct('|')) => {
-                        at += 1;
-                        Piece::Sym(Sym::Punct('|'))
-                    }
-                    Some(_) => {
-                        return Err(format!(
-                            "{what} holds a `\\` that is not followed by `|` — the only escape is `\\|`, the code sign `|`"
-                        ))
-                    }
-                    None => {
-                        return Err(format!(
-                            "{what} ends with a `\\` — the only escape is `\\|`, the code sign `|`"
-                        ))
-                    }
-                },
+                Tok::Punct('\\') => Pattern::escape_piece(&toks, &mut at, what)?,
                 Tok::Punct(c) => Piece::Sym(Sym::Punct(c)),
                 Tok::Lit if atoms => {
                     return Err(format!(
@@ -236,6 +207,48 @@ impl Pattern {
             });
         }
         Ok(out)
+    }
+
+    /// Идентификатор `name` с токеном перед `at`: сам элемент или, если вплотную за ним кавычка,
+    /// атом с признаком `i`; любой другой префикс перед кавычкой — отказ.
+    fn ident_piece(
+        text: &str,
+        toks: &[Token<'_>],
+        at: &mut usize,
+        name: &str,
+        atoms: bool,
+        what: &str,
+    ) -> Result<Piece, String> {
+        let stop = toks[*at - 1].stop;
+        let direct = atoms
+            && toks
+                .get(*at)
+                .is_some_and(|next| matches!(next.tok, Tok::Str(_)) && next.start == stop);
+        if direct && name == "i" {
+            Pattern::atom(text, toks, at, true, what)
+        } else if direct || (atoms && Pattern::hashed_quote_follows(toks, *at, stop)) {
+            Err(format!(
+                "{what} holds the identifier `{name}` directly before a quote — only `i` (case folding) may stand there, written `i\"…\"` with no space; a raw atom r\"…\" or r#\"…\"# takes no prefix, write its text with escapes instead, and `{name}` and a string that are two elements are separated by a space"
+            ))
+        } else {
+            Ok(Piece::Sym(Sym::Ident(name.to_owned())))
+        }
+    }
+
+    /// `\` перед `at`: единственное экранирование — `\|`, знак кода `|`; всё остальное — отказ.
+    fn escape_piece(toks: &[Token<'_>], at: &mut usize, what: &str) -> Result<Piece, String> {
+        match toks.get(*at).map(|next| next.tok) {
+            Some(Tok::Punct('|')) => {
+                *at += 1;
+                Ok(Piece::Sym(Sym::Punct('|')))
+            }
+            Some(_) => Err(format!(
+                "{what} holds a `\\` that is not followed by `|` — the only escape is `\\|`, the code sign `|`"
+            )),
+            None => Err(format!(
+                "{what} ends with a `\\` — the only escape is `\\|`, the code sign `|`"
+            )),
+        }
     }
 
     /// С токена `at`, вплотную к концу предыдущего (`stop`), идут одна решётка или больше и затем
@@ -275,7 +288,9 @@ impl Pattern {
         let Tok::Str(string) = token.tok else {
             return Err(format!("{what} holds a quote that is not a string"));
         };
-        let shown = &text[token.start..token.stop];
+        let shown = text.get(token.start..token.stop).ok_or_else(|| {
+            format!("{what} holds a token whose offsets are not on character boundaries")
+        })?;
         let value = string.value().ok_or_else(|| {
             format!(
                 "{what} holds the string {shown} with an invalid escape — a plain string takes `\\n \\r \\t \\\\ \\0 \\\" \\'`, `\\xNN` up to 7F and `\\u{{…}}` with one to six digits of a Unicode scalar; a raw string r\"…\" takes none and keeps a backslash as it is"
@@ -398,16 +413,23 @@ impl Pattern {
         &'o self,
         newer: &'n Pattern,
     ) -> Vec<(&'n Variant, &'o Variant)> {
-        let mut pairs = Vec::new();
-        for taker in &newer.variants {
-            for old in &self.variants {
-                let both_kept = self.variants.contains(taker) && newer.variants.contains(old);
-                if !both_kept && taker.can_take_position_of(old) {
-                    pairs.push((taker, old));
-                }
-            }
-        }
-        pairs
+        newer
+            .variants
+            .iter()
+            .flat_map(|taker| {
+                self.variants
+                    .iter()
+                    .filter(|old| self.takes_over(newer, taker, old))
+                    .map(move |old| (taker, old))
+            })
+            .collect()
+    }
+
+    /// Пара «вариант нового шаблона, вариант прежнего» — сдвиг: первый может забрать вхождение у
+    /// второго, и они не были соседями в обоих шаблонах.
+    fn takes_over(&self, newer: &Pattern, taker: &Variant, old: &Variant) -> bool {
+        let both_kept = self.variants.contains(taker) && newer.variants.contains(old);
+        !both_kept && taker.can_take_position_of(old)
     }
 
     /// Этот шаблон ловит всё, что ловит `other`: для каждого варианта `other` есть вариант этого

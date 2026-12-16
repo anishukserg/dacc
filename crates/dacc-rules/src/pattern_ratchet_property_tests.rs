@@ -252,6 +252,23 @@ fn reference(pattern: &Pattern, file: &Parsed<'_>) -> Vec<(usize, usize)> {
     found
 }
 
+/// Часть токенов `len` с токена `at` — тестовый код, но не все.
+fn partly_test(file: &Parsed<'_>, at: usize, len: usize) -> bool {
+    let in_tests = (at..at + len).filter(|&k| file.is_test(k)).count();
+    0 < in_tests && in_tests < len
+}
+
+/// Какой-то вариант шаблона совпал и задевает тестовый код частично.
+fn straddles_tests(pattern: &Pattern, file: &Parsed<'_>) -> bool {
+    pattern.variants().iter().any(|variant| {
+        (0..file.toks.len()).any(|at| {
+            variant
+                .match_len(&file.toks, at)
+                .is_some_and(|len| partly_test(file, at, len))
+        })
+    })
+}
+
 /// Выбор вхождения при тестовом коде равен эталону: любая порча `Pattern::winner`, что меняет выбор
 /// рядом с тестовым элементом (фильтр снят у коротких или длинных вариантов, самый длинный выбран до
 /// фильтра), краснит этот тест, даже когда храповик в ней сам себе согласен.
@@ -274,14 +291,7 @@ fn the_choice_around_test_code_follows_the_stated_rule() {
             );
             differs += usize::from(found != occurrences(&pattern, &parsed, false));
             // Вариант совпал, но задевает тестовый код: он не в счёте.
-            straddles += usize::from(pattern.variants().iter().any(|variant| {
-                (0..parsed.toks.len()).any(|at| {
-                    variant.match_len(&parsed.toks, at).is_some_and(|len| {
-                        let in_tests = (at..at + len).filter(|&k| parsed.is_test(k)).count();
-                        0 < in_tests && in_tests < len
-                    })
-                })
-            }));
+            straddles += usize::from(straddles_tests(&pattern, &parsed));
         }
         // Проверка не пуста: тестовый код меняет итог, и варианты ложатся через границу.
         assert!(differs > 1_000 && straddles > 200, "{differs} {straddles}");

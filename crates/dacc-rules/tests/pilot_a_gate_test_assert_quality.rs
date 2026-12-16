@@ -36,8 +36,6 @@
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
 #![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(clippy::string_slice, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use dacc_rules::{AllowEntry, MeasureBuf, Rule};
 
@@ -87,31 +85,31 @@ fn marked_rule() -> Rule {
     )
 }
 
+/// После `.is_ok`, `.is_some` или `.is_err` (текст `tail` за именем метода): `()`, затем `)` и `;`.
+fn closes_assert(tail: &str) -> bool {
+    tail.trim_start()
+        .strip_prefix('(')
+        .and_then(|tail| tail.trim_start().strip_prefix(')'))
+        .and_then(|tail| tail.trim_start().strip_prefix(')'))
+        .is_some_and(|after| after.trim_start().starts_with(';'))
+}
+
+/// В коде строки после первой `(` есть слабая проверка: `.is_ok()`, `.is_some()` или `.is_err()`
+/// сразу перед `)` и `;`.
+fn is_weak(code: &str) -> bool {
+    let Some((_, rest)) = code.split_once('(') else {
+        return false;
+    };
+    ["is_ok", "is_some", "is_err"].iter().any(|method| {
+        rest.match_indices(&format!(".{method}"))
+            .any(|(at, found)| rest.get(at + found.len()..).is_some_and(closes_assert))
+    })
+}
+
 /// Скрипт, воспроизведённый по тексту: строки, которые он назвал бы в добавленном diff. Для каждой
 /// строки отбрасывает хвост с `//`, требует начала с `assert!` или `debug_assert!`, ищет
 /// `.is_ok()`, `.is_some()` или `.is_err()` сразу перед `)` и `;`, пропускает строки с пометкой.
 fn script_hits(source: &str) -> Vec<usize> {
-    let weak = |code: &str| {
-        let Some(open) = code.find('(') else {
-            return false;
-        };
-        let rest = &code[open..];
-        ["is_ok", "is_some", "is_err"].iter().any(|method| {
-            rest.match_indices(&format!(".{method}")).any(|(at, _)| {
-                let tail = rest[at + 1 + method.len()..].trim_start();
-                let Some(tail) = tail.strip_prefix('(') else {
-                    return false;
-                };
-                let tail = tail.trim_start();
-                let Some(tail) = tail.strip_prefix(')') else {
-                    return false;
-                };
-                let tail = tail.trim_start();
-                tail.strip_prefix(')')
-                    .is_some_and(|after| after.trim_start().starts_with(';'))
-            })
-        })
-    };
     source
         .lines()
         .enumerate()
@@ -119,21 +117,19 @@ fn script_hits(source: &str) -> Vec<usize> {
             let code = line.split("//").next().unwrap_or("");
             let start = code.trim_start();
             (start.starts_with("assert!") || start.starts_with("debug_assert!"))
-                && weak(code)
+                && is_weak(code)
                 && !line.contains(MARKER)
         })
         .map(|(at, _)| at + 1)
         .collect()
 }
 
-fn rule_places(rule: &Rule, body: &str) -> Vec<usize> {
+fn rule_places(rule: &Rule, body: &str) -> Result<Vec<usize>, String> {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! The engine.\n");
     f.file("src/t.rs", body);
-    places(&judge(&f, "pilot-a", std::slice::from_ref(rule), &[]))
-        .into_iter()
-        .map(|(_, line)| line)
-        .collect()
+    let found = places(&judge(&f, "pilot-a", std::slice::from_ref(rule), &[]))?;
+    Ok(found.into_iter().map(|(_, line)| line).collect())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -163,7 +159,7 @@ const WEAK: &[&str] = &[
 #[test]
 fn the_gate_names_every_weak_assert_with_the_line_where_the_statement_starts() {
     assert_eq!(
-        rule_places(&weak_rule(), &text(WEAK)),
+        rule_places(&weak_rule(), &text(WEAK)).expect("места разбираются"),
         [2, 3, 4, 5, 6, 7, 8, 9, 14]
     );
 }
@@ -191,7 +187,7 @@ fn an_expression_of_thirty_two_tokens_is_found_and_one_more_is_not() {
         )
     };
     for (tokens, found) in [(1, true), (31, true), (32, true), (33, false), (100, false)] {
-        let got = rule_places(&weak_rule(), &call(tokens));
+        let got = rule_places(&weak_rule(), &call(tokens)).expect("места разбираются");
         assert_eq!(got, if found { vec![1] } else { vec![] }, "{tokens} tokens");
     }
 }
@@ -218,7 +214,7 @@ const STRONG: &[&str] = &[
 #[test]
 fn the_gate_leaves_assertions_with_content_comments_and_strings_alone() {
     assert_eq!(
-        rule_places(&weak_rule(), &text(STRONG)),
+        rule_places(&weak_rule(), &text(STRONG)).expect("места разбираются"),
         Vec::<usize>::new()
     );
     assert_eq!(script_hits(&text(STRONG)), Vec::<usize>::new());
@@ -249,7 +245,10 @@ fn the_gate_sees_an_assert_inside_a_block_and_ignores_one_inside_a_string_litera
         "\"#;",
         "}",
     ]);
-    assert_eq!(rule_places(&weak_rule(), &source), [2, 3, 4]);
+    assert_eq!(
+        rule_places(&weak_rule(), &source).expect("места разбираются"),
+        [2, 3, 4]
+    );
     assert_eq!(script_hits(&source), [6]);
 }
 
@@ -261,7 +260,10 @@ fn a_semicolon_inside_the_expression_hides_the_assert_from_the_gate_not_from_the
         "    assert!(run(|| { step(); 1 }).is_ok());",
         "}",
     ]);
-    assert_eq!(rule_places(&weak_rule(), &source), Vec::<usize>::new());
+    assert_eq!(
+        rule_places(&weak_rule(), &source).expect("места разбираются"),
+        Vec::<usize>::new()
+    );
     assert_eq!(script_hits(&source), [2]);
 }
 
@@ -277,7 +279,10 @@ fn the_exemption_marker_is_a_marker_near_rule_on_the_same_line() {
         "    assert!(r.is_err()); /* test-quality-ok: block comment */",
         "}",
     ]);
-    assert_eq!(rule_places(&weak_rule(), &source), [2, 3, 5, 6]);
+    assert_eq!(
+        rule_places(&weak_rule(), &source).expect("места разбираются"),
+        [2, 3, 5, 6]
+    );
     assert_eq!(script_hits(&source), [3, 5]);
     let f = Fixture::new();
     f.file("src/lib.rs", "//! The engine.\n");
@@ -315,7 +320,7 @@ fn the_whole_tree_known_debt_replaces_the_diff_scope() {
     // Запись выше числа: устаревшая запись.
     assert_eq!(judge(&f, "pilot-a", &[weak_rule()], &debt(9, 3)).len(), 1);
     // Тестовый каталог гейт смотрит: правило без `production_only`.
-    let found = places(&judge(&f, "pilot-a", &[weak_rule()], &[]));
+    let found = places(&judge(&f, "pilot-a", &[weak_rule()], &[])).expect("места разбираются");
     assert!(
         found.iter().any(|(path, _)| path == "tests/b.rs"),
         "{found:?}"

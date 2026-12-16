@@ -17,9 +17,7 @@
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
 #![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_member, MeasureBuf, Rule};
 use std::path::Path;
@@ -155,29 +153,35 @@ fn expected() -> Vec<(String, usize)> {
 }
 
 /// Места находок из текстов ошибок: пара «файл, строка» на каждое вхождение, отсортированно.
-fn places(errors: &[String]) -> Vec<(String, usize)> {
+fn places(errors: &[String]) -> Result<Vec<(String, usize)>, String> {
     let mut out = Vec::new();
     for error in errors {
-        let path = error.split(": ").next().expect("a path").to_owned();
+        let path = error
+            .split(": ")
+            .next()
+            .ok_or_else(|| format!("no path in: {error}"))?
+            .to_owned();
         let (_, after) = error
             .split_once(" forbidden at line")
-            .unwrap_or_else(|| panic!("not a forbidden-pattern error: {error}"));
+            .ok_or_else(|| format!("not a forbidden-pattern error: {error}"))?;
         let list = after
             .trim_start_matches('s')
             .split(" — ")
             .next()
-            .expect("lines")
+            .ok_or_else(|| format!("no lines in: {error}"))?
             .trim();
-        assert!(
-            !list.contains("more"),
-            "a folded list loses places: {error}"
-        );
+        if list.contains("more") {
+            return Err(format!("a folded list loses places: {error}"));
+        }
         for line in list.split(", ") {
-            out.push((path.clone(), line.parse().expect("a line number")));
+            let number = line
+                .parse()
+                .map_err(|e| format!("not a line number `{line}` in {error}: {e}"))?;
+            out.push((path.clone(), number));
         }
     }
     out.sort();
-    out
+    Ok(out)
 }
 
 fn judge(f: &Fixture, member: &str, rules: &[Rule]) -> Vec<String> {
@@ -187,8 +191,8 @@ fn judge(f: &Fixture, member: &str, rules: &[Rule]) -> Vec<String> {
 #[test]
 fn nineteen_rules_become_one_and_find_the_same_places() {
     let f = app_axe();
-    let one = places(&judge(&f, "app-axe", &one_rule()));
-    let nineteen = places(&judge(&f, "app-axe", &nineteen_rules()));
+    let one = places(&judge(&f, "app-axe", &one_rule())).expect("места разбираются");
+    let nineteen = places(&judge(&f, "app-axe", &nineteen_rules())).expect("места разбираются");
     // Дифференциальная часть: множества находок равны.
     assert_eq!(one, nineteen);
     // Не пусто и не случайно: места названы поимённо, их 25.
@@ -238,7 +242,7 @@ fn both_forms_stay_inside_their_member() {
 fn the_grouped_shorthand_of_the_report_row_is_not_the_pattern() {
     let f = app_axe();
     let shorthand = [rule("r-shorthand", "pilot_a::SysIndex|ItemDef|FieldDef")];
-    let found = places(&judge(&f, "app-axe", &shorthand));
+    let found = places(&judge(&f, "app-axe", &shorthand)).expect("места разбираются");
     assert!(
         found.contains(&("src/idents.rs".to_owned(), 5)),
         "the bare ItemDef is caught: {found:?}"
@@ -247,7 +251,7 @@ fn the_grouped_shorthand_of_the_report_row_is_not_the_pattern() {
         "r-full",
         "pilot_a::SysIndex | pilot_a::ItemDef | pilot_a::FieldDef",
     )];
-    let found = places(&judge(&f, "app-axe", &full));
+    let found = places(&judge(&f, "app-axe", &full)).expect("места разбираются");
     assert!(
         !found.contains(&("src/idents.rs".to_owned(), 5)),
         "the full form does not catch it: {found:?}"
@@ -266,7 +270,7 @@ fn the_cell_escape_copied_into_a_pattern_is_a_code_sign_and_catches_almost_nothi
         "pub const M: u8 = pilot_a::SysIndex | ItemDef | FieldDef;\n",
     );
     assert_eq!(
-        places(&judge(&f, "app-axe", &copied)),
+        places(&judge(&f, "app-axe", &copied)).expect("места разбираются"),
         [("src/bits.rs".to_owned(), 1)]
     );
 }

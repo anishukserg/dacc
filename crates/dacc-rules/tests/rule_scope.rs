@@ -1,7 +1,6 @@
 //! Охват правила и мера в байтах на крейтах-фикстурах (работа w-rule-scope, ADR-2026-068): члены,
 //! область у мер без собственной области, правила с разными областями и пределами в одном
 //! крейте, размер файла в байтах и двусторонний храповик долга на нём.
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_crate, check_member, AllowEntry, MeasureBuf, Rule, Verdict};
@@ -13,15 +12,11 @@ use fixture::Fixture;
 const ACTION: &str = "fix the violation or record known debt";
 
 fn lines(limit: usize, test_limit: usize) -> MeasureBuf {
-    MeasureBuf::parse(
-        "file-lines",
-        &format!("limit={limit},test_limit={test_limit}"),
-    )
-    .expect("a valid measure")
+    MeasureBuf::FileLines { limit, test_limit }
 }
 
 fn bytes(limit: usize) -> MeasureBuf {
-    MeasureBuf::parse("file-bytes", &format!("limit={limit}")).expect("a valid measure")
+    MeasureBuf::FileBytes { limit }
 }
 
 fn allow(rule: &str, path: &str, measure: usize) -> AllowEntry {

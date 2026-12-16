@@ -4,7 +4,6 @@
 //! мера, и запрещённое в нём проходило. Пары «атака — контроль»: запрещённый шаблон в каждом из
 //! трёх мест — нарушение; область `src/**` их по-прежнему не выбирает; тестовая классификация и
 //! область применяются к ним как к прочим файлам.
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use dacc_rules::{AllowEntry, MeasureBuf, Rule};
@@ -30,11 +29,7 @@ fn forbidden(scope: &[&str], production_only: bool) -> Rule {
 }
 
 fn lines(limit: usize, test_limit: usize) -> Rule {
-    let measure = MeasureBuf::parse(
-        "file-lines",
-        &format!("limit={limit},test_limit={test_limit}"),
-    );
-    Rule::new("r-size", measure.expect("a valid measure"))
+    Rule::new("r-size", MeasureBuf::FileLines { limit, test_limit })
 }
 
 fn allow(rule: &str, path: &str, measure: usize) -> AllowEntry {

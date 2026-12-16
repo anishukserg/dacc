@@ -35,7 +35,6 @@
 )]
 #![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{MeasureBuf, Rule};
 
@@ -65,9 +64,9 @@ fn swallow_rule() -> Rule {
 fn script_hits(source: &str) -> Vec<usize> {
     let lines: Vec<&str> = source.lines().collect();
     let has_ok = |stmt: &str| {
-        stmt.match_indices(".ok").any(|(at, _)| {
-            let rest = stmt[at + 3..].trim_start();
-            rest.strip_prefix('(')
+        stmt.match_indices(".ok").any(|(at, found)| {
+            stmt.get(at + found.len()..)
+                .and_then(|rest| rest.trim_start().strip_prefix('('))
                 .is_some_and(|inner| inner.trim_start().starts_with(')'))
         })
     };
@@ -82,18 +81,18 @@ fn script_hits(source: &str) -> Vec<usize> {
 }
 
 /// Места правила в файле фикстуры.
-fn rule_lines(path: &str, files: &[(&str, &str)]) -> Vec<usize> {
+fn rule_lines(path: &str, files: &[(&str, &str)]) -> Result<Vec<usize>, String> {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! The engine.\n");
     for (name, body) in files {
         f.file(name, body);
     }
-    let found = places(&judge(&f, "engine-g", &[swallow_rule()], &[]));
-    found
+    let found = places(&judge(&f, "engine-g", &[swallow_rule()], &[]))?;
+    Ok(found
         .into_iter()
         .filter(|(file, _)| file == path)
         .map(|(_, line)| line)
-        .collect()
+        .collect())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -127,7 +126,7 @@ fn the_gate_names_every_swallow_form_at_the_line_of_the_call() {
     f.file("src/swallows.rs", &swallows());
     let errors = judge(&f, "engine-g", &[swallow_rule()], &[]);
     assert_eq!(
-        places(&errors),
+        places(&errors).expect("места разбираются"),
         expect(&[("src/swallows.rs", &[2, 3, 4, 9])]),
         "{errors:#?}"
     );
@@ -149,7 +148,8 @@ fn a_chain_of_sixty_four_tokens_is_found_and_one_more_is_not() {
         format!("fn a() {{ let p = {SYMBOL}() {body} .ok(); }}\n")
     };
     for (tokens, found) in [(0, true), (63, true), (64, true), (65, false), (200, false)] {
-        let got = rule_lines("src/c.rs", &[("src/c.rs", &chain(tokens))]);
+        let got =
+            rule_lines("src/c.rs", &[("src/c.rs", &chain(tokens))]).expect("места разбираются");
         assert_eq!(got, if found { vec![1] } else { vec![] }, "{tokens} tokens");
     }
 }
@@ -189,7 +189,7 @@ fn handled() -> String {
 #[test]
 fn the_gate_leaves_the_handled_forms_the_comments_and_the_definition_alone() {
     assert_eq!(
-        rule_lines("src/handled.rs", &[("src/handled.rs", &handled())]),
+        rule_lines("src/handled.rs", &[("src/handled.rs", &handled())]).expect("места разбираются"),
         []
     );
 }
@@ -220,7 +220,10 @@ fn the_gate_sees_a_long_chain_that_the_script_window_of_five_lines_misses() {
         "        .ok();",
         "}",
     ]);
-    assert_eq!(rule_lines("src/long.rs", &[("src/long.rs", &long)]), [2]);
+    assert_eq!(
+        rule_lines("src/long.rs", &[("src/long.rs", &long)]).expect("места разбираются"),
+        [2]
+    );
     assert_eq!(script_hits(&long), Vec::<usize>::new());
 }
 
@@ -233,7 +236,7 @@ fn both_are_blind_to_an_ok_after_a_semicolon_inside_a_closure_block() {
         "}",
     ]);
     assert_eq!(
-        rule_lines("src/hidden.rs", &[("src/hidden.rs", &hidden)]),
+        rule_lines("src/hidden.rs", &[("src/hidden.rs", &hidden)]).expect("места разбираются"),
         []
     );
     assert_eq!(script_hits(&hidden), Vec::<usize>::new());
@@ -258,7 +261,7 @@ fn test_code_is_outside_the_gate_and_inside_the_script_except_the_tests_director
     f.file("src/swallow_tests.rs", body);
     f.file("src/tests.rs", body);
     f.file("tests/it.rs", body);
-    let found = places(&judge(&f, "engine-g", &[swallow_rule()], &[]));
+    let found = places(&judge(&f, "engine-g", &[swallow_rule()], &[])).expect("места разбираются");
     assert_eq!(found, expect(&[("src/inline.rs", &[1, 6])]));
     // Скрипт называет и строку 4 в тестовом модуле, и `*_tests.rs`; `/tests/` отсекает путь.
     assert_eq!(script_hits(&inline), [1, 4, 6]);
@@ -269,7 +272,10 @@ fn test_code_is_outside_the_gate_and_inside_the_script_except_the_tests_director
 #[test]
 fn a_call_with_arguments_is_outside_the_pattern_and_inside_the_script() {
     let args = "fn e() { let p = load_guard_fail_closed(key).ok(); }\n";
-    assert_eq!(rule_lines("src/args.rs", &[("src/args.rs", args)]), []);
+    assert_eq!(
+        rule_lines("src/args.rs", &[("src/args.rs", args)]).expect("места разбираются"),
+        []
+    );
     assert_eq!(script_hits(args), [1]);
 }
 

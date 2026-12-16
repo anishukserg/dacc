@@ -3,7 +3,6 @@
 //! тестовые модули лежат в каталогах `*_tests/`. Встроенная классификация (каталог `tests/`,
 //! `tests.rs`, `*_tests.rs`) их не знает, поэтому тестовый предел, `TestLocality` и
 //! `production_only` судят их как production. Поле правила `tests` добавляет шаблоны к встроенным.
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_member, parse_rules, AllowEntry, Rule, Verdict, PROJECTION_HEADER};
 
@@ -25,9 +24,9 @@ fn body(n: usize) -> String {
 }
 
 /// Правила из строк проекции `dacc.rules`: так их читает макрос и калитка.
-fn rules(lines: &[&str]) -> Vec<Rule> {
+fn rules(lines: &[&str]) -> Result<Vec<Rule>, String> {
     let text = format!("{PROJECTION_HEADER}\n{}\n", lines.join("\n"));
-    parse_rules(&text).expect("a valid projection")
+    parse_rules(&text)
 }
 
 fn allow(rule: &str, path: &str, measure: usize) -> AllowEntry {
@@ -72,7 +71,7 @@ fn pilot_a() -> Fixture {
 
 /// Три правила раскладки с шаблонами пилота A: предел строк, тестовые модули и запрещённый токен
 /// вне тестов.
-fn layout_rules() -> Vec<Rule> {
+fn layout_rules() -> Result<Vec<Rule>, String> {
     rules(&[
         &format!("r-lines\tfile-lines\tlimit=5,test_limit=30,tests={PILOT_A}"),
         &format!("r-locality\ttest-locality\ttests={PILOT_A}"),
@@ -90,7 +89,8 @@ fn without_tests_the_pilot_a_layout_is_judged_as_production() {
         "r-lines\tfile-lines\tlimit=5,test_limit=30",
         "r-locality\ttest-locality",
         "r-rc\tforbidden-pattern\tpattern=Rc,scope=src/**,production_only=true",
-    ]);
+    ])
+    .expect("a valid projection");
     assert_eq!(
         judge(&f, &rules, &[]).errors,
         [
@@ -108,7 +108,7 @@ fn without_tests_the_pilot_a_layout_is_judged_as_production() {
 #[test]
 fn with_tests_the_pilot_a_layout_passes() {
     let f = pilot_a();
-    let verdict = judge(&f, &layout_rules(), &[]);
+    let verdict = judge(&f, &layout_rules().expect("a valid projection"), &[]);
     assert!(verdict.is_ok(), "{:?}", verdict.errors);
 }
 
@@ -120,7 +120,8 @@ fn a_file_classified_by_tests_is_still_held_to_the_test_limit() {
     f.file("src/query/tests_exec.rs", &body(31));
     let rules = rules(&[&format!(
         "r-lines\tfile-lines\tlimit=5,test_limit=30,tests={PILOT_A}"
-    )]);
+    )])
+    .expect("a valid projection");
     assert_eq!(
         judge(&f, &rules, &[]).errors,
         [format!(
@@ -137,7 +138,7 @@ fn a_rule_without_the_field_behaves_as_before() {
     f.file("tests/it.rs", &body(8))
         .file("src/query/helper_tests.rs", &body(8))
         .file("src/tests.rs", &body(8));
-    let plain = rules(&["r-lines\tfile-lines\tlimit=5,test_limit=30"]);
+    let plain = rules(&["r-lines\tfile-lines\tlimit=5,test_limit=30"]).expect("a valid projection");
     let errors = judge(&f, &plain, &[]).errors;
     // Три файла встроенной классификации проходят по тестовому пределу, три файла пилота A — нет.
     assert_eq!(errors.len(), 3, "{errors:?}");
@@ -153,7 +154,8 @@ fn two_rules_with_different_tests_classify_the_same_file_differently() {
     let rules = rules(&[
         "r-lines-exec\tfile-lines\tlimit=5,test_limit=30,tests=**/tests_*.rs",
         "r-lines-util\tfile-lines\tlimit=5,test_limit=30,tests=**/test_*.rs",
-    ]);
+    ])
+    .expect("a valid projection");
     let errors = judge(&f, &rules, &[]).errors;
     assert_eq!(
         errors,
@@ -171,7 +173,8 @@ fn two_rules_with_different_tests_classify_the_same_file_differently() {
 #[test]
 fn the_globs_are_paths_from_the_member_directory() {
     let f = pilot_a();
-    let rules = rules(&["r-lines\tfile-lines\tlimit=5,test_limit=30,tests=src/query/tests_*.rs"]);
+    let rules = rules(&["r-lines\tfile-lines\tlimit=5,test_limit=30,tests=src/query/tests_*.rs"])
+        .expect("a valid projection");
     let errors = judge(&f, &rules, &[]).errors;
     assert_eq!(errors.len(), 2, "{errors:?}");
     assert!(errors.iter().all(|e| !e.contains("tests_exec.rs")));
@@ -183,11 +186,13 @@ fn the_globs_are_paths_from_the_member_directory() {
 fn an_allow_entry_for_a_file_that_became_a_test_file_is_refused() {
     let f = pilot_a();
     let entry = [allow("r-rc", "src/test_util.rs", 1)];
-    let plain = rules(&["r-rc\tforbidden-pattern\tpattern=Rc,scope=src/**,production_only=true"]);
+    let plain = rules(&["r-rc\tforbidden-pattern\tpattern=Rc,scope=src/**,production_only=true"])
+        .expect("a valid projection");
     assert!(judge(&f, &plain, &entry).is_ok());
     let with = rules(&[&format!(
         "r-rc\tforbidden-pattern\tpattern=Rc,scope=src/**,production_only=true,tests={PILOT_A}"
-    )]);
+    )])
+    .expect("a valid projection");
     assert_eq!(
         judge(&f, &with, &entry).errors,
         ["src/test_util.rs: r-rc: allow entry names a file that is not among the scanned sources — remove the entry"]
@@ -206,6 +211,7 @@ fn the_scanned_file_count_follows_the_classification_of_the_rule() {
             ),
             &format!("r-lines\tfile-lines\tlimit=5,test_limit=30,scope=src/**{tests}"),
         ])
+        .expect("a valid projection")
     };
     let plain = judge(&f, &scoped(""), &[]);
     assert_eq!(plain.scope_files.get("r-rc"), Some(&4));
@@ -220,7 +226,8 @@ fn the_scanned_file_count_follows_the_classification_of_the_rule() {
 fn a_rule_whose_globs_make_every_file_a_test_file_scans_nothing() {
     let f = pilot_a();
     let rules =
-        rules(&["r-rc\tforbidden-pattern\tpattern=Rc,scope=src/**,production_only=true,tests=**"]);
+        rules(&["r-rc\tforbidden-pattern\tpattern=Rc,scope=src/**,production_only=true,tests=**"])
+            .expect("a valid projection");
     let verdict = judge(&f, &rules, &[]);
     assert!(verdict.is_ok(), "{:?}", verdict.errors);
     assert_eq!(verdict.scope_files.get("r-rc"), Some(&0));

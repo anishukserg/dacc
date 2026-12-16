@@ -9,12 +9,14 @@
 //!
 //! Что `["engine-*"]` и `["engine-core", "engine-wal"]` ловят одни и те же крейты, храповик не
 //! вычисляет: переход между ними ручка в обе стороны.
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{Loosening, MeasureBuf, Rule};
 
 fn size() -> MeasureBuf {
-    MeasureBuf::parse("file-lines", "limit=500,test_limit=500").expect("a valid measure")
+    MeasureBuf::FileLines {
+        limit: 500,
+        test_limit: 500,
+    }
 }
 
 fn rule(members: &[&str]) -> Rule {

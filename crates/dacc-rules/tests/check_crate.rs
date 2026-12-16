@@ -1,9 +1,8 @@
 //! `check_crate` на крейтах-фикстурах во временных каталогах: каждая мера, каждая строка
 //! таблицы храповика §5 и fail-closed.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-use dacc_rules::{check_crate, AllowEntry, Measure, Rule, Verdict};
+use dacc_rules::{check_crate, AllowEntry, MeasureBuf, Rule, Verdict};
 use std::fs;
 use std::path::Path;
 
@@ -11,14 +10,14 @@ use std::path::Path;
 mod fixture;
 use fixture::Fixture;
 
-fn rule(id: &str, measure: Measure) -> Rule {
-    Rule::new(id, measure.to_buf().expect("the sample measure is valid"))
+fn rule(id: &str, measure: MeasureBuf) -> Rule {
+    Rule::new(id, measure)
 }
 
 fn size_rule() -> Vec<Rule> {
     vec![rule(
         "r-size",
-        Measure::FileLines {
+        MeasureBuf::FileLines {
             limit: 10,
             test_limit: 20,
         },
@@ -74,7 +73,7 @@ fn no_mod_rs_flags_mod_files_anywhere() {
         .file("src/a/mod.rs", "")
         .file("src/b.rs", "")
         .file("tests/common/mod.rs", "");
-    let v = f.check(&[rule("r-mod", Measure::NoModRs)], &[]);
+    let v = f.check(&[rule("r-mod", MeasureBuf::NoModRs)], &[]);
     assert_eq!(
         v.errors,
         [
@@ -94,7 +93,7 @@ fn no_part_files_matches_exactly_one_letter() {
         .file("src/part_1.rs", "")
         .file("src/parts_a.rs", "")
         .file("src/xpart_a.rs", "");
-    let v = f.check(&[rule("r-part", Measure::NoPartFiles)], &[]);
+    let v = f.check(&[rule("r-part", MeasureBuf::NoPartFiles)], &[]);
     assert_eq!(v.errors.len(), 2, "{:?}", v.errors);
     assert!(v.errors[0].starts_with("src/part_a.rs: r-part: "));
     assert!(v.errors[1].starts_with("src/x/part_Z.rs: r-part: "));
@@ -111,7 +110,7 @@ fn test_locality_flags_inline_test_modules_in_production_files() {
         .file("src/x_tests.rs", inline)
         .file("src/whole.rs", &format!("#![cfg(test)]\n{inline}"))
         .file("tests/it.rs", inline);
-    let v = f.check(&[rule("r-loc", Measure::TestLocality)], &[]);
+    let v = f.check(&[rule("r-loc", MeasureBuf::TestLocality)], &[]);
     assert_eq!(
         v.errors,
         [
@@ -129,7 +128,7 @@ fn pub_mod_count_looks_only_at_the_crate_root() {
         "src/other.rs",
         "pub mod a;\npub mod b;\npub mod c;\npub mod d;\n",
     );
-    let rules = |max| vec![rule("r-pub", Measure::PubModCount { max })];
+    let rules = |max| vec![rule("r-pub", MeasureBuf::PubModCount { max })];
     assert!(f.check(&rules(3), &[]).is_ok());
     let v = f.check(&rules(2), &[]);
     assert_eq!(
@@ -220,7 +219,7 @@ fn ratchet_entry_for_a_missing_file_is_an_error() {
 fn ratchet_matches_by_rule_id_and_path() {
     // Запись другого правила на тот же путь не гасит нарушение.
     let entries = [allow("r-other", "src/big.rs", 15)];
-    let rules = vec![size_rule().remove(0), rule("r-other", Measure::NoModRs)];
+    let rules = vec![size_rule().remove(0), rule("r-other", MeasureBuf::NoModRs)];
     let v = ratchet_fixture().check(&rules, &entries);
     assert_eq!(v.errors.len(), 2, "{:?}", v.errors);
     assert!(v.errors[0].starts_with("src/big.rs: r-other: file is within the rule"));
@@ -251,7 +250,7 @@ fn ratchet_unknown_rule_and_duplicates_are_errors() {
 fn ratchet_works_for_the_structural_measures_too() {
     let f = Fixture::new();
     f.file("src/a/mod.rs", "").file("src/b.rs", "");
-    let rules = [rule("r-mod", Measure::NoModRs)];
+    let rules = [rule("r-mod", MeasureBuf::NoModRs)];
     assert!(f
         .check(&rules, &[allow("r-mod", "src/a/mod.rs", 1)])
         .is_ok());
@@ -312,7 +311,7 @@ fn unparsable_file_is_an_error_under_any_rule_set() {
     f.file("src/ok.rs", &lines(1))
         .file("src/open.rs", "fn a() { \"never closed\n")
         .file("src/braces.rs", "fn a() {\n");
-    for rules in [size_rule(), vec![rule("r-mod", Measure::NoModRs)]] {
+    for rules in [size_rule(), vec![rule("r-mod", MeasureBuf::NoModRs)]] {
         let v = f.check(&rules, &[allow(&rules[0].id, "src/open.rs", 3)]);
         assert_eq!(v.errors.len(), 2, "{:?}", v.errors);
         assert!(v.errors[0].starts_with("src/braces.rs: check: cannot parse file"));

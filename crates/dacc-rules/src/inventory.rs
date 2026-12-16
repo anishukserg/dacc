@@ -128,25 +128,37 @@ impl Inventory {
             .collect();
         for path in paths.difference(broken) {
             let expected = pinned.get(path).copied().unwrap_or(0);
-            let lines = found.get(path).copied().unwrap_or(&[]);
-            let actual = lines.len();
-            let head = self.head(path, rule, expected);
-            if actual > expected {
-                errors.push(format!(
-                    "{head}, found {actual} at {} — remove the new occurrence or record it in the inventory",
-                    lines_phrase(lines)
-                ));
-            } else if actual < expected && self.mode == Mode::Exact {
-                let action = if !found.contains_key(path) {
-                    "the file is not among the files the rule scans; remove the inventory entry"
-                        .to_owned()
-                } else if actual == 0 {
-                    "remove the inventory entry".to_owned()
-                } else {
-                    format!("lower the inventory entry to {actual}")
-                };
-                errors.push(format!("{head}, found {actual} — {action}"));
-            }
+            self.judge_path(path, rule, expected, &found, errors);
+        }
+    }
+
+    /// Сверка одного файла: сколько вхождений закреплено (`expected`) и сколько найдено в `found`.
+    fn judge_path(
+        &self,
+        path: &str,
+        rule: &str,
+        expected: usize,
+        found: &BTreeMap<&str, &[usize]>,
+        errors: &mut Vec<String>,
+    ) {
+        let lines = found.get(path).copied().unwrap_or(&[]);
+        let actual = lines.len();
+        let head = self.head(path, rule, expected);
+        if actual > expected {
+            errors.push(format!(
+                "{head}, found {actual} at {} — remove the new occurrence or record it in the inventory",
+                lines_phrase(lines)
+            ));
+        } else if actual < expected && self.mode == Mode::Exact {
+            let action = if !found.contains_key(path) {
+                "the file is not among the files the rule scans; remove the inventory entry"
+                    .to_owned()
+            } else if actual == 0 {
+                "remove the inventory entry".to_owned()
+            } else {
+                format!("lower the inventory entry to {actual}")
+            };
+            errors.push(format!("{head}, found {actual} — {action}"));
         }
     }
 

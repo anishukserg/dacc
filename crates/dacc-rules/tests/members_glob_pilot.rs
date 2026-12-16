@@ -11,9 +11,8 @@
 //!
 //! Чего тест не доказывает: что запись пилота при замене тоже порождается и собирается — это
 //! показано прогоном скана на копии записей пилота, а не здесь.
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
-use dacc_rules::{check_member, Measure, MeasureBuf, Rule};
+use dacc_rules::{check_member, MeasureBuf, Rule};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -144,21 +143,17 @@ impl Pilot {
 }
 
 fn sealed() -> MeasureBuf {
-    Measure::ForbiddenPattern {
-        pattern: "sealed::Sealed",
-        scope: &["**"],
+    MeasureBuf::ForbiddenPattern {
+        pattern: "sealed::Sealed".to_owned(),
+        scope: vec!["**".to_owned()],
         production_only: false,
     }
-    .to_buf()
-    .expect("a valid measure")
 }
 
 fn unwrap_attr() -> MeasureBuf {
-    Measure::RequiredAttr {
-        attr: "#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]",
+    MeasureBuf::RequiredAttr {
+        attr: "#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]".to_owned(),
     }
-    .to_buf()
-    .expect("a valid measure")
 }
 
 fn set(names: &[&str]) -> BTreeSet<String> {

@@ -47,14 +47,19 @@ pub(crate) fn read(
     {
         dots += 1;
     }
-    let number = toks.get(at + dots).filter(|t| {
-        matches!(t.tok, Tok::Lit)
-            && touches(at + dots - 1, t)
-            && text[t.start..t.stop].starts_with(|c: char| c.is_ascii_digit())
-    });
+    let spelled = toks
+        .get(at + dots)
+        .filter(|t| matches!(t.tok, Tok::Lit) && touches(at + dots - 1, t))
+        .map(|t| {
+            text.get(t.start..t.stop).ok_or_else(|| {
+                format!("{what} holds a token whose offsets are not on character boundaries")
+            })
+        })
+        .transpose()?;
+    let number = spelled.filter(|digits| digits.starts_with(|c: char| c.is_ascii_digit()));
     match (dots, number) {
         (_, None) | (1, _) => Ok(None),
-        (2, Some(number)) => size(&text[number.start..number.stop], what).map(Some),
+        (2, Some(digits)) => size(digits, what).map(Some),
         (_, Some(_)) => Err(format!(
             "{what} holds {dots} dots right before a number — a gap is exactly two dots and the number, `..N`, for example `..8`; for the code signs `...` and a number write them apart"
         )),

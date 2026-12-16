@@ -192,7 +192,11 @@ fn direct_env_expected() -> Vec<(String, usize)> {
 fn direct_env_guard_names_every_call_argument_literal_with_the_prefix() {
     let f = engine_sql_env();
     let errors = judge(&f, "engine-g", &[direct_env_rule()], &[]);
-    assert_eq!(places(&errors), direct_env_expected(), "{errors:#?}");
+    assert_eq!(
+        places(&errors).expect("места разбираются"),
+        direct_env_expected(),
+        "{errors:#?}"
+    );
     // Сообщение называет шаблон в каноническом виде: два варианта, оба с атомом по началу.
     assert!(
         errors
@@ -238,7 +242,7 @@ fn direct_env_guard_leaves_the_clean_files_the_allowlist_and_the_test_files_alon
             production_only: false,
         },
     );
-    let wide = places(&judge(&f, "engine-g", &[blind_spots], &[]));
+    let wide = places(&judge(&f, "engine-g", &[blind_spots], &[])).expect("места разбираются");
     for file in [
         "src/settings.rs",
         "src/settings/mod.rs",
@@ -301,7 +305,8 @@ fn direct_env_guard_differs_from_the_script_on_five_forms() {
     f.file("src/lib.rs", "//! The engine.\n");
     f.file("src/differs.rs", DIFFERS);
     f.file("src/tail.rs", AFTER_TESTS);
-    let found = places(&judge(&f, "engine-g", &[direct_env_rule()], &[]));
+    let found =
+        places(&judge(&f, "engine-g", &[direct_env_rule()], &[])).expect("места разбираются");
     assert_eq!(
         found,
         expect(&[("src/differs.rs", &[2, 3, 4, 5]), ("src/tail.rs", &[1, 6])])

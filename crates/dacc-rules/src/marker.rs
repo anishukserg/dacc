@@ -64,13 +64,25 @@ pub(crate) fn check_marker(marker: &str) -> Result<(), String> {
 pub(crate) fn marker_lines(comments: &[Comment<'_>], marker: &str) -> Vec<usize> {
     let mut lines = Vec::new();
     for comment in comments {
-        for (offset, _) in comment.body.match_indices(marker) {
-            lines.push(comment.line + comment.body[..offset].matches('\n').count());
-        }
+        occurrence_lines(comment, marker, &mut lines);
     }
     // Комментарии идут по тексту, и пометки в них — тоже: повторы стоят подряд.
     lines.dedup();
     lines
+}
+
+/// Строки вхождений `marker` в тело комментария: часть тела до вхождения — куски между
+/// вхождениями и сами вхождения, их переводы строк прибавляются к строке комментария.
+fn occurrence_lines(comment: &Comment<'_>, marker: &str, lines: &mut Vec<usize>) {
+    let marker_breaks = marker.matches('\n').count();
+    let pieces: Vec<&str> = comment.body.split(marker).collect();
+    let mut breaks = 0;
+    // Последний кусок идёт за последним вхождением: вхождения нет после него.
+    for piece in pieces.iter().take(pieces.len().saturating_sub(1)) {
+        breaks += piece.matches('\n').count();
+        lines.push(comment.line + breaks);
+        breaks += marker_breaks;
+    }
 }
 
 /// Разобранная мера `MarkerNear`: шаблон и область разбираются раз на правило, а не на файл.

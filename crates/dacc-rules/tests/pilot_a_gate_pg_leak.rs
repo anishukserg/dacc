@@ -99,7 +99,7 @@ fn pg_leak_deny_check_three_names_the_strings_that_start_with_the_schema() {
     let f = pg_fixture();
     let errors = judge(&f, "engine-g", &[pg_rule()], &[]);
     assert_eq!(
-        places(&errors),
+        places(&errors).expect("места разбираются"),
         expect(&[("src/query.rs", &[1, 2, 3, 5])]),
         "{errors:#?}"
     );
@@ -132,7 +132,7 @@ fn pg_leak_deny_leaves_the_adapter_zone_and_the_near_misses_alone() {
             production_only: false,
         },
     );
-    let wide = places(&judge(&f, "engine-g", &[flat], &[]));
+    let wide = places(&judge(&f, "engine-g", &[flat], &[])).expect("места разбираются");
     for file in [
         "src/virtual_index/pg_cache.rs",
         "src/virtual_index/pg_checks.rs",
@@ -150,7 +150,7 @@ fn pg_leak_deny_leaves_the_adapter_zone_and_the_near_misses_alone() {
 #[test]
 fn pg_leak_deny_does_not_see_the_schema_in_the_middle_of_a_string() {
     let f = pg_fixture();
-    let found = places(&judge(&f, "engine-g", &[pg_rule()], &[]));
+    let found = places(&judge(&f, "engine-g", &[pg_rule()], &[])).expect("места разбираются");
     assert!(
         !found.iter().any(|(path, _)| path == "src/missed.rs"),
         "{found:?}"
@@ -164,6 +164,6 @@ fn pg_leak_deny_does_not_see_the_schema_in_the_middle_of_a_string() {
             production_only: false,
         },
     );
-    let one = places(&judge(&f, "engine-g", &[exact], &[]));
+    let one = places(&judge(&f, "engine-g", &[exact], &[])).expect("места разбираются");
     assert_eq!(one, expect(&[("src/missed.rs", &[1])]));
 }
