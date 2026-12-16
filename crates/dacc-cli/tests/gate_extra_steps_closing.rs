@@ -61,6 +61,29 @@ fn a_step_runs_with_the_build_environment_of_the_gate() {
     assert!(run.stdout.contains("\nauto=0\n"), "{}", run.output());
 }
 
+/// Цвет вывода cargo в окружении пользователя не доходит до шагов: журналы
+/// шагов читают разборы калитки (заголовок `Doc-tests` журнала атак), и
+/// ANSI в них — отказ на неизменном дереве. Шаг видит `never` при `always`.
+#[test]
+fn a_step_does_not_inherit_the_color_of_the_user_environment() {
+    let repo = project("extra-color", "");
+    let color = script(&repo, "color.sh", "echo \"color=$CARGO_TERM_COLOR\"");
+    repo.write(
+        "dacc.toml",
+        &format!(
+            "doctest_floor = \"0\"\nextra_steps = \"color\"\n{}",
+            step("color", &format!("sh {color}"), "commit", "")
+        ),
+    );
+    let run = repo.tool_env(&["gate"], &[("CARGO_TERM_COLOR", "always")]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    assert!(
+        run.stdout.lines().any(|line| line == "color=never"),
+        "{}",
+        run.output()
+    );
+}
+
 /// Закреплённое `faketool 1.2` принимает `1.2.3` и не принимает `1.20`.
 #[test]
 fn a_version_pin_does_not_accept_a_longer_number() {

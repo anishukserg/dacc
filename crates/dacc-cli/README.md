@@ -74,8 +74,8 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `<program> --version` must start with and the version must end there: a letter or a digit
   right after it refuses `0.2.10` under the pin `0.2.1`; for `cargo <sub> …` the program is
   `cargo <sub>`) are optional; quotes in the command are refused, put such a command in a
-  script. A step runs with `CARGO_TARGET_DIR` of the tree of the gate and
-  `RUSTUP_AUTO_INSTALL=0`. The steps run after the built-in
+  script. A step runs with `CARGO_TARGET_DIR` of the tree of the gate,
+  `RUSTUP_AUTO_INSTALL=0` and `CARGO_TERM_COLOR=never`. The steps run after the built-in
   ones, also after `gate_command`: `commit` steps in the commit and the full tier, `land`
   steps with `--full` only, `nightly` steps only with `cargo dacc gate --nightly`, and then
   nothing else runs. The records tier and `--journal-only` run none. The built-in count

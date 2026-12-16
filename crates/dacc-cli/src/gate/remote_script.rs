@@ -90,7 +90,9 @@ fn cleared_pattern() -> String {
 
 /// Скрипт под замком. Слова: `$1` метка прогона, `$2` файл окружения (пусто — нет), `$3` дерево, `$4`
 /// каталог сборки, `$5` ожидаемый хеш перечня, `$6` ожидаемые версии; остальное — аргументы `cargo`.
-/// Порядок: окружение машины, очистка, версии и перечень в каталоге дерева, `exec cargo`.
+/// Порядок: окружение машины, очистка, версии и перечень в каталоге дерева, `exec cargo`. Окружение
+/// сборки (каталог, запрет загрузки тулчейна, `CARGO_TERM_COLOR=never`) задано после файла машины:
+/// его значение не перекрывает файл.
 fn inner() -> String {
     format!(
         "token=$1; env_file=$2; tree=$3; target=$4; want_list=$5; want_versions=$6
@@ -102,7 +104,7 @@ if [ -n \"$env_file\" ]; then
 fi
 opts=$(env | sed -n 's/^\\([^= ]*\\)=.*/-u \\1/p' | grep -E {cleared})
 clean() {{ env $opts \"$@\"; }}
-RUSTUP_AUTO_INSTALL=0; CARGO_TARGET_DIR=$target; export RUSTUP_AUTO_INSTALL CARGO_TARGET_DIR
+RUSTUP_AUTO_INSTALL=0; CARGO_TARGET_DIR=$target; CARGO_TERM_COLOR=never; export RUSTUP_AUTO_INSTALL CARGO_TARGET_DIR CARGO_TERM_COLOR
 cd \"$tree\" 2>/dev/null || {{ mark {setup}; exit {setup_code}; }}
 have=$(clean sh -c {versions_script})
 if [ \"$have\" != \"$want_versions\" ]; then mark {versions}; printf '%s\\n' \"$have\"; exit {versions_code}; fi
@@ -221,6 +223,66 @@ mod tests {
                 "versions"
             ),
             "rustc 1\ncargo 2"
+        );
+    }
+
+    #[test]
+    fn the_run_on_the_machine_has_no_color_even_when_the_env_file_asks_for_it() {
+        // Файл окружения машины подключается раньше окружения сборки: `always` из него не доходит
+        // до cargo, журнал шага читают разборы калитки.
+        let root = std::env::temp_dir().join(format!("dacc-remote-color-{}", std::process::id()));
+        let tree = root.join("tree");
+        let bin = root.join("bin");
+        std::fs::create_dir_all(&tree).expect("дерево");
+        std::fs::create_dir_all(&bin).expect("bin");
+        std::fs::write(tree.join("a.txt"), "a").expect("файл дерева");
+        let env_file = root.join("env.sh");
+        std::fs::write(
+            &env_file,
+            "CARGO_TERM_COLOR=always; export CARGO_TERM_COLOR\n",
+        )
+        .expect("файл окружения");
+        let cargo = bin.join("cargo");
+        std::fs::write(
+            &cargo,
+            "#!/bin/sh\nif [ \"$1\" = probe ]; then echo \"color=$CARGO_TERM_COLOR\"; exit 0; fi\necho \"fake $*\"\n",
+        )
+        .expect("cargo");
+        std::fs::set_permissions(&cargo, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .expect("права");
+        let path = format!(
+            "{}:{}",
+            bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let said = |script: &str| {
+            let out = Command::new("sh")
+                .args(["-c", script])
+                .current_dir(&tree)
+                .env("PATH", &path)
+                .env_remove("RUSTUP_TOOLCHAIN")
+                .output()
+                .expect("sh");
+            String::from_utf8_lossy(&out.stdout)
+                .trim_end_matches('\n')
+                .to_owned()
+        };
+        let versions = said(VERSIONS);
+        let listing = said(LISTING);
+        let out = Command::new("sh")
+            .args(["-c", &inner(), "sh", "t1"])
+            .args([&env_file, &tree, &root.join("target")])
+            .args([&listing, &versions])
+            .arg("probe")
+            .env("PATH", &path)
+            .output()
+            .expect("сеанс");
+        std::fs::remove_dir_all(&root).expect("уборка");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "color=never\n",
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
         );
     }
 

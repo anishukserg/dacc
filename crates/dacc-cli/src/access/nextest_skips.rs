@@ -35,7 +35,7 @@ pub(crate) fn nextest_skips(log: &Path) -> Option<NextestSkips> {
 
 /// Число бинарей, исключённых профилем, в строке `Starting …`: слова `N binary|binaries`
 /// (`skipped`) `via profile.<имя>.default-filter`. Прочая строка — нуль.
-/// Цвет ANSI (`CARGO_TERM_COLOR=always`, калитка его не снимает) срезается до разбора: в цветной
+/// Цвет ANSI (`CARGO_TERM_COLOR=always` вне калитки: свои шаги она гоняет с `never`) срезается до разбора: в цветной
 /// строке перед каждым словом стоит `ESC[…m`, и без среза `Starting` не опознаётся.
 fn profile_binaries(line: &str) -> usize {
     let line = clean_line(line);

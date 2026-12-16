@@ -9,7 +9,7 @@
 
 mod common;
 
-use common::gate_probe::{probe_real, refused_at_the_test_step, TWO};
+use common::gate_probe::{probe, probe_real, refused_at_the_test_step, script, FAKE_NEXTEST, TWO};
 use std::fs;
 
 /// Тест, падающий при первой попытке и проходящий при любой следующей: след
@@ -149,16 +149,35 @@ fn quiet_output_levels_of_the_tree_do_not_hide_the_panic_place_from_the_digest()
     );
 }
 
+/// Подставной `cargo`: на `nextest` печатает цветной журнал, как `--color always`, и отказывает.
+const FAKE_CARGO_COLORED: &str = r#"#!/bin/sh
+if [ "$1" = nextest ]; then
+    printf '\033[32;1m Nextest run\033[0m ID \033[1m77a69832\033[0m with nextest profile: \033[1mdefault\033[0m\n'
+    printf '\033[31;1m        FAIL\033[0m [   0.013s] (1/1) \033[35;1mprobe\033[0m \033[36mtests\033[0m\033[36m::\033[0m\033[34;1mboom_two\033[0m\n'
+    printf '    \033[0m\033[31;1mthread '"'"'tests::boom_two'"'"' (1191883) panicked at src/lib.rs:12:29:\033[0m\n'
+    printf '    \033[31;1msecond panic\033[0m\n'
+    printf '\033[31;1m     Summary\033[0m [   0.016s] \033[1m1\033[0m tests run: \033[1m0\033[0m \033[32;1mpassed\033[0m, \033[1m1\033[0m \033[31;1mfailed\033[0m\n'
+    exit 1
+fi
+exit 0
+"#;
+
 #[test]
 fn a_colored_log_is_still_read_by_the_digest() {
-    // CARGO_TERM_COLOR=always красит и строки nextest, и вывод cargo в журнале
-    // шага; digest срезает escape-последовательности до разбора.
-    let repo = probe_real("gate-nextest-color", "", &[("tests/two.rs", TWO)], "");
-    let run = repo.tool_env(&["gate"], &[("CARGO_TERM_COLOR", "always")]);
+    // Калитка сама цвета не просит (`CARGO_TERM_COLOR=never` в окружении сборки), но журнал шага
+    // может прийти цветным — от инструмента, которому цвет задан иначе; digest срезает
+    // escape-последовательности до разбора. Цвет здесь даёт подставной `cargo`.
+    let repo = probe("gate-nextest-color", "", &[], "");
+    let bin = repo.beside("bin");
+    fs::create_dir_all(&bin).expect("каталог подмены");
+    script(&bin.join("cargo"), FAKE_CARGO_COLORED);
+    script(&bin.join("cargo-nextest"), FAKE_NEXTEST);
+    let path = repo.path_with(&bin);
+    let run = repo.tool_env(&["gate"], &[("PATH", &path)]);
     refused_at_the_test_step(&run);
     assert!(
         run.stdout
-            .contains("failed probe::two boom at tests/two.rs:6:5 — must be seen"),
+            .contains("failed probe tests::boom_two at src/lib.rs:12:29 — second panic"),
         "{}",
         run.output()
     );
