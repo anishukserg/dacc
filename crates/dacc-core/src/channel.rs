@@ -12,10 +12,13 @@ pub struct Channel(&'static str);
 impl Channel {
     /// Только для `declare_channels!`. В тексте реестра вызов отвергается сканом.
     #[doc(hidden)]
+    #[must_use]
     pub const fn __new_unchecked(name: &'static str) -> Self {
         Self(name)
     }
 
+    /// Имя канала — идентификатор значения, как его объявил продукт.
+    #[must_use]
     pub const fn as_str(&self) -> &'static str {
         self.0
     }

@@ -9,11 +9,13 @@
 //! «делится на 4, но не на 100, кроме делящихся на 400».
 
 /// Високосный ли год по григорианскому правилу.
+#[must_use]
 pub const fn is_leap_year(year: i32) -> bool {
     (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }
 
 /// Число дней в месяце; 0 для месяца вне 1..=12.
+#[must_use]
 pub const fn days_in_month(year: i32, month: u32) -> u32 {
     match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
@@ -30,6 +32,7 @@ pub const fn days_in_month(year: i32, month: u32) -> u32 {
 }
 
 /// Существует ли такая дата в пролептическом григорианском календаре.
+#[must_use]
 pub const fn is_valid_ymd(year: i32, month: u32, day: u32) -> bool {
     month >= 1 && month <= 12 && day >= 1 && day <= days_in_month(year, month)
 }
@@ -50,24 +53,37 @@ pub struct CalendarDate {
 
 impl CalendarDate {
     /// Дата; несуществующая дата не вычисляется в константе.
+    ///
+    /// # Panics
+    ///
+    /// Паникует, если такой даты нет в григорианском календаре; в `const`
+    /// это ошибка вычисления константы.
+    #[must_use]
     pub const fn new(year: i32, month: u32, day: u32) -> Self {
         assert!(is_valid_ymd(year, month, day), "dacc: некорректная дата");
         Self { year, month, day }
     }
 
+    /// Год даты.
+    #[must_use]
     pub const fn year(self) -> i32 {
         self.year
     }
 
+    /// Месяц даты, 1..=12.
+    #[must_use]
     pub const fn month(self) -> u32 {
         self.month
     }
 
+    /// День месяца, от 1 до числа дней месяца.
+    #[must_use]
     pub const fn day(self) -> u32 {
         self.day
     }
 
     /// Эта дата не позже `other` (лексикографически по году, месяцу, дню).
+    #[must_use]
     pub const fn is_not_after(self, other: Self) -> bool {
         if self.year != other.year {
             return self.year < other.year;
@@ -133,7 +149,7 @@ mod tests {
     #[test]
     fn calendar_dates_reject_impossible_days() {
         let result = std::panic::catch_unwind(|| CalendarDate::new(2026, 2, 29));
-        assert!(result.is_err());
+        result.expect_err("несуществующая дата 2026-02-29 должна быть отвергнута");
         assert_eq!(CalendarDate::new(2024, 2, 29).day(), 29);
     }
 }

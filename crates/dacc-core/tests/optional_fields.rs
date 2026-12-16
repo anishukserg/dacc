@@ -1,10 +1,6 @@
 //! Объявление необязательных полей записи (форма записей, ADR-2026-076):
 //! структура со значением по умолчанию у каждого поля и константа `NONE`, на
 //! которой макрос записи строит запись через `..NONE`.
-#![expect(
-    clippy::items_after_statements,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 dacc_core::optional_fields! {
     /// Структура без полей: так объявлены необязательные поля сейчас.
@@ -54,6 +50,7 @@ fn none_is_usable_in_a_static() {
 /// полями, в `static` и без `..NONE`, на который жалуется clippy.
 #[test]
 fn the_section_helper_builds_none_or_the_named_fields() {
+    static SECTION: SampleOptional = dacc_core::__optional_section!(SampleOptional; limit: 9);
     assert_eq!(
         dacc_core::__optional_section!(SampleOptional),
         SampleOptional::NONE
@@ -65,7 +62,6 @@ fn the_section_helper_builds_none_or_the_named_fields() {
     let set = dacc_core::__optional_section!(SampleOptional; reason: Some("причина"), limit: 5,);
     assert_eq!(set.reason, Some("причина"));
     assert_eq!(set.limit, 5);
-    static SECTION: SampleOptional = dacc_core::__optional_section!(SampleOptional; limit: 9);
     assert_eq!(SECTION.limit, 9);
     assert_eq!(SECTION.reason, None);
 }

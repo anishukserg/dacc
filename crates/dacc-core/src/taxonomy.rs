@@ -15,8 +15,10 @@ use std::{fmt, hash, marker::PhantomData};
 /// схема на них не ссылается, а объявлять их впрок — лишнее обязательство.
 pub mod axis {
     /// Подсистема: единица владения, уровня соответствия и радиуса.
+    #[derive(Debug)]
     pub enum Subsystem {}
     /// Команда, которой принадлежит подсистема.
+    #[derive(Debug)]
     pub enum Team {}
 }
 
@@ -29,6 +31,7 @@ pub struct Taxon<A> {
 impl<A> Taxon<A> {
     /// Только для `declare_taxonomy!`. В тексте реестра вызов отвергается сканом.
     #[doc(hidden)]
+    #[must_use]
     pub const fn __new_unchecked(name: &'static str) -> Self {
         Self {
             name,
@@ -36,6 +39,8 @@ impl<A> Taxon<A> {
         }
     }
 
+    /// Имя значения — идентификатор, как его объявил продукт.
+    #[must_use]
     pub const fn as_str(&self) -> &'static str {
         self.name
     }
@@ -116,7 +121,9 @@ macro_rules! taxon {
     clippy::allow_attributes,
     reason = "allow внутри макроса нужен чужим крейтам; здесь он развёрнут в собственном"
 )]
-mod tests {
+/// Проверка макроса `declare_taxonomy!`. Модуль открыт, чтобы порождённые
+/// макросом `pub`-модули были достижимы, как в крейте продукта.
+pub mod tests {
     crate::declare_taxonomy! {
         Subsystem => [Executor, Storage],
         Team => [CoreDb],

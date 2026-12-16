@@ -1,18 +1,13 @@
 //! Пробельные символы Unicode — не содержание: строка из одних только них
 //! отвергается так же, как строка из ASCII-пробелов.
-#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::assertions_on_result_states,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(unused_qualifications, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_core::NonEmptyStr;
 use std::panic::catch_unwind;
 
 #[test]
 fn unicode_whitespace_only_is_rejected_at_runtime() {
-    assert!(catch_unwind(|| NonEmptyStr::new("\u{3000}\u{00A0}")).is_err());
+    catch_unwind(|| NonEmptyStr::new("\u{3000}\u{00A0}"))
+        .expect_err("пробельная строка принята как содержание");
 }
 
 #[test]
@@ -38,8 +33,8 @@ fn rejection_matches_std_white_space_for_every_char() {
     // обязан совпасть с ним на каждой кодовой точке.
     for c in char::MIN..=char::MAX {
         let text: &'static str = Box::leak(c.to_string().into_boxed_str());
-        let rejected = std::panic::catch_unwind(|| NonEmptyStr::new(text)).is_err();
-        assert_eq!(rejected, c.is_whitespace(), "U+{:04X}", c as u32);
+        let rejected = catch_unwind(|| NonEmptyStr::new(text)).is_err();
+        assert_eq!(rejected, c.is_whitespace(), "U+{:04X}", u32::from(c));
     }
 }
 

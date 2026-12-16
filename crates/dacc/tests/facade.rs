@@ -248,7 +248,7 @@ fn the_hidden_layers_module_holds_the_layers_the_generated_code_names() {
     let held = held![dacc_core, dacc_knowledge, dacc_work];
     assert_eq!(held, dacc_scan::LAYER_CRATES);
     // Слои достижимы по тому пути, на который переписывается порождённый текст.
-    let _: via_core::NonEmptyStr = via_core::NonEmptyStr::new("x");
+    std::hint::black_box::<via_core::NonEmptyStr>(via_core::NonEmptyStr::new("x"));
     let _: via_work::WorkState = via_work::WorkState::Planned;
     let _: via_knowledge::DocStatus = via_knowledge::DocStatus::Active;
 }

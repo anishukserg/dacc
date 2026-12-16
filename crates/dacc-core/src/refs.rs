@@ -92,7 +92,7 @@ declare_ref! {
 }
 
 declare_ref! {
-    /// Ссылка на единицу работы (WorkItem). Несёт slug из имени файла, а не
+    /// Ссылка на единицу работы (`WorkItem`). Несёт slug из имени файла, а не
     /// порядковый номер.
     WorkRef(&'static str), "\"w-fix-gitignore\""
 }
@@ -168,30 +168,32 @@ declare_ref! {
     IntakeRef(&'static str), "\"i-pilot-watchlist\""
 }
 
+/// Равны ли два среза байтов; в `const` `==` для срезов недоступен.
+const fn same_bytes(mut a: &[u8], mut b: &[u8]) -> bool {
+    while let ([x, rest_a @ ..], [y, rest_b @ ..]) = (a, b) {
+        if *x != *y {
+            return false;
+        }
+        a = rest_a;
+        b = rest_b;
+    }
+    a.is_empty() && b.is_empty()
+}
+
 macro_rules! slug_ref {
     ($($name:ident),*) => {$(
         impl $name {
             /// Идентификатор документа: slug из имени файла.
+            #[must_use]
             pub const fn as_str(self) -> &'static str {
                 self.0
             }
 
             /// Побайтовое сравнение slug в `const`: `==` для `&str` нестабилен
             /// в константах, поэтому константные проверки сравнивают байты.
+            #[must_use]
             pub const fn is(self, other: &str) -> bool {
-                let a = self.0.as_bytes();
-                let b = other.as_bytes();
-                if a.len() != b.len() {
-                    return false;
-                }
-                let mut i = 0;
-                while i < a.len() {
-                    if a[i] != b[i] {
-                        return false;
-                    }
-                    i += 1;
-                }
-                true
+                same_bytes(self.0.as_bytes(), other.as_bytes())
             }
         }
     )*};
@@ -219,25 +221,17 @@ slug_ref!(
 );
 
 impl AnchorId {
+    /// Идентификатор разметки: slug, как он записан в `#[doc_anchor]`.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         self.0
     }
 
     /// Та же разметка? Сравнение в `const`: `==` на ссылках не `const fn` (на
     /// 1.83 и до сих пор), поэтому идентификаторы сверяются по байтам.
+    #[must_use]
     pub const fn same_as(self, other: AnchorId) -> bool {
-        let (a, b) = (self.0.as_bytes(), other.0.as_bytes());
-        if a.len() != b.len() {
-            return false;
-        }
-        let mut i = 0;
-        while i < a.len() {
-            if a[i] != b[i] {
-                return false;
-            }
-            i += 1;
-        }
-        true
+        same_bytes(self.0.as_bytes(), other.0.as_bytes())
     }
 }
 
@@ -250,6 +244,7 @@ declare_ref! {
 
 impl DebtRef {
     /// Идентификатор долга, как он записан в файле продукта.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         self.0
     }

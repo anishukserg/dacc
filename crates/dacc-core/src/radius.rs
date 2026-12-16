@@ -22,10 +22,15 @@ pub enum BlastRadius {
 /// требовать изменения формата.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
+    /// Внешний вид, не влияющий на работу.
     Cosmetic,
+    /// Мелкое неудобство, обход очевиден.
     Minor,
+    /// Заметный сбой части возможностей.
     Major,
+    /// Сбой, после которого продукт не выполняет своё назначение.
     Critical,
+    /// Потеря или порча данных пользователя.
     DataLoss,
 }
 
@@ -33,6 +38,7 @@ impl BlastRadius {
     /// Требуемая независимость проверяющего растёт с обратимостью —
     /// это главное, что различает уровни (DO-178C: 5 → 33 цели
     /// с независимостью).
+    #[must_use]
     pub const fn required_independence(self) -> Independence {
         match self {
             Self::Local => Independence::NotAuthor,
@@ -44,21 +50,30 @@ impl BlastRadius {
     }
 
     /// Требует ли радиус принятого решения.
+    #[must_use]
     pub const fn requires_decision(self) -> bool {
         matches!(self, Self::Contract | Self::Persistent | Self::Irreversible)
     }
 }
 
+/// Независимость проверяющего от автора изменения: чем необратимее изменение,
+/// тем дальше проверяющий от автора.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Independence {
+    /// Проверяющий — не автор.
     NotAuthor,
+    /// Проверяющий вне команды автора.
     OutsideTeam,
+    /// Проверяющий не связан ни с одной из сторон контракта.
     BothContractSides,
+    /// Проверяющий вне таксона, в котором сделано изменение.
     OutsideTaxon,
     /// Для агентов: проверяющий обязан быть другой моделью. Две сессии
     /// одной модели коррелированы в ошибках.
     DistinctModel,
+    /// Для агентов: проверяющий — модель другого поставщика.
     DistinctVendor,
+    /// Две подписи человека: проверяющего и приземляющего.
     TwoHumanSignatures,
 }
 

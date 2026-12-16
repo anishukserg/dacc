@@ -14,6 +14,12 @@ pub const ANCHOR_MODES: [&str; 3] = ["ref", "embed", "snippet"];
 /// Отображается в имя константы заменой дефиса на подчёркивание, поэтому
 /// подчёркивание в самом идентификаторе запрещено (иначе `plan-ir` и
 /// `plan_ir` дали бы одну константу), а ключевые слова Rust — тоже.
+///
+/// # Errors
+///
+/// Текст ошибки — причина отказа: идентификатор не начинается со строчной
+/// латинской буквы, содержит символ вне `a-z`, `0-9` и дефиса либо совпадает
+/// с ключевым словом Rust.
 pub fn check_slug_id(id: &str) -> Result<(), String> {
     if !id.starts_with(|c: char| c.is_ascii_lowercase()) {
         return Err(format!(
@@ -36,6 +42,10 @@ pub fn check_slug_id(id: &str) -> Result<(), String> {
 
 /// Режим обязан быть одним из [`ANCHOR_MODES`]: неизвестный режим не
 /// подменяется молча режимом по умолчанию.
+///
+/// # Errors
+///
+/// Текст ошибки называет неизвестный режим и допустимые.
 pub fn check_anchor_mode(mode: &str) -> Result<(), String> {
     if ANCHOR_MODES.contains(&mode) {
         Ok(())
@@ -47,6 +57,7 @@ pub fn check_anchor_mode(mode: &str) -> Result<(), String> {
 }
 
 /// Имя порождаемой константы для slug-идентификатора.
+#[must_use]
 pub fn slug_ident(id: &str) -> String {
     id.replace('-', "_")
 }
@@ -79,7 +90,7 @@ mod tests {
 
     #[test]
     fn mode_is_closed_set() {
-        assert!(check_anchor_mode("snippet").is_ok());
+        assert_eq!(check_anchor_mode("snippet"), Ok(()));
         assert!(check_anchor_mode("snipet").is_err());
     }
 }
