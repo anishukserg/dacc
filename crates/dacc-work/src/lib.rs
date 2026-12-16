@@ -21,10 +21,6 @@
 #![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 58 мест на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(missing_docs, reason = "LINT-DEBT: 65 мест на 2026-12-15")]
-#![cfg_attr(
-    test,
-    expect(unreachable_pub, reason = "LINT-DEBT: 22 места на 2026-12-15")
-)]
 
 // Правила о форме дерева проверяются при сборке крейта (решение 60, работа w-file-size-rule).
 dacc_rules_macro::check_crate!();
@@ -44,7 +40,12 @@ pub mod plan_record_attacks;
 mod refusal;
 pub mod registry_record_attacks;
 pub mod roadmap;
+#[cfg(not(test))]
 mod rule;
+/// Запись правила. В тестовой сборке модуль открыт: тесты разворачивают `rule!`,
+/// а порождённые им `pub`-записи должны быть достижимы, как в крейте продукта.
+#[cfg(test)]
+pub mod rule;
 mod schema;
 
 pub use component::{Component, RulesEntry};

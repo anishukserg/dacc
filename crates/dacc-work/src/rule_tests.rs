@@ -90,8 +90,8 @@ fn unknown_product_debt_is_refused() {
 
 /// Записи правил, как их разворачивает `rule!`: прежняя форма без `inventory`, в любом порядке
 /// полей, и новая — с закреплениями последним полем.
-mod records {
-    pub(crate) mod bare {
+pub mod records {
+    pub mod bare {
         use dacc_core::AdrRef;
         use dacc_rules::Measure;
 
@@ -102,7 +102,7 @@ mod records {
         );
     }
 
-    pub(crate) mod shuffled {
+    pub mod shuffled {
         use dacc_core::AdrRef;
         use dacc_rules::Measure;
 
@@ -113,7 +113,7 @@ mod records {
         );
     }
 
-    pub(crate) mod pinned {
+    pub mod pinned {
         use dacc_core::AdrRef;
         use dacc_rules::Measure;
 
@@ -156,7 +156,7 @@ fn a_record_with_pins_keeps_them_in_the_order_of_writing() {
 
 /// Записи без охвата и с охватом: поля `members` и `scope` необязательны, пишутся после `known` и
 /// `inventory` и по умолчанию пусты; запись с полями прежнего порядка собирается как раньше.
-mod reach_records {
+pub mod reach_records {
     use dacc_core::AdrRef;
     use dacc_rules::Measure;
 
@@ -166,31 +166,31 @@ mod reach_records {
         };
     }
 
-    pub(crate) mod plain {
+    pub mod plain {
         use super::*;
         crate::rule!("r-plain", origin: origin!(), measure: Measure::NoModRs, known: &[]);
     }
-    pub(crate) mod reordered {
+    pub mod reordered {
         use super::*;
         crate::rule!("r-reordered", known: &[], measure: Measure::NoModRs, origin: origin!());
     }
-    pub(crate) mod members {
+    pub mod members {
         use super::*;
         crate::rule!("r-members", origin: origin!(), measure: Measure::NoModRs, known: &[],
             members: &["core", "query"]);
     }
-    pub(crate) mod scope {
+    pub mod scope {
         use super::*;
         crate::rule!("r-scope", origin: origin!(), measure: Measure::NoModRs, known: &[],
             scope: &["src/**"],);
     }
-    pub(crate) mod both {
+    pub mod both {
         use super::*;
         crate::rule!("r-both", origin: origin!(),
             measure: Measure::FileBytes { limit: 100 }, known: &[],
             members: &["core"], scope: &["src/**", "!src/gen/**"],);
     }
-    pub(crate) mod inventory {
+    pub mod inventory {
         use super::*;
         crate::rule!("r-inventory", origin: origin!(), measure: Measure::NoModRs, known: &[],
             inventory: &[("a.rs", 1)], members: &["core"]);
@@ -222,7 +222,7 @@ fn the_optional_fields_fill_members_and_scope_and_default_the_rest() {
 
 /// Поле `tests` необязательно, пишется последним, после `scope`, и по умолчанию пусто; записи
 /// без него собираются как раньше.
-mod tests_records {
+pub mod tests_records {
     use dacc_core::AdrRef;
     use dacc_rules::Measure;
 
@@ -237,12 +237,12 @@ mod tests_records {
         test_limit: 1000,
     };
 
-    pub(crate) mod only {
+    pub mod only {
         use super::*;
         crate::rule!("r-tests", origin: origin!(), measure: LINES, known: &[],
             tests: &["**/tests_*.rs", "**/*_tests/**"]);
     }
-    pub(crate) mod all_fields {
+    pub mod all_fields {
         use super::*;
         crate::rule!("r-all", origin: origin!(), measure: LINES, known: &[],
             inventory: &[], members: &["core"], scope: &["src/**"], tests: &["**/test_*.rs"],);
