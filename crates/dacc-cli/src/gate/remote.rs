@@ -165,9 +165,9 @@ impl Machine {
 }
 
 /// Строка о том, что шаг идёт здесь; без имени машины.
-fn here<T>(reason: &str) -> Result<Option<T>, Fail> {
+fn here<T>(reason: &str) -> Option<T> {
     println!("test machine: {reason} — tests run here");
-    Ok(None)
+    None
 }
 
 /// Срок ожидания замка каталога машины, секунды: как у замка сборки.
@@ -209,7 +209,7 @@ impl Gate {
             return Ok(None);
         };
         if self.content_hash.is_none() {
-            return here("the working tree is not an export");
+            return Ok(here("the working tree is not an export"));
         }
         let Some(prepared) = self.remote_prepare(&machine, manifest)? else {
             return Ok(None);
@@ -220,7 +220,7 @@ impl Gate {
     /// Проба, локальные сведения для сверки и копирование дерева.
     fn remote_prepare(&self, machine: &Machine, manifest: &Path) -> Result<Option<Prepared>, Fail> {
         let Ok(relative) = manifest.strip_prefix(&self.tree) else {
-            return here("the manifest is outside the tree");
+            return Ok(here("the manifest is outside the tree"));
         };
         let name = self
             .target
@@ -228,7 +228,7 @@ impl Gate {
             .map(|name| name.to_string_lossy().into_owned())
             .filter(|name| name.chars().all(path_char));
         let Some(name) = name else {
-            return here("the build directory has no portable name");
+            return Ok(here("the build directory has no portable name"));
         };
         let name = format!("{name}-{}", self.build_identity()?);
         let paths = machine.paths(&name);
@@ -242,17 +242,20 @@ impl Gate {
             Ok(Ended::Exited(status)) if status.success() => {}
             Ok(Ended::Exited(status)) if status.code() == Some(script::MISSING) => {
                 let log = read_lossy(&self.target.join("remote-probe.log"));
-                return here(&format!("{} on the test machine", script::first_line(&log)));
+                return Ok(here(&format!(
+                    "{} on the test machine",
+                    script::first_line(&log)
+                )));
             }
             Ok(Ended::Exited(status)) if status.code().is_some_and(|code| code != 255) => {
-                return here("the test machine cannot be prepared");
+                return Ok(here("the test machine cannot be prepared"));
             }
-            _ => return here("the test machine is unreachable"),
+            _ => return Ok(here("the test machine is unreachable")),
         }
         let list = self.local_listing()?;
         let versions = self.local_versions()?;
         if !self.remote_copy(machine, &paths) {
-            return here("the tree was not copied");
+            return Ok(here("the tree was not copied"));
         }
         Ok(Some(Prepared {
             manifest: PathBuf::from(&paths.tree).join(relative),
@@ -385,7 +388,7 @@ impl Gate {
             .stderr(err);
         println!("test machine: the tests run on the test machine");
         let Ok(mut child) = ssh.spawn() else {
-            return here("ssh did not start");
+            return Ok(here("ssh did not start"));
         };
         let held = child.stdin.take();
         let status = child.wait();
@@ -418,10 +421,12 @@ impl Gate {
             )));
         }
         if refusal(script::BUSY) {
-            return here("the lock of the test machine directory is held by another run");
+            return Ok(here(
+                "the lock of the test machine directory is held by another run",
+            ));
         }
         if code == Some(255) {
-            return here("the connection to the test machine was lost");
+            return Ok(here("the connection to the test machine was lost"));
         }
         if code == Some(0) {
             self.passed += 1;
@@ -437,27 +442,30 @@ impl Gate {
 mod tests {
     use super::*;
 
-    fn some(text: &str) -> Option<String> {
-        Some(text.to_owned())
-    }
-
     #[test]
     fn no_host_means_no_machine_whatever_the_other_keys_say() {
-        assert_eq!(Machine::from_values(None, some("/d"), some("/e")), Ok(None));
+        assert_eq!(
+            Machine::from_values(None, Some("/d".to_owned()), Some("/e".to_owned())),
+            Ok(None)
+        );
         assert_eq!(Machine::from_values(None, None, None), Ok(None));
     }
 
     #[test]
     fn a_host_without_a_directory_is_refused_naming_the_missing_key() {
-        let problem = Machine::from_values(some("box"), None, None).expect_err("отказ");
+        let problem = Machine::from_values(Some("box".to_owned()), None, None).expect_err("отказ");
         assert!(problem.contains(DIR_KEY), "{problem}");
     }
 
     #[test]
     fn a_host_and_a_directory_make_a_machine() {
-        let machine = Machine::from_values(some("box"), some("/srv/dacc/"), some("/srv/env.sh"))
-            .expect("настройка")
-            .expect("машина");
+        let machine = Machine::from_values(
+            Some("box".to_owned()),
+            Some("/srv/dacc/".to_owned()),
+            Some("/srv/env.sh".to_owned()),
+        )
+        .expect("настройка")
+        .expect("машина");
         assert_eq!(machine.host, "box");
         assert_eq!(machine.dir, "/srv/dacc");
         assert_eq!(machine.env.as_deref(), Some("/srv/env.sh"));
@@ -469,14 +477,24 @@ mod tests {
 
     #[test]
     fn a_dash_in_front_of_the_host_and_an_unsafe_path_are_refused_with_the_key() {
-        let host =
-            Machine::from_values(some("-oProxyCommand=x"), some("/d"), None).expect_err("отказ");
+        let host = Machine::from_values(
+            Some("-oProxyCommand=x".to_owned()),
+            Some("/d".to_owned()),
+            None,
+        )
+        .expect_err("отказ");
         assert!(host.contains(HOST_KEY), "{host}");
         for dir in ["relative/dir", "/with space", "/semi;colon", "/dollar$x"] {
-            let problem = Machine::from_values(some("box"), some(dir), None).expect_err(dir);
+            let problem = Machine::from_values(Some("box".to_owned()), Some(dir.to_owned()), None)
+                .expect_err(dir);
             assert!(problem.contains(DIR_KEY), "{problem}");
         }
-        let env = Machine::from_values(some("box"), some("/d"), some("env.sh")).expect_err("env");
+        let env = Machine::from_values(
+            Some("box".to_owned()),
+            Some("/d".to_owned()),
+            Some("env.sh".to_owned()),
+        )
+        .expect_err("env");
         assert!(env.contains(ENV_KEY), "{env}");
     }
 }

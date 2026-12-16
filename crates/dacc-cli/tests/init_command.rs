@@ -6,15 +6,12 @@
 //! зависит от кэша реестра, поэтому сценарии не судят о нём, кроме сценария, где cargo заменён
 //! программой, которая отказывает, и сценария `--dry-run`, где крейты DACC подменены путевой
 //! заменой, чтобы кэш не требовал опубликованной версии инструмента.
-#![expect(
-    clippy::cognitive_complexity,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod init_support;
 
+use common::{Run, TempRepo};
 use init_support::*;
 use std::fs;
 
@@ -42,14 +39,20 @@ fn init_pins_the_facade_to_the_one_source_of_the_tool_version() {
     );
 }
 
-/// Запись и ответ: файлы реестра, корневой манифест, дерево и команда приземления.
-#[test]
-fn init_writes_the_registry_and_names_the_next_command() {
-    let repo = project("init-writes");
+/// Запуск `init` на проекте `name`: репозиторий, ответ и HEAD до запуска.
+fn init_run(name: &str) -> (TempRepo, Run, String) {
+    let repo = project(name);
     let head = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
     let run = init(&repo, &[]);
     assert_eq!(run.code, 0, "{}", run.output());
     assert_eq!(run.verdict(), "INIT OK", "{}", run.output());
+    (repo, run, head)
+}
+
+/// Запись: файлы реестра, корневой манифест и настройка.
+#[test]
+fn init_writes_the_registry() {
+    let (repo, _run, head) = init_run("init-writes");
 
     assert_eq!(
         read(&repo, "Cargo.toml"),
@@ -100,7 +103,12 @@ fn init_writes_the_registry_and_names_the_next_command() {
     // Журнала, хуков и `.gitignore` команда не создаёт.
     assert!(!repo.path("doc/journal.toml").exists());
     assert!(!repo.path(".githooks").exists());
+}
 
+/// Ответ: реестр, дерево и команда приземления.
+#[test]
+fn init_names_the_next_command() {
+    let (_repo, run, _head) = init_run("init-names");
     let out = &run.stdout;
     assert!(
         out.contains("registry: doc/ is a member of the workspace of Cargo.toml"),

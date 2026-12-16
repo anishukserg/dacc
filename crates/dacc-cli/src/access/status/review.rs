@@ -18,7 +18,7 @@ pub(super) fn items(context: &Context) -> Result<Vec<Item>, Refusal> {
             continue;
         }
         out.push(item(
-            format!(
+            &format!(
                 "{} snapshot {} awaits a review",
                 snapshot.work,
                 short(&snapshot.sha)

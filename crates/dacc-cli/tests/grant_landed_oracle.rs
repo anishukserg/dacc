@@ -52,7 +52,7 @@ mod work_support;
 use common::TempRepo;
 use done_support::*;
 use grant_support::*;
-use oracle_support::{judge, Expect};
+use oracle_support::{judge, Expect, Relation};
 
 /// Запись держателя loosen.
 const HOLDER: &str = "doc/admission/a-loosener.rs";
@@ -321,8 +321,13 @@ fn check(name: &str, scenario: &Scenario) {
     let expect = Expect {
         lander: scenario.lander,
         absent: scenario.absent,
-        stricter: scenario.stricter,
-        neutral: scenario.steps.iter().all(|step| !step.concerns_lander()),
+        relation: if scenario.stricter {
+            Relation::Stricter
+        } else if scenario.steps.iter().all(|step| !step.concerns_lander()) {
+            Relation::Neutral
+        } else {
+            Relation::Free
+        },
         recheck: false,
     };
     judge(&with, &without, &expect);

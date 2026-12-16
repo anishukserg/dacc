@@ -5,7 +5,6 @@
     clippy::arithmetic_side_effects,
     reason = "LINT-DEBT: 12 мест на 2026-12-15"
 )]
-#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 #![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
@@ -135,7 +134,7 @@ impl Reader<'_> {
             self.bytes.get(self.at),
             Some(&byte),
             "ждали {}",
-            byte as char
+            char::from(byte)
         );
         self.at += 1;
     }

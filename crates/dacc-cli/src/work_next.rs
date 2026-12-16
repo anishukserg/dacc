@@ -20,6 +20,99 @@ use crate::work::{
 use dacc_journal::{time, Event, Kind, Stage, Subject};
 use std::cell::Cell;
 
+/// Взятая задача: номер, название, занято и лимит.
+type Taken = Option<(String, String, usize, usize)>;
+
+/// Захват, который надо снять, если коммит события не удался: работа и его ссылка.
+type Claimed = Option<(String, String)>;
+
+/// Допуск: выбирает работу под локом, берёт захват и называет событие `started`
+/// и сообщение коммита. Взятое записывает в `taken`, захват — в `claimed`.
+fn admit(taken: &Cell<Taken>, claimed: &Cell<Claimed>) -> Result<(Vec<Event>, String), Refusal> {
+    let context = Context::open()?;
+    let works = context.works()?;
+    let limit = context.repo.config.verification_capacity;
+    // Захваты других копий: их работы журнал этой копии ещё не видит.
+    let foreign = claims::foreign(&context.repo);
+    // Та же функция считает полёт для `metrics`: числа не расходятся.
+    let inflight: Vec<String> = claims::in_flight(&context, &works, &foreign)
+        .into_iter()
+        .map(|flight| flight.work)
+        .collect();
+    if inflight.len() >= limit {
+        return Err(refused(
+            code::WIP_LIMIT,
+            format!(
+                "the verification capacity {limit} is reached: {} is in flight; land or drop a work first",
+                inflight.join(", ")
+            ),
+        ));
+    }
+    // Допуск пропускает дефектную запись без таксона и берёт следующую:
+    // одна испорченная запись не ставит всю очередь (работа
+    // w-machine-refusals).
+    let candidate = works.iter().find(|(number, work)| {
+        context.journal.stage(number) == Stage::Planned
+            && !foreign.iter().any(|claim| claim.work == *number)
+            && work.area.is_some()
+            && work
+                .slice
+                .as_deref()
+                .is_none_or(|slice| !context.journal.closed_slices.contains_key(slice))
+    });
+    let Some((number, work)) = candidate else {
+        return Err(refused(
+            code::NOTHING_TO_TAKE,
+            "no admissible work: every planned work is finished, belongs to a closed slice, or its record has no taxon subsystem",
+        ));
+    };
+    // Допуск выдачи (гипотеза H3, решение 52): радиус выдаваемой работы
+    // сверяется с правами профиля исполнителя — работа выше допуска не
+    // выдаётся, и отказ называет профиль и требуемое право.
+    let records = crate::access::admission::rights_in_force(&context.repo, "HEAD")?;
+    let admission = crate::access::admission::handout(
+        &context.repo.root.join(&context.repo.config.doc),
+        records,
+        work.radius.as_deref(),
+    );
+    if !admission.allowed {
+        let profile = if admission.profile.is_empty() {
+            "none".to_owned()
+        } else {
+            admission.profile
+        };
+        return Err(refused(
+            code::ADMISSION_DENIED,
+            format!(
+                "work {number} is not handed out beyond the admission: profile {profile}, required right {}: {}",
+                admission.required, admission.reason
+            ),
+        ));
+    }
+    let id = number.clone();
+    let area = work.area(&id)?.to_owned();
+    // Автор работы — профиль, чей допуск проверен выше: приземление
+    // сверяет с ним независимость проверки (w-land-independence).
+    let started = Kind::Started {
+        executor: Some(admission.profile.clone()),
+    };
+    // Одно время на событие и на захват: метрики потока читают его из
+    // захвата, пока работа в полёте.
+    let at = time::now();
+    let event = Event::new(Subject::Work(number.clone()), at.clone(), started);
+    let text = message(
+        &config::fill(&context.repo.config.subject_started, &area, &id),
+        &work.title,
+        &format!("Dacc-Work: {id}"),
+        &[],
+    );
+    // Захват — до события: у кого захват, тот и пишет started.
+    let oid = claims::acquire(&context.repo, &id, &at)?;
+    claimed.set(Some((id.clone(), oid)));
+    taken.set(Some((id, work.title.clone(), inflight.len() + 1, limit)));
+    Ok((vec![event], text))
+}
+
 /// `cargo dacc work next [--format json]` — допуск следующей задачи.
 pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
     // xml поддержан map и where — как в слое доступа (работа w-machine-refusals).
@@ -32,8 +125,8 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
     // Ранний отказ вне лока: журнал, который не сворачивается, не
     // допускает задач.
     let context = Context::open_for_write()?;
-    let taken: Cell<Option<(String, String, usize, usize)>> = Cell::new(None);
-    let claimed: Cell<Option<(String, String)>> = Cell::new(None);
+    let taken: Cell<Taken> = Cell::new(None);
+    let claimed: Cell<Claimed> = Cell::new(None);
     // Ответ допуска идёт хвостом коммита: вердикт остаётся последней строкой
     // (ADR-2026-064); в машинном формате объект печатается после коммита.
     let tail = || match (format, taken.take()) {
@@ -47,94 +140,7 @@ pub(crate) fn next(format: Format) -> Result<u8, Refusal> {
             String::new()
         }
     };
-    let outcome = record_and_commit_tailed(
-        &context.repo,
-        || {
-            let context = Context::open()?;
-            let works = context.works()?;
-            let limit = context.repo.config.verification_capacity;
-            // Захваты других копий: их работы журнал этой копии ещё не видит.
-            let foreign = claims::foreign(&context.repo);
-            // Та же функция считает полёт для `metrics`: числа не расходятся.
-            let inflight: Vec<String> = claims::in_flight(&context, &works, &foreign)
-                .into_iter()
-                .map(|flight| flight.work)
-                .collect();
-            if inflight.len() >= limit {
-                return Err(refused(
-                code::WIP_LIMIT,
-                format!(
-                    "the verification capacity {limit} is reached: {} is in flight; land or drop a work first",
-                    inflight.join(", ")
-                ),
-            ));
-            }
-            // Допуск пропускает дефектную запись без таксона и берёт следующую:
-            // одна испорченная запись не ставит всю очередь (работа
-            // w-machine-refusals).
-            let candidate = works.iter().find(|(number, work)| {
-                context.journal.stage(number) == Stage::Planned
-                    && !foreign.iter().any(|claim| claim.work == *number)
-                    && work.area.is_some()
-                    && work
-                        .slice
-                        .as_deref()
-                        .is_none_or(|slice| !context.journal.closed_slices.contains_key(slice))
-            });
-            let Some((number, work)) = candidate else {
-                return Err(refused(
-                code::NOTHING_TO_TAKE,
-                "no admissible work: every planned work is finished, belongs to a closed slice, or its record has no taxon subsystem",
-            ));
-            };
-            // Допуск выдачи (гипотеза H3, решение 52): радиус выдаваемой работы
-            // сверяется с правами профиля исполнителя — работа выше допуска не
-            // выдаётся, и отказ называет профиль и требуемое право.
-            let records = crate::access::admission::rights_in_force(&context.repo, "HEAD")?;
-            let admission = crate::access::admission::handout(
-                &context.repo.root.join(&context.repo.config.doc),
-                records,
-                work.radius.as_deref(),
-            );
-            if !admission.allowed {
-                let profile = if admission.profile.is_empty() {
-                    "none".to_owned()
-                } else {
-                    admission.profile
-                };
-                return Err(refused(
-                code::ADMISSION_DENIED,
-                format!(
-                    "work {number} is not handed out beyond the admission: profile {profile}, required right {}: {}",
-                    admission.required, admission.reason
-                ),
-            ));
-            }
-            let id = number.clone();
-            let area = work.area(&id)?.to_owned();
-            // Автор работы — профиль, чей допуск проверен выше: приземление
-            // сверяет с ним независимость проверки (w-land-independence).
-            let started = Kind::Started {
-                executor: Some(admission.profile.clone()),
-            };
-            // Одно время на событие и на захват: метрики потока читают его из
-            // захвата, пока работа в полёте.
-            let at = time::now();
-            let event = Event::new(Subject::Work(number.clone()), at.clone(), started);
-            let text = message(
-                &config::fill(&context.repo.config.subject_started, &area, &id),
-                &work.title,
-                &format!("Dacc-Work: {id}"),
-                &[],
-            );
-            // Захват — до события: у кого захват, тот и пишет started.
-            let oid = claims::acquire(&context.repo, &id, &at)?;
-            claimed.set(Some((id.clone(), oid)));
-            taken.set(Some((id, work.title.clone(), inflight.len() + 1, limit)));
-            Ok((vec![event], text))
-        },
-        &tail,
-    );
+    let outcome = record_and_commit_tailed(&context.repo, || admit(&taken, &claimed), &tail);
     // Коммит события не удался — захват не должен пережить несостоявшуюся
     // выдачу.
     let code = match outcome {

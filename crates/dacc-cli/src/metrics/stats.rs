@@ -5,7 +5,7 @@
 /// Значение по методу ближайшего ранга: `percent` процентов упорядоченной
 /// выборки — элемент с рангом `⌈percent·n/100⌉` (нумерация с единицы). Не
 /// интерполирует: результат всегда принадлежит выборке. Пустая выборка — `None`.
-pub(super) fn nearest_rank(sorted: &[u64], percent: usize) -> Option<u64> {
+pub(super) fn nearest_rank<T: Copy>(sorted: &[T], percent: usize) -> Option<T> {
     let rank = (percent * sorted.len()).div_ceil(100).max(1);
     sorted.get(rank - 1).copied()
 }
@@ -47,7 +47,7 @@ mod tests {
 
     #[test]
     fn nearest_rank_picks_a_member_of_the_sample() {
-        assert_eq!(nearest_rank(&[], 50), None);
+        assert_eq!(nearest_rank::<u64>(&[], 50), None);
         assert_eq!(nearest_rank(&[7], 50), Some(7));
         assert_eq!(nearest_rank(&[60, 750], 50), Some(60));
         assert_eq!(nearest_rank(&[60, 750], 90), Some(750));

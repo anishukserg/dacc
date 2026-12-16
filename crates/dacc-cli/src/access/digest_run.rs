@@ -118,7 +118,7 @@ impl Block {
     }
 
     /// Строка границы: следующий заголовок блока, сводка или «failures:».
-    pub(super) fn boundary(&self, line: &str) -> bool {
+    pub(super) fn boundary(line: &str) -> bool {
         let trimmed = line.trim();
         trimmed.starts_with("---- ")
             || trimmed.starts_with("test result:")

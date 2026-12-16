@@ -6,11 +6,6 @@
     clippy::arithmetic_side_effects,
     reason = "LINT-DEBT: 8 мест на 2026-12-15"
 )]
-#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::cast_possible_wrap,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 15 мест на 2026-12-15")]
 #![expect(
     clippy::format_push_string,
@@ -217,7 +212,7 @@ pub fn today() -> (i64, i64, i64) {
         .duration_since(std::time::UNIX_EPOCH)
         .expect("часы")
         .as_secs();
-    civil((seconds / 86_400) as i64)
+    civil(i64::try_from(seconds / 86_400).expect("дни помещаются в i64"))
 }
 
 /// Дата по числу дней от 1970-01-01 (алгоритм Хиннанта).

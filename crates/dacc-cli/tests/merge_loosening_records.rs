@@ -5,10 +5,6 @@
 //! заявок» их все переживала. Здесь: слияние, разрешённое в сторону, ответвлённую до сокращения
 //! срока, и слияние, удалившее открытую заявку, судятся как обычный коммит; слияние без правки — нет;
 //! слияние, починившее настройку, которую не прочесть, требует причины.
-#![expect(
-    clippy::needless_pass_by_value,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 mod common;
@@ -45,7 +41,7 @@ enum Resolve {
 
 /// Основная сокращает срок заявки с 30 до 15 октября, сторона, ответвлённая до этого, добавляет
 /// файл; слияние стороны в основную разрешает запись как `resolve`. Возвращает основу диапазона.
-fn merged(name: &str, resolve: Resolve) -> (common::TempRepo, String) {
+fn merged(name: &str, resolve: &Resolve) -> (common::TempRepo, String) {
     let repo = base(name, &rules());
     repo.write(INTAKE, &intake(30));
     commit(&repo, "[CHORE](cli): заявка", REASON);
@@ -75,7 +71,7 @@ fn merged(name: &str, resolve: Resolve) -> (common::TempRepo, String) {
 /// обычного коммита. С причиной принято.
 #[test]
 fn a_merge_that_brings_back_a_longer_due_is_judged() {
-    let (repo, start) = merged("mlr-due", Resolve::Side);
+    let (repo, start) = merged("mlr-due", &Resolve::Side);
     let run = range(&repo, &start);
     assert_unstated(&run, "intake i-ask: due extended (2026-10-15 → 2026-10-30)");
     state_reason(&repo);
@@ -86,7 +82,7 @@ fn a_merge_that_brings_back_a_longer_due_is_judged() {
 /// Слияние, которое удалило открытую заявку: ручка заявки.
 #[test]
 fn a_merge_that_removes_an_open_intake_is_judged() {
-    let (repo, start) = merged("mlr-removed", Resolve::Remove);
+    let (repo, start) = merged("mlr-removed", &Resolve::Remove);
     let run = range(&repo, &start);
     assert_unstated(&run, "intake i-ask: removed while open");
     state_reason(&repo);
@@ -97,7 +93,7 @@ fn a_merge_that_removes_an_open_intake_is_judged() {
 /// Контроль: слияние без правки при разрешении заявку не трогает, срок основной остаётся.
 #[test]
 fn a_merge_that_keeps_the_shorter_due_is_not_judged() {
-    let (repo, start) = merged("mlr-clean", Resolve::Nothing);
+    let (repo, start) = merged("mlr-clean", &Resolve::Nothing);
     let run = range(&repo, &start);
     assert_eq!(run.code, 0, "{}", run.output());
 }

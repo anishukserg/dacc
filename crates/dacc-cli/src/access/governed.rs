@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 /// Места кода (файл от корня дерева и строка атрибута), где решение `id`
 /// названо маркером. Не решение — пусто, без обхода.
-pub(super) fn places(context: &Context, id: &str) -> Result<Vec<(String, usize)>, Refusal> {
+pub(super) fn places(context: &Context, id: &str) -> Result<Vec<(String, u32)>, Refusal> {
     if !id.starts_with("adr-") {
         return Ok(Vec::new());
     }
@@ -30,7 +30,7 @@ pub(super) fn places(context: &Context, id: &str) -> Result<Vec<(String, usize)>
             let file = Path::new(&mark.file)
                 .strip_prefix(root)
                 .map_or(mark.file.clone(), |relative| relative.display().to_string());
-            (file, mark.line as usize)
+            (file, mark.line)
         })
         .collect())
 }

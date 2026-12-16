@@ -97,12 +97,12 @@ impl Rights {
 
     /// Допуск профиля `profile` по праву `name`: право записи, кроме права, которое выдал коммит
     /// самой работы.
-    pub(crate) fn right(&self, profile: Option<String>, name: &'static str) -> Admission {
-        let verdict = admission::right_for(profile.clone(), self.records.clone(), name);
+    pub(crate) fn right(&self, profile: Option<&str>, name: &'static str) -> Admission {
+        let verdict = admission::right_for(profile.map(str::to_owned), self.records.clone(), name);
         let grant = self
             .withheld
             .iter()
-            .find(|(who, right, _)| Some(who) == profile.as_ref() && right == name);
+            .find(|(who, right, _)| Some(who.as_str()) == profile && right == name);
         match grant {
             Some((_, _, commit)) if verdict.allowed => Admission {
                 allowed: false,
@@ -233,5 +233,5 @@ pub(crate) fn held_loosen_at_landing(
     executor: &str,
 ) -> bool {
     rights_for_landing(repo, landing, work, Some(executor))
-        .is_ok_and(|rights| rights.right(Some(executor.to_owned()), "loosen").allowed)
+        .is_ok_and(|rights| rights.right(Some(executor), "loosen").allowed)
 }

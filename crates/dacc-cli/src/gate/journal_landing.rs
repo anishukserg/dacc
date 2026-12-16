@@ -252,7 +252,8 @@ impl Gate {
             match &self.step {
                 // Коммит диапазона написал событие сам: он существует.
                 Some(step) => {
-                    land_rights::commit_belongs(&self.root, id, step, tips).map_err(refusal)?;
+                    land_rights::commit_belongs(&self.root, id, step, tips)
+                        .map_err(|failed| refusal(&failed))?;
                     step.clone()
                 }
                 None => match made.get_or_insert_with(|| self.made_commit()) {
@@ -264,14 +265,15 @@ impl Gate {
             &self.root,
             &["cat-file", "-e", &format!("{commit}^{{commit}}")],
         ) {
-            land_rights::commit_belongs(&self.root, id, commit, tips).map_err(refusal)?;
+            land_rights::commit_belongs(&self.root, id, commit, tips)
+                .map_err(|failed| refusal(&failed))?;
             commit.clone()
         } else {
             // Коммита нет в репозитории: об этом говорит сверка с историей.
             return Ok(());
         };
-        let landing =
-            land_rights::check_as(repo, id, &commit, executor.as_deref()).map_err(refusal)?;
+        let landing = land_rights::check_as(repo, id, &commit, executor.as_deref())
+            .map_err(|failed| refusal(&failed))?;
         let author = Author::of(journal, id, journal.stage(id));
         let check = |binding| {
             land_independence::check_with(repo, id, &commit, &landing.executor, &author, binding)
@@ -280,14 +282,14 @@ impl Gate {
             return Ok(());
         };
         if ![code::REVIEW_STALE, code::REVIEW_NOT_DURABLE].contains(&refused.code()) {
-            return Err(refusal(refused));
+            return Err(refusal(&refused));
         }
         // Граница истории (ADR-2026-080) прощает только привязку к дереву.
         match self.bound_by_history(repo) {
-            Ok(true) => check(Binding::Excused).map_err(refusal),
-            Ok(false) => Err(refusal(refused)),
+            Ok(true) => check(Binding::Excused).map_err(|failed| refusal(&failed)),
+            Ok(false) => Err(refusal(&refused)),
             Err(why) => {
-                let (code, text) = refusal(refused);
+                let (code, text) = refusal(&refused);
                 Err((code, format!("{text}; {why}")))
             }
         }
@@ -346,6 +348,6 @@ impl Gate {
 }
 
 /// Отказ команды как отказ перепроверки.
-fn refusal(refusal: crate::work::Refusal) -> Recheck {
+fn refusal(refusal: &crate::work::Refusal) -> Recheck {
     (refusal.code(), refusal.reason().to_owned())
 }

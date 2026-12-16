@@ -110,7 +110,7 @@ pub(super) struct Refs<'a> {
     pub(super) id: &'a str,
     pub(super) outgoing: &'a [Edge],
     pub(super) incoming: &'a [Edge],
-    pub(super) places: &'a [(String, usize)],
+    pub(super) places: &'a [(String, u32)],
 }
 
 impl Refs<'_> {

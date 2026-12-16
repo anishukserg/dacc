@@ -52,6 +52,31 @@ use std::path::{Path, PathBuf};
 
 const FORM: &str = "digest <file|directory> [--full] [--format json]";
 
+/// Разбор файлов в один digest и список нечитанных: непустых, без единой
+/// распознанной структуры. Охрана судит каждый файл, а не их сумму: соседний
+/// понятый файл не покрывает непонятый. Судьба производных (каскад, итог cargo)
+/// решается один раз на весь digest.
+fn read_files(files: &[PathBuf]) -> Result<(Digest, Vec<String>), Refusal> {
+    let mut digest = Digest::default();
+    let mut unread: Vec<String> = Vec::new();
+    for file in files {
+        let text = fs::read(file).map_err(|error| {
+            usage(
+                code::FILE_NOT_READ,
+                format!("digest: {} not read: {error}", file.display()),
+            )
+        })?;
+        let one =
+            digest_parse::parse_named(&String::from_utf8_lossy(&text), &file.display().to_string());
+        if !one.understood && one.suppressed > 0 {
+            unread.push(file.display().to_string());
+        }
+        digest.absorb(one);
+    }
+    digest.settle();
+    Ok((digest, unread))
+}
+
 pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     let scan = scan_args(args, FORM)?;
     if scan.status.is_some() || scan.file.is_some() || scan.check {
@@ -82,27 +107,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
             format!("digest: {source} holds no regular files"),
         ));
     }
-    let mut digest = Digest::default();
-    // Нечитанные файлы: непустые, без единой распознанной структуры. Охрана
-    // судит каждый файл, а не их сумму: соседний понятый файл не покрывает
-    // непонятый.
-    let mut unread: Vec<String> = Vec::new();
-    for file in &files {
-        let text = fs::read(file).map_err(|error| {
-            usage(
-                code::FILE_NOT_READ,
-                format!("digest: {} not read: {error}", file.display()),
-            )
-        })?;
-        let one =
-            digest_parse::parse_named(&String::from_utf8_lossy(&text), &file.display().to_string());
-        if !one.understood && one.suppressed > 0 {
-            unread.push(file.display().to_string());
-        }
-        digest.absorb(one);
-    }
-    // Судьба производных (каскад, итог cargo) решается один раз на весь digest.
-    digest.settle();
+    let (digest, unread) = read_files(&files)?;
     let failures = digest.errors.iter().map(|msg| msg.count).sum::<usize>();
     let failed_tests = digest.failed.len();
     // Охрана «не понял ничего»: нечитанное при отсутствии названного провала —

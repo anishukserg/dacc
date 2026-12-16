@@ -10,6 +10,7 @@
 //! называет их устаревшими и не советует `emit`, а строкой `generated:` говорит,
 //! чьё над ними слово, и называет обе версии.
 
+mod answer;
 mod intake;
 mod review;
 mod stale;
@@ -20,8 +21,10 @@ use crate::format::Format;
 use crate::work::{usage, Context, Refusal};
 use crate::work_context::Record;
 use crate::{claims, code};
+use answer::{Answer, Found};
 use dacc_journal::Stage;
 use stale::stale;
+use stale::Stale;
 use std::ffi::OsString;
 
 const FORM: &str = "status [--format json]";
@@ -60,8 +63,8 @@ fn object(pairs: &[(&str, &str)]) -> String {
     format!("{{{}}}", body.join(", "))
 }
 
-fn item(text: String, pairs: &[(&str, &str)]) -> Item {
-    whole(&clip(&text), pairs)
+fn item(text: &str, pairs: &[(&str, &str)]) -> Item {
+    whole(&clip(text), pairs)
 }
 
 /// Элемент с текстом как есть: строка, чья длинная часть и есть содержание.
@@ -107,7 +110,7 @@ fn in_flight(context: &Context) -> Result<(Vec<Item>, Option<String>), Refusal> 
         }
         let fix = format!("cargo dacc work land {id}");
         items.push(item(
-            format!("{id} started here: {fix}"),
+            &format!("{id} started here: {fix}"),
             &[
                 ("id", &id),
                 ("state", "started"),
@@ -164,7 +167,7 @@ fn rules(context: &Context) -> Rules {
         Err(problem) => {
             out.note = clip(&format!("cannot be checked ({problem})"));
             out.items.push(item(
-                format!("cannot be checked: {problem}"),
+                &format!("cannot be checked: {problem}"),
                 &[("problem", &problem)],
             ));
         }
@@ -242,13 +245,13 @@ fn slices_ready(context: &Context) -> Result<(Vec<Item>, Option<String>), Refusa
             Ok(_) => {
                 let fix = format!("cargo dacc slice close {id}");
                 items.push(item(
-                    format!("{id} all works finished: {fix}"),
+                    &format!("{id} all works finished: {fix}"),
                     &[("id", &id), ("state", "closable"), ("fix", &fix)],
                 ));
                 close.get_or_insert(fix);
             }
             Err(refusal) => items.push(item(
-                format!("{id} not closable: {}", refusal.reason()),
+                &format!("{id} not closable: {}", refusal.reason()),
                 &[
                     ("id", &id),
                     ("state", "not closable"),
@@ -324,8 +327,6 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     let (slices, close) = slices_ready(&context)?;
     let (intakes, expired) = intake::items(&context.repo.root, &context.repo.config);
     let limitations = limitation::census(&context);
-    let accepted = limitations.accepted;
-    let unreadable = limitation::unreadable_json(&limitations.unreadable);
 
     // Приоритет следующего шага: исправить устаревшее, разобрать грязный
     // журнал, исправить нарушения правил (приземление их не пройдёт; калитка
@@ -360,72 +361,27 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         fit(&intakes, &mut budget, 2),
         fit(&slices, &mut budget, 1),
     ];
-    if scan.format == Format::Json {
-        let more = |all: usize, n: usize| all - n;
-        // Ключ только у дерева старше инструмента: ответ прочих деревьев не меняется ни на байт.
-        let pinned = stale.pinned.as_ref().map_or_else(String::new, |pinned| {
-            format!(
-                "\"generated\": {{\"led_by\": \"pin\", \"pin\": {}, \"tool\": {}}}, ",
-                json_string(&pinned.tree),
-                json_string(&pinned.tool)
-            )
-        });
-        println!(
-            "{{\"schema\": \"dacc-status\", \"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {{\"checked\": {}, \"note\": {}, \"members_checked\": {}, \"violations\": {}, \"members\": {}}}, \"debt\": {}, \"accepted_limitations\": {accepted}, {unreadable}\"intakes\": {}, \"slices_ready\": {}, \"more\": {{\"in_flight\": {}, \"review_snapshots\": {}, \"stale\": {}, \"rules\": {}, \"intakes\": {}, \"slices_ready\": {}}}, {pinned}\"next\": {}, \"items\": {total}, \"verdict\": {}}}",
-            json_list(&flight, shown[0]),
-            json_list(&reviews, shown[1]),
-            json_list(&stale.items, shown[2]),
-            rules.checked,
-            json_string(&rules.note),
-            rules.members,
-            rules.violations,
-            json_list(&rules.items, shown[3]),
+    let answer = Answer {
+        found: Found {
+            flight,
+            reviews,
+            stale,
+            rules,
+            intakes,
+            slices,
+            debt_line,
             debt_json,
-            json_list(&intakes, shown[4]),
-            json_list(&slices, shown[5]),
-            more(flight.len(), shown[0]),
-            more(reviews.len(), shown[1]),
-            more(stale.items.len(), shown[2]),
-            more(rules.items.len(), shown[3]),
-            more(intakes.len(), shown[4]),
-            more(slices.len(), shown[5]),
-            json_string(&next),
-            json_string(&verdict),
-        );
-        return Ok(0);
-    }
-    let mut out = String::new();
-    text_section(&mut out, "in flight", "none", &flight, shown[0]);
-    text_section(&mut out, "review snapshots", "none", &reviews, shown[1]);
-    text_section(&mut out, "stale", "none", &stale.items, shown[2]);
-    if rules.violations > 0 {
-        // Заголовок несёт итог, чтобы ответ не молчал о нарушениях при усечённом списке.
-        out.push_str(&format!("rules: {}\n", rules.note));
-        text_items(&mut out, &rules.items, shown[3]);
+            limitations,
+        },
+        shown,
+        next,
+        total,
+        verdict,
+    };
+    if scan.format == Format::Json {
+        print!("{}", answer.json());
     } else {
-        text_section(&mut out, "rules", &rules.note, &rules.items, shown[3]);
+        print!("{}", answer.text());
     }
-    text_section(&mut out, "intakes", "none", &intakes, shown[4]);
-    text_section(&mut out, "slices ready to close", "none", &slices, shown[5]);
-    if let Some(line) = debt_line {
-        out.push_str(&format!("{line}\n"));
-    }
-    // Строка только при принятых ограничениях: чистое дерево не шумит.
-    if accepted > 0 {
-        out.push_str(&limitation::status_line(accepted));
-    }
-    // Нечитаемые статусы названы, но пунктами не считаются и выход не меняют.
-    if !limitations.unreadable.is_empty() {
-        out.push_str(&limitation::unreadable_line(&limitations.unreadable));
-    }
-    // Строка только у дерева старше инструмента: порождённое ведёт версия закрепления.
-    if let Some(pinned) = &stale.pinned {
-        out.push_str(&format!(
-            "generated: the generated files {}: not checked, not regenerated; raise the pin to hand them to the tool\n",
-            pinned.follows()
-        ));
-    }
-    out.push_str(&format!("next: {next}\n{verdict}\n"));
-    print!("{out}");
     Ok(0)
 }

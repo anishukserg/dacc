@@ -7,12 +7,10 @@
     clippy::arithmetic_side_effects,
     reason = "LINT-DEBT: 11 мест на 2026-12-15"
 )]
-#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 8 мест на 2026-12-15")]
-#![expect(clippy::unnecessary_wraps, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod work_support;
@@ -104,7 +102,7 @@ impl Reader<'_> {
 
     fn eat(&mut self, expected: u8) -> Result<(), String> {
         if self.peek() != Some(expected) {
-            return Err(format!("expected {} at {}", expected as char, self.at));
+            return Err(format!("expected {} at {}", char::from(expected), self.at));
         }
         self.at += 1;
         Ok(())
@@ -144,16 +142,16 @@ impl Reader<'_> {
                 Ok(List(items))
             }
             Some(b'"') => self.string().map(Text),
-            _ => self.scalar(),
+            _ => Ok(self.scalar()),
         }
     }
 
-    fn scalar(&mut self) -> Result<Json, String> {
+    fn scalar(&mut self) -> Json {
         let rest = &self.text[self.at..];
         for (word, value) in [("true", Bool(true)), ("false", Bool(false)), ("null", Null)] {
             if rest.starts_with(word.as_bytes()) {
                 self.at += word.len();
-                return Ok(value);
+                return value;
             }
         }
         let len = rest
@@ -162,7 +160,7 @@ impl Reader<'_> {
             .count();
         self.at += len;
         // Числа справки читаются как текст: проверке контракта их значение не нужно.
-        Ok(Text(String::from_utf8_lossy(&rest[..len]).into_owned()))
+        Text(String::from_utf8_lossy(&rest[..len]).into_owned())
     }
 
     fn string(&mut self) -> Result<String, String> {

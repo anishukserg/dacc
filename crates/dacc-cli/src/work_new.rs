@@ -5,6 +5,7 @@
 use crate::code::{self, Code};
 use crate::format::Format;
 use crate::work_new_checks as checks;
+use crate::work_new_flags::{Named, OriginArgs};
 use crate::work_new_form::{self, rust_string, Form};
 use std::fs;
 use std::io::Write;
@@ -49,45 +50,6 @@ enum Origin {
     /// Работа из входящей заявки (решение 65): slug записи `intake!`.
     Request(String),
     Toil(String),
-}
-
-/// Дополнительные аргументы происхождения, общие для всех вариантов.
-struct OriginArgs {
-    adr: Option<String>,
-    rfc: Option<String>,
-    limitation: Option<String>,
-    obligation: Option<String>,
-    question: Option<String>,
-    produces: Option<String>,
-    timebox: Option<String>,
-    superseded: Option<String>,
-    justification: Option<String>,
-    violated: Option<String>,
-    intake: Option<String>,
-}
-
-impl OriginArgs {
-    /// Флаг происхождения назван; пустой текст `--violated` не назван.
-    fn given(&self, flag: &str) -> bool {
-        let named = |value: &Option<String>| value.is_some();
-        match flag {
-            "--adr" => named(&self.adr),
-            "--rfc" => named(&self.rfc),
-            "--limitation" => named(&self.limitation),
-            "--obligation" => named(&self.obligation),
-            "--question" => named(&self.question),
-            "--produces" => named(&self.produces),
-            "--timebox" => named(&self.timebox),
-            "--superseded" => named(&self.superseded),
-            "--justification" => named(&self.justification),
-            "--violated" => self
-                .violated
-                .as_deref()
-                .is_some_and(|text| !text.trim().is_empty()),
-            "--intake" => named(&self.intake),
-            _ => false,
-        }
-    }
 }
 
 /// `cargo dacc work new <w-slug> --slice <s-slug> --title … --outcome …
@@ -199,23 +161,8 @@ fn usage(code: Code, reason: impl Into<String>) -> crate::work::Refusal {
 impl WorkSpec {
     fn parse(words: &[String]) -> Result<WorkSpec, crate::work::Refusal> {
         let mut id = None;
-        let mut slice = None;
-        let mut title = None;
-        let mut outcome = None;
-        let mut taxon = None;
-        let mut radius = None;
-        let mut origin_type = None;
-        let mut adr = None;
-        let mut rfc = None;
-        let mut limitation = None;
-        let mut obligation = None;
-        let mut question = None;
-        let mut produces = None;
-        let mut timebox = None;
-        let mut superseded = None;
-        let mut justification = None;
-        let mut violated = None;
-        let mut intake = None;
+        let mut named = Named::default();
+        let mut origin_args = OriginArgs::default();
         let mut cycles = 1u32;
 
         let mut iter = words.iter();
@@ -224,76 +171,48 @@ impl WorkSpec {
                 iter.next()
                     .ok_or_else(|| usage(code::FLAG_NEEDS_VALUE, format!("{name} needs a value")))
             };
-            match word.as_str() {
-                "--slice" => slice = Some(value("--slice")?.clone()),
-                "--title" => title = Some(value("--title")?.clone()),
-                "--outcome" => outcome = Some(value("--outcome")?.clone()),
-                "--taxon" => taxon = Some(value("--taxon")?.clone()),
-                "--radius" => radius = Some(value("--radius")?.clone()),
-                "--origin" => origin_type = Some(value("--origin")?.clone()),
-                "--adr" => adr = Some(value("--adr")?.clone()),
-                "--rfc" => rfc = Some(value("--rfc")?.clone()),
-                "--limitation" => limitation = Some(value("--limitation")?.clone()),
-                "--obligation" => obligation = Some(value("--obligation")?.clone()),
-                "--question" => question = Some(value("--question")?.clone()),
-                "--produces" => produces = Some(value("--produces")?.clone()),
-                "--timebox" => timebox = Some(value("--timebox")?.clone()),
-                "--superseded" => superseded = Some(value("--superseded")?.clone()),
-                "--justification" => justification = Some(value("--justification")?.clone()),
-                "--violated" => violated = Some(value("--violated")?.clone()),
-                "--intake" => intake = Some(value("--intake")?.clone()),
-                "--cycles" => {
-                    let raw = value("--cycles")?;
-                    cycles = raw
-                        .parse::<u32>()
-                        .map_err(|_| usage(code::USAGE, "--cycles needs a number"))?;
-                }
-                flag if flag.starts_with("--") => {
-                    return Err(usage(
-                        code::UNKNOWN_ARGUMENT,
-                        format!("unknown argument {flag}"),
-                    ))
-                }
-                _ if id.is_none() => id = Some(word.clone()),
-                _ => {
-                    return Err(usage(
-                        code::UNKNOWN_ARGUMENT,
-                        format!("extra argument {word}"),
-                    ))
-                }
+            let flag = word.as_str();
+            if flag == "--cycles" {
+                let raw = value("--cycles")?;
+                cycles = raw
+                    .parse::<u32>()
+                    .map_err(|_| usage(code::USAGE, "--cycles needs a number"))?;
+            } else if let Some(slot) = named.slot(flag).or_else(|| origin_args.slot(flag)) {
+                *slot = Some(value(flag)?.clone());
+            } else if flag.starts_with("--") {
+                return Err(usage(
+                    code::UNKNOWN_ARGUMENT,
+                    format!("unknown argument {flag}"),
+                ));
+            } else if id.is_none() {
+                id = Some(word.clone());
+            } else {
+                return Err(usage(
+                    code::UNKNOWN_ARGUMENT,
+                    format!("extra argument {word}"),
+                ));
             }
         }
 
-        let origin_args = OriginArgs {
-            adr,
-            rfc,
-            limitation,
-            obligation,
-            question,
-            produces,
-            timebox,
-            superseded,
-            justification,
-            violated,
-            intake,
-        };
         // Все недостающие обязательные флаги называются разом, а не по одному за вызов.
-        let missing =
-            checks::missing_flags(id.is_some(), origin_type.as_deref(), |flag| match flag {
-                "--slice" => slice.is_some(),
-                "--title" => title.is_some(),
-                "--outcome" => outcome.is_some(),
-                "--taxon" => taxon.is_some(),
-                "--radius" => radius.is_some(),
-                "--origin" => origin_type.is_some(),
-                other => origin_args.given(other),
-            });
+        let missing = checks::missing_flags(id.is_some(), named.origin_type.as_deref(), |flag| {
+            named.given(flag) || origin_args.given(flag)
+        });
         if !missing.is_empty() {
             return Err(checks::missing_refusal(&missing));
         }
-        let (Some(id), Some(slice), Some(title), Some(outcome), Some(taxon), Some(radius)) =
-            (id, slice, title, outcome, taxon, radius)
+        let Named {
+            slice: Some(slice),
+            title: Some(title),
+            outcome: Some(outcome),
+            taxon: Some(taxon),
+            radius: Some(radius),
+            origin_type,
+        } = named
         else {
+            return Err(checks::missing_refusal(&[]));
+        };
+        let Some(id) = id else {
             return Err(checks::missing_refusal(&[]));
         };
         if !id.starts_with("w-") {

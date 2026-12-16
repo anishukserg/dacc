@@ -97,18 +97,18 @@ const fn command(
 }
 
 /// Команда, чей машинный ответ — исход, с подкомандами в имени исхода.
-const fn outcome_of(command: Command, subcommands: &'static [&'static str]) -> Command {
+const fn outcome_of(command: &Command, subcommands: &'static [&'static str]) -> Command {
     Command {
         answer: Answer::Outcome,
         subcommands,
-        ..command
+        ..*command
     }
 }
 
 /// Все команды. Порядок — порядок справки.
 pub(crate) const COMMANDS: &[Command] = &[
     outcome_of(
-        command(
+        &command(
             "commit",
             "(-F <message-file> | -m <text>…) [--log <file>] [--timeout <seconds>] [--no-regen] [--commit-tier] [--format json] [-- <paths…>]",
             true,
@@ -119,7 +119,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &[],
     ),
     outcome_of(
-        command(
+        &command(
             "msg-check",
             "[--form-only] <message> | --range <range> [--format json]",
             false,
@@ -146,7 +146,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         access::run_where,
     ),
     outcome_of(
-        command(
+        &command(
             "emit",
             "all|workspace|rules|changelog [--check] [--format json]",
             true,
@@ -261,7 +261,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         access::run_version,
     ),
     outcome_of(
-        command(
+        &command(
             "gate",
             "[--repo <directory>] [--journal-only] [--full | --nightly] [--records-tier | --commit-tier] [--base <revision>] [--at <revision>] [--format json] [<tree>]",
             false,
@@ -272,7 +272,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &[],
     ),
     outcome_of(
-        command(
+        &command(
             "rules",
             "[--format json]",
             false,
@@ -283,7 +283,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &[],
     ),
     outcome_of(
-        command(
+        &command(
             "digest",
             "<file|directory> [--full] [--format json]",
             false,
@@ -294,7 +294,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &[],
     ),
     outcome_of(
-        command(
+        &command(
             "run",
             "<test|clippy|check|build|doc|nextest> [cargo args] [--format json]",
             false,
@@ -305,7 +305,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &[],
     ),
     outcome_of(
-        command(
+        &command(
             "push-check",
             "[<remote>] [--tip <rev>] [--format json]",
             true,
@@ -316,7 +316,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &[],
     ),
     outcome_of(
-        command(
+        &command(
             "hook",
             "pre-commit | commit-msg <message> | pre-push <remote> <url>",
             false,
@@ -327,7 +327,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &["pre-commit", "commit-msg", "pre-push"],
     ),
     outcome_of(
-        command(
+        &command(
             "hooks",
             "install [--force] [--format json]",
             true,
@@ -338,7 +338,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &["install"],
     ),
     outcome_of(
-        command(
+        &command(
             "work",
             "start <w-slug> | new <w-slug> --slice … --origin … | next | land <w-slug> [--commit <revision>] [--red-before <bin>::<fn>; omitted: found among the tests the commit adds or changes and runs red on the parent] [--mutation-proof <subject>] [--anti-vacuum <subject>] | done <w-slug> (-m <text>… | -F <file>) [--red-before <bin>::<fn>; omitted: found as for land] [--mutation-proof <subject>] [--anti-vacuum <subject>] [--no-regen] [-- <paths>] | drop <w-slug> --reason <reason> | state [<w-slug>] [--format json]",
             true,
@@ -349,7 +349,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &["start", "new", "next", "land", "done", "drop", "state"],
     ),
     outcome_of(
-        command(
+        &command(
             "init",
             "[--doc <directory>] [--dry-run] [--format json]",
             true,
@@ -360,7 +360,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &[],
     ),
     outcome_of(
-        command(
+        &command(
             "slice",
             "close <s-slug> [--format json]",
             true,
@@ -371,7 +371,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &["close"],
     ),
     outcome_of(
-        command(
+        &command(
             "review",
             "snapshot <w-slug> [--format json]",
             true,
@@ -382,7 +382,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &["snapshot"],
     ),
     outcome_of(
-        command(
+        &command(
             "journal",
             "hash [<revision>] | merge <base> <ours> <theirs> | import --work <w-slug> [--land <w-slug>[=<commit>]]… [--close-finished-slices] | void <journal.toml#N>… --reason <text> [--work <w-slug>] [--format json]",
             true,
@@ -393,7 +393,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &["hash", "merge", "import", "void"],
     ),
     outcome_of(
-        command(
+        &command(
             "metrics",
             "[--since <revision|YYYY-MM-DD>] [--format json]",
             false,
@@ -404,7 +404,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         &[],
     ),
     outcome_of(
-        command(
+        &command(
             "upgrade",
             "[[<from>] <to>] [--registry] [--full] [--format json]",
             false,

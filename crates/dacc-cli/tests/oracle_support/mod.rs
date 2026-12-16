@@ -7,14 +7,22 @@
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::struct_excessive_bools,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use crate::common::{Run, TempRepo};
 use crate::grant_support::*;
+
+/// Отношение исходов приземления в мирах с W и без W.
+pub(crate) enum Relation {
+    /// Исходы сверяет только остальное ожидание.
+    Free,
+    /// Модель намеренно строже мира без W: с W приземление отказано, без W удаётся, и отказ
+    /// называет коммит W, а не просто отказывает.
+    Stricter,
+    /// Коммиты W не вносят права приземляющему и не переносят границу: исход один и тот же в обоих
+    /// мирах.
+    Neutral,
+}
 
 /// Ожидание от сценария.
 pub struct Expect {
@@ -22,12 +30,8 @@ pub struct Expect {
     pub lander: &'static str,
     /// Удалось бы приземление без W (проверка самого построения).
     pub absent: bool,
-    /// Модель намеренно строже мира без W: с W приземление отказано, без W удаётся, и отказ
-    /// называет коммит W, а не просто отказывает.
-    pub stricter: bool,
-    /// Коммиты W не вносят права приземляющему и не переносят границу: исход один и тот же в обоих
-    /// мирах.
-    pub neutral: bool,
+    /// Как мир с W относится к миру без W.
+    pub relation: Relation,
     /// После удачного приземления пересмотр журнала от корня проходит.
     pub recheck: bool,
 }
@@ -86,14 +90,14 @@ pub fn judge(with: &TempRepo, without: &TempRepo, expect: &Expect) -> (Run, Run)
             assert_eq!(run.code, 0, "пересмотр отказал: {}", run.output());
         }
     }
-    if expect.stricter {
+    if matches!(expect.relation, Relation::Stricter) {
         assert!(present.code != 0, "модель строже, а W приземлена");
         let named = work_commits(with)
             .iter()
             .any(|commit| present.output().contains(&commit[..12]));
         assert!(named, "отказ не называет коммит W: {}", present.output());
     }
-    if expect.neutral {
+    if matches!(expect.relation, Relation::Neutral) {
         assert_eq!(
             present.code == 0,
             absent.code == 0,

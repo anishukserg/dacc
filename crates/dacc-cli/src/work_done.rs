@@ -44,10 +44,10 @@ use crate::commit::paths::{default_paths, nested_repository};
 use crate::land_independence::{self, Author};
 use crate::work::{refused, usage, work_number, Refusal};
 use crate::work_land::{
-    ensure_landable, full_gate_run, landing_events, proof_flag, resolve_proofs, structured,
+    ensure_landable, full_gate_run, landing_events, proof_flag, resolve_proofs, structured, Passed,
 };
-use crate::{git, land_rights, layout, proof, regen};
-use candidate::{candidate_commit, candidate_tree, check_message};
+use crate::{git, land_rights, proof, regen};
+use candidate::{candidate_for, candidate_tree};
 use dacc_journal::{Proof, SELF_COMMIT};
 use std::ffi::OsString;
 use std::fs;
@@ -189,22 +189,7 @@ fn attempt(
     let number = work_number(id)?;
     let work = context.own_work(id)?;
     let stage = ensure_landable(&context, id, &number, &work)?;
-    let derived = if args.no_regen {
-        regen::Derived::none()
-    } else {
-        // Под журнальным замком: параллельная запись события не попадёт в «тронутое» команды
-        // перепорождения и в пути приземления. Замок отпускается до калитки — запись журнала
-        // берёт его заново (работа w-journal-race).
-        let _journal = crate::work_journal::lock(repo, crate::commit::DEFAULT_TIMEOUT)
-            .map_err(|problem| refused(code::LOCK_NOT_ACQUIRED, problem))?;
-        regen::regenerate_derived(repo, &repo.config)
-    };
-    let regenerated = derived.changed.clone();
-    regen::announce(&regenerated);
-    // Строка о закреплении — один раз за команду, хотя попытка может повториться.
-    if !std::mem::replace(pin_noted, true) {
-        derived.announce_pin();
-    }
+    let regenerated = regenerate(repo, args.no_regen, pin_noted)?;
     let text = with_trailers(&args.text()?, id, trailers)?;
     let mut paths = content_paths(&context, id, &args.paths)?;
     // Путей не названо, а изменённые отслеживаемые файлы — одни служебные: содержимое
@@ -222,47 +207,10 @@ fn attempt(
         .collect();
     extra.extend(fresh);
 
-    // Дерево и висячий коммит будущего коммита работы; сообщение проверено
-    // тем же правилом, что и хук commit-msg по индексу.
-    let message_file = repo.git_dir.join(layout::DONE_MESSAGE);
-    fs::write(&message_file, &text).map_err(|error| {
-        usage(
-            code::COMMIT_MESSAGE_NOT_WRITTEN,
-            format!("commit message not written: {error}"),
-        )
-    })?;
-    let candidate = candidate_commit(repo, &paths, &message_file);
-    let _ = fs::remove_file(&message_file);
-    let (tree_id, commit) = candidate?;
-    check_message(root, &commit)?;
-    if nothing_named && !crate::work_range::has_content(repo, &commit, id) {
-        // Причина начинается с команды и работы: по ним совет отличает `work done` от `commit`.
-        return Err(usage(
-            code::NO_PATHS_LISTED,
-            format!(
-                "work done {id}: no paths listed and no modified tracked files to commit by default, and no commit of the work carries content (the journal and the plan records do not): there is nothing to land"
-            ),
-        ));
-    }
+    let (tree_id, commit) = candidate_for(repo, id, &paths, &text, nothing_named)?;
 
     // Права профиля и ослабление храповика — относительно HEAD, родителя.
-    let landing = land_rights::check(repo, id, &commit).map_err(|refusal| {
-        // Подпись нужна коммиту, который ослабляет: коммиту приземления, которого ещё нет,
-        // подписи не поставить; ослабляющий коммит работы до него — можно.
-        if refusal.code() == code::LOOSEN_UNSIGNED
-            && refusal.reason().contains(proof::short(&commit))
-        {
-            refused(
-                code::LOOSEN_SIGN_DONE,
-                format!(
-                    "{}; work done cannot satisfy loosen_requires_signature",
-                    refusal.reason()
-                ),
-            )
-        } else {
-            refusal
-        }
-    })?;
+    let landing = check_landing(repo, id, &commit)?;
     // Независимость проверки по радиусу (w-land-independence, ADR-2026-066).
     let author = Author::of(&context.journal, &number, stage);
     land_independence::check(repo, id, &commit, &landing.executor, &author)?;
@@ -288,10 +236,12 @@ fn attempt(
     let events = landing_events(
         &number,
         stage,
-        hash,
-        structured(&verdict),
-        SELF_COMMIT,
-        args.proofs,
+        Passed {
+            tree: hash,
+            verdict: structured(&verdict),
+            commit: SELF_COMMIT,
+            proofs: args.proofs,
+        },
         &landing,
     );
     // Срез последней работы: решение о closed принимается под локом по свежей
@@ -340,6 +290,57 @@ fn attempt(
         );
     }
     Ok(code)
+}
+
+/// Перепорождение порождённого перед сборкой дерева; возвращает изменённые файлы.
+/// Строка о закреплении — один раз за команду, хотя попытка может повториться.
+fn regenerate(
+    repo: &git::Repo,
+    no_regen: bool,
+    pin_noted: &mut bool,
+) -> Result<Vec<PathBuf>, Refusal> {
+    let derived = if no_regen {
+        regen::Derived::none()
+    } else {
+        // Под журнальным замком: параллельная запись события не попадёт в «тронутое» команды
+        // перепорождения и в пути приземления. Замок отпускается до калитки — запись журнала
+        // берёт его заново (работа w-journal-race).
+        let _journal = crate::work_journal::lock(repo, crate::commit::DEFAULT_TIMEOUT)
+            .map_err(|problem| refused(code::LOCK_NOT_ACQUIRED, problem))?;
+        regen::regenerate_derived(repo, &repo.config)
+    };
+    let regenerated = derived.changed.clone();
+    regen::announce(&regenerated);
+    // Строка о закреплении — один раз за команду, хотя попытка может повториться.
+    if !std::mem::replace(pin_noted, true) {
+        derived.announce_pin();
+    }
+    Ok(regenerated)
+}
+
+/// Права профиля и ослабление храповика — относительно HEAD, родителя.
+fn check_landing(
+    repo: &git::Repo,
+    id: &str,
+    commit: &str,
+) -> Result<land_rights::Landing, Refusal> {
+    land_rights::check(repo, id, commit).map_err(|refusal| {
+        // Подпись нужна коммиту, который ослабляет: коммиту приземления, которого ещё нет,
+        // подписи не поставить; ослабляющий коммит работы до него — можно.
+        if refusal.code() == code::LOOSEN_UNSIGNED
+            && refusal.reason().contains(proof::short(commit))
+        {
+            refused(
+                code::LOOSEN_SIGN_DONE,
+                format!(
+                    "{}; work done cannot satisfy loosen_requires_signature",
+                    refusal.reason()
+                ),
+            )
+        } else {
+            refusal
+        }
+    })
 }
 
 /// Дописывает closed среза, если приземляемая работа последняя и контракт

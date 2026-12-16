@@ -61,17 +61,12 @@
 //! тестовый бинарник, упавший по сигналу, без блока `---- stdout ----`) сами
 //! служат свидетельством провала и идут в ошибки.
 
-use super::digest_json::{is_cargo_shaped, parse_line};
-use super::digest_list;
+mod scan;
+
 pub(crate) use super::digest_msg::Msg;
 use super::digest_msg::Spot;
-use super::digest_nextest::Nextest;
-use super::digest_run::{Block, Tests};
-use super::digest_text::{
-    cargo_status, clean_line, crash_detail, crash_follows, derivative, head_of, run_closer,
-    run_header, short_head, span_of, squeeze, strip_time, test_line,
-};
-use crate::json_read::Value;
+use super::digest_text::{clean_line, derivative, strip_time, Span};
+use scan::Scan;
 
 /// Итог разбора журналов: различное — по одному, повторы — счётчиком.
 #[derive(Default, Debug)]
@@ -139,34 +134,9 @@ pub(crate) fn parse(text: &str) -> Digest {
 /// `name` — как digest называет журнал в местах, которые строит сам (строка,
 /// отвергнутая читателем).
 pub(crate) fn parse_named(text: &str, name: &str) -> Digest {
-    let mut digest = Digest::default();
-    let mut tests = Tests::default();
-    // Заголовок ошибки/предупреждения без спана: спан идёт следующей строкой.
-    let mut pending: Option<(bool, Option<String>, String)> = None;
-    let mut block: Option<Block> = None;
-    // Вывод `cargo nextest run`: его строки и вывод тестов в них читает он сам.
-    let mut nextest = Nextest::default();
-    // Хоть один блок stdout упавшего уже закрыт: только после блоков второе
-    // «failures:» открывает сводный список имён, который избыточен — блоки
-    // уже назвали каждого — и сворачивается. Флаг живёт в пределах одного
-    // прогона libtest: сводка его сбрасывает, иначе блоки следующего бинарника
-    // принимались бы за список имён.
-    let mut blocks_seen = false;
-    // Глубина открытых прогонов libtest: заголовок «running N tests» её
-    // увеличивает, сводка «test result:» уменьшает. Прогон глубже первого —
-    // вывод дочернего cargo, который тест запустил с унаследованным stdio: он
-    // чужой, его строки и счёт родителю не принадлежат. Глубина в конце журнала
-    // — число оборванных прогонов: бинарник упал, убит или журнал обрезан.
-    let mut depth = 0usize;
-    // Прогоны, оборванные на глазах: после «Caused by: process didn't exit
-    // successfully» глубина обнуляется, и следующие прогоны читаются как свои.
-    let mut cut = 0usize;
-    // Пока прогон открыт, заголовки «error…»/«warning…» — вывод теста.
-    let mut hide = false;
-    let mut naming = false;
-    let mut listing = false;
+    let mut scan = Scan::default();
     let lines: Vec<&str> = text.lines().collect();
-    digest.lines = lines.len();
+    scan.digest.lines = lines.len();
     let mut at = 0;
     while at < lines.len() {
         // Перерисовка полосы прогресса, цвет ANSI и префикс времени CI (форма
@@ -175,216 +145,9 @@ pub(crate) fn parse_named(text: &str, name: &str) -> Digest {
         let plain = clean_line(lines[at]);
         let line = strip_time(&plain);
         at += 1;
-        // Блок stdout упавшего теста читается до своей границы.
-        if let Some(mut open) = block.take() {
-            if open.boundary(line) {
-                digest.suppressed += open.rest;
-                if let Some(fail) = open.finish() {
-                    tests.enrich(fail);
-                }
-                blocks_seen = true;
-                // Строка границы судится основным циклом, а не съедается.
-                at -= 1;
-            } else {
-                open.feed(line);
-                block = Some(open);
-            }
-            continue;
-        }
-        // Прогон nextest не внутри прогона libtest: от своего заголовка до итога.
-        if depth == 0 && nextest.take(line, &mut digest) {
-            continue;
-        }
-        // Вложенный прогон: всё, кроме его заголовка и сводки, — чужой вывод.
-        if depth > 1 && !run_header(line.trim()) && !line.trim().starts_with("test result:") {
-            // Вложенный прогон умер по сигналу: сводки он не напечатает, и
-            // глубина не должна застрять на его счёт — родитель жив.
-            if head_of(line.trim()).is_some_and(|(_, _, head)| run_closer(&head))
-                && crash_follows(&lines[at..])
-            {
-                depth -= 1;
-            }
-            digest.suppressed += usize::from(!line.trim().is_empty());
-            continue;
-        }
-        // Сообщение cargo: строка-объект JSON с полем reason.
-        if line.starts_with('{') {
-            match parse_line(line) {
-                Some(value) if value.get("reason").and_then(Value::as_str).is_some() => {
-                    digest.cargo_line(&value);
-                    continue;
-                }
-                // Строка в форме сообщения cargo, которую читатель отверг, не
-                // выпадает молча — вне прогона libtest; внутри него строка с
-                // таким началом — вывод теста (`--nocapture`), то есть текст.
-                None if !hide && is_cargo_shaped(line) => {
-                    digest.unreadable_line(name, at);
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        let trimmed = line.trim();
-        // Заголовок ошибки или предупреждения; прежний заголовок без спана
-        // сворачивается прежде, чем новый займёт его место. Короткая форма
-        // (`--message-format=short`) несёт спан в той же строке.
-        let found = head_of(trimmed)
-            .map(|(is_error, code, head)| (is_error, code, head, None))
-            .or_else(|| short_head(trimmed).map(|(e, c, h, span)| (e, c, h, Some(span))));
-        if let Some((is_error, code, head, inline)) = found {
-            digest.understood = true;
-            // Внутри прогона заголовок — вывод теста: `--nocapture`, `compile_fail`
-            // doctest печатают ожидаемые «error[…]». «test failed, to rerun» с
-            // хвостом «Caused by: process didn't exit successfully» — слово
-            // cargo о бинарнике, который не вышел как libtest: прогон оборван,
-            // дальше идут следующие. Тот же итог без хвоста — вывод дочернего
-            // cargo, чей тест просто упал. Строка сама второй ошибкой не
-            // считается: провал несёт оборванный прогон.
-            if hide {
-                if run_closer(&head) && crash_follows(&lines[at..]) {
-                    cut += 1;
-                    depth = 0;
-                    hide = false;
-                }
-                digest.suppressed += 1;
-                continue;
-            }
-            if let Some((was_error, was_code, was_head)) = pending.take() {
-                digest.fold(was_error, was_code, String::new(), 0, 0, &was_head);
-            }
-            // Бинарник вне прогона libtest (цель с `harness = false`, падение
-            // при выходе) умер: «Caused by: process didn't exit successfully» —
-            // его собственный корень, а не каскад чужого. Обычный провал тестов
-            // (код 101) такого хвоста не имеет.
-            if code.is_none() && run_closer(&head) {
-                if let Some(exit) = crash_detail(&lines[at..]) {
-                    let msg = Msg::bare(None, squeeze(&exit), 1);
-                    Digest::merge(&mut digest.crashes, msg);
-                    digest.suppressed += 1;
-                    continue;
-                }
-            }
-            // Отказ nextest составить список тестов: бинарь называет строка под
-            // заголовком, и без неё заголовок один на все бинарники.
-            let head = digest_list::with_cause(&head, &lines[at..]).unwrap_or(head);
-            if let Some((file, line_at, column)) = inline {
-                digest.fold(is_error, code, file, line_at, column, &head);
-            } else {
-                pending = Some((is_error, code, head));
-            }
-            continue;
-        }
-        if let Some((is_error, code, head)) = pending.take() {
-            if let Some((file, line_at, column)) = span_of(trimmed) {
-                digest.fold(is_error, code, file, line_at, column, &head);
-            } else {
-                digest.fold(is_error, code, String::new(), 0, 0, &head);
-                // Текущая строка — не спан; она судится на следующей итерации.
-                at -= 1;
-            }
-            continue;
-        }
-        if span_of(trimmed).is_some() {
-            // Спан без заголовка перед ним: производная строка.
-            digest.understood = true;
-            digest.suppressed += 1;
-            continue;
-        }
-        if line.trim_end() == "failures:" {
-            digest.understood = true;
-            naming = blocks_seen;
-            listing = true;
-            continue;
-        }
-        // Список имён после «failures:» — перечень упавших, который назвал их
-        // сам libtest; он единственный источник имён, когда блоков нет.
-        if listing {
-            // Имя в списке libtest — строка с отступом в четыре пробела.
-            if line.starts_with("    ") && !trimmed.is_empty() {
-                tests.list(trimmed);
-                digest.suppressed += 1;
-                continue;
-            }
-            listing = false;
-        }
-        if naming {
-            if trimmed.starts_with("test result:") {
-                // Сводка закрывает список имён и судится ниже, а не съедается.
-                naming = false;
-            } else {
-                if !trimmed.is_empty() {
-                    digest.suppressed += 1;
-                }
-                continue;
-            }
-        }
-        if let Some(name) = trimmed
-            .strip_prefix("---- ")
-            .and_then(|rest| rest.strip_suffix(" stdout ----"))
-        {
-            digest.understood = true;
-            block = Some(Block::new(name));
-            continue;
-        }
-        if trimmed.starts_with("test result:") {
-            digest.understood = true;
-            if depth > 1 {
-                // Сводка вложенного прогона: счёт родителю не прибавляется.
-                depth -= 1;
-                digest.suppressed += 1;
-                continue;
-            }
-            depth = 0;
-            hide = false;
-            blocks_seen = false;
-            tests.result(trimmed);
-            continue;
-        }
-        if run_header(trimmed) {
-            digest.understood = true;
-            if depth == 0 {
-                tests.begin();
-                hide = true;
-            } else {
-                digest.suppressed += 1;
-            }
-            depth += 1;
-            continue;
-        }
-        if let Some((name, state)) = test_line(trimmed) {
-            digest.understood = true;
-            match state {
-                "ok" => tests.passed_by_line += 1,
-                "FAILED" => tests.failed.push(Fail {
-                    name,
-                    place: String::new(),
-                    detail: String::new(),
-                }),
-                _ => tests.ignored_by_line += 1,
-            }
-            continue;
-        }
-        if !trimmed.is_empty() {
-            // Статус cargo — понятая структура: чистая сборка не несёт ни
-            // ошибок, ни тестов, и без этого читалась бы как нераспознанная.
-            digest.understood |= cargo_status(trimmed);
-            digest.suppressed += 1;
-        }
+        scan.line(line, &lines, &mut at, name);
     }
-    if let Some(open) = block {
-        digest.suppressed += open.rest;
-        if let Some(fail) = open.finish() {
-            tests.enrich(fail);
-        }
-    }
-    if let Some((is_error, code, head)) = pending {
-        digest.fold(is_error, code, String::new(), 0, 0, &head);
-    }
-    tests.into_digest(&mut digest);
-    nextest.into_digest(&mut digest);
-    digest.unfinished = depth;
-    digest.cut = cut;
-    digest
+    scan.finish()
 }
 
 impl Digest {
@@ -420,15 +183,8 @@ impl Digest {
     }
 
     /// Свёртка повтора: то же сообщение (код, заголовок) — счётчиком.
-    pub(super) fn fold(
-        &mut self,
-        is_error: bool,
-        code: Option<String>,
-        file: String,
-        line: usize,
-        column: usize,
-        head: &str,
-    ) {
+    pub(super) fn fold(&mut self, is_error: bool, code: Option<String>, span: Span, head: &str) {
+        let (file, line, column) = span;
         let spot = (!file.is_empty()).then(|| Spot {
             file: std::rc::Rc::clone(
                 self.names
@@ -442,7 +198,7 @@ impl Digest {
         // Производный заголовок (каскад компилятора, итог cargo) не множит
         // корневые причины (решение 71); ошибка-производная ждёт `settle`,
         // предупреждение-производная сразу сворачивается.
-        if derivative(is_error, &msg.code, &msg.file, head) {
+        if derivative(is_error, msg.code.as_deref(), &msg.file, head) {
             if is_error {
                 Self::merge(&mut self.cascade, msg);
             } else {

@@ -235,7 +235,7 @@ pub(super) fn of_commit(dir: &Path, commit: &str, scope: &Scope) -> Result<Refer
     match parents.len() {
         0 => Ok(Reference::default()),
         1 => Ok(Reference::against(parents[0].clone())),
-        _ => merge(dir, commit, parents, scope),
+        _ => merge(dir, commit, &parents, scope),
     }
 }
 
@@ -251,7 +251,7 @@ pub(super) fn of_index(dir: &Path, scope: &Scope) -> Result<Reference, String> {
     }
     let mut parents = vec![head];
     parents.extend(heads);
-    merge(dir, "", parents, scope)
+    merge(dir, "", &parents, scope)
 }
 
 /// Вершины идущего слияния: строки `MERGE_HEAD`. Файл нечитаем или в нём не хэш — отказ: слияние,
@@ -285,12 +285,12 @@ fn merge_heads(dir: &Path) -> Result<Vec<String>, String> {
 /// Опорное состояние слияния `now` с родителями `parents`: считается, только если слияние трогает
 /// путь ручки `scope` против какого-нибудь родителя (файл, равный всем родителям, равен и их
 /// автоматическому слиянию).
-fn merge(dir: &Path, now: &str, parents: Vec<String>, scope: &Scope) -> Result<Reference, String> {
-    let knobs = knob_paths(dir, &parents, now, scope)?;
+fn merge(dir: &Path, now: &str, parents: &[String], scope: &Scope) -> Result<Reference, String> {
+    let knobs = knob_paths(dir, parents, now, scope)?;
     if knobs.is_empty() {
         return Ok(Reference::default());
     }
-    Ok(reference_of(dir, &parents, &knobs))
+    Ok(reference_of(dir, parents, &knobs))
 }
 
 /// Опорное состояние слияния родителей `parents`, которое трогает пути ручек `knobs`: автоматическое

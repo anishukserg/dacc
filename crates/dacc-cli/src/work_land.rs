@@ -83,7 +83,17 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
     }
     let verdict = structured(&gate_verdict);
     let area = work.area(id)?;
-    let events = landing_events(&number, stage, tree, verdict, &commit, proofs, &landing);
+    let events = landing_events(
+        &number,
+        stage,
+        Passed {
+            tree,
+            verdict,
+            commit: &commit,
+            proofs,
+        },
+        &landing,
+    );
     let message = message(
         &config::fill(&context.repo.config.subject_landed, area, id),
         &format!("{}\nCommit {}.", work.title, short(&commit)),
@@ -251,6 +261,15 @@ pub(crate) fn resolve_proofs(
     Ok(())
 }
 
+/// Что прошла работа к приземлению: дерево и вердикт полной калитки, коммит (хэш или `self`) и
+/// доказательства.
+pub(crate) struct Passed<'a> {
+    pub(crate) tree: String,
+    pub(crate) verdict: GateVerdict,
+    pub(crate) commit: &'a str,
+    pub(crate) proofs: Vec<Proof>,
+}
+
 /// События приземления (решение 42): started пишется здесь же, вместе с gate и
 /// landed — церемония не стоит отдельного коммита за started. Работа, начатая
 /// прежним work start, уже несёт started, и второй не пишется. `commit` — хэш
@@ -260,12 +279,15 @@ pub(crate) fn resolve_proofs(
 pub(crate) fn landing_events(
     number: &str,
     stage: Stage,
-    tree: String,
-    verdict: GateVerdict,
-    commit: &str,
-    proofs: Vec<Proof>,
+    passed: Passed<'_>,
     landing: &crate::land_rights::Landing,
 ) -> Vec<Event> {
+    let Passed {
+        tree,
+        verdict,
+        commit,
+        proofs,
+    } = passed;
     let executor = landing.executor.as_str();
     let at = time::now();
     let subject = || Subject::Work(number.to_owned());

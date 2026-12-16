@@ -18,7 +18,7 @@ pub(super) struct Stale {
 
 fn stale_item(what: &str, problem: &str, fix: &str) -> Item {
     item(
-        format!("{what} {problem}: {fix}"),
+        &format!("{what} {problem}: {fix}"),
         &[("what", what), ("problem", problem), ("fix", fix)],
     )
 }

@@ -127,7 +127,7 @@ pub(crate) fn xml_string(text: &str) -> String {
             '>' => out.push_str(concat!("&", "gt;")),
             '"' => out.push_str(concat!("&", "quot;")),
             '\'' => out.push_str(concat!("&", "apos;")),
-            c if (c as u32) < 0x20 && c != '\t' && c != '\n' && c != '\r' => out.push(' '),
+            c if u32::from(c) < 0x20 && c != '\t' && c != '\n' && c != '\r' => out.push(' '),
             c => out.push(c),
         }
     }

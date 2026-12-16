@@ -127,17 +127,21 @@ impl Args {
                 }
             }
         }
-        // Ночной прогон — отдельный ярус, а не надбавка к другому: сочетание с
-        // флагом яруса не имеет смысла, и молчаливый выбор одного из них скрыл бы,
-        // какой ярус прошёл.
-        if parsed.nightly
-            && (parsed.full || parsed.journal_only || parsed.records_tier || parsed.commit_tier)
+        parsed.check_tiers()?;
+        Ok(parsed)
+    }
+
+    /// Ночной прогон — отдельный ярус, а не надбавка к другому: сочетание с
+    /// флагом яруса не имеет смысла, и молчаливый выбор одного из них скрыл бы,
+    /// какой ярус прошёл.
+    fn check_tiers(&self) -> Result<(), Fail> {
+        if self.nightly && (self.full || self.journal_only || self.records_tier || self.commit_tier)
         {
             return Err(start_fail(
                 "--nightly runs the nightly steps only and takes no tier flag (--full, --records-tier, --commit-tier, --journal-only)",
             ));
         }
-        Ok(parsed)
+        Ok(())
     }
 
     /// Ярус записей просят и он разрешён: просьбы `--records-tier` мало, если

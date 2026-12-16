@@ -234,31 +234,7 @@ impl Args {
                 }
             }
         }
-        if message.is_some() && !inline.is_empty() {
-            return Err(refuse(
-                2,
-                code::USAGE,
-                "-m and -F are alternatives: pass the message once, as a file or as -m parts",
-            ));
-        }
-        let required = || {
-            refuse(
-                2,
-                code::MESSAGE_FILE_REQUIRED,
-                "-F <readable message file> or -m <message> is required",
-            )
-        };
-        let message = match message {
-            Some(path) => {
-                let path = absolute(&path);
-                if File::open(&path).is_err() {
-                    return Err(required());
-                }
-                Message::File(path)
-            }
-            None if !inline.is_empty() => Message::Inline(inline),
-            None => return Err(required()),
-        };
+        let message = message_of(message, inline)?;
         // Пустой список — пути по умолчанию; их находит commit() под блокировкой.
         Ok(Args {
             message,
@@ -268,6 +244,35 @@ impl Args {
             no_regen,
             commit_tier,
         })
+    }
+}
+
+/// Сообщение по флагам: файл `-F` или части `-m`, одно из двух.
+fn message_of(file: Option<PathBuf>, inline: Vec<String>) -> Result<Message, Refusal> {
+    if file.is_some() && !inline.is_empty() {
+        return Err(refuse(
+            2,
+            code::USAGE,
+            "-m and -F are alternatives: pass the message once, as a file or as -m parts",
+        ));
+    }
+    let required = || {
+        refuse(
+            2,
+            code::MESSAGE_FILE_REQUIRED,
+            "-F <readable message file> or -m <message> is required",
+        )
+    };
+    match file {
+        Some(path) => {
+            let path = absolute(&path);
+            if File::open(&path).is_err() {
+                return Err(required());
+            }
+            Ok(Message::File(path))
+        }
+        None if !inline.is_empty() => Ok(Message::Inline(inline)),
+        None => Err(required()),
     }
 }
 
@@ -328,6 +333,58 @@ impl Refusal {
     }
 }
 
+/// Сообщение `-m` кладётся во временный файл в каталоге git: хуки и git
+/// читают сообщение файлом. Файл убирается при выходе.
+fn message_file(
+    repo: &git::Repo,
+    message: &Message,
+    text: &str,
+) -> Result<(PathBuf, Option<InlineFile>), Refusal> {
+    match message {
+        Message::File(path) => Ok((path.clone(), None)),
+        Message::Inline(_) => {
+            let path = repo
+                .git_dir
+                .join(format!("DACC_COMMIT_MSG.{}", std::process::id()));
+            fs::write(&path, text).map_err(|_| {
+                refuse(
+                    2,
+                    code::MESSAGE_FILE_REQUIRED,
+                    "the -m message cannot be written into the git directory",
+                )
+            })?;
+            Ok((path.clone(), Some(InlineFile(path))))
+        }
+    }
+}
+
+/// Форма темы — по рабочему дереву, до блокировки и до первого коммита,
+/// когда в индексе правил ещё нет (решение 8). Основание проверяет хук
+/// commit-msg по индексу.
+fn check_subject(
+    root: &Path,
+    text: &str,
+    message_path: &Path,
+    output: &Output,
+) -> Result<(), Refusal> {
+    let checked = message::check_dir(root, text, Some(message_path))
+        .map_err(|problem| refuse(2, code::MESSAGE_CONFIG, problem))?;
+    if let Some(first) = checked.problems.first() {
+        // Отчёт проверки остаётся в stderr (или в журнале) целиком, как прежде.
+        output.note(&checked.report());
+        // Вердикт несёт код и текст первой причины, а не общий отказ: у каждой
+        // причины своё исправление (ADR-2026-064).
+        let more = checked.problems.len() - 1;
+        let reason = if more > 0 {
+            format!("{} (and {more} more)", first.text)
+        } else {
+            first.text.clone()
+        };
+        return Err(refuse(4, first.code, reason));
+    }
+    Ok(())
+}
+
 fn commit(args: &Args, user_entry: bool) -> Result<(String, Vec<OsString>), Refusal> {
     let repo = git::Repo::discover(Path::new("."))
         .map_err(|problem| refuse(2, problem.code, problem.reason))?;
@@ -352,42 +409,11 @@ fn commit(args: &Args, user_entry: bool) -> Result<(String, Vec<OsString>), Refu
             "-F <readable message file> or -m <message> is required",
         )
     })?;
-    // Сообщение `-m` кладётся во временный файл в каталоге git: хуки и git
-    // читают сообщение файлом. Файл убирается при выходе.
-    let (message_path, _inline_file) = match &args.message {
-        Message::File(path) => (path.clone(), None),
-        Message::Inline(_) => {
-            let path = repo
-                .git_dir
-                .join(format!("DACC_COMMIT_MSG.{}", std::process::id()));
-            fs::write(&path, &text).map_err(|_| {
-                refuse(
-                    2,
-                    code::MESSAGE_FILE_REQUIRED,
-                    "the -m message cannot be written into the git directory",
-                )
-            })?;
-            (path.clone(), Some(InlineFile(path)))
-        }
-    };
+    let (message_path, _inline_file) = message_file(&repo, &args.message, &text)?;
     // Форма темы — по рабочему дереву, до блокировки и до первого коммита,
     // когда в индексе правил ещё нет (решение 8). Основание проверяет хук
     // commit-msg по индексу.
-    let checked = message::check_dir(root, &text, Some(&message_path))
-        .map_err(|problem| refuse(2, code::MESSAGE_CONFIG, problem))?;
-    if let Some(first) = checked.problems.first() {
-        // Отчёт проверки остаётся в stderr (или в журнале) целиком, как прежде.
-        output.note(&checked.report());
-        // Вердикт несёт код и текст первой причины, а не общий отказ: у каждой
-        // причины своё исправление (ADR-2026-064).
-        let more = checked.problems.len() - 1;
-        let reason = if more > 0 {
-            format!("{} (and {more} more)", first.text)
-        } else {
-            first.text.clone()
-        };
-        return Err(refuse(4, first.code, reason));
-    }
+    check_subject(root, &text, &message_path, &output)?;
 
     // Журнальный замок — до замка коммита, как у записи события (порядок замков — в
     // `gate/export_lock.rs`): перепорождение ниже идёт минуты и забрало бы в коммит запись

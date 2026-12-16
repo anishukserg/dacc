@@ -3,10 +3,6 @@
 //! приземление границы командой и пересмотр диапазона.
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
-#![expect(
-    clippy::needless_pass_by_value,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(elided_lifetimes_in_paths, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 13 мест на 2026-12-15")]
 
@@ -44,7 +40,7 @@ pub enum Review<'a> {
 /// Приземление Crate-работы `work`, записанное в журнал мимо хуков (как его
 /// видит пересмотр на чистом клоне); событие landed вносит отдельный коммит
 /// журнала. Возвращает этот коммит.
-pub fn landing(repo: &TempRepo, work: &str, executor: &str, review: Review) -> String {
+pub fn landing(repo: &TempRepo, work: &str, executor: &str, review: &Review) -> String {
     start(repo, work, "a-opus");
     repo.write(&format!("notes-{work}.txt"), "содержание\n");
     let slug = format!("v-{work}");
@@ -90,7 +86,7 @@ pub fn journal_commit(repo: &TempRepo) {
 
 /// Приземление по висячему снимку: ревью называет коммит вне истории.
 pub fn stale_landing(repo: &TempRepo, work: &str, executor: &str, states: &[&str]) -> String {
-    landing(repo, work, executor, Review::Dangling(states))
+    landing(repo, work, executor, &Review::Dangling(states))
 }
 
 pub fn through_text(boundary: &str) -> String {

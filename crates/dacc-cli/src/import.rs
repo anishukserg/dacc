@@ -26,8 +26,11 @@ use crate::work::{
     finish, message, record_and_commit, refused, short, stage_text, usage, words, work_number,
     Context, Refusal,
 };
+use crate::work_context::Record;
 use dacc_journal::{time, Event, Evidence, Kind, Stage, Subject};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::path::Path;
 
 const IMPORT_USAGE: &str =
     "journal import --work <w-slug> [--land <w-slug>[=<commit>]]… [--close-finished-slices]";
@@ -84,6 +87,101 @@ fn import(
     let area = context.work(basis)?.area(basis)?.to_owned();
     let root = &context.repo.root;
 
+    let latest = latest_commits(root);
+
+    let at = time::now();
+    let works = context.works()?;
+    let mut events = Vec::new();
+    let mut imported = std::collections::BTreeSet::new();
+
+    let attested = attested_landings(&context, &basis_number, attestations, &works, &latest)?;
+
+    if attested.is_empty() {
+        // Импорт не угадывает: кандидаты называются, но не приземляются.
+        let candidates: Vec<String> = works
+            .iter()
+            .filter(|(number, _)| {
+                *number != basis_number
+                    && context.journal.stage(number) == Stage::Planned
+                    && latest.contains_key(number)
+            })
+            .map(|(number, _)| number.clone())
+            .collect();
+        return Err(if candidates.is_empty() {
+            refused(
+                code::NOTHING_TO_IMPORT,
+                "nothing to import: planned works have no commits carrying their trailer",
+            )
+        } else {
+            refused(
+                code::IMPORT_UNATTESTED,
+                format!(
+                    "import does not guess: {} planned works have commits carrying their trailer ({}) — attest each landing with --land <work> or --land <work>=<commit>",
+                    candidates.len(),
+                    candidates.join(", ")
+                ),
+            )
+        });
+    }
+
+    for (number, commit) in &attested {
+        let tree = proof::content_hash(root, &context.repo.config.journal_dir(), commit)
+            .ok_or_else(|| {
+                usage(
+                    code::TREE_NOT_READ,
+                    format!("the tree of commit {} cannot be read", short(commit)),
+                )
+            })?;
+        events.push(Event::new(
+            Subject::Work(number.clone()),
+            at.clone(),
+            Kind::Landed {
+                commit: commit.clone(),
+                tree,
+                evidence: Evidence::History,
+                proofs: Vec::new(),
+                executor: None,
+            },
+        ));
+        imported.insert(number.clone());
+    }
+
+    let mut closed = Vec::new();
+    if close_slices {
+        let mut finished = BTreeMap::new();
+        for (number, work) in &works {
+            let Some(slice) = &work.slice else {
+                continue;
+            };
+            let done = context.journal.stage(number).is_finished() || imported.contains(number);
+            let all = finished.entry(slice.clone()).or_insert(true);
+            *all = *all && done;
+        }
+        for (slice, done) in finished {
+            if done && !context.journal.closed_slices.contains_key(&slice) {
+                closed.push(slice.clone());
+                events.push(Event::new(Subject::Slice(slice), at.clone(), Kind::Closed));
+            }
+        }
+    }
+
+    let imported: Vec<String> = imported.into_iter().collect();
+    let body = format!(
+        "Landed from history: {}.\nClosed slices: {}.",
+        listed(&imported),
+        listed(&closed)
+    );
+    let message = message(
+        &config::fill(&context.repo.config.subject_imported, &area, basis),
+        &body,
+        &format!("Dacc-Work: {basis}"),
+        trailers,
+    );
+    record_and_commit(&context.repo, events, &message)
+}
+
+/// Последний коммит с трейлером каждой работы.
+fn latest_commits(root: &Path) -> BTreeMap<String, String> {
     // История идёт от новых коммитов к старым: первый встреченный — последний.
     // Читаются оба трейлера: новый Dacc-Work и прежний Slipway-Work (до
     // переименования, решение 29), чтобы импорт видел старую историю.
@@ -96,7 +194,7 @@ fn import(
         ],
     )
     .unwrap_or_default();
-    let mut latest = std::collections::BTreeMap::new();
+    let mut latest = BTreeMap::new();
     for line in log.lines() {
         let mut fields = line.split_whitespace();
         let Some(commit) = fields.next() else {
@@ -108,15 +206,21 @@ fn import(
             }
         }
     }
+    latest
+}
 
-    let at = time::now();
-    let works = context.works()?;
-    let mut events = Vec::new();
-    let mut imported = std::collections::BTreeSet::new();
-
+/// Подтверждённые приземления: номер работы и коммит.
+fn attested_landings(
+    context: &Context,
+    basis_number: &str,
+    attestations: &[String],
+    works: &[(String, Record)],
+    latest: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>, Refusal> {
+    let root = &context.repo.root;
     // Подтверждения: работа и коммит названы человеком, а не выведены импортом.
     // `--land <work>=<commit>` покрывает историю до трейлеров.
-    let mut attested = std::collections::BTreeMap::new();
+    let mut attested = BTreeMap::new();
     for spec in attestations {
         let (id, revision) = match spec.split_once('=') {
             Some((id, revision)) => (id, Some(revision)),
@@ -173,89 +277,7 @@ fn import(
         };
         attested.insert(number, commit);
     }
-
-    if attested.is_empty() {
-        // Импорт не угадывает: кандидаты называются, но не приземляются.
-        let candidates: Vec<String> = works
-            .iter()
-            .filter(|(number, _)| {
-                *number != basis_number
-                    && context.journal.stage(number) == Stage::Planned
-                    && latest.contains_key(number)
-            })
-            .map(|(number, _)| number.clone())
-            .collect();
-        return Err(if candidates.is_empty() {
-            refused(
-                code::NOTHING_TO_IMPORT,
-                "nothing to import: planned works have no commits carrying their trailer",
-            )
-        } else {
-            refused(
-                code::IMPORT_UNATTESTED,
-                format!(
-                    "import does not guess: {} planned works have commits carrying their trailer ({}) — attest each landing with --land <work> or --land <work>=<commit>",
-                    candidates.len(),
-                    candidates.join(", ")
-                ),
-            )
-        });
-    }
-
-    for (number, commit) in &attested {
-        let tree = proof::content_hash(root, &context.repo.config.journal_dir(), commit)
-            .ok_or_else(|| {
-                usage(
-                    code::TREE_NOT_READ,
-                    format!("the tree of commit {} cannot be read", short(commit)),
-                )
-            })?;
-        events.push(Event::new(
-            Subject::Work(number.clone()),
-            at.clone(),
-            Kind::Landed {
-                commit: commit.clone(),
-                tree,
-                evidence: Evidence::History,
-                proofs: Vec::new(),
-                executor: None,
-            },
-        ));
-        imported.insert(number.clone());
-    }
-
-    let mut closed = Vec::new();
-    if close_slices {
-        let mut finished = std::collections::BTreeMap::new();
-        for (number, work) in &works {
-            let Some(slice) = &work.slice else {
-                continue;
-            };
-            let done = context.journal.stage(number).is_finished() || imported.contains(number);
-            let all = finished.entry(slice.clone()).or_insert(true);
-            *all = *all && done;
-        }
-        for (slice, done) in finished {
-            if done && !context.journal.closed_slices.contains_key(&slice) {
-                closed.push(slice.clone());
-                events.push(Event::new(Subject::Slice(slice), at.clone(), Kind::Closed));
-            }
-        }
-    }
-
-    let imported: Vec<String> = imported.into_iter().collect();
-    let body = format!(
-        "Landed from history: {}.\nClosed slices: {}.",
-        listed(&imported),
-        listed(&closed)
-    );
-    let message = message(
-        &config::fill(&context.repo.config.subject_imported, &area, basis),
-        &body,
-        &format!("Dacc-Work: {basis}"),
-        trailers,
-    );
-    record_and_commit(&context.repo, events, &message)
+    Ok(attested)
 }
 
 fn listed(items: &[String]) -> String {

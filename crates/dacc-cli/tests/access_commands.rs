@@ -1,6 +1,5 @@
 //! Сценарии слоя доступа (решение 21, RFC-0003): карта реестра, место в коде
 //! и директивы агентов отвечают без обхода дерева и текстового поиска.
-#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 
@@ -252,7 +251,7 @@ fn xml_output_cannot_carry_forbidden_control_characters() {
     assert!(
         !xml.stdout
             .chars()
-            .any(|c| (c as u32) < 0x20 && c != '\n' && c != '\t'),
+            .any(|c| u32::from(c) < 0x20 && c != '\n' && c != '\t'),
         "запрещённый управляющий символ в xml: {:?}",
         xml.stdout
     );

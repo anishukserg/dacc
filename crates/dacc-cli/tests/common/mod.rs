@@ -23,10 +23,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
-#![expect(
-    clippy::needless_pass_by_value,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 40 мест на 2026-12-15")]
 
@@ -59,7 +55,7 @@ pub struct Run {
 }
 
 impl Run {
-    fn from(output: Output) -> Run {
+    fn from(output: &Output) -> Run {
         Run {
             code: output.status.code().unwrap_or(-1),
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -303,7 +299,7 @@ impl TempRepo {
             .expect("стандартный ввод")
             .write_all(input.as_bytes())
             .expect("ввод не передан");
-        let run = Run::from(child.wait_with_output().expect("инструмент не завершился"));
+        let run = Run::from(&child.wait_with_output().expect("инструмент не завершился"));
         // Свой PATH тест задаёт, чтобы проверить отказ без инструмента; без него отказ
         // калитки «cargo-nextest не установлен» — не предмет сценария.
         if !env.iter().any(|(key, _)| *key == "PATH") {
@@ -336,7 +332,7 @@ impl TempRepo {
             .expect("стандартный ввод")
             .write_all(input.as_bytes())
             .expect("ввод не передан");
-        Run::from(child.wait_with_output().expect("программа не завершилась"))
+        Run::from(&child.wait_with_output().expect("программа не завершилась"))
     }
 
     /// Инструмент в заданном каталоге: связанная рабочая копия — не корень
@@ -348,7 +344,7 @@ impl TempRepo {
             .args(args)
             .output()
             .expect("инструмент не запустился");
-        let run = Run::from(output);
+        let run = Run::from(&output);
         tools::refuse_if_missing("cargo-nextest", &run.output());
         run
     }
@@ -375,7 +371,7 @@ pub fn tool_at(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Run {
         .stdin(Stdio::null())
         .output()
         .expect("инструмент не запустился");
-    Run::from(output)
+    Run::from(&output)
 }
 
 /// Версия Rust проекта-пробы: её минимальная версия и закреплённый тулчейн.

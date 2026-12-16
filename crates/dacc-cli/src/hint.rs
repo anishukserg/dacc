@@ -12,6 +12,8 @@ pub(crate) enum Hint {
     Fix(&'static str),
     /// Исправление зависит от текста причины; `None` — в этом тексте его нет.
     Derive(fn(&str) -> Option<String>),
+    /// Исправление зависит от текста причины и есть при любом тексте.
+    Always(fn(&str) -> String),
     /// Механического исправления нет; причина, почему, — для читателя таблицы
     /// и теста полноты, в рабочем коде не читается.
     No(
@@ -23,7 +25,7 @@ pub(crate) enum Hint {
     ),
 }
 
-use Hint::{Derive, Fix, No};
+use Hint::{Always, Derive, Fix, No};
 
 const EXECUTOR: &str = "git config dacc.executor <profile>  # a profile that holds the right; DACC_EXECUTOR overrides it";
 const PROOF_FORM: &str = "--red-before <bin>::<fn>";
@@ -51,10 +53,10 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::UNKNOWN_ARGUMENT, Fix("cargo dacc help")),
     (code::MESSAGE_FILE_REQUIRED, Fix("pass the message as -m \"<subject>\" -m \"Dacc-Work: <w-slug>\" or write it to a file and pass -F <message-file>")),
     (code::MESSAGE_CONFIG, No("the reason names the config or taxonomy file that cannot be read; repair that file")),
-    (code::NO_PATHS_LISTED, Derive(no_paths)),
+    (code::NO_PATHS_LISTED, Always(no_paths)),
     (code::NESTED_REPOSITORY, Fix("drop the nested repository (a worktree under .claude/worktrees, a clone) from the path list, or add it to .gitignore")),
     (code::REPO_DISCOVER, Fix("run the command inside the git repository")),
-    (code::CONFIG_KEY, Derive(config_key)),
+    (code::CONFIG_KEY, Always(config_key)),
     (code::MESSAGE_REFUSED, No("the fix is chosen by the code of the first problem, which replaces this code in the verdict")),
     (code::LOCK_NOT_ACQUIRED, Fix("repeat the command when the other cargo dacc process ends, or pass a longer --timeout <seconds>")),
     (code::GIT_ADD_FAILED, No("git names the cause in the output above")),
@@ -92,7 +94,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::RULES_NOT_READ, No("a rule record cannot be read; the reason names the record to repair")),
     (code::RULE_PATH_NO_MEMBER, No("edit the rule record: a known debt path must lie in a workspace member")),
     (code::CHANGELOG_STALE, Fix("cargo dacc emit changelog, and name the regenerated file among the commit paths")),
-    (code::CHANGELOG_BLOCK, Derive(changelog_block)),
+    (code::CHANGELOG_BLOCK, Always(changelog_block)),
     (code::REGEN_FAILED, Fix("repair the cause the reason names for each step and repeat cargo dacc emit all; the files it wrote before the failure are kept")),
     (code::PACKAGED_MARKER_IN_TREE, Derive(packaged_marker)),
     (code::RULE_SCOPE_EMPTY, Derive(rule_scope_empty)),
@@ -138,7 +140,7 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::ADMISSION_DENIED, Fix(EXECUTOR)),
     (code::LANDING_DENIED, Fix(EXECUTOR)),
     (code::LOOSEN_DENIED, Fix(EXECUTOR)),
-    (code::UNLANDED_GRANT, Derive(unlanded_grant)),
+    (code::UNLANDED_GRANT, Always(unlanded_grant)),
     (code::APPROVED_THROUGH_UNRESOLVED, Fix("set admission_approved_through in dacc.toml to an existing commit of this repository (git rev-parse <commit>); moving it is a loosening landed by a profile holding loosen")),
     (code::ROOT_NOT_LANDED, No("a root commit has no parent whose tree holds the rights in force; land a later commit of the work")),
     (code::REVIEW_MISSING, Fix("add doc/review/<v-slug>.rs (review! with work: crate::work::<w_slug>, reviewer: Reviewer::Profile(crate::admission::<a_slug>), reviewed: Reviewed::Commit(CommitSha::new(\"<sha of the commit the reviewer read>\"))) in a commit before the landing one; the reviewer must satisfy the independence the message names")),
@@ -228,6 +230,7 @@ pub(crate) fn fix(code: &str, reason: &str) -> Option<String> {
     match hint {
         Fix(text) => Some((*text).to_owned()),
         Derive(derive) => derive(reason),
+        Always(derive) => Some(derive(reason)),
         No(_) => None,
     }
 }
@@ -242,17 +245,15 @@ fn word_after<'a>(text: &'a str, marker: &str) -> Option<&'a str> {
 }
 
 /// Исправление негодной настройки: при переименовании — новый ключ из причины.
-fn config_key(reason: &str) -> Option<String> {
+fn config_key(reason: &str) -> String {
     if let Some(new) = reason
         .split_once("renamed to `")
         .and_then(|(_, rest)| rest.split_once('`'))
         .map(|(new, _)| new)
     {
-        return Some(format!(
-            "in dacc.toml rename the key to `{new}`, keeping its value"
-        ));
+        return format!("in dacc.toml rename the key to `{new}`, keeping its value");
     }
-    Some("edit dacc.toml: remove the key the reason names, or correct its value".to_owned())
+    "edit dacc.toml: remove the key the reason names, or correct its value".to_owned()
 }
 
 fn flag_value(reason: &str) -> Option<String> {
@@ -315,52 +316,50 @@ pub(crate) fn initial_landing(subject: &str) -> String {
 
 /// Работа невыполненной выдачи прав из текста причины: «commit … of work w-x». Без границы в
 /// дереве приземлять выдачу нечем, и совет — начальное приземление, а не профиль с loosen.
-fn unlanded_grant(reason: &str) -> Option<String> {
+fn unlanded_grant(reason: &str) -> String {
     if reason.contains(NO_BOUNDARY) {
-        return Some(initial_landing("one work"));
+        return initial_landing("one work");
     }
     let work = word_after(reason, " of work ").unwrap_or("<w-slug>");
     if reason.contains(WORK_LANDED) {
         // Работа приземляется один раз. Остаётся перенос границы, который приземляет другая
         // работа держателем loosen: он одобряет все выдачи до себя.
-        return Some(format!(
+        return format!(
             "work {work} is landed once and no landing of it reaches this commit: revert the commit before it is shared, or let a profile holding loosen land a move of admission_approved_through to a commit at or after it (cargo dacc work land <w-slug> --commit <move>; the move approves every grant up to it, so read what it covers)"
-        ));
+        );
     }
     if let Some(merge) = word_after(reason, "unlanded grant: merge commit ") {
         // Приземление работы судит и покрывает её слияния до приземления; без трейлера слияние
         // чужое для любой работы, и его надо переделать.
         if work == "<w-slug>" {
-            return Some(format!(
+            return format!(
                 "merge commit {merge} has no Dacc-Work trailer and no landing of a work reaches it: redo the merge with a trailer, then land it with work land <w-slug> --commit <merge> under a profile holding loosen, or revert the grant"
-            ));
+            );
         }
-        return Some(format!(
+        return format!(
             "land the merge: cargo dacc work land {work} --commit {merge} under a profile holding loosen (the landing judges the merge for the loosen right and covers it), or revert the grant"
-        ));
+        );
     }
     if reason.contains("widens admission_approved_through") {
         // Перенос границы касается всех профилей, и приземлить его можно по имени коммита: он
         // судится правами своего родителя, даже если настройка родителя не разбирается.
         let commit = word_after(reason, "unlanded grant: commit ").unwrap_or("<commit>");
-        return Some(format!(
+        return format!(
             "land the move itself: cargo dacc work land {work} --commit {commit} under a profile holding loosen (a move of the boundary concerns every profile), or revert the move"
-        ));
+        );
     }
-    Some(format!(
-        "land {work} with a profile holding loosen, or revert the grant"
-    ))
+    format!("land {work} with a profile holding loosen, or revert the grant")
 }
 
 /// Совет отказа «нет путей»: `commit` и `work done` называют разные команды. Причину `work done`
 /// начинает `work done <w-slug>:`, по ней совет находит команду и работу.
-fn no_paths(reason: &str) -> Option<String> {
+fn no_paths(reason: &str) -> String {
     let Some(work) = word_after(reason, "work done ") else {
-        return Some("list the paths after --: cargo dacc commit -m \"<subject>\" -m \"Dacc-Work: <w-slug>\" -- <paths>".to_owned());
+        return "list the paths after --: cargo dacc commit -m \"<subject>\" -m \"Dacc-Work: <w-slug>\" -- <paths>".to_owned();
     };
-    Some(format!(
+    format!(
         "commit the content of the work with the trailer Dacc-Work: {work} (cargo dacc commit -m \"<subject>\" -m \"Dacc-Work: {work}\" -- <paths>), then cargo dacc work done {work} -m \"<subject>\" lands it without paths; or list the paths after --: cargo dacc work done {work} -m \"<subject>\" -- <paths>"
-    ))
+    )
 }
 
 /// Работа в закрытом срезе: срез называет причина «slice s-x is closed by event …».
@@ -433,13 +432,13 @@ fn rule_scope_empty(reason: &str) -> Option<String> {
 
 /// Исправление отказа о блоке заметок: выпуск без блока называется в тексте
 /// «CHANGELOG.md has no block for <версия>»; сломанные метки — общий совет.
-fn changelog_block(reason: &str) -> Option<String> {
+fn changelog_block(reason: &str) -> String {
     let Some(version) = word_after(reason, "no block for ") else {
-        return Some("repair the marker lines of CHANGELOG.md: each `<!-- dacc:upgrade-notes <version> -->` is closed by `<!-- /dacc:upgrade-notes -->`, one block per version".to_owned());
+        return "repair the marker lines of CHANGELOG.md: each `<!-- dacc:upgrade-notes <version> -->` is closed by `<!-- /dacc:upgrade-notes -->`, one block per version".to_owned();
     };
-    Some(format!(
+    format!(
         "add the release section of {version} to CHANGELOG.md with the lines `<!-- dacc:upgrade-notes {version} -->` and `<!-- /dacc:upgrade-notes -->`, then run cargo dacc emit changelog"
-    ))
+    )
 }
 
 /// Исправление шага калитки по тексту отказа: пол атак, порождаемый файл,
@@ -487,7 +486,7 @@ mod tests {
         for (code, hint) in TABLE {
             match hint {
                 Fix(text) | No(text) => assert!(text.trim().len() > 10, "{code}"),
-                Derive(_) => {}
+                Derive(_) | Always(_) => {}
             }
         }
     }

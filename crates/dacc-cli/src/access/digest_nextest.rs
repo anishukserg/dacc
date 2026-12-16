@@ -33,6 +33,7 @@
 
 use super::digest_parse::{Digest, Fail};
 use super::digest_run::{Block, UNNAMED};
+use super::digest_text::Span;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -318,9 +319,7 @@ impl Nextest {
             digest.fold(
                 true,
                 None,
-                String::new(),
-                0,
-                0,
+                Span::default(),
                 "a nextest run ended without a `Summary` line (nextest was killed or the log is cut)",
             );
         }
@@ -634,6 +633,10 @@ mod tests {
         assert!(is_separator("────────────"));
         assert!(!is_separator("──"));
         assert!(!is_separator("── stdout ──"));
+    }
+
+    #[test]
+    fn stream_headers_and_notes_are_told_from_test_output() {
         assert!(matches!(stream_header("stdout ───"), Some(Stream::Stdout)));
         assert!(matches!(
             stream_header("── stdout ──"),

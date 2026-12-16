@@ -4,10 +4,6 @@
 //! несёт трейлер `Dacc-Loosen` с причиной. Правило держат оба пути — команда
 //! commit (хук commit-msg по индексу) и `msg-check --range` по истории;
 //! ужесточение трейлера не требует.
-#![expect(
-    clippy::cognitive_complexity,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 
@@ -150,9 +146,15 @@ fn range(repo: &TempRepo, base: &str) -> Run {
 /// Ослабление отказывается без трейлера и с пустой причиной, принимается с
 /// причиной — оба пути. `knob` — название ручки, `names` — что отказ называет.
 fn loosening(name: &str, change: &[(&str, String)], knob: &str, names: &[&str]) {
+    refused_without_the_trailer(name, change, knob, names);
+    range_refuses(name, change, knob, names);
+    range_accepts_the_stated(name, change);
+}
+
+/// Путь commit: отказ без трейлера и с пустой причиной, коммит с причиной.
+fn refused_without_the_trailer(name: &str, change: &[(&str, String)], knob: &str, names: &[&str]) {
     let paths: Vec<&str> = change.iter().map(|(path, _)| *path).collect();
 
-    // Путь commit.
     let repo = base(&format!("{name}-hook"));
     let before = head(&repo);
     for (path, text) in change {
@@ -172,8 +174,10 @@ fn loosening(name: &str, change: &[(&str, String)], knob: &str, names: &[&str]) 
     let run = commit(&repo, Some("Dacc-Loosen: осознанное решение"), &paths);
     assert_eq!(run.code, 0, "{}", run.output());
     assert_ne!(head(&repo), before, "коммит не создан");
+}
 
-    // Путь msg-check --range.
+/// Путь msg-check --range: коммит без трейлера отказан.
+fn range_refuses(name: &str, change: &[(&str, String)], knob: &str, names: &[&str]) {
     let repo = base(&format!("{name}-range"));
     let before = head(&repo);
     for (path, text) in change {
@@ -197,7 +201,10 @@ fn loosening(name: &str, change: &[(&str, String)], knob: &str, names: &[&str]) 
     for named in names {
         assert!(run.stderr.contains(named), "{named}: {}", run.output());
     }
+}
 
+/// Путь msg-check --range: коммит с причиной принят.
+fn range_accepts_the_stated(name: &str, change: &[(&str, String)]) {
     let repo = base(&format!("{name}-range-stated"));
     let before = head(&repo);
     for (path, text) in change {

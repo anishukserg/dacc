@@ -56,8 +56,8 @@ impl PerWork {
     }
 
     /// Числа коммитов по возрастанию — выборка для рангов.
-    pub(super) fn sorted(&self) -> Vec<u64> {
-        let mut counts: Vec<u64> = self.by_work.values().map(|&n| n as u64).collect();
+    pub(super) fn sorted(&self) -> Vec<usize> {
+        let mut counts: Vec<usize> = self.by_work.values().copied().collect();
         counts.sort_unstable();
         counts
     }

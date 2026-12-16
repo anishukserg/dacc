@@ -12,18 +12,12 @@
 //!
 //! Чего тест не доказывает: что `init` работает без `[patch.crates-io]` с опубликованными
 //! крейтами (пути подменены, чтобы сеть не требовалась), и на тулчейнах, кроме закреплённого.
-#![expect(
-    clippy::cognitive_complexity,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
-#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod init_support;
 
-use common::TempRepo;
+use common::{Run, TempRepo};
 use init_support::*;
 use std::fs;
 
@@ -66,7 +60,7 @@ fn new_project(name: &str) -> (TempRepo, String) {
     (repo, path)
 }
 
-fn ok(run: &common::Run, what: &str) {
+fn ok(run: &Run, what: &str) {
     assert_eq!(run.code, 0, "{what}:\n{}", run.output());
 }
 
@@ -142,15 +136,9 @@ fn review(work: &str, reviewer: &str, sha: &str, date: (i64, i64, i64), resolved
     )
 }
 
-#[test]
-fn a_new_project_goes_from_init_to_a_reviewed_landing() {
-    let (repo, path) = new_project("init-e2e");
-    let (year, month, day) = today();
-    let adr = format!("adr-{year}-001");
-    let rfc = format!("rfc_{year}_001");
-
-    // 1. init.
-    let init = shell(&repo, "cargo dacc init", &path);
+/// 1. init.
+fn init_step(repo: &TempRepo, path: &str) -> Run {
+    let init = shell(repo, "cargo dacc init", path);
     ok(&init, "cargo dacc init");
     assert_eq!(init.verdict(), "INIT OK", "{}", init.output());
     assert!(
@@ -161,51 +149,56 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
     // Версия дерева — из `Cargo.lock`: после init запись `dacc-work` там есть и равна версии
     // инструмента, и инструмент не отказывает tool-version-drift.
     assert_eq!(
-        locked_dacc_work(&repo).as_deref(),
+        locked_dacc_work(repo).as_deref(),
         Some(VERSION),
         "Cargo.lock после init"
     );
+    init
+}
 
-    // 2. fmt, status и калитка чисты сразу после init.
+/// 2. fmt, status и калитка чисты сразу после init.
+fn clean_after_init(repo: &TempRepo, path: &str) {
     ok(
-        &shell(&repo, "cargo fmt --all --check", &path),
+        &shell(repo, "cargo fmt --all --check", path),
         "cargo fmt --all --check",
     );
-    ok(
-        &shell(&repo, "cargo fmt --check", &path),
-        "cargo fmt --check",
-    );
-    let status = shell(&repo, "cargo dacc status", &path);
+    ok(&shell(repo, "cargo fmt --check", path), "cargo fmt --check");
+    let status = shell(repo, "cargo dacc status", path);
     ok(&status, "cargo dacc status");
     assert_eq!(status.verdict(), "STATUS OK (clean)", "{}", status.output());
     assert!(status.stdout.contains("stale: none"), "{}", status.stdout);
-    let gate = shell(&repo, "cargo dacc gate", &path);
+    let gate = shell(repo, "cargo dacc gate", path);
     ok(&gate, "cargo dacc gate");
     assert!(gate.verdict().starts_with("GATE OK ("), "{}", gate.output());
     assert_eq!(not_run(gate.verdict()), NOT_RUN, "{}", gate.output());
+}
 
-    // 3. приземление ровно напечатанной командой, hooks install и обычный коммит.
-    let land = printed(&init, "DACC_EXECUTOR=");
-    let landed = shell(&repo, &land, &path);
+/// 3. приземление ровно напечатанной командой, hooks install и обычный коммит.
+fn land_printed(repo: &TempRepo, path: &str, init: &Run) {
+    let land = printed(init, "DACC_EXECUTOR=");
+    let landed = shell(repo, &land, path);
     ok(&landed, &land);
     assert!(
         landed.verdict().starts_with("COMMIT OK "),
         "{}",
         landed.output()
     );
-    assert!(repo.path("doc/journal.toml").is_file());
-    let state = shell(&repo, "cargo dacc work state w-adopt-dacc", &path);
+    assert!(
+        repo.path("doc/journal.toml").is_file(),
+        "журнал не создан приземлением"
+    );
+    let state = shell(repo, "cargo dacc work state w-adopt-dacc", path);
     assert!(state.stdout.contains("landed"), "{}", state.output());
-    let hooks = printed(&init, "cargo dacc hooks install");
-    ok(&shell(&repo, &hooks, &path), &hooks);
+    let hooks = printed(init, "cargo dacc hooks install");
+    ok(&shell(repo, &hooks, path), &hooks);
     repo.write(
         "src/lib.rs",
         "/// One.\npub fn one() -> u32 {\n    1\n}\n\n/// Two.\npub fn two() -> u32 {\n    2\n}\n",
     );
     let commit = shell(
-        &repo,
+        repo,
         "cargo dacc commit -m '[FEAT](core): add two' -m 'Dacc-Work: w-adopt-dacc' -- src/lib.rs .githooks .gitattributes",
-        &path,
+        path,
     );
     ok(&commit, "cargo dacc commit");
     assert!(
@@ -213,9 +206,11 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
         "{}",
         commit.output()
     );
+}
 
-    // 4. вторая работа: `work new` пишет запись формы фасада, она собирается, приземление проходит.
-    repo.write("doc/slice/s-profiles.rs", &slice("s-profiles", &rfc));
+/// 4. вторая работа: `work new` пишет запись формы фасада, она собирается, приземление проходит.
+fn second_work(repo: &TempRepo, path: &str, adr: &str, rfc: &str) {
+    repo.write("doc/slice/s-profiles.rs", &slice("s-profiles", rfc));
     repo.write(
         "doc/admission/a-author.rs",
         &admission("a-author", "Author Person"),
@@ -225,9 +220,9 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
         &admission("a-reviewer", "Reviewer Person"),
     );
     let new = shell(
-        &repo,
+        repo,
         &format!("cargo dacc work new w-profiles --slice s-profiles --title Profiles --outcome 'The author and the reviewer have profiles.' --taxon core --radius local --origin decision --adr {adr}"),
-        &path,
+        path,
     );
     ok(&new, "cargo dacc work new w-profiles");
     let record = fs::read_to_string(repo.path("doc/work/w-profiles.rs")).expect("запись работы");
@@ -237,9 +232,9 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
         "{record}"
     );
     let second = shell(
-        &repo,
+        repo,
         "DACC_EXECUTOR=a-owner cargo dacc work done w-profiles -m '[CHORE](core): profiles of the author and the reviewer' --trailer 'Dacc-Loosen: two profiles are granted' -- doc/slice/s-profiles.rs doc/work/w-profiles.rs doc/work-new.tsv doc/admission/a-author.rs doc/admission/a-reviewer.rs",
-        &path,
+        path,
     );
     ok(&second, "work done w-profiles");
     assert!(
@@ -247,13 +242,20 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
         "{}",
         second.output()
     );
+}
 
-    // 5. работа радиуса Crate: независимая проверка читает записи формы фасада.
-    repo.write("doc/slice/s-review.rs", &slice("s-review", &rfc));
+/// 5. работа радиуса Crate: независимая проверка читает записи формы фасада.
+fn reviewed_crate_work(
+    repo: &TempRepo,
+    path: &str,
+    (adr, rfc): (&str, &str),
+    date: (i64, i64, i64),
+) {
+    repo.write("doc/slice/s-review.rs", &slice("s-review", rfc));
     let crate_work = shell(
-        &repo,
+        repo,
         &format!("cargo dacc work new w-crate --slice s-review --title 'A crate work' --outcome 'The crate work is reviewed and landed.' --taxon core --radius crate --origin decision --adr {adr}"),
-        &path,
+        path,
     );
     ok(&crate_work, "cargo dacc work new w-crate");
     repo.write("src/lib.rs", "/// One.\npub fn one() -> u32 {\n    1\n}\n\n/// Two.\npub fn two() -> u32 {\n    2\n}\n\n/// Three.\npub fn three() -> u32 {\n    3\n}\n");
@@ -267,9 +269,9 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
             format!(" -- {paths}")
         };
         shell(
-            &repo,
+            repo,
             &format!("DACC_EXECUTOR={profile} cargo dacc work done w-crate -m '[FEAT](core): a crate work'{paths}"),
-            &path,
+            path,
         )
     };
     // Без проверки: отказ ритуала независимости, а не молчаливый проход.
@@ -282,20 +284,19 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
     );
     // Содержание закоммичено: проверка называет коммит истории, а не висячий снимок.
     let content_commit = shell(
-        &repo,
+        repo,
         &format!("cargo dacc commit -m '[FEAT](core): the crate work content' -m 'Dacc-Work: w-crate' -- {content}"),
-        &path,
+        path,
     );
     ok(&content_commit, "commit of the content");
     let sha = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
-    let record =
-        |resolved: bool| review("w-crate", "a-reviewer", &sha, (year, month, day), resolved);
+    let record = |resolved: bool| review("w-crate", "a-reviewer", &sha, date, resolved);
     repo.write("doc/review/v-w-crate.rs", &record(false));
     // Проверка живёт в коммите до приземляющего: запись внутри самого приземляющего не считается.
     let review_commit = shell(
-        &repo,
+        repo,
         "cargo dacc commit -m '[DOCS](core): review of w-crate' -m 'Dacc-Work: w-crate' -- doc/review/v-w-crate.rs",
-        &path,
+        path,
     );
     ok(&review_commit, "commit of the review");
     // Проверяющий не приземляет сам: тот же профиль — не независимость.
@@ -316,9 +317,9 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
     );
     repo.write("doc/review/v-w-crate.rs", &record(true));
     let resolved = shell(
-        &repo,
+        repo,
         "cargo dacc commit -m '[DOCS](core): the finding is resolved' -m 'Dacc-Work: w-crate' -- doc/review/v-w-crate.rs",
-        &path,
+        path,
     );
     ok(&resolved, "commit of the resolved finding");
     // Другой профиль приземляет: проверка привязана к коммиту содержания и читается из записи формы фасада.
@@ -329,11 +330,15 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
         "{}",
         reviewed.output()
     );
+}
+
+/// После приземлений срезы нового проекта остаются открытыми и названы.
+fn landed_state(repo: &TempRepo, path: &str, rfc: &str) {
     // После приземлений срезы нового проекта остаются открытыми: срез закрывается, когда у
     // спецификации среза есть исполнитель контракта (запись инварианта), а у черновика, который
     // пишет `init`, его нет. Состояние названо, а не скрыто: `status` перечисляет три среза и
     // остаётся успешным.
-    let after = shell(&repo, "cargo dacc status", &path);
+    let after = shell(repo, "cargo dacc status", path);
     ok(&after, "status after the landings");
     assert_eq!(after.verdict(), "STATUS OK (3 items)", "{}", after.output());
     for slice in ["s-adopt-dacc", "s-profiles", "s-review"] {
@@ -347,11 +352,26 @@ fn a_new_project_goes_from_init_to_a_reviewed_landing() {
     }
     assert!(after.stdout.contains("stale: none"), "{}", after.stdout);
     for work in ["w-adopt-dacc", "w-profiles", "w-crate"] {
-        let state = shell(&repo, &format!("cargo dacc work state {work}"), &path);
+        let state = shell(repo, &format!("cargo dacc work state {work}"), path);
         assert!(
             state.stdout.contains("landed"),
             "{work}: {}",
             state.output()
         );
     }
+}
+
+#[test]
+fn a_new_project_goes_from_init_to_a_reviewed_landing() {
+    let (repo, path) = new_project("init-e2e");
+    let (year, month, day) = today();
+    let adr = format!("adr-{year}-001");
+    let rfc = format!("rfc_{year}_001");
+
+    let init = init_step(&repo, &path);
+    clean_after_init(&repo, &path);
+    land_printed(&repo, &path, &init);
+    second_work(&repo, &path, &adr, &rfc);
+    reviewed_crate_work(&repo, &path, (&adr, &rfc), (year, month, day));
+    landed_state(&repo, &path, &rfc);
 }

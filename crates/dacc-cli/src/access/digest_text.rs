@@ -305,7 +305,7 @@ pub(super) fn run_closer(head: &str) -> bool {
 /// Решение 71: производные не множат корневые причины — при корне в журнале
 /// сворачиваются счётчиком, без корня сами служат свидетельством провала;
 /// заголовок с кодом или спаном всегда корневой.
-pub(super) fn derivative(is_error: bool, code: &Option<String>, file: &str, head: &str) -> bool {
+pub(super) fn derivative(is_error: bool, code: Option<&str>, file: &str, head: &str) -> bool {
     if code.is_some() || !file.is_empty() {
         return false;
     }
@@ -477,60 +477,55 @@ mod tests {
 
     #[test]
     fn cascade_and_summary_heads_are_derivative() {
-        let none = None::<String>;
+        let none: Option<&str> = None;
         assert!(derivative(
             true,
-            &none,
+            none,
             "",
             "could not compile `dacc` (bin) due to 2 previous errors"
         ));
         assert!(derivative(
             true,
-            &none,
+            none,
             "",
             "aborting due to 1 previous error"
         ));
         assert!(derivative(
             true,
-            &none,
+            none,
             "",
             "test failed, to rerun pass `--doc`"
         ));
         assert!(derivative(
             true,
-            &none,
+            none,
             "",
             "doctest failed, to rerun pass `--doc`"
         ));
-        assert!(derivative(false, &none, "", "`spans` generated 1 warning"));
+        assert!(derivative(false, none, "", "`spans` generated 1 warning"));
         assert!(derivative(
             false,
-            &none,
+            none,
             "",
             "build failed, waiting for other jobs to finish..."
         ));
         // Корневые: с кодом, со спаном, с иным заголовком.
-        assert!(!derivative(
-            true,
-            &Some("E0308".to_owned()),
-            "",
-            "mismatched types"
-        ));
-        assert!(!derivative(true, &none, "src/lib.rs", "could not compile"));
-        assert!(!derivative(true, &none, "", "mismatched types"));
-        assert!(derivative(true, &none, "", "2 targets failed:"));
-        assert!(derivative(true, &none, "", "1 target failed:"));
+        assert!(!derivative(true, Some("E0308"), "", "mismatched types"));
+        assert!(!derivative(true, none, "src/lib.rs", "could not compile"));
+        assert!(!derivative(true, none, "", "mismatched types"));
+        assert!(derivative(true, none, "", "2 targets failed:"));
+        assert!(derivative(true, none, "", "1 target failed:"));
         // nextest: итог прогона и команда сборки, на которой он споткнулся.
-        assert!(derivative(true, &none, "", "test run failed"));
+        assert!(derivative(true, none, "", "test run failed"));
         assert!(derivative(
             true,
-            &none,
+            none,
             "",
             "command `/t/bin/cargo test --no-run --message-format json` exited with code 101"
         ));
         // «no tests to run» — корень: nextest отказал пустому прогону.
-        assert!(!derivative(true, &none, "", "no tests to run"));
-        assert!(!derivative(true, &none, "", "command `x` printed text"));
+        assert!(!derivative(true, none, "", "no tests to run"));
+        assert!(!derivative(true, none, "", "command `x` printed text"));
     }
 
     #[test]

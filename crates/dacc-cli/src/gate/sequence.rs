@@ -10,6 +10,7 @@ use super::{
 use crate::config::Config;
 use crate::layout;
 use std::fs;
+use std::path::Path;
 
 /// Общее число шагов калитки: команда проекта заменяет шесть стандартных шагов
 /// cargo и добавляет себя. Число в вердикте обязано быть правдой. Ярус коммита
@@ -128,70 +129,7 @@ impl Gate {
         // Полный ярус (решение 33): MSRV и зависимости — только при приземлении
         // работы. Ярус коммита их пропускает, и вердикт остаётся без msrv.
         let (msrv, msrv_attacks) = if self.full {
-            // Обещанная потребителям невыразимость проверяется на обещанном им
-            // компиляторе (решение 12).
-            let msrv = fs::read_to_string(&manifest)
-                .ok()
-                .and_then(|text| minimum_rust(&text))
-                .ok_or_else(|| {
-                    start_fail(
-                        "no rust-version in the tree's Cargo.toml — the minimum version is not checked",
-                    )
-                })?;
-            let toolchain = format!("+{msrv}");
-
-            if !delegated {
-                let mut msrv_check = self.cargo(&self.build_dir("msrv"));
-                msrv_check
-                    .arg(&toolchain)
-                    .args(["check", "--manifest-path"])
-                    .arg(&manifest)
-                    .args(["--workspace", "--all-targets", "--locked", JSON]);
-                let label = format!("cargo {toolchain} check --all-targets");
-                self.cargo_step(&label, "msrv-check", &mut msrv_check)?;
-            }
-
-            self.probe_codes(
-                "msrv-probe",
-                &self.build_dir("msrv-probe"),
-                Some(&toolchain),
-            )?;
-            let mut msrv_attacks = self.cargo(&self.build_dir("msrv-attacks"));
-            msrv_attacks
-                .arg(&toolchain)
-                .env("RUSTC_BOOTSTRAP", "1")
-                .args(["test", "--manifest-path"])
-                .arg(&manifest)
-                .args(["--workspace", "--doc", "--no-fail-fast", "--locked"]);
-            let label = format!("attacks on {msrv}: cargo test --doc");
-            let log = self.cargo_step(&label, "msrv-attacks", &mut msrv_attacks)?;
-            let on = format!("on {msrv} ");
-            let msrv_attacks = attacks::count_attacks(&log, &on)?;
-            attacks::check_floor(&self.config, msrv_attacks, &on)?;
-
-            // Политика по сохранённой базе, без сети: коммит от сети не зависит.
-            // Базу обновляет `push-check`; без базы шаг отказывает (решение 13). Шаг
-            // заменяется командой проекта, когда она задана (решение 28).
-            if !delegated {
-                let policy = self.tree.join(layout::DENY_POLICY);
-                if !policy.is_file() {
-                    return Err(fail(
-                        "no deny.toml in the tree — no dependency policy is set (decision 13)",
-                    ));
-                }
-                if !installed("cargo-deny") {
-                    return Err(start_fail(
-                        "cargo-deny is not installed — cargo install cargo-deny --locked",
-                    ));
-                }
-                let mut deny = self.cargo(&target);
-                deny.args(["deny", "--manifest-path"])
-                    .arg(&manifest)
-                    .arg("--config")
-                    .arg(&policy)
-                    .args(["--frozen", "check"]);
-                self.cargo_step("cargo deny check", "deny", &mut deny)?;
-            }
+            let (msrv, msrv_attacks) = self.full_tier(&manifest, delegated)?;
             (Some(msrv), Some(msrv_attacks))
         } else {
             (None, None)
@@ -213,6 +151,77 @@ impl Gate {
             tests_profile,
             nightly: None,
         })
+    }
+
+    /// Полный ярус (решение 33): MSRV и зависимости. Возвращает минимальную
+    /// версию Rust дерева и число атак на ней.
+    fn full_tier(&mut self, manifest: &Path, delegated: bool) -> Result<(String, usize), Fail> {
+        let target = self.target.clone();
+        // Обещанная потребителям невыразимость проверяется на обещанном им
+        // компиляторе (решение 12).
+        let msrv = fs::read_to_string(manifest)
+            .ok()
+            .and_then(|text| minimum_rust(&text))
+            .ok_or_else(|| {
+                start_fail(
+                    "no rust-version in the tree's Cargo.toml — the minimum version is not checked",
+                )
+            })?;
+        let toolchain = format!("+{msrv}");
+
+        if !delegated {
+            let mut msrv_check = self.cargo(&self.build_dir("msrv"));
+            msrv_check
+                .arg(&toolchain)
+                .args(["check", "--manifest-path"])
+                .arg(manifest)
+                .args(["--workspace", "--all-targets", "--locked", JSON]);
+            let label = format!("cargo {toolchain} check --all-targets");
+            self.cargo_step(&label, "msrv-check", &mut msrv_check)?;
+        }
+
+        self.probe_codes(
+            "msrv-probe",
+            &self.build_dir("msrv-probe"),
+            Some(&toolchain),
+        )?;
+        let mut msrv_attacks = self.cargo(&self.build_dir("msrv-attacks"));
+        msrv_attacks
+            .arg(&toolchain)
+            .env("RUSTC_BOOTSTRAP", "1")
+            .args(["test", "--manifest-path"])
+            .arg(manifest)
+            .args(["--workspace", "--doc", "--no-fail-fast", "--locked"]);
+        let label = format!("attacks on {msrv}: cargo test --doc");
+        let log = self.cargo_step(&label, "msrv-attacks", &mut msrv_attacks)?;
+        let on = format!("on {msrv} ");
+        let msrv_attacks = attacks::count_attacks(&log, &on)?;
+        attacks::check_floor(&self.config, msrv_attacks, &on)?;
+
+        // Политика по сохранённой базе, без сети: коммит от сети не зависит.
+        // Базу обновляет `push-check`; без базы шаг отказывает (решение 13). Шаг
+        // заменяется командой проекта, когда она задана (решение 28).
+        if !delegated {
+            let policy = self.tree.join(layout::DENY_POLICY);
+            if !policy.is_file() {
+                return Err(fail(
+                    "no deny.toml in the tree — no dependency policy is set (decision 13)",
+                ));
+            }
+            if !installed("cargo-deny") {
+                return Err(start_fail(
+                    "cargo-deny is not installed — cargo install cargo-deny --locked",
+                ));
+            }
+            let mut deny = self.cargo(&target);
+            deny.args(["deny", "--manifest-path"])
+                .arg(manifest)
+                .arg("--config")
+                .arg(&policy)
+                .args(["--frozen", "check"]);
+            self.cargo_step("cargo deny check", "deny", &mut deny)?;
+        }
+        Ok((msrv, msrv_attacks))
     }
 
     /// Ночной прогон (`--nightly`, ADR-2026-082): только ночные добавочные шаги,

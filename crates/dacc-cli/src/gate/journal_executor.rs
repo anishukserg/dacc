@@ -39,8 +39,10 @@ impl Gate {
         };
         let mut problems = Vec::new();
         for event in fresh {
-            let Some(executor) = executor_of(&event.kind) else {
-                continue;
+            let executor = match executor_of(&event.kind) {
+                Executor::NotCarried => continue,
+                Executor::Unnamed => None,
+                Executor::Named(name) => Some(name),
             };
             let (known, whose) = if event.bootstrap {
                 (&own, "the tree of the bootstrap commit")
@@ -129,14 +131,27 @@ fn names_executor(kind: &Kind) -> bool {
     )
 }
 
-/// Исполнитель события: `None` — вид исполнителя не несёт, `Some(None)` —
+/// Что событие говорит об исполнителе.
+#[derive(Debug, PartialEq, Eq)]
+enum Executor<'a> {
+    /// Вид события исполнителя не несёт.
+    NotCarried,
+    /// Несёт, но не назван.
+    Unnamed,
+    /// Несёт и называет профиль.
+    Named(&'a str),
+}
+
+/// Исполнитель события: `NotCarried` — вид исполнителя не несёт, `Unnamed` —
 /// несёт, но не назван.
-fn executor_of(kind: &Kind) -> Option<Option<&str>> {
+fn executor_of(kind: &Kind) -> Executor<'_> {
     match kind {
         Kind::Started { executor }
         | Kind::Gate { executor, .. }
-        | Kind::Landed { executor, .. } => Some(executor.as_deref()),
-        Kind::Abandoned { .. } | Kind::Closed | Kind::Void { .. } => None,
+        | Kind::Landed { executor, .. } => executor
+            .as_deref()
+            .map_or(Executor::Unnamed, Executor::Named),
+        Kind::Abandoned { .. } | Kind::Closed | Kind::Void { .. } => Executor::NotCarried,
     }
 }
 
@@ -176,16 +191,16 @@ mod tests {
             verdict: GateVerdict::Prose("ok".into()),
             executor: Some("a-x".into()),
         };
-        assert_eq!(executor_of(&gate), Some(Some("a-x")));
-        assert_eq!(executor_of(&Kind::Closed), None);
+        assert_eq!(executor_of(&gate), Executor::Named("a-x"));
+        assert_eq!(executor_of(&Kind::Closed), Executor::NotCarried);
         let started = Kind::Started {
             executor: Some("a-x".into()),
         };
-        assert_eq!(executor_of(&started), Some(Some("a-x")));
+        assert_eq!(executor_of(&started), Executor::Named("a-x"));
         assert!(exempt(&Kind::Started { executor: None }));
         assert_eq!(
             executor_of(&landed(None, Evidence::Gate)),
-            Some(None),
+            Executor::Unnamed,
             "a landing without a name is a problem for the gate"
         );
         assert!(exempt(&landed(None, Evidence::History)));

@@ -26,14 +26,9 @@
     clippy::arithmetic_side_effects,
     reason = "LINT-DEBT: 395 мест на 2026-12-15"
 )]
-#![expect(clippy::as_conversions, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
 #![cfg_attr(
     test,
     expect(clippy::assert_is_empty, reason = "LINT-DEBT: 34 места на 2026-12-15")
-)]
-#![expect(
-    clippy::cognitive_complexity,
-    reason = "LINT-DEBT: 3 места на 2026-12-15"
 )]
 #![expect(clippy::doc_markdown, reason = "LINT-DEBT: 27 мест на 2026-12-15")]
 #![expect(
@@ -60,27 +55,14 @@
 )]
 #![expect(clippy::map_err_ignore, reason = "LINT-DEBT: 25 мест на 2026-12-15")]
 #![expect(clippy::mod_module_files, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::needless_pass_by_value,
-    reason = "LINT-DEBT: 7 мест на 2026-12-15"
-)]
-#![expect(clippy::option_option, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::print_stderr, reason = "LINT-DEBT: 55 мест на 2026-12-15")]
 #![expect(clippy::print_stdout, reason = "LINT-DEBT: 146 мест на 2026-12-15")]
-#![expect(clippy::ref_option, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 59 мест на 2026-12-15")]
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 81 место на 2026-12-15")]
 #![expect(
     clippy::struct_excessive_bools,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
-#![expect(
-    clippy::too_many_arguments,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
-#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
-#![expect(clippy::unnecessary_wraps, reason = "LINT-DEBT: 4 места на 2026-12-15")]
-#![expect(clippy::unused_self, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![cfg_attr(
     not(test),
     expect(clippy::wildcard_imports, reason = "LINT-DEBT: 1 место на 2026-12-15")
@@ -154,6 +136,7 @@ mod work_journal;
 mod work_land;
 mod work_new;
 mod work_new_checks;
+mod work_new_flags;
 mod work_new_form;
 mod work_next;
 mod work_range;

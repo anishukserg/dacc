@@ -99,7 +99,7 @@ pub(crate) fn check_as(
 ) -> Result<Landing, Refusal> {
     let parent = parent_of(repo, commit)?;
     let normal = crate::landings::rights_for_landing(repo, commit, id, profile)
-        .and_then(|before| verify(repo, id, commit, profile, before, true));
+        .and_then(|before| verify(repo, id, commit, profile, &before, true));
     let refusal = match normal {
         Ok(executor) => {
             return Ok(Landing {
@@ -113,7 +113,7 @@ pub(crate) fn check_as(
     let Some(own) = bootstrap::records(repo, commit, &parent)? else {
         return Err(refusal);
     };
-    match verify(repo, id, commit, profile, Rights::single(own), false) {
+    match verify(repo, id, commit, profile, &Rights::single(own), false) {
         Ok(executor) => Ok(Landing {
             executor,
             bootstrap: true,
@@ -144,11 +144,10 @@ fn verify(
     id: &str,
     commit: &str,
     executor: Option<&str>,
-    before: Rights,
+    before: &Rights,
     work_commits: bool,
 ) -> Result<String, Refusal> {
-    let holder = || executor.map(str::to_owned);
-    let landing = before.right(holder(), "landing");
+    let landing = before.right(executor, "landing");
     if !landing.allowed {
         return Err(refused(
             code::LANDING_DENIED,
@@ -169,7 +168,7 @@ fn verify(
             knobs.push(knob.clone());
         }
     }
-    let loosen = before.right(holder(), "loosen");
+    let loosen = before.right(executor, "loosen");
     if !loosen.allowed {
         return Err(refused(
             code::LOOSEN_DENIED,

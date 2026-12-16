@@ -115,7 +115,7 @@ impl Reader<'_> {
             self.at += 1;
             Ok(())
         } else {
-            Err(self.error(&format!("expected `{}`", byte as char)))
+            Err(self.error(&format!("expected `{}`", char::from(byte))))
         }
     }
 
@@ -247,7 +247,7 @@ impl Reader<'_> {
             .ok_or_else(|| self.error("a \\u escape is cut short"))?;
         let mut code = 0u32;
         for &byte in digits {
-            let digit = (byte as char)
+            let digit = char::from(byte)
                 .to_digit(16)
                 .ok_or_else(|| self.error("a \\u escape needs four hex digits"))?;
             code = code * 16 + digit;

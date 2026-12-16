@@ -18,15 +18,14 @@ mod work_support;
 use common::{Run, TempRepo};
 use done_support::*;
 use grant_support::*;
-use oracle_support::{judge, Expect};
+use oracle_support::{judge, Expect, Relation};
 
 /// Ожидание строки: слияние профилю без loosen не приземлить ни в одном из миров.
 fn expect(recheck: bool) -> Expect {
     Expect {
         lander: "a-boris",
         absent: false,
-        stricter: false,
-        neutral: false,
+        relation: Relation::Free,
         recheck,
     }
 }

@@ -119,3 +119,36 @@ pub(super) fn check_message(root: &Path, commit: &str) -> Result<(), Refusal> {
     };
     Err(refused(first.code, reason))
 }
+
+/// Дерево и висячий коммит будущего коммита работы; сообщение проверено тем
+/// же правилом, что и хук commit-msg по индексу. Пути не названы, а содержания
+/// в коммитах работы нет — отказ: приземлять нечего.
+pub(super) fn candidate_for(
+    repo: &git::Repo,
+    id: &str,
+    paths: &[OsString],
+    text: &str,
+    nothing_named: bool,
+) -> Result<(String, String), Refusal> {
+    let message_file = repo.git_dir.join(layout::DONE_MESSAGE);
+    fs::write(&message_file, text).map_err(|error| {
+        usage(
+            code::COMMIT_MESSAGE_NOT_WRITTEN,
+            format!("commit message not written: {error}"),
+        )
+    })?;
+    let candidate = candidate_commit(repo, paths, &message_file);
+    let _ = fs::remove_file(&message_file);
+    let (tree_id, commit) = candidate?;
+    check_message(&repo.root, &commit)?;
+    if nothing_named && !crate::work_range::has_content(repo, &commit, id) {
+        // Причина начинается с команды и работы: по ним совет отличает `work done` от `commit`.
+        return Err(usage(
+            code::NO_PATHS_LISTED,
+            format!(
+                "work done {id}: no paths listed and no modified tracked files to commit by default, and no commit of the work carries content (the journal and the plan records do not): there is nothing to land"
+            ),
+        ));
+    }
+    Ok((tree_id, commit))
+}

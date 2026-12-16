@@ -121,8 +121,8 @@ fn the_boundary_keeps_the_unbound_and_the_missing_reviews() {
     let repo = repo("through-unbound");
     let base = head(&repo);
     stale_landing(&repo, "w-010", "a-anna", &[RESOLVED]);
-    landing(&repo, "w-011", "a-anna", Review::Unbound);
-    let tip = landing(&repo, "w-012", "a-anna", Review::Missing);
+    landing(&repo, "w-011", "a-anna", &Review::Unbound);
+    let tip = landing(&repo, "w-012", "a-anna", &Review::Missing);
     boundary_in_force(&repo, &tip);
     let run = range_gate(&repo, &base);
     assert_rechecked(&run, "review-unbound");

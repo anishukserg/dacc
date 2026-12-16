@@ -8,7 +8,6 @@
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 
@@ -114,6 +113,14 @@ fn append_journal(repo: &TempRepo, text: &str) {
 /// - c7 05.10 12:00 `work next` w-003: журнал; служебный; вершина.
 fn flow_repo(name: &str) -> (TempRepo, PathBuf) {
     let repo = TempRepo::new(name);
+    seed_tree(&repo);
+    land_history(&repo);
+    let linked = claim_in_linked_copy(&repo);
+    (repo, linked)
+}
+
+/// Дерево базы: план, правило, заявки, настройка и хук сообщений.
+fn seed_tree(repo: &TempRepo) {
     repo.write(
         "doc/taxonomy.rs",
         "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli, Work],\n}\n",
@@ -171,40 +178,44 @@ fn flow_repo(name: &str) -> (TempRepo, PathBuf) {
         &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
     );
     repo.git(&["config", "core.hooksPath", "hooks"]);
+}
+
+/// Коммиты c0–c7 с датами; последний — `work next` w-003.
+fn land_history(repo: &TempRepo) {
     commit_at(
-        &repo,
+        repo,
         "2026-10-01T08:00:00",
         "[CHORE](cli): база",
         "Dacc-Slice: s-001",
     );
 
-    let next = tool_at(&repo, "2026-10-02T09:00:00", &["work", "next"]);
+    let next = tool_at(repo, "2026-10-02T09:00:00", &["work", "next"]);
     assert_eq!(next.code, 0, "{}", next.output());
     repo.write("crates/alpha/src/lib.rs", "//! Member.\n");
     repo.write("doc/rule/r-file-size.rs", &rule(2));
     commit_at(
-        &repo,
+        repo,
         "2026-10-02T09:10:00",
         "[FEAT](cli): значение",
         "Dacc-Work: w-001",
     );
-    append_journal(&repo, &landing("w-001", &"b".repeat(40)));
+    append_journal(repo, &landing("w-001", &"b".repeat(40)));
     repo.git(&["update-ref", "-d", "refs/dacc/claims/w-001"]);
     commit_at(
-        &repo,
+        repo,
         "2026-10-02T09:12:30",
         "[PLAN](cli): work w-001 landed",
         "Dacc-Work: w-001",
     );
 
-    let next = tool_at(&repo, "2026-10-03T10:00:00", &["work", "next"]);
+    let next = tool_at(repo, "2026-10-03T10:00:00", &["work", "next"]);
     assert_eq!(next.code, 0, "{}", next.output());
     repo.write("crates/alpha/src/lib.rs", "//! Member.\n//! Second.\n");
     repo.write("doc/rule/r-file-size.rs", &rule(0));
-    append_journal(&repo, &landing("w-002", "self"));
+    append_journal(repo, &landing("w-002", "self"));
     repo.git(&["update-ref", "-d", "refs/dacc/claims/w-002"]);
     commit_at(
-        &repo,
+        repo,
         "2026-10-03T10:01:00",
         "[FEAT](cli): второе",
         "Dacc-Work: w-002",
@@ -215,21 +226,23 @@ fn flow_repo(name: &str) -> (TempRepo, PathBuf) {
         "dacc_work::work!(1,\n    title: NonEmptyStr::new(\"Пятая\"),\n    slice: crate::slice::s-001,\n    taxon: taxon!(Subsystem, Cli),\n);\n",
     );
     commit_at(
-        &repo,
+        repo,
         "2026-10-04T11:00:00",
         "[PLAN](work): пятая работа",
         "Dacc-Slice: s-001",
     );
 
-    let next = tool_at(&repo, "2026-10-05T12:00:00", &["work", "next"]);
+    let next = tool_at(repo, "2026-10-05T12:00:00", &["work", "next"]);
     assert_eq!(next.code, 0, "{}", next.output());
     assert!(
         next.stdout.contains("work w-003 taken"),
         "{}",
         next.output()
     );
+}
 
-    // Связанная копия захватывает следующую работу: w-004.
+/// Связанная копия захватывает следующую работу: w-004. Возвращает её путь.
+fn claim_in_linked_copy(repo: &TempRepo) -> PathBuf {
     let linked = repo.beside("wt-flow");
     repo.git(&[
         "worktree",
@@ -246,7 +259,7 @@ fn flow_repo(name: &str) -> (TempRepo, PathBuf) {
         "{}",
         taken.output()
     );
-    (repo, linked)
+    linked
 }
 
 /// Корень рабочей копии глазами git — то, что записывает захват.

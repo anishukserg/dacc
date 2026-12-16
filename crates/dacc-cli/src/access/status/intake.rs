@@ -21,7 +21,7 @@ pub(super) fn items(root: &Path, config: &Config) -> (Vec<Item>, usize) {
         Ok(intakes) => intakes,
         Err(problem) => {
             let item = item(
-                format!("cannot be checked: {problem}"),
+                &format!("cannot be checked: {problem}"),
                 &[("state", "unreadable"), ("problem", &problem)],
             );
             return (vec![item], 0);
@@ -49,7 +49,7 @@ pub(super) fn items(root: &Path, config: &Config) -> (Vec<Item>, usize) {
             Standing::Quiet => continue,
         };
         let pairs = [("id", intake.id.as_str()), ("state", state), ("due", &due)];
-        listed.push((expired, key, item(text, &pairs)));
+        listed.push((expired, key, item(&text, &pairs)));
     }
     // Истёкшие вперёд, самые давние первыми; близкие — самые скорые первыми.
     listed.sort_by_key(|(expired, key, _)| (!expired, if *expired { -key } else { *key }));

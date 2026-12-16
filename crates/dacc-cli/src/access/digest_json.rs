@@ -4,7 +4,7 @@
 //! строку, а не падает.
 
 use super::digest_parse::Digest;
-use super::digest_text::{strip_ansi, strip_head};
+use super::digest_text::{strip_ansi, strip_head, Span};
 use crate::json_read::{self, Value};
 
 /// Строка-объект cargo как значение JSON; хвост после значения или разрыв — не сообщение
@@ -40,7 +40,7 @@ impl Digest {
             "unreadable cargo JSON line (deeper than {} levels, cut or not JSON): its message is lost",
             json_read::MAX_DEPTH
         );
-        self.fold(true, None, name.to_owned(), number, 1, &head);
+        self.fold(true, None, (name.to_owned(), number, 1), &head);
     }
 
     /// Строка-объект cargo: сообщение компилятора либо свёрнутый артефакт.
@@ -65,7 +65,7 @@ impl Digest {
                     .is_some_and(|flag| *flag == Value::Bool(false))
             {
                 let head = "the build failed (build-finished success:false)";
-                self.fold(true, None, String::new(), 0, 0, head);
+                self.fold(true, None, Span::default(), head);
                 return;
             }
             self.suppressed += 1;
@@ -117,8 +117,8 @@ impl Digest {
             .map(|head| strip_head(&strip_ansi(head)))
             .unwrap_or_default();
         match level {
-            "error" => self.fold(true, code, file, line, column, &head),
-            "warning" => self.fold(false, code, file, line, column, &head),
+            "error" => self.fold(true, code, (file, line, column), &head),
+            "warning" => self.fold(false, code, (file, line, column), &head),
             _ => self.suppressed += 1,
         }
     }

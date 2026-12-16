@@ -221,7 +221,7 @@ impl Config {
     /// умолчания.
     pub fn read_dir(dir: &Path) -> Result<Config, String> {
         match fs::read_to_string(dir.join(layout::CONFIG)) {
-            Ok(text) => Config::parse(&text).map_err(named),
+            Ok(text) => Config::parse(&text).map_err(|problem| named(&problem)),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(Config::default()),
             Err(error) => Err(format!("{} is not readable: {error}", layout::CONFIG)),
         }
@@ -232,7 +232,7 @@ impl Config {
     pub fn read_tree(dir: &Path, tree: &str) -> Result<Config, String> {
         let spec = format!("{tree}:{}", layout::CONFIG);
         match git::read(dir, &["show", &spec]) {
-            Some(text) => Config::parse(&text).map_err(named),
+            Some(text) => Config::parse(&text).map_err(|problem| named(&problem)),
             None => Ok(Config::default()),
         }
     }
@@ -336,7 +336,7 @@ pub fn fill(template: &str, scope: &str, id: &str) -> String {
 }
 
 /// Имя файла настройки в тексте ошибки: ошибка называет файл, а не только ключ.
-fn named(problem: String) -> String {
+fn named(problem: &str) -> String {
     format!("{}: {problem}", layout::CONFIG)
 }
 

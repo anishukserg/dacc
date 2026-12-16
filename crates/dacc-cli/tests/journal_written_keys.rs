@@ -10,7 +10,6 @@
 //!
 //! Чего тест не доказывает: что ключи, которых здесь нет, не пишутся мимо `Event` (журнал
 //! пишет только `Event::to_table`, и тест `journal_merge` и калитка читают его так же строго).
-#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_journal::{format, Event, Evidence, GateVerdict, Kind, Proof, Subject};
 
@@ -24,16 +23,30 @@ fn work() -> Subject {
     Subject::Work("w-probe".to_owned())
 }
 
-/// Событие каждого вида со всеми необязательными полями, и ключи, которые оно пишет. Порядок
-/// ключей — порядок записи в файле.
-fn written() -> Vec<(&'static str, Event, &'static [&'static str])> {
-    let landed = |evidence, proofs| Kind::Landed {
+/// Событие вида и ключи, которые оно пишет.
+type Written = (&'static str, Event, &'static [&'static str]);
+
+/// Событие `landed` со всеми необязательными полями.
+fn landed(evidence: Evidence, proofs: Vec<Proof>) -> Kind {
+    Kind::Landed {
         commit: TREE.to_owned(),
         tree: TREE.to_owned(),
         evidence,
         proofs,
         executor: Some("a-probe".to_owned()),
-    };
+    }
+}
+
+/// Событие каждого вида со всеми необязательными полями, и ключи, которые оно пишет. Порядок
+/// ключей — порядок записи в файле.
+fn written() -> Vec<Written> {
+    let mut all = started_and_gates();
+    all.extend(landings());
+    all.extend(abandoned_void_closed_bootstrap());
+    all
+}
+
+fn started_and_gates() -> Vec<Written> {
     vec![
         (
             "started",
@@ -105,6 +118,11 @@ fn written() -> Vec<(&'static str, Event, &'static [&'static str])> {
             ),
             &["event", "work", "at", "gate", "tree", "verdict", "executor"],
         ),
+    ]
+}
+
+fn landings() -> Vec<Written> {
+    vec![
         (
             "landed, with every proof",
             Event::new(
@@ -147,6 +165,11 @@ fn written() -> Vec<(&'static str, Event, &'static [&'static str])> {
             ),
             &["event", "work", "at", "commit", "tree"],
         ),
+    ]
+}
+
+fn abandoned_void_closed_bootstrap() -> Vec<Written> {
+    vec![
         (
             "abandoned",
             Event::new(
