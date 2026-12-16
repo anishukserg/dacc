@@ -30,7 +30,8 @@ impl Rng {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
-        (self.0 % n as u64) as usize
+        let n = u64::try_from(n).expect("предел помещается в u64");
+        usize::try_from(self.0 % n).expect("остаток меньше предела и помещается в usize")
     }
 }
 
@@ -119,6 +120,13 @@ pub(crate) const TEXTS_PER_PAIR: usize = 8;
 
 /// Пар на алфавит. Столько, чтобы тест шёл около секунды в отладочной сборке и ловил порчи правила.
 pub(crate) const PAIRS: usize = 25_000;
+
+/// Половина `PAIRS` и половина `TEXTS_PER_PAIR`: с `production` тексты несут тестовый элемент, и
+/// таких пар и текстов вдвое меньше. Записаны числами: деление целых в тестах запрещено.
+pub(crate) const PRODUCTION_PAIRS: usize = 12_500;
+const PRODUCTION_TEXTS_PER_PAIR: usize = 4;
+const _: () =
+    assert!(PRODUCTION_PAIRS * 2 == PAIRS && PRODUCTION_TEXTS_PER_PAIR * 2 == TEXTS_PER_PAIR);
 
 /// Один элемент шаблона: слово или атом алфавита.
 fn element(rng: &mut Rng, alphabet: &Alphabet) -> String {
@@ -244,7 +252,7 @@ const TEST_ITEM: [&str; 8] = ["#", "[", "cfg", "(", "test", ")", "]", "use"];
 /// До `most` токенов подряд; с `brackets` скобки в них парные: открытая закрыта до конца серии.
 fn run(rng: &mut Rng, alphabet: &Alphabet, most: usize) -> Vec<String> {
     let (mut out, mut open) = (Vec::new(), 0usize);
-    for _ in 0..1 + rng.below(most) {
+    for _ in 0..=rng.below(most) {
         match if alphabet.brackets { rng.below(5) } else { 4 } {
             0 => {
                 out.push("(".to_owned());
@@ -313,9 +321,10 @@ pub(crate) fn explore(
     is_free: &dyn Fn(&str, &str) -> bool,
     production: bool,
 ) -> Tally {
-    let (pairs, texts_per_pair) = match production {
-        true => (PAIRS / 2, TEXTS_PER_PAIR / 2),
-        false => (PAIRS, TEXTS_PER_PAIR),
+    let (pairs, texts_per_pair) = if production {
+        (PRODUCTION_PAIRS, PRODUCTION_TEXTS_PER_PAIR)
+    } else {
+        (PAIRS, TEXTS_PER_PAIR)
     };
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let mut tally = Tally::default();

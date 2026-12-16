@@ -110,7 +110,7 @@ impl Attr {
                 Tok::Punct('#') if depth == 0 && self.pattern.matches_at(toks, at) => return true,
                 Tok::Punct('(' | '[' | '{') => depth += 1,
                 Tok::Punct(')' | ']' | '}') => depth = depth.saturating_sub(1),
-                _ => {}
+                Tok::Ident(_) | Tok::Punct(_) | Tok::Str(_) | Tok::Lit | Tok::Lifetime => {}
             }
         }
         false

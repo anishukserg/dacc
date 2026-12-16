@@ -211,17 +211,20 @@ pub enum Value {
 
 impl MeasureSchema {
     /// Схема по имени варианта `Measure` в записи `rule!`.
+    #[must_use]
     pub fn by_variant(variant: &str) -> Option<&'static MeasureSchema> {
         SCHEMA.iter().find(|schema| schema.variant == variant)
     }
 
     /// Схема по имени меры в проекции.
+    #[must_use]
     pub fn by_kind(kind: &str) -> Option<&'static MeasureSchema> {
         SCHEMA.iter().find(|schema| schema.kind == kind)
     }
 
     /// Параметры в формате проекции: значения в порядке схемы, `ключ=значение` через запятую; у
     /// меры без параметров — пустая строка. Вывод не проверяет типы: текст проверяет разбор меры.
+    #[must_use]
     pub fn render(&self, values: &[Value]) -> String {
         let parts: Vec<String> = self
             .params
@@ -232,8 +235,12 @@ impl MeasureSchema {
         parts.join(",")
     }
 
-    /// Строгий разбор параметров: значения в порядке схемы. Ошибка — неизвестный, повторный или
-    /// пропущенный ключ, значение не своего типа, неверное экранирование и лишние параметры.
+    /// Строгий разбор параметров: значения в порядке схемы.
+    ///
+    /// # Errors
+    ///
+    /// Ключ неизвестный, повторный или пропущенный; значение не своего типа или с неверным
+    /// экранированием; параметры лишние.
     pub fn parse(&self, text: &str) -> Result<Vec<Value>, String> {
         if self.params.is_empty() {
             return if text.is_empty() {
@@ -274,7 +281,7 @@ pub(crate) fn render_list(items: &[String]) -> String {
 pub(crate) fn parse_list(key: &str, raw: &str) -> Result<Vec<String>, String> {
     match parse_value(Ty::List, key, raw)? {
         Value::List(items) => Ok(items),
-        _ => Err(format!("`{key}` is not a list")),
+        Value::Num(_) | Value::Flag(_) | Value::Text(_) => Err(format!("`{key}` is not a list")),
     }
 }
 

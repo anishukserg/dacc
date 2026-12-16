@@ -2,12 +2,8 @@
 //! языка (`**`, `[`, `{`, `/`, пробел, `!` не первым, пустой шаблон, голый `!`) — отказ с причиной,
 //! хотя бы один включающий обязателен, повтор элемента — отказ; шаблоны переходят в проекцию
 //! `dacc.rules` как есть, а прежняя проекция с именами без знаков читается и пишется побайтно.
-#![expect(
-    clippy::assertions_on_result_states,
-    reason = "LINT-DEBT: 3 места на 2026-12-15"
-)]
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_member, parse_rules, render_rules, Rule, PROJECTION_HEADER};
 use std::path::Path;
@@ -82,11 +78,11 @@ fn at_least_one_include_is_required_and_an_empty_list_still_means_all_members() 
         let error = refusal(members);
         assert!(error.contains("no include"), "{members:?}: {error}");
     }
-    assert!(Rule::new("r-size", lines(3)).validate().is_ok());
-    assert!(Rule::new("r-size", lines(3))
+    Rule::new("r-size", lines(3)).validate().unwrap();
+    Rule::new("r-size", lines(3))
         .with_members(&["*", "!engine-*"])
         .validate()
-        .is_ok());
+        .unwrap();
     let probe = Probe::new();
     // Пусто — правило действует в любом члене.
     assert!(probe.applies(&[], "engine-core"));
@@ -106,10 +102,10 @@ fn an_element_written_twice_is_refused() {
         let error = refusal(members);
         assert!(error.contains("twice"), "{members:?}: {error}");
     }
-    assert!(Rule::new("r-size", lines(3))
+    Rule::new("r-size", lines(3))
         .with_members(&["engine-*", "tool-*", "!engine-*"])
         .validate()
-        .is_ok());
+        .unwrap();
 }
 
 /// Отказ шаблона виден и в вердикте крейта: правило не молчит, а называет охват негодным.

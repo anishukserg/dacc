@@ -234,6 +234,94 @@ fn pattern_scope_knobs(
     out
 }
 
+/// Ручки мер с шаблоном: `ForbiddenPattern`, `PatternInventory` и `MarkerNear`. `None` — пара мер
+/// не из этих видов.
+fn pattern_measure_knobs(old: &MeasureBuf, new: &MeasureBuf) -> Option<Vec<Loosening>> {
+    Some(match (old, new) {
+        (
+            MeasureOf::ForbiddenPattern {
+                pattern,
+                scope,
+                production_only,
+            },
+            MeasureOf::ForbiddenPattern {
+                pattern: new_pattern,
+                scope: new_scope,
+                production_only: new_production_only,
+            },
+        ) => pattern_scope_knobs(
+            (pattern, scope, *production_only),
+            (new_pattern, new_scope, *new_production_only),
+        ),
+        (
+            MeasureOf::PatternInventory {
+                pattern,
+                scope,
+                production_only,
+                mode,
+            },
+            MeasureOf::PatternInventory {
+                pattern: new_pattern,
+                scope: new_scope,
+                production_only: new_production_only,
+                mode: new_mode,
+            },
+        ) => {
+            let mut out = pattern_scope_knobs(
+                (pattern, scope, *production_only),
+                (new_pattern, new_scope, *new_production_only),
+            );
+            out.extend(mode_knob(mode, new_mode));
+            out
+        }
+        (
+            MeasureOf::MarkerNear {
+                pattern,
+                marker,
+                window,
+                scope,
+                production_only,
+            },
+            MeasureOf::MarkerNear {
+                pattern: new_pattern,
+                marker: new_marker,
+                window: new_window,
+                scope: new_scope,
+                production_only: new_production_only,
+            },
+        ) => marker_near_knobs(
+            (pattern, marker, *window, scope, *production_only),
+            (
+                new_pattern,
+                new_marker,
+                *new_window,
+                new_scope,
+                *new_production_only,
+            ),
+        ),
+        _ => return None,
+    })
+}
+
+/// Ручки `MarkerNear` вместе, в порядке параметров: шаблон, пометка, окно, область и
+/// `production_only`.
+fn marker_near_knobs(
+    old: (&str, &str, usize, &[String], bool),
+    new: (&str, &str, usize, &[String], bool),
+) -> Vec<Loosening> {
+    let (pattern, marker, window, scope, production_only) = old;
+    let (new_pattern, new_marker, new_window, new_scope, new_production_only) = new;
+    let mut out: Vec<Loosening> = pattern_knob(pattern, new_pattern).into_iter().collect();
+    out.extend(marker_knob(marker, new_marker));
+    out.extend(
+        (new_window > window)
+            .then(|| knob("window widened", format!("window {window} -> {new_window}"))),
+    );
+    out.extend(scope_knobs(scope, new_scope));
+    out.extend(production_only_knob(production_only, new_production_only));
+    out
+}
+
 /// Режим инвентаря изменён на более мягкий: из `exact` в `ratchet-down` убыль вхождений перестаёт
 /// быть ошибкой. Обратный переход строже. Режим, который не разобрать, сравнению не поддаётся, и
 /// его смена считается мягче.
@@ -269,9 +357,13 @@ fn attr_knob(old: &str, new: &str) -> Option<Loosening> {
 impl MeasureBuf {
     /// Ручки, которые изменение этой меры в `newer` ослабляет; пусто — `newer` не мягче. Меры
     /// сравниваются как две версии одного правила: вид меры, сменившийся целиком, — одна ручка.
+    #[must_use]
     pub fn loosened_by(&self, newer: &MeasureBuf) -> Vec<Loosening> {
         if self == newer {
             return Vec::new();
+        }
+        if let Some(knobs) = pattern_measure_knobs(self, newer) {
+            return knobs;
         }
         match (self, newer) {
             (
@@ -294,21 +386,6 @@ impl MeasureBuf {
                 raised("limit", *limit, *new_limit).into_iter().collect()
             }
             (
-                MeasureOf::ForbiddenPattern {
-                    pattern,
-                    scope,
-                    production_only,
-                },
-                MeasureOf::ForbiddenPattern {
-                    pattern: new_pattern,
-                    scope: new_scope,
-                    production_only: new_production_only,
-                },
-            ) => pattern_scope_knobs(
-                (pattern, scope, *production_only),
-                (new_pattern, new_scope, *new_production_only),
-            ),
-            (
                 MeasureOf::BannedEdges {
                     from, to, kinds, ..
                 },
@@ -327,55 +404,6 @@ impl MeasureBuf {
             ) => build_scripts::widened(allowed, new_allowed),
             (MeasureOf::Acyclic { kinds }, MeasureOf::Acyclic { kinds: new_kinds }) => {
                 edges::narrowed(kinds, new_kinds).into_iter().collect()
-            }
-            (
-                MeasureOf::PatternInventory {
-                    pattern,
-                    scope,
-                    production_only,
-                    mode,
-                },
-                MeasureOf::PatternInventory {
-                    pattern: new_pattern,
-                    scope: new_scope,
-                    production_only: new_production_only,
-                    mode: new_mode,
-                },
-            ) => {
-                let mut out = pattern_scope_knobs(
-                    (pattern, scope, *production_only),
-                    (new_pattern, new_scope, *new_production_only),
-                );
-                out.extend(mode_knob(mode, new_mode));
-                out
-            }
-            (
-                MeasureOf::MarkerNear {
-                    pattern,
-                    marker,
-                    window,
-                    scope,
-                    production_only,
-                },
-                MeasureOf::MarkerNear {
-                    pattern: new_pattern,
-                    marker: new_marker,
-                    window: new_window,
-                    scope: new_scope,
-                    production_only: new_production_only,
-                },
-            ) => {
-                let mut out: Vec<Loosening> =
-                    pattern_knob(pattern, new_pattern).into_iter().collect();
-                out.extend(marker_knob(marker, new_marker));
-                out.extend(
-                    (new_window > window).then(|| {
-                        knob("window widened", format!("window {window} -> {new_window}"))
-                    }),
-                );
-                out.extend(scope_knobs(scope, new_scope));
-                out.extend(production_only_knob(*production_only, *new_production_only));
-                out
             }
             (MeasureOf::RequiredAttr { attr }, MeasureOf::RequiredAttr { attr: new_attr }) => {
                 attr_knob(attr, new_attr).into_iter().collect()
@@ -428,6 +456,7 @@ fn tests_knobs(old: &[String], new: &[String]) -> Vec<Loosening> {
 impl Rule {
     /// Ручки, которые изменение этого правила в `newer` ослабляет: ручки меры, затем члены, затем
     /// область охвата, затем тестовые пути. Пусто — `newer` не мягче.
+    #[must_use]
     pub fn loosened_by(&self, newer: &Rule) -> Vec<Loosening> {
         let mut out = self.measure.loosened_by(&newer.measure);
         out.extend(reach_knobs(

@@ -48,7 +48,14 @@ pub(crate) fn violation(
             let n = a.pub_mods;
             (root && n > max).then(|| (n, format!("{n} `pub mod` declarations, max {max}")))
         }
-        _ => None,
+        MeasureOf::ForbiddenPattern { .. }
+        | MeasureOf::MarkerNear { .. }
+        | MeasureOf::RequiredAttr { .. }
+        | MeasureOf::PatternInventory { .. }
+        | MeasureOf::LintsInherited
+        | MeasureOf::BannedEdges { .. }
+        | MeasureOf::Acyclic { .. }
+        | MeasureOf::BuildScripts { .. } => None,
     }
 }
 

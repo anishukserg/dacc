@@ -25,13 +25,13 @@ fn every_form_of_an_atom_parses_and_shows_canonically() {
     for (text, shown) in [
         (r#""a""#, r#""a""#),
         (r#"r"a""#, r#""a""#),
-        (r###"r#"a"#"###, r#""a""#),
+        (r##"r#"a"#"##, r#""a""#),
         (r#""a"*"#, r#""a"*"#),
         (r#"i"a""#, r#"i"a""#),
         (r#"i"a"*"#, r#"i"a"*"#),
         (r#"r"a"*"#, r#""a"*"#),
-        (r###"r#"a"#*"###, r#""a"*"#),
-        (r###"r#"a"b"#"###, r#""a\"b""#),
+        (r##"r#"a"#*"##, r#""a"*"#),
+        (r##"r#"a"b"#"##, r#""a\"b""#),
         (r#""a\tb""#, r#""a\tb""#),
         (r#"r"a\tb""#, r#""a\\tb""#),
         (r#""\u{41}\x42""#, r#""AB""#),
@@ -63,7 +63,7 @@ fn the_shown_text_of_a_pattern_with_atoms_parses_to_the_same_pattern() {
         r#"x "a" y"#,
         r#"f ( "a" , "b"* )"#,
         r#"r # "a""#,
-        r###"r#"a"b"# | "a\\b""###,
+        r##"r#"a"b"# | "a\\b""##,
         r#""a" "b" | i "c""#,
         r#"( "PILOT_A_"* | , "PILOT_A_"*"#,
         "\"a\tb\nc\"",
@@ -91,7 +91,7 @@ fn the_canonical_text_keeps_the_space_that_changes_the_meaning() {
         (r#""a" x"#, r#""a" x"#),
         (r#""a" "b""#, r#""a" "b""#),
         (r#"f ( "a" )"#, r#"f("a")"#),
-        (r#"r # "a""#, r##"r #"a""##),
+        (r#"r # "a""#, r#"r #"a""#),
     ] {
         assert_eq!(pattern(text).display(), shown, "{text}");
     }
@@ -115,13 +115,13 @@ fn a_pipe_inside_an_atom_is_not_a_separator_and_outside_it_still_is() {
 #[test]
 fn a_raw_atom_and_a_plain_atom_with_one_value_are_one_and_the_same() {
     assert_eq!(pattern(r#"r"a""#), pattern(r#""a""#));
-    assert_eq!(pattern(r###"r#"a"#"###), pattern(r#""a""#));
+    assert_eq!(pattern(r##"r#"a"#"##), pattern(r#""a""#));
     assert_eq!(pattern(r#""a\u{62}""#), pattern(r#""ab""#));
     assert_ne!(pattern(r#"r"a\tb""#), pattern(r#""a\tb""#));
     // Значение одно — вариант повторён.
     for text in [
         r#""a" | r"a""#,
-        r###""a" | r#"a"#"###,
+        r##""a" | r#"a"#"##,
         r#""ab" | "a\u{62}""#,
         r#""a"* | r"a"*"#,
         r#"i"a" | i"a""#,
@@ -161,7 +161,7 @@ fn another_identifier_directly_before_a_quote_is_refused_naming_it() {
         (r#"ir"a""#, "ir"),
         (r#"I"a""#, "I"),
         (r#"ii"a""#, "ii"),
-        (r###"r#x"a""###, "r#x"),
+        (r#"r#x"a""#, "r#x"),
     ] {
         let err = refusal(text);
         assert!(
@@ -182,7 +182,7 @@ fn another_identifier_directly_before_a_quote_is_refused_naming_it() {
 #[test]
 fn a_raw_atom_takes_only_the_star_suffix() {
     assert!(refusal(r#"ir"a""#).contains("raw"));
-    assert!(refusal(r###"ir#"a"#"###).contains("raw"));
+    assert!(refusal(r##"ir#"a"#"##).contains("raw"));
     assert_eq!(pattern(r#"r"a"*"#).display(), r#""a"*"#);
 }
 
@@ -191,7 +191,7 @@ fn literals_without_a_value_in_the_file_are_still_refused() {
     for text in [
         r#"b"a""#,
         r#"br"a""#,
-        r###"br#"a"#"###,
+        r##"br#"a"#"##,
         r#"c"a""#,
         r#"cr"a""#,
         "42",
@@ -254,7 +254,7 @@ fn an_unterminated_string_or_a_control_character_is_refused() {
     for (text, reason) in [
         (r#""open"#, "unterminated"),
         (r#"r"open"#, "unterminated"),
-        (r###"r#"open"###, "unterminated"),
+        (r#"r#"open"#, "unterminated"),
         (r#"a "open"#, "unterminated"),
     ] {
         let err = refusal(text);
@@ -273,7 +273,7 @@ fn a_comment_is_found_by_the_lexer_not_by_a_substring() {
         r#""/* x */""#,
         r#""//""#,
         r#"f( "a//b" )"#,
-        r###"r#"//"#"###,
+        r##"r#"//"#"##,
     ] {
         assert!(Pattern::parse(text).is_ok(), "{text}");
     }
@@ -299,7 +299,7 @@ fn an_attribute_takes_no_atoms_and_is_refused_with_the_old_text() {
     for text in [
         r#"#![doc = "x"]"#,
         r#"#![doc = r"x"]"#,
-        r###"#![doc = r#"x"#]"###,
+        r##"#![doc = r#"x"#]"##,
         r#"#![doc = i"x"]"#,
         r#"#![doc = "x"*]"#,
         r#"#![cfg(feature = "x")]"#,
@@ -308,5 +308,5 @@ fn an_attribute_takes_no_atoms_and_is_refused_with_the_old_text() {
         let err = crate::attr::parse(text).map(|_| ()).expect_err(text);
         assert_eq!(err, old, "{text}");
     }
-    assert!(crate::attr::parse("#![forbid(unsafe_code)]").is_ok());
+    crate::attr::parse("#![forbid(unsafe_code)]").unwrap();
 }

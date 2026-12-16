@@ -155,14 +155,14 @@ fn only_measures_with_a_scope_name_one() {
 #[test]
 fn the_registry_form_is_copy_and_the_parsed_form_owns_its_text() {
     fn copy<T: Copy>(_: T) {}
-    copy(ALL[5]);
-    copy(ALL[6]);
     const F: Measure = Measure::ForbiddenPattern {
         pattern: "Rc",
         scope: &["src/**"],
         production_only: false,
     };
     const K: &str = F.kind();
+    copy(ALL[5]);
+    copy(ALL[6]);
     assert_eq!(K, "forbidden-pattern");
     let owned = buf(F);
     assert_eq!(
@@ -257,7 +257,7 @@ fn a_bad_pattern_or_scope_is_refused_by_name() {
             &format!("pattern={pattern},scope={scope},production_only=true"),
         )
     };
-    assert!(with("Rc", "src/**").is_ok());
+    with("Rc", "src/**").unwrap();
     for (pattern, scope, reason) in [
         ("", "src/**", "parameter `pattern`"),
         ("\"open", "src/**", "parameter `pattern`"),

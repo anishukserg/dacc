@@ -1,11 +1,7 @@
 //! `check_crate` на крейтах-фикстурах во временных каталогах: каждая мера, каждая строка
 //! таблицы храповика §5 и fail-closed.
-#![expect(
-    clippy::assertions_on_result_states,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_crate, AllowEntry, Measure, Rule, Verdict};
 use std::fs;
@@ -276,8 +272,8 @@ fn ratchet_works_for_the_structural_measures_too() {
 #[test]
 fn ratchet_row_for_a_malformed_projection_line_is_a_parse_error() {
     // Строка проекции не в формате — ошибка разбора, до проверки крейта.
-    assert!(dacc_rules::parse_allow("r-size\tsrc/big.rs\tmany\tw-x\n").is_err());
-    assert!(dacc_rules::parse_rules("r-size\tfile-lines\n").is_err());
+    dacc_rules::parse_allow("r-size\tsrc/big.rs\tmany\tw-x\n").unwrap_err();
+    dacc_rules::parse_rules("r-size\tfile-lines\n").unwrap_err();
 }
 
 // --- fail-closed и детерминизм ---

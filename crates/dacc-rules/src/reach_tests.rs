@@ -123,12 +123,12 @@ fn a_measure_with_its_own_scope_keeps_it_as_a_measure_parameter() {
 
 #[test]
 fn a_hand_built_rule_is_validated_like_a_projection_line() {
-    assert!(Rule::new("r", size()).validate().is_ok());
-    assert!(Rule::new("r", size())
+    Rule::new("r", size()).validate().unwrap();
+    Rule::new("r", size())
         .with_members(&["core"])
         .with_scope(&["src/**", "!src/gen/**"])
         .validate()
-        .is_ok());
+        .unwrap();
     for (rule, needle) in [
         (
             Rule::new("r", forbidden()).with_scope(&["src/**"]),
@@ -157,10 +157,10 @@ fn a_hand_built_rule_is_validated_like_a_projection_line() {
         assert!(error.contains("not judged per crate"), "{error}");
     }
     // Члены у мер крейта законны, у мер вне крейта — нет: проверяет сама мера.
-    assert!(Rule::new("r", MeasureBuf::PubModCount { max: 3 })
+    Rule::new("r", MeasureBuf::PubModCount { max: 3 })
         .with_members(&["core"])
         .validate()
-        .is_ok());
+        .unwrap();
 }
 
 #[test]
@@ -192,8 +192,8 @@ fn the_byte_measure_is_a_plain_limit_with_its_own_projection_name() {
             .scope,
         ["src/**"]
     );
-    assert!(MeasureBuf::parse("file-bytes", "limit=040").is_err());
-    assert!(MeasureBuf::parse("file-bytes", "").is_err());
+    MeasureBuf::parse("file-bytes", "limit=040").unwrap_err();
+    MeasureBuf::parse("file-bytes", "").unwrap_err();
 }
 
 // --- NoNumberedParts: разрешённый каталог — исключение области ---

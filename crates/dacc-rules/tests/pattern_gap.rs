@@ -2,10 +2,6 @@
 //! `ForbiddenPattern`, `MarkerNear` и `PatternInventory`; `production_only`; проекция `dacc.rules` и
 //! обратно; отказы с названной причиной; ручка храповика на правиле целиком.
 #![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(
-    clippy::needless_raw_string_hashes,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 use dacc_rules::{parse_rules, render_rules, AllowEntry, MeasureBuf, Rule};
 
@@ -246,7 +242,7 @@ fn the_projection_of_a_gapped_pattern_reads_back_to_the_same_rule() {
 fn a_gap_next_to_a_pipe_a_string_and_a_comma_survives_the_projection() {
     for pattern in [
         r#"x \| ..3 "a,b;c"* , ..2 y"#,
-        r#"( ..4 ) | , ..1 ;"#,
+        r"( ..4 ) | , ..1 ;",
         "a ..1 b\t..2 c",
     ] {
         let rule = forbidden("r-mixed", pattern, true);

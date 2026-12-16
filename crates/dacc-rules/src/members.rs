@@ -124,6 +124,11 @@ pub enum MembersFault {
 /// - исключение живо, если убирает хотя бы одного члена, которого выбрали включающие (другие
 ///   исключения в счёт не входят: вложенное исключение рядом с широким живо);
 /// - итог — члены снимка, выбранные включающими, за вычетом исключённых, — не пуст.
+///
+/// # Errors
+///
+/// [`MembersFault`] называет первый дефект: элементы не разбираются, включающий или исключающий
+/// элемент мёртв либо итог пуст.
 pub fn members_fault(items: &[String], snapshot: &[String]) -> Result<(), MembersFault> {
     let members = Members::parse(items).map_err(MembersFault::Syntax)?;
     let names: Vec<Vec<char>> = snapshot.iter().map(|name| name.chars().collect()).collect();

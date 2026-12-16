@@ -194,7 +194,16 @@ fn tests_refusal(measure: &MeasureBuf) -> Option<String> {
                 "the measure `{kind}` searches test code too (`production_only` is false), so test paths would change nothing — set `production_only=true` or leave `tests` out"
             )
         }),
-        _ => Some(format!(
+        MeasureOf::NoModRs
+        | MeasureOf::NoPartFiles
+        | MeasureOf::NoNumberedParts
+        | MeasureOf::PubModCount { .. }
+        | MeasureOf::FileBytes { .. }
+        | MeasureOf::RequiredAttr { .. }
+        | MeasureOf::LintsInherited
+        | MeasureOf::BannedEdges { .. }
+        | MeasureOf::Acyclic { .. }
+        | MeasureOf::BuildScripts { .. } => Some(format!(
             "the measure `{kind}` does not tell test files from production files, so it takes no test paths"
         )),
     }

@@ -41,7 +41,7 @@ fn the_measure_has_one_parameter_and_no_scope() {
 #[test]
 fn an_empty_list_allows_no_build_script_at_all() {
     assert_eq!(ok("").params(), "allowed=");
-    assert!(scripts("a").is_ok());
+    scripts("a").unwrap();
 }
 
 /// Член называется именем пакета, и повтор — отказ; отказ называет параметр и имя.

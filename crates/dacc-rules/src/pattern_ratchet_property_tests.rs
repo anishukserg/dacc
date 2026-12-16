@@ -37,7 +37,7 @@ use crate::loosen::pattern_knob;
 use crate::pattern::Pattern;
 use crate::pattern_ratchet_search_tests::{
     explore, occurrences, pattern, tokens, variants, Alphabet, Rng, ALPHABETS, BOUNDARY,
-    BOUNDARY_GAPPED, GAPPED, PAIRS,
+    BOUNDARY_GAPPED, GAPPED, PAIRS, PRODUCTION_PAIRS,
 };
 use crate::scan::{parse_file, Parsed};
 
@@ -91,16 +91,16 @@ fn assert_clean(alphabet: &Alphabet, production: bool) {
     );
     // Перебор не пуст: заметная доля пар свободна и заметная — нет.
     let pairs = tally.free + tally.flagged;
-    assert!(tally.free > pairs / 20, "free pairs: {}", tally.free);
+    assert!(tally.free * 20 > pairs, "free pairs: {}", tally.free);
     assert!(
-        tally.flagged > pairs / 20,
+        tally.flagged * 20 > pairs,
         "flagged pairs: {}",
         tally.flagged
     );
     // С разрывами перебор их не обходит: заметная доля свободных пар несёт разрыв.
     if !alphabet.gaps.is_empty() {
         assert!(
-            tally.free_gapped > pairs / 50,
+            tally.free_gapped * 50 > pairs,
             "free pairs with a gap: {}",
             tally.free_gapped
         );
@@ -169,7 +169,7 @@ fn a_permutation_of_the_alternatives_costs_nothing() {
         }
         // Проверка не пуста: у заметной доли перестановок варианты внутри шаблона конфликтуют.
         assert!(
-            overlapping > PAIRS / 50,
+            overlapping * 50 > PAIRS,
             "conflicting orders: {overlapping}"
         );
     }
@@ -260,7 +260,7 @@ fn the_choice_around_test_code_follows_the_stated_rule() {
     for alphabet in BOUNDARY.iter().chain(&BOUNDARY_GAPPED) {
         let mut rng = Rng(0xD1B5_4A32_D192_ED03);
         let (mut differs, mut straddles) = (0, 0);
-        for _ in 0..PAIRS / 2 {
+        for _ in 0..PRODUCTION_PAIRS {
             let text = pattern(&mut rng, alphabet);
             let pattern = Pattern::parse(&text).expect("pattern");
             let source = tokens(&mut rng, alphabet, true).join("\n");
@@ -277,8 +277,8 @@ fn the_choice_around_test_code_follows_the_stated_rule() {
             straddles += usize::from(pattern.variants().iter().any(|variant| {
                 (0..parsed.toks.len()).any(|at| {
                     variant.match_len(&parsed.toks, at).is_some_and(|len| {
-                        let test = (at..at + len).filter(|&k| parsed.is_test(k)).count();
-                        0 < test && test < len
+                        let in_tests = (at..at + len).filter(|&k| parsed.is_test(k)).count();
+                        0 < in_tests && in_tests < len
                     })
                 })
             }));

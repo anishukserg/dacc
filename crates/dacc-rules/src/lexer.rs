@@ -149,7 +149,7 @@ impl<'a> Lexer<'a> {
             c if is_ident_start(c) => self.word(line)?,
             c => {
                 self.i += 1;
-                self.push(Tok::Punct(c as char), line);
+                self.push(Tok::Punct(char::from(c)), line);
             }
         }
         Ok(())
@@ -290,7 +290,9 @@ impl<'a> Lexer<'a> {
                 None => return Err(format!("line {line}: malformed byte literal")),
             },
             "r" | "br" | "cr" => {
-                let hashes = (0..).take_while(|&k| self.at(k) == b'#').count();
+                let hashes = (0..self.b.len())
+                    .take_while(|&k| self.at(k) == b'#')
+                    .count();
                 if self.at(hashes) == b'"' {
                     let body = self.raw_string(hashes, line)?;
                     // Только `r"…"` — строка со значением; `br"…"` и `cr"…"` — байтовая и C-строка.

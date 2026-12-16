@@ -104,7 +104,7 @@ pub(crate) fn check_places(
     });
     let shown = |sym: &Sym| match sym {
         Sym::Gap(size) => Some(format!("..{size}")),
-        _ => None,
+        Sym::Ident(_) | Sym::Punct(_) | Sym::Atom(_) => None,
     };
     if let Some(gap) = syms.first().and_then(shown) {
         return Err(format!(
@@ -148,7 +148,7 @@ pub(crate) fn match_len(syms: &[Sym], toks: &[Token<'_>], at: usize) -> Option<u
     let mut parts = syms.split(|sym| matches!(sym, Sym::Gap(_)));
     let mut sizes = syms.iter().filter_map(|sym| match sym {
         Sym::Gap(size) => Some(*size),
-        _ => None,
+        Sym::Ident(_) | Sym::Punct(_) | Sym::Atom(_) => None,
     });
     let first = parts.next()?;
     if !part_at(first, toks, at) {

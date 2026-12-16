@@ -62,7 +62,7 @@ fn comment_delimiters_inside_literals_are_not_comments() {
 
 #[test]
 fn an_unterminated_block_comment_is_still_an_error() {
-    assert!(lex("fn a() {}\n/* open\n").is_err());
+    lex("fn a() {}\n/* open\n").unwrap_err();
 }
 
 // --- строки пометки ---
@@ -240,7 +240,7 @@ fn a_bad_marker_is_refused_by_name() {
             ),
         )
     };
-    assert!(with("unsafe {", "SAFETY:", "src/**").is_ok());
+    with("unsafe {", "SAFETY:", "src/**").unwrap();
     for (pattern, marker, scope, reason) in [
         ("unsafe {", "", "src/**", "parameter `marker`"),
         ("unsafe {", "  ", "src/**", "parameter `marker`"),

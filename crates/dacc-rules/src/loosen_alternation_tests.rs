@@ -93,8 +93,10 @@ fn assert_loosens(old: &str, new: &str, uncovered: &[&str], covered: &[&str]) {
         );
         let tail = found[0]
             .split_once("not caught by the new pattern: ")
-            .map(|(_, tail)| tail)
-            .unwrap_or_else(|| panic!("{kind}: no uncovered variant named: {found:?}"));
+            .map_or_else(
+                || panic!("{kind}: no uncovered variant named: {found:?}"),
+                |(_, tail)| tail,
+            );
         let tail = tail.split("; alternative `").next().unwrap_or(tail);
         let named: Vec<&str> = tail.split(", ").collect();
         let want: Vec<String> = uncovered.iter().map(|v| format!("`{v}`")).collect();

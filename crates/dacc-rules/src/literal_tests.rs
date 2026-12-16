@@ -2,14 +2,19 @@
 //! обычную и сырую строку с содержимым, а значение — раскрытое, как его видит компилятор. Всё
 //! остальное (байтовые и C-строки, символы, числа) остаётся литералом без содержимого.
 
+use std::borrow::Cow;
+
 use crate::lexer::{lex, Tok};
 
 /// Значение первого токена текста: он обязан быть строкой; `None` — экранировка неверна.
 fn value(source: &str) -> Option<String> {
     let (toks, _) = lex(source).unwrap_or_else(|e| panic!("{source:?}: {e}"));
-    match toks[0].tok {
-        Tok::Str(s) => s.value().map(|v| v.into_owned()),
-        other => panic!("{source:?} is not a string token: {other:?}"),
+    let tok = toks[0].tok;
+    match tok {
+        Tok::Str(s) => s.value().map(Cow::into_owned),
+        Tok::Ident(_) | Tok::Punct(_) | Tok::Lit | Tok::Lifetime => {
+            panic!("{source:?} is not a string token: {tok:?}")
+        }
     }
 }
 
@@ -95,17 +100,18 @@ fn an_unknown_escape_makes_the_value_absent_and_does_not_stop_the_lexer() {
     let (toks, _) = lex("\"a\\qb\"\n\"ok\"").expect("lexes");
     assert_eq!(toks.len(), 2);
     assert_eq!(toks[1].line, 2);
-    match toks[1].tok {
+    let tok = toks[1].tok;
+    match tok {
         Tok::Str(s) => assert_eq!(s.value().as_deref(), Some("ok")),
-        other => panic!("{other:?}"),
+        Tok::Ident(_) | Tok::Punct(_) | Tok::Lit | Tok::Lifetime => panic!("{tok:?}"),
     }
 }
 
 #[test]
 fn a_raw_string_is_its_text_with_no_escapes() {
     assert_eq!(value(r#"r"a\tb""#).as_deref(), Some(r"a\tb"));
-    assert_eq!(value(r###"r#"a"b"#"###).as_deref(), Some("a\"b"));
-    assert_eq!(value(r####"r##"a"#b"##"####).as_deref(), Some("a\"#b"));
+    assert_eq!(value(r##"r#"a"b"#"##).as_deref(), Some("a\"b"));
+    assert_eq!(value(r###"r##"a"#b"##"###).as_deref(), Some("a\"#b"));
     assert_eq!(value(r#"r"""#).as_deref(), Some(""));
     assert_eq!(value("r\"two\nlines\"").as_deref(), Some("two\nlines"));
 }
@@ -115,7 +121,7 @@ fn only_plain_and_raw_strings_have_a_value() {
     for source in [
         r#"b"a""#,
         r#"br"a""#,
-        r###"br#"a"#"###,
+        r##"br#"a"#"##,
         r#"c"a""#,
         r#"cr"a""#,
         "'a'",

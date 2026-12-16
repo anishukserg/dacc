@@ -39,7 +39,7 @@ fn a_longer_variant_whose_atom_can_never_meet_the_old_one_takes_nothing() {
     assert!(!takes(r#""b"* x"#, r#""ab""#));
     // Атом и слово — токены разных видов.
     assert!(!takes(r#""a" x"#, "a"));
-    assert!(!takes(r#"a x"#, r#""a""#));
+    assert!(!takes(r"a x", r#""a""#));
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn the_shown_text_of_every_short_variant_parses_back_to_it() {
     }
     assert!(checked > 10_000, "the search is not empty: {checked}");
     assert!(
-        skipped < checked / 10,
+        (skipped + 1) * 10 <= checked,
         "few sequences are skipped: {skipped}"
     );
     assert!(

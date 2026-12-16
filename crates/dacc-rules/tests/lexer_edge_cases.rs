@@ -1,10 +1,6 @@
 //! Пограничные случаи лексера production-строк, проверенные при ревью работы
 //! w-rules-core: поле под cfg(test), cfg(test) внутри строки, сырая строка,
 //! вложенный комментарий, all и any, незакрытая строка.
-#![expect(
-    clippy::assertions_on_result_states,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 use dacc_rules::production_lines;
 
@@ -29,5 +25,5 @@ fn production_lines_survive_edge_cases() {
         2,
         "any(test, x) — production"
     );
-    assert!(production_lines("fn f() { \"unterminated }\n").is_err());
+    production_lines("fn f() { \"unterminated }\n").unwrap_err();
 }

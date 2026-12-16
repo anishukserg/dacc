@@ -181,7 +181,7 @@ fn a_hand_built_rule_with_a_refused_field_fails_the_check() {
     std::fs::write(dir.join("src/lib.rs"), "").expect("a file");
     let rules = [Rule::new("r-mod", MeasureBuf::NoModRs).with_tests(&["**/test_*.rs"])];
     let verdict = check_member(Some("core"), &dir, Path::new("src/lib.rs"), &rules, &[]);
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).expect("the temp dir is removed");
     assert_eq!(verdict.errors.len(), 1, "{:?}", verdict.errors);
     assert!(
         verdict.errors[0]

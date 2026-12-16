@@ -25,13 +25,17 @@ pub(crate) struct Analysis {
 ///
 /// `cfg(all(test, …))` — тестовый элемент, `cfg(any(test, …))` и `cfg(not(test))` — production.
 /// Внутренний `#![cfg(test)]` на верхнем уровне делает тестовым весь файл (результат 0).
-/// Ошибка — незакрытый литерал или комментарий и несбалансированные скобки.
+///
+/// # Errors
+///
+/// Незакрытый литерал или комментарий и несбалансированные скобки.
 pub fn production_lines(text: &str) -> Result<usize, String> {
     analyze(text).map(|a| a.production)
 }
 
 /// Тестовый ли файл: каталог `tests` в пути, имя `tests.rs` или `*_tests.rs`, либо файл с
 /// внутренним `#![cfg(test)]`. Текст, который не разбирается, тестовым не считается.
+#[must_use]
 pub fn is_test_file(rel_path: &str, text: &str) -> bool {
     test_path(rel_path) || analyze(text).is_ok_and(|a| a.whole_file_test)
 }
@@ -112,14 +116,14 @@ fn match_delims(toks: &[Token<'_>]) -> Result<Vec<usize>, String> {
                 let want = match toks[open].tok {
                     Tok::Punct('(') => ')',
                     Tok::Punct('[') => ']',
-                    _ => '}',
+                    Tok::Punct(_) | Tok::Ident(_) | Tok::Str(_) | Tok::Lit | Tok::Lifetime => '}',
                 };
                 if want != c {
                     return Err(format!("line {}: mismatched `{c}`", t.line));
                 }
                 close[open] = i;
             }
-            _ => {}
+            Tok::Punct(_) | Tok::Ident(_) | Tok::Str(_) | Tok::Lit | Tok::Lifetime => {}
         }
     }
     match stack.pop() {
@@ -196,7 +200,7 @@ impl Scan<'_, '_> {
             match self.t[i].tok {
                 Tok::Punct('(' | '[' | '{') => depth += 1,
                 Tok::Punct(')' | ']' | '}') => depth = depth.saturating_sub(1),
-                _ => {}
+                Tok::Punct(_) | Tok::Ident(_) | Tok::Str(_) | Tok::Lit | Tok::Lifetime => {}
             }
             i += 1;
         }

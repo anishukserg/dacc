@@ -60,7 +60,7 @@ fn folding_and_prefixes_work_on_text_including_non_ascii() {
 #[test]
 fn a_raw_atom_and_a_plain_atom_with_one_value_find_the_same_places() {
     let source = "f(\"a\");\nf(r\"a\");\nf(r#\"a\"#);\nf(r##\"a\"##);\nf(\"b\");\n";
-    for text in [r#""a""#, r#"r"a""#, r###"r#"a"#"###, r#""\u{61}""#] {
+    for text in [r#""a""#, r#"r"a""#, r##"r#"a"#"##, r#""\u{61}""#] {
         assert_eq!(lines(text, source, false), [1, 2, 3, 4], "{text}");
     }
 }

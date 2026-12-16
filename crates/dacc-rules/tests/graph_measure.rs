@@ -2,10 +2,6 @@
 //! пространства судит скан реестра по снимку, а крейт видит только себя. Поэтому `check_crate`
 //! правило с такой мерой не судит и записи долга по нему не считает файлами крейта: путь записи —
 //! манифест члена, а не файл среди просканированных.
-#![expect(
-    clippy::items_after_statements,
-    reason = "LINT-DEBT: 4 места на 2026-12-15"
-)]
 
 #[path = "support/fixture.rs"]
 mod fixture;
@@ -16,6 +12,20 @@ use fixture::Fixture;
 /// видит только себя. Остальные меры судит `check_crate`, и ни у одной из них `is_graph` не истинно.
 #[test]
 fn only_graph_measures_are_judged_by_the_registry_scan() {
+    const EDGE: Measure = Measure::BannedEdges {
+        from: "dacc-core",
+        to: "dacc-cli",
+        kinds: &[],
+        reason: "the core stays below the tool",
+    };
+    const CYCLES: Measure = Measure::Acyclic {
+        kinds: &["normal", "build"],
+    };
+    const SCRIPTS: Measure = Measure::BuildScripts {
+        allowed: &["dacc-doc"],
+    };
+    const _: () =
+        assert!(Measure::LintsInherited.is_graph() && EDGE.is_graph() && CYCLES.is_graph());
     let others = [
         Measure::FileLines {
             limit: 500,
@@ -44,25 +54,11 @@ fn only_graph_measures_are_judged_by_the_registry_scan() {
         assert!(!m.is_graph(), "{m:?}");
         assert!(!m.to_buf().expect("a valid sample").is_graph(), "{m:?}");
     }
-    const EDGE: Measure = Measure::BannedEdges {
-        from: "dacc-core",
-        to: "dacc-cli",
-        kinds: &[],
-        reason: "the core stays below the tool",
-    };
-    const CYCLES: Measure = Measure::Acyclic {
-        kinds: &["normal", "build"],
-    };
-    const SCRIPTS: Measure = Measure::BuildScripts {
-        allowed: &["dacc-doc"],
-    };
     for graph in [Measure::LintsInherited, EDGE, CYCLES, SCRIPTS] {
         assert!(graph.is_graph(), "{graph:?}");
         assert!(graph.to_buf().unwrap().is_graph(), "{graph:?}");
         assert_eq!(graph.scope(), None, "{graph:?}");
     }
-    const _: () =
-        assert!(Measure::LintsInherited.is_graph() && EDGE.is_graph() && CYCLES.is_graph());
 }
 
 /// Мера ребра в `check_crate`: ни вердикта, ни области — судит скан реестра по снимку.

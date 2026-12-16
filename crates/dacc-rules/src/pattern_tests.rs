@@ -86,7 +86,7 @@ fn comments_and_literals_hold_no_tokens() {
 /// Rc in a doc comment
 //! Rc in an inner doc comment
 const A: &str = "Rc in a string";
-const B: &str = r#"Rc in a raw "string""#;
+const B: &str = r#"Rc in a raw "string" "#;
 const C: &[u8] = b"Rc in a byte string";
 const D: &str = "multi
 line Rc";

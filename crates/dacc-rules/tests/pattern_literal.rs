@@ -3,10 +3,6 @@
 //! проекция `dacc.rules` со значениями, у которых есть что экранировать; отказы с названной
 //! причиной; ручка храповика на правиле целиком.
 #![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
-#![expect(
-    clippy::needless_raw_string_hashes,
-    reason = "LINT-DEBT: 3 места на 2026-12-15"
-)]
 
 use dacc_rules::{parse_rules, render_rules, AllowEntry, MeasureBuf, Rule};
 
@@ -106,7 +102,7 @@ fn an_atom_with_a_quote_inside_matches_in_the_raw_and_the_escaped_spelling() {
     let f = Fixture::new();
     f.file("src/lib.rs", "//! Calls.\n").file("src/a.rs", CALLS);
     for pattern in [
-        r###"( r#"PILOT_A_"D""#"###,
+        "( r#\"PILOT_A_\"D\"\"#",
         r#"( "PILOT_A_\"D\"""#,
         r#"( "PILOT_A_\u{22}D\u{22}""#,
     ] {
@@ -313,11 +309,7 @@ fn a_rule_with_a_bad_atom_is_refused_by_validate_with_the_reason() {
 /// Атрибут `RequiredAttr` атомов не берёт, как и раньше литералов.
 #[test]
 fn a_required_attribute_with_a_string_is_refused_as_before() {
-    for attr in [
-        r#"#![doc = "x"]"#,
-        r##"#![doc = r"x"]"##,
-        r#"#![doc = i"x"]"#,
-    ] {
+    for attr in [r#"#![doc = "x"]"#, r#"#![doc = r"x"]"#, r#"#![doc = i"x"]"#] {
         let rule = Rule::new(
             "r-attr",
             MeasureBuf::RequiredAttr {
@@ -361,7 +353,7 @@ fn the_loosening_of_a_rule_with_atoms_names_the_pair() {
         knobs[0].detail
     );
     // Тот же шаблон, записанный иначе (сырая строка вместо обычной, лишние пробелы), ничего не стоит.
-    let same = forbidden("r-env", r###"(   r#"PILOT_A_"#*"###, true);
+    let same = forbidden("r-env", r##"(   r#"PILOT_A_"#*"##, true);
     assert!(tight.loosened_by(&same).is_empty());
     assert!(same.loosened_by(&tight).is_empty());
 }

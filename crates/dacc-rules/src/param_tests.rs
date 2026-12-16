@@ -147,7 +147,7 @@ fn values_may_hold_equals_signs_and_escaped_commas() {
 fn malformed_parameters_are_refused_with_a_reason() {
     let s = schema("forbidden-pattern");
     let ok = "pattern=Rc,scope=src/**,production_only=true";
-    assert!(s.parse(ok).is_ok());
+    s.parse(ok).unwrap();
     for (params, reason) in [
         ("", "not `key=value`"),
         ("pattern=Rc", "missing parameter"),

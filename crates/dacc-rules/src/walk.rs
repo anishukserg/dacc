@@ -5,7 +5,7 @@
 //! мера, и запрещённое в ней проходит. Пути целей, которые Cargo.toml переопределяет (`path = ...`
 //! у `[[bench]]`, `build = "..."`), обход не разыскивает: он идёт по раскладке по умолчанию.
 
-use std::fs;
+use std::fs::{self, DirEntry};
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -135,7 +135,7 @@ fn walk(
         }
     };
     let mut entries: Vec<_> = entries.flatten().collect();
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_key(DirEntry::file_name);
     for entry in entries {
         let Ok(name) = entry.file_name().into_string() else {
             errors.push(format!(

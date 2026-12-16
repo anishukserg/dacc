@@ -46,12 +46,12 @@ fn assert_costs(old: &str, new: &str) -> String {
 }
 
 /// Переход стоит ручки, и подробность называет вариант нового, что забирает позицию, и вариант прежнего.
-fn assert_takes(old: &str, new: &str, taker: &str, taken: &str) {
+fn assert_takes(old: &str, new: &str, new_variant: &str, old_variant: &str) {
     let detail = assert_costs(old, new);
     let want = format!(
         "alternative `{}` can take the position of `{}`",
-        shown(taker),
-        shown(taken)
+        shown(new_variant),
+        shown(old_variant)
     );
     assert!(detail.contains(&want), "`{old}` -> `{new}`: {detail}");
 }

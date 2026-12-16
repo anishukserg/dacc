@@ -84,7 +84,7 @@ fn the_reason_is_not_empty() {
         assert!(error.contains("parameter `reason`"), "{reason:?}: {error}");
         assert!(error.contains("empty"), "{reason:?}: {error}");
     }
-    assert!(edge("a", "b", "", "x").is_ok());
+    edge("a", "b", "", "x").unwrap();
 }
 
 #[test]

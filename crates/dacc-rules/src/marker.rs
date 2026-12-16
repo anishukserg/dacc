@@ -120,7 +120,7 @@ impl Marker {
                     let from = first.saturating_sub(self.window);
                     let to = last.saturating_add(self.window);
                     let next = marked.partition_point(|&line| line < from);
-                    !marked.get(next).is_some_and(|&line| line <= to)
+                    marked.get(next).is_none_or(|&line| line > to)
                 })
                 .map(|(first, _)| first)
                 .collect(),

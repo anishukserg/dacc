@@ -5,16 +5,15 @@
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(unreachable_pub, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 
 use dacc_rules::{check_member, AllowEntry, Rule};
 use std::path::Path;
 
-pub use crate::fixture::Fixture;
+pub(crate) use crate::fixture::Fixture;
 
 /// Строки текста файла: номер строки — позиция в списке плюс один, поэтому ожидаемые строки читаются
 /// прямо по фикстуре.
-pub fn text(lines: &[&str]) -> String {
+pub(crate) fn text(lines: &[&str]) -> String {
     let mut out = lines.join("\n");
     out.push('\n');
     out
@@ -22,7 +21,7 @@ pub fn text(lines: &[&str]) -> String {
 
 /// Пары «файл, строка» из текстов ошибок: по паре на вхождение, отсортированно. Список строк в
 /// сообщении не должен быть свёрнут: свёрнутый список теряет места.
-pub fn places(errors: &[String]) -> Vec<(String, usize)> {
+pub(crate) fn places(errors: &[String]) -> Vec<(String, usize)> {
     let mut out = Vec::new();
     for error in errors {
         let path = error.split(": ").next().expect("a path").to_owned();
@@ -47,7 +46,7 @@ pub fn places(errors: &[String]) -> Vec<(String, usize)> {
     out
 }
 
-pub fn expect(items: &[(&str, &[usize])]) -> Vec<(String, usize)> {
+pub(crate) fn expect(items: &[(&str, &[usize])]) -> Vec<(String, usize)> {
     let mut out: Vec<(String, usize)> = items
         .iter()
         .flat_map(|(path, lines)| lines.iter().map(move |line| ((*path).to_owned(), *line)))
@@ -56,6 +55,11 @@ pub fn expect(items: &[(&str, &[usize])]) -> Vec<(String, usize)> {
     out
 }
 
-pub fn judge(f: &Fixture, member: &str, rules: &[Rule], allow: &[AllowEntry]) -> Vec<String> {
+pub(crate) fn judge(
+    f: &Fixture,
+    member: &str,
+    rules: &[Rule],
+    allow: &[AllowEntry],
+) -> Vec<String> {
     check_member(Some(member), &f.0, Path::new("src/lib.rs"), rules, allow).errors
 }

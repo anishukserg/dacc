@@ -1,9 +1,5 @@
-//! Края лексера production-строк: литералы, комментарии, формы `cfg(test)`.
-#![expect(
-    clippy::assertions_on_result_states,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+//! Края лексера production-строк: литералы, комментарии, формы `cfg(test)`.
 
 use dacc_rules::{is_test_file, production_lines};
 
@@ -47,7 +43,7 @@ fn comments_hide_attributes_and_braces() {
 fn nested_block_comments_close_at_the_outer_end() {
     let text = "/* a /* b */ #[cfg(test)] mod t { */\nfn a() {}\n#[cfg(test)]\nmod t {\n}\n";
     assert_eq!(prod(text), 2);
-    assert!(production_lines("/* a /* b */ still open").is_err());
+    production_lines("/* a /* b */ still open").unwrap_err();
 }
 
 #[test]

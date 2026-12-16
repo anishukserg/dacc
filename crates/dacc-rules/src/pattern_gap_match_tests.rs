@@ -334,7 +334,7 @@ fn the_occurrence_length_equals_the_naive_reference_on_random_variants_and_texts
         let count = 1 + rng.below(4);
         let parts: Vec<Vec<&str>> = (0..count)
             .map(|_| {
-                (0..1 + rng.below(2))
+                (0..=rng.below(2))
                     .map(|_| ["a", "b", "a", "b", "c", ";", "(", ")"][rng.below(8)])
                     .collect()
             })
@@ -342,7 +342,10 @@ fn the_occurrence_length_equals_the_naive_reference_on_random_variants_and_texts
         let gaps: Vec<usize> = (1..count).map(|_| 1 + rng.below(3)).collect();
         let mut text = parts[0].join(" ");
         for (part, gap) in parts[1..].iter().zip(&gaps) {
-            text.push_str(&format!(" ..{gap} {}", part.join(" ")));
+            text.push_str(" ..");
+            text.push_str(&gap.to_string());
+            text.push(' ');
+            text.push_str(&part.join(" "));
         }
         let tokens = random_text(&mut rng);
         let compiled = pattern(&text);

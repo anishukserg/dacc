@@ -124,13 +124,15 @@ impl Pattern {
                 "{what} holds `|` — an {what} takes no alternatives; write `\\|` if the code sign `|` is meant"
             ));
         }
-        let mut split: Vec<Vec<Sym>> = vec![Vec::new()];
+        let mut split: Vec<Vec<Sym>> = Vec::new();
+        let mut current: Vec<Sym> = Vec::new();
         for piece in pieces {
             match piece {
-                Piece::Sym(sym) => split.last_mut().expect("a first variant").push(sym),
-                Piece::Bar => split.push(Vec::new()),
+                Piece::Sym(sym) => current.push(sym),
+                Piece::Bar => split.push(std::mem::take(&mut current)),
             }
         }
+        split.push(current);
         let total = split.len();
         let mut variants: Vec<Variant> = Vec::with_capacity(total);
         for (at, syms) in split.into_iter().enumerate() {
@@ -219,14 +221,13 @@ impl Pattern {
                     }
                 },
                 Tok::Punct(c) => Piece::Sym(Sym::Punct(c)),
-                Tok::Str(_) => return Err(Pattern::literal_refusal(what)),
                 Tok::Lit if atoms => {
                     return Err(format!(
                         "{what} holds a literal that is not a string — a number, a character, a byte string b\"…\" or a C string c\"…\" has no value to match; a plain or raw string in quotes (\"text\", r\"text\") is an atom that matches the value of a string literal{}",
                         gap::spelling_hint(&toks, at - 1)
                     ))
                 }
-                Tok::Lit => return Err(Pattern::literal_refusal(what)),
+                Tok::Str(_) | Tok::Lit => return Err(Pattern::literal_refusal(what)),
                 Tok::Lifetime => {
                     return Err(format!(
                         "{what} holds a lifetime — a lifetime has no content in the token stream and cannot be matched"

@@ -159,7 +159,7 @@ fn a_required_attribute_takes_no_gap() {
         assert!(error.contains("literal"), "{text:?}: {error}");
     }
     // Знаки `..` без числа в атрибуте допустимы.
-    assert!(crate::attr::parse("#![cfg(a .. b)]").is_ok());
+    crate::attr::parse("#![cfg(a .. b)]").unwrap();
 }
 
 // --- канонический вид ---

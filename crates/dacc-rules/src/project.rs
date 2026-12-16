@@ -71,6 +71,10 @@ impl Rule {
     /// пометка, область и атрибут разбираются; члены названы как пакеты и не повторяются; область
     /// есть только у мер файлов, члены — только у мер, что судят крейт; тестовые пути — только
     /// включающие шаблоны и только у мер, которые различают тесты.
+    ///
+    /// # Errors
+    ///
+    /// Мера, охват или тестовые пути негодны по любому из перечисленных условий.
     pub fn validate(&self) -> Result<(), String> {
         self.measure.validate()?;
         reach::validate(self)
@@ -79,6 +83,7 @@ impl Rule {
     /// Область правила в том виде, как она записана (`!` в начале — исключение): область меры либо
     /// область охвата; `None` — правило смотрит все файлы. Калитка называет её в отказе о правиле,
     /// которое не выбирает ни одного файла.
+    #[must_use]
     pub fn scope_globs(&self) -> Option<Vec<&str>> {
         self.measure.scope().or_else(|| {
             (!self.scope.is_empty()).then(|| self.scope.iter().map(String::as_str).collect())
@@ -99,9 +104,12 @@ pub struct AllowEntry {
     pub discharge: String,
 }
 
-/// Разбор `dacc.rules`. Строки-комментарии (`#`) пропускаются; пустая строка, неверное число
-/// полей, неверный идентификатор, повтор идентификатора, неверная мера, неверный охват и неверные
-/// тестовые пути — ошибка.
+/// Разбор `dacc.rules`. Строки-комментарии (`#`) пропускаются.
+///
+/// # Errors
+///
+/// Пустая строка, неверное число полей, неверный или повторный идентификатор, неверная мера,
+/// неверный охват или неверные тестовые пути; текст ошибки называет номер строки.
 pub fn parse_rules(text: &str) -> Result<Vec<Rule>, String> {
     let mut rules: Vec<Rule> = Vec::new();
     for (index, line) in text.lines().enumerate() {
@@ -138,6 +146,7 @@ pub fn parse_rules(text: &str) -> Result<Vec<Rule>, String> {
 }
 
 /// Вывод `dacc.rules`: комментарий и по строке на правило, в данном порядке.
+#[must_use]
 pub fn render_rules(rules: &[Rule]) -> String {
     let mut out = format!("{PROJECTION_HEADER}\n");
     for rule in rules {
@@ -160,6 +169,11 @@ pub fn render_rules(rules: &[Rule]) -> String {
 }
 
 /// Разбор `dacc.allow`: ровно четыре поля `правило, путь, мера, погашение`.
+///
+/// # Errors
+///
+/// Строка без четырёх полей или с неверным идентификатором, путём, мерой либо погашением;
+/// текст ошибки называет номер строки.
 pub fn parse_allow(text: &str) -> Result<Vec<AllowEntry>, String> {
     let mut entries = Vec::new();
     for (index, line) in text.lines().enumerate() {
@@ -189,13 +203,18 @@ pub fn parse_allow(text: &str) -> Result<Vec<AllowEntry>, String> {
 }
 
 /// Вывод `dacc.allow`: комментарий и по строке на запись, в данном порядке.
+#[must_use]
 pub fn render_allow(entries: &[AllowEntry]) -> String {
     let mut out = format!("{PROJECTION_HEADER}\n");
     for e in entries {
-        out.push_str(&format!(
-            "{}\t{}\t{}\t{}\n",
-            e.rule, e.path, e.measure, e.discharge
-        ));
+        for field in [&e.rule, &e.path] {
+            out.push_str(field);
+            out.push('\t');
+        }
+        out.push_str(&e.measure.to_string());
+        out.push('\t');
+        out.push_str(&e.discharge);
+        out.push('\n');
     }
     out
 }

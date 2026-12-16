@@ -2,7 +2,6 @@
 //! область у мер без собственной области, правила с разными областями и пределами в одном
 //! крейте, размер файла в байтах и двусторонний храповик долга на нём.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_crate, check_member, AllowEntry, MeasureBuf, Rule, Verdict};
@@ -47,7 +46,10 @@ fn judge(f: &Fixture, member: Option<&str>, rules: &[Rule], allow: &[AllowEntry]
 
 /// `n` функций по строке: ровно `n` production-строк.
 fn body(n: usize) -> String {
-    (0..n).map(|i| format!("pub fn f{i}() {{}}\n")).collect()
+    (0..n)
+        .map(|i| format!("pub fn f{i}() {{}}\n"))
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 // --- члены ---

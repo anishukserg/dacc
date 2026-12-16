@@ -111,7 +111,7 @@ impl Atom {
                 '\r' => out.push_str("\\r"),
                 '\t' => out.push_str("\\t"),
                 '\0' => out.push_str("\\0"),
-                c if c.is_control() => out.push_str(&format!("\\u{{{:x}}}", u32::from(c))),
+                c if c.is_control() => out.extend(c.escape_unicode()),
                 c => out.push(c),
             }
         }

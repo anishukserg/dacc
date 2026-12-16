@@ -89,15 +89,15 @@ fn hashes_then_atom(syms: &[Sym], at: usize) -> bool {
 fn needs_space(syms: &[Sym], at: usize) -> bool {
     let (prev, next) = (&syms[at - 1], &syms[at]);
     match (prev, next) {
-        (Sym::Gap(_), _) | (_, Sym::Gap(_)) => true,
-        (Sym::Ident(_), Sym::Ident(_) | Sym::Atom(_)) => true,
-        (Sym::Atom(_), Sym::Ident(_) | Sym::Atom(_) | Sym::Punct('*')) => true,
+        (Sym::Punct('\''), Sym::Punct('\'')) => false,
+        (Sym::Gap(_) | Sym::Punct('\''), _)
+        | (_, Sym::Gap(_))
+        | (Sym::Ident(_), Sym::Ident(_) | Sym::Atom(_))
+        | (Sym::Atom(_), Sym::Ident(_) | Sym::Atom(_) | Sym::Punct('*'))
+        | (Sym::Punct('/'), Sym::Punct('/' | '*')) => true,
         (Sym::Ident(name), Sym::Punct('#' | '\'')) => {
             matches!(name.as_str(), "r" | "b" | "br" | "c" | "cr") || hashes_then_atom(syms, at)
         }
-        (Sym::Punct('/'), Sym::Punct('/' | '*')) => true,
-        (Sym::Punct('\''), Sym::Punct('\'')) => false,
-        (Sym::Punct('\''), _) => true,
         (Sym::Punct('#'), Sym::Punct('!')) => {
             at == 1 && !matches!(syms.get(2), Some(Sym::Punct('[')))
         }
@@ -169,7 +169,10 @@ impl Variant {
                 Sym::Punct('|') => out.push_str("\\|"),
                 Sym::Punct(c) => out.push(*c),
                 Sym::Atom(atom) => out.push_str(&atom.display()),
-                Sym::Gap(size) => out.push_str(&format!("..{size}")),
+                Sym::Gap(size) => {
+                    out.push_str("..");
+                    out.push_str(&size.to_string());
+                }
             }
         }
         out

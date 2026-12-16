@@ -18,9 +18,8 @@
 )]
 #![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_rules::{check_member, MeasureBuf, Rule};
 use std::path::Path;
@@ -92,10 +91,11 @@ fn app_axe() -> Fixture {
     // Шестнадцать модулей, по одному пути в строке, в двух файлах: сообщение называет не больше
     // десяти строк файла, остальные сворачивает.
     for (name, chunk) in [("modules_a", &MODULES[..8]), ("modules_b", &MODULES[8..])] {
-        let text: String = chunk
+        let text = chunk
             .iter()
             .map(|m| format!("use pilot_a::{m}::Thing;\n"))
-            .collect();
+            .collect::<Vec<_>>()
+            .concat();
         f.file(&format!("src/{name}.rs"), &text);
     }
     f.file(

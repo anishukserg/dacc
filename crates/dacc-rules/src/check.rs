@@ -39,11 +39,13 @@ pub struct Verdict {
 
 impl Verdict {
     /// Ошибок нет.
+    #[must_use]
     pub fn is_ok(&self) -> bool {
         self.errors.is_empty()
     }
 
     /// Текст вердикта: по ошибке на строке; макрос и калитка печатают его дословно.
+    #[must_use]
     pub fn render(&self) -> String {
         self.errors.join("\n")
     }
@@ -88,6 +90,7 @@ struct Violation {
 ///
 /// Имени члена `check_crate` не знает: правило с `members` он отказывает, а прочие судит как
 /// прежде. Крейт, чьё имя известно, проверяет [`check_member`].
+#[must_use]
 pub fn check_crate(
     crate_dir: &Path,
     root_file: &Path,
@@ -95,6 +98,51 @@ pub fn check_crate(
     allow: &[AllowEntry],
 ) -> Verdict {
     check_member(None, crate_dir, root_file, rules, allow)
+}
+
+/// Меры с шаблоном разбираются один раз на правило. Негодная мера (правило собрано руками, а не
+/// разбором проекции) — ошибка, а не молчаливый пропуск проверки. Возвращает судей и охваты по
+/// индексу правила и идентификаторы правил, которые судить нельзя.
+fn compile_rules<'a>(
+    rules: &'a [Rule],
+    member: Option<&str>,
+    root_rel: &str,
+    errors: &mut Vec<String>,
+) -> (Vec<Option<Judge>>, Vec<Option<Reach>>, BTreeSet<&'a str>) {
+    let mut judges: Vec<Option<Judge>> = Vec::with_capacity(rules.len());
+    let mut reaches: Vec<Option<Reach>> = Vec::with_capacity(rules.len());
+    let mut unusable = BTreeSet::new();
+    for rule in rules {
+        let judge = Judge::compile(&rule.measure, root_rel)
+            .map_err(|error| format!("invalid measure ({error}) — fix the measure of the rule"));
+        match (judge, Reach::compile(rule, member)) {
+            (Ok(judge), Ok(reach)) => {
+                judges.push(judge);
+                reaches.push(Some(reach));
+            }
+            (judge, reach) => {
+                for error in [judge.err(), reach.err()].into_iter().flatten() {
+                    errors.push(format!(".: {}: {error}", rule.id));
+                }
+                unusable.insert(rule.id.as_str());
+                judges.push(None);
+                reaches.push(None);
+            }
+        }
+    }
+    (judges, reaches, unusable)
+}
+
+/// Запись `allow` на правило, которого нет среди `ids`, — ошибка.
+fn unknown_rule_entries(allow: &[AllowEntry], ids: &BTreeSet<&str>, errors: &mut Vec<String>) {
+    for entry in allow {
+        if !ids.contains(entry.rule.as_str()) {
+            errors.push(format!(
+                "{}: {}: allow entry names an unknown rule — remove the entry",
+                entry.path, entry.rule
+            ));
+        }
+    }
 }
 
 /// То же, что [`check_crate`], для члена с именем `member` (имя пакета из снимка рабочего
@@ -119,29 +167,7 @@ pub fn check_member(
     // Корневой файл от каталога крейта: его судит `RequiredAttr`. Не разбираемый путь — ошибка
     // обхода ниже, а здесь корень остаётся как есть.
     let root_rel = relative_text(root_file).unwrap_or_else(|| root_file.display().to_string());
-    // Меры с шаблоном разбираются один раз на правило. Негодная мера (правило собрано руками, а не
-    // разбором проекции) — ошибка, а не молчаливый пропуск проверки.
-    let mut judges: Vec<Option<Judge>> = Vec::with_capacity(rules.len());
-    let mut reaches: Vec<Option<Reach>> = Vec::with_capacity(rules.len());
-    let mut unusable = BTreeSet::new();
-    for rule in rules {
-        let judge = Judge::compile(&rule.measure, &root_rel)
-            .map_err(|error| format!("invalid measure ({error}) — fix the measure of the rule"));
-        match (judge, Reach::compile(rule, member)) {
-            (Ok(judge), Ok(reach)) => {
-                judges.push(judge);
-                reaches.push(Some(reach));
-            }
-            (judge, reach) => {
-                for error in [judge.err(), reach.err()].into_iter().flatten() {
-                    errors.push(format!(".: {}: {error}", rule.id));
-                }
-                unusable.insert(rule.id.as_str());
-                judges.push(None);
-                reaches.push(None);
-            }
-        }
-    }
+    let (judges, reaches, unusable) = compile_rules(rules, member, &root_rel, &mut errors);
     let paths = walk_crate(crate_dir, root_file, &mut errors);
     if paths.is_empty() {
         errors.push(
@@ -230,14 +256,7 @@ pub fn check_member(
             ratchet(&rule.id, &found, &entries, applicable, &broken, &mut errors);
         }
     }
-    for entry in allow {
-        if !ids.contains(entry.rule.as_str()) {
-            errors.push(format!(
-                "{}: {}: allow entry names an unknown rule — remove the entry",
-                entry.path, entry.rule
-            ));
-        }
-    }
+    unknown_rule_entries(allow, &ids, &mut errors);
     errors.sort();
     errors.dedup();
     Verdict {
@@ -319,10 +338,12 @@ fn violation_of(
 ) -> Option<(usize, String)> {
     match *measure {
         // Меру графа судит скан реестра (`MeasureOf::is_graph`); `check_crate` её пропускает.
+        // Число вхождений инвентаря сверяет не храповик долга, а закрепления (`inventory.rs`).
         MeasureOf::LintsInherited
         | MeasureOf::BannedEdges { .. }
         | MeasureOf::Acyclic { .. }
-        | MeasureOf::BuildScripts { .. } => None,
+        | MeasureOf::BuildScripts { .. }
+        | MeasureOf::PatternInventory { .. } => None,
         MeasureOf::ForbiddenPattern { .. }
         | MeasureOf::MarkerNear { .. }
         | MeasureOf::RequiredAttr { .. } => {
@@ -332,10 +353,14 @@ fn violation_of(
             }
             Some((lines.len(), judge?.describe(lines)?))
         }
-        // Число вхождений инвентаря сверяет не храповик долга, а закрепления (`inventory.rs`).
-        MeasureOf::PatternInventory { .. } => None,
         // Меры формы: файл вне охвата правила не судится.
-        _ => {
+        MeasureOf::FileLines { .. }
+        | MeasureOf::FileBytes { .. }
+        | MeasureOf::NoModRs
+        | MeasureOf::NoPartFiles
+        | MeasureOf::NoNumberedParts
+        | MeasureOf::TestLocality
+        | MeasureOf::PubModCount { .. } => {
             s.hits.get(index)?.as_ref()?;
             let test_path = s.test_paths.get(index).copied().unwrap_or(false);
             shape::violation(measure, &s.rel, s.bytes, &s.analysis, test_path)

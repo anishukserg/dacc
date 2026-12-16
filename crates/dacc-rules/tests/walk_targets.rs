@@ -5,7 +5,6 @@
 //! трёх мест — нарушение; область `src/**` их по-прежнему не выбирает; тестовая классификация и
 //! область применяются к ним как к прочим файлам.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use dacc_rules::{AllowEntry, MeasureBuf, Rule};
@@ -49,7 +48,10 @@ fn allow(rule: &str, path: &str, measure: usize) -> AllowEntry {
 
 /// `n` функций по строке: ровно `n` production-строк.
 fn body(n: usize) -> String {
-    (0..n).map(|i| format!("pub fn f{i}() {{}}\n")).collect()
+    (0..n)
+        .map(|i| format!("pub fn f{i}() {{}}\n"))
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 fn found(path: &str) -> String {
