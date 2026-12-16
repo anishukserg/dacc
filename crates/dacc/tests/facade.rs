@@ -1,21 +1,6 @@
 //! Фасад — единственная зависимость потребителя (решение 36): каждое имя
 //! публичной схемы и каждый макрос доступны как `dacc::…`. Тест называет их
 //! все; пропущенное имя — ошибка компиляции, то есть красный тест.
-#![expect(
-    clippy::let_underscore_must_use,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(
-    clippy::let_underscore_untyped,
-    reason = "LINT-DEBT: 5 мест на 2026-12-15"
-)]
-#![expect(
-    clippy::wildcard_enum_match_arm,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
-#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(unreachable_pub, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
-#![expect(unused_qualifications, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 // Таксономия подсистем для записи уровня: ось объявляет потребитель.
 dacc::declare_taxonomy! { Subsystem => [Demo] }
@@ -30,7 +15,7 @@ mod knowledge {
         control: AnchorId::__from_scan("demo-control"),
     );
 
-    pub fn names() -> (&'static str, &'static str) {
+    pub(crate) fn names() -> (&'static str, &'static str) {
         let _: &dacc::Guarantee = &GUARANTEE;
         (GUARANTEE.id(), GUARANTEE.promise().as_str())
     }
@@ -63,7 +48,7 @@ mod work_layer {
         rights: Rights { authorship: true, landing: false, irreversible: false, loosen: false },
     );
 
-    pub fn records() -> (
+    pub(crate) fn records() -> (
         &'static Limitation,
         &'static Upgrade,
         &'static Conformance,
@@ -180,7 +165,7 @@ mod optional_section {
         violated: NonEmptyStr::new("расхождение");
     );
 
-    pub fn id() -> &'static str {
+    pub(crate) fn id() -> &'static str {
         LIMITATION.id
     }
 }
@@ -201,10 +186,11 @@ mod status_section {
             violated: NonEmptyStr::new("расхождение");
             status: LimitationStatus::Accepted(NonEmptyStr::new("не чиним")));
 
-        pub fn reason() -> Option<&'static str> {
-            match LIMITATION.optional.status {
-                LimitationStatus::Accepted(reason) => Some(reason.as_str()),
-                _ => None,
+        pub(crate) fn reason() -> Option<&'static str> {
+            if let LimitationStatus::Accepted(reason) = LIMITATION.optional.status {
+                Some(reason.as_str())
+            } else {
+                None
             }
         }
     }
@@ -217,19 +203,20 @@ mod status_section {
             violated: NonEmptyStr::new("расхождение");
             status: LimitationStatus::Resolved(WorkRef::__from_scan("w-fix")));
 
-        pub fn work() -> Option<&'static str> {
-            match LIMITATION.optional.status {
-                LimitationStatus::Resolved(work) => Some(work.as_str()),
-                _ => None,
+        pub(crate) fn work() -> Option<&'static str> {
+            if let LimitationStatus::Resolved(work) = LIMITATION.optional.status {
+                Some(work.as_str())
+            } else {
+                None
             }
         }
     }
 
-    pub fn reason() -> Option<&'static str> {
+    pub(crate) fn reason() -> Option<&'static str> {
         accepted::reason()
     }
 
-    pub fn resolved_work() -> Option<&'static str> {
+    pub(crate) fn resolved_work() -> Option<&'static str> {
         resolved::work()
     }
 }
@@ -249,6 +236,9 @@ fn facade_macros_carry_the_limitation_status() {
 /// наоборот), — красный тест или ошибка компиляции здесь.
 #[test]
 fn the_hidden_layers_module_holds_the_layers_the_generated_code_names() {
+    use dacc::__layers::{
+        dacc_core as via_core, dacc_knowledge as via_knowledge, dacc_work as via_work,
+    };
     macro_rules! held {
         ($($layer:ident),*) => {{
             $( #[expect(unused_imports, reason = "импорт проверяет только путь слоя")] use dacc::__layers::$layer; )*
@@ -258,9 +248,9 @@ fn the_hidden_layers_module_holds_the_layers_the_generated_code_names() {
     let held = held![dacc_core, dacc_knowledge, dacc_work];
     assert_eq!(held, dacc_scan::LAYER_CRATES);
     // Слои достижимы по тому пути, на который переписывается порождённый текст.
-    let _ = dacc::__layers::dacc_core::NonEmptyStr::new("x");
-    let _ = dacc::__layers::dacc_work::WorkState::Planned;
-    let _ = dacc::__layers::dacc_knowledge::DocStatus::Active;
+    let _: via_core::NonEmptyStr = via_core::NonEmptyStr::new("x");
+    let _: via_work::WorkState = via_work::WorkState::Planned;
+    let _: via_knowledge::DocStatus = via_knowledge::DocStatus::Active;
 }
 
 /// То, чем пользуется реестр на одном фасаде кроме записей: разметка кода, меры правил и ссылка
@@ -270,13 +260,14 @@ fn facade_names_what_a_facade_only_registry_uses() {
     #[dacc::doc_anchor(id = "facade-anchor")]
     #[dacc::governed_by("adr-2026-001")]
     struct Marked;
-    let _ = Marked;
+    let _: Marked = Marked;
     let measure: dacc::Measure = dacc::Measure::FileLines {
         limit: 500,
         test_limit: 500,
     };
     let _: dacc::MeasureOf<dacc::Static> = measure;
-    let _: Option<dacc::MeasureBuf> = None;
+    let no_buf: Option<dacc::MeasureBuf> = None;
+    assert!(no_buf.is_none());
     let by = dacc::KnowledgeRef::Adr(dacc::AdrRef::__from_scan("adr-2026-001"));
     assert!(matches!(by, dacc::KnowledgeRef::Adr(_)));
 }
@@ -288,7 +279,7 @@ fn facade_names_what_a_facade_only_registry_uses() {
 fn the_facade_entry_points_choose_the_facade_mode() {
     let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("dacc-facade-entry-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
+    std::fs::remove_dir_all(&base).unwrap_or_default();
     let registry = base.join("registry");
     for dir in [
         "adr",
