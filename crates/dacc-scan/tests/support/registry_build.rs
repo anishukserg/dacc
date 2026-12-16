@@ -94,16 +94,16 @@ pub fn line(name: &str, dir: &str, lints: &str, build: &str, deps: &str) -> Stri
 
 /// Запись `rule!` с мерой и долгом: пары «путь манифеста — мера» с работой `w-x`.
 pub fn rule(id: &str, measure: &str, known: &[(&str, usize)]) -> String {
-    let entries = known
-        .iter()
-        .map(|(path, count)| {
-            format!(
-                "dacc_work::Known {{ path: \"{path}\", measure: {count}, \
-                 discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_x) }},\n"
-            )
-        })
-        .collect::<Vec<_>>()
-        .concat();
+    let mut entries = String::new();
+    for (path, count) in known {
+        entries.extend([
+            "dacc_work::Known { path: \"",
+            path,
+            "\", measure: ",
+            &count.to_string(),
+            ", discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_x) },\n",
+        ]);
+    }
     format!(
         "dacc_work::rule!(\"{id}\",\n    origin: crate::adr::adr_direct_plan,\n    \
          measure: {measure},\n    known: &[{entries}],\n);\n"
@@ -299,7 +299,8 @@ fn write_crate(root: &Path, registry: &Path, repo: &Path) {
          }\n",
     )
     .expect("build.rs записан");
-    let includes = [
+    let mut includes = String::new();
+    for name in [
         "adr",
         "rfc",
         "derived",
@@ -308,11 +309,13 @@ fn write_crate(root: &Path, registry: &Path, repo: &Path) {
         "commit",
         "debt",
         "workspace",
-    ]
-    .iter()
-    .map(|name| format!("include!(concat!(env!(\"OUT_DIR\"), \"/{name}.rs\"));\n"))
-    .collect::<Vec<_>>()
-    .concat();
+    ] {
+        includes.extend([
+            "include!(concat!(env!(\"OUT_DIR\"), \"/",
+            name,
+            ".rs\"));\n",
+        ]);
+    }
     fs::write(
         registry.join("lib.rs"),
         format!("#![allow(warnings)]\npub mod taxonomy;\n{includes}"),

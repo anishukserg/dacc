@@ -103,10 +103,7 @@ fn atom_text(value: &str) -> String {
         if c.is_ascii_alphanumeric() || c == ' ' {
             out.push(c);
         } else {
-            let hex = format!("{:x}", u32::from(c));
-            out.push_str("\\u{");
-            out.push_str(&hex);
-            out.push('}');
+            out.extend(c.escape_unicode());
         }
     }
     out.push('"');

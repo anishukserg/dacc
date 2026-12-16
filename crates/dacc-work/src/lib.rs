@@ -40,12 +40,11 @@ pub mod plan_record_attacks;
 mod refusal;
 pub mod registry_record_attacks;
 pub mod roadmap;
-#[cfg(not(test))]
 mod rule;
-/// Запись правила. В тестовой сборке модуль открыт: тесты разворачивают `rule!`,
-/// а порождённые им `pub`-записи должны быть достижимы, как в крейте продукта.
+/// Записи правил для тестов `rule!`. Корневой модуль тестовой сборки: порождённые
+/// макросом `pub`-записи достижимы, как в крейте продукта, а `rule` остаётся закрытым.
 #[cfg(test)]
-pub mod rule;
+pub mod rule_records;
 mod schema;
 
 pub use component::{Component, RulesEntry};

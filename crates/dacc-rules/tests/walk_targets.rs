@@ -43,10 +43,11 @@ fn allow(rule: &str, path: &str, measure: usize) -> AllowEntry {
 
 /// `n` функций по строке: ровно `n` production-строк.
 fn body(n: usize) -> String {
-    (0..n)
-        .map(|i| format!("pub fn f{i}() {{}}\n"))
-        .collect::<Vec<_>>()
-        .concat()
+    let mut out = String::new();
+    for i in 0..n {
+        out.extend(["pub fn f", &i.to_string(), "() {}\n"]);
+    }
+    out
 }
 
 fn found(path: &str) -> String {

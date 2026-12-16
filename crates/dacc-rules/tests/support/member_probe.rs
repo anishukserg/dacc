@@ -24,10 +24,10 @@ pub(crate) struct Probe(pub Fixture);
 impl Probe {
     pub(crate) fn new() -> Probe {
         let f = Fixture::new();
-        let body = (0..5)
-            .map(|i| format!("pub fn f{i}() {{}}\n"))
-            .collect::<Vec<_>>()
-            .concat();
+        let mut body = String::new();
+        for i in 0..5 {
+            body.extend(["pub fn f", &i.to_string(), "() {}\n"]);
+        }
         f.file("src/lib.rs", "pub mod big;\n")
             .file("src/big.rs", &body);
         Probe(f)

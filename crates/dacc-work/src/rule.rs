@@ -116,7 +116,6 @@ pub const fn rule_discharges_live(
     true
 }
 
-/// Тесты записи правила; модуль открыт по той же причине, что и `rule` в тестовой сборке.
 #[cfg(test)]
 #[path = "rule_tests.rs"]
-pub mod rule_tests;
+mod rule_tests;

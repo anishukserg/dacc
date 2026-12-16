@@ -179,7 +179,8 @@ fn fixture(tag: &str, intakes: &[(&str, String)]) -> PathBuf {
          }\n",
     )
     .expect("build.rs записан");
-    let includes = [
+    let mut includes = String::new();
+    for name in [
         "adr",
         "rfc",
         "derived",
@@ -188,11 +189,13 @@ fn fixture(tag: &str, intakes: &[(&str, String)]) -> PathBuf {
         "commit",
         "debt",
         "workspace",
-    ]
-    .iter()
-    .map(|name| format!("include!(concat!(env!(\"OUT_DIR\"), \"/{name}.rs\"));\n"))
-    .collect::<Vec<_>>()
-    .concat();
+    ] {
+        includes.extend([
+            "include!(concat!(env!(\"OUT_DIR\"), \"/",
+            name,
+            ".rs\"));\n",
+        ]);
+    }
     fs::write(
         registry.join("lib.rs"),
         format!("#![allow(warnings)]\npub mod taxonomy;\n{includes}"),

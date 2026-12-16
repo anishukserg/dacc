@@ -89,11 +89,10 @@ fn app_axe() -> Fixture {
     // Шестнадцать модулей, по одному пути в строке, в двух файлах: сообщение называет не больше
     // десяти строк файла, остальные сворачивает.
     for (name, chunk) in [("modules_a", &MODULES[..8]), ("modules_b", &MODULES[8..])] {
-        let text = chunk
-            .iter()
-            .map(|m| format!("use pilot_a::{m}::Thing;\n"))
-            .collect::<Vec<_>>()
-            .concat();
+        let mut text = String::new();
+        for m in chunk {
+            text.extend(["use pilot_a::", m, "::Thing;\n"]);
+        }
         f.file(&format!("src/{name}.rs"), &text);
     }
     f.file(

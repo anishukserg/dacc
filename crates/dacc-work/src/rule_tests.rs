@@ -1,6 +1,7 @@
 //! Тесты записи правила: исполнитель долга жив.
 
 use super::*;
+use crate::rule_records::{reach_records, records, tests_records};
 
 const LIVE: WorkRef = WorkRef::__from_scan("w-live");
 const GONE: WorkRef = WorkRef::__from_scan("w-gone");
@@ -88,49 +89,6 @@ fn unknown_product_debt_is_refused() {
 
 // --- поле inventory (работа w-rule-pattern-inventory) ---
 
-/// Записи правил, как их разворачивает `rule!`: прежняя форма без `inventory`, в любом порядке
-/// полей, и новая — с закреплениями последним полем.
-pub mod records {
-    pub mod bare {
-        use dacc_core::AdrRef;
-        use dacc_rules::Measure;
-
-        crate::rule!("r-bare",
-            origin: AdrRef::__from_scan("adr-2026-040"),
-            measure: Measure::NoModRs,
-            known: &[],
-        );
-    }
-
-    pub mod shuffled {
-        use dacc_core::AdrRef;
-        use dacc_rules::Measure;
-
-        crate::rule!("r-shuffled",
-            known: &[],
-            measure: Measure::NoModRs,
-            origin: AdrRef::__from_scan("adr-2026-040"),
-        );
-    }
-
-    pub mod pinned {
-        use dacc_core::AdrRef;
-        use dacc_rules::Measure;
-
-        crate::rule!("r-pinned",
-            origin: AdrRef::__from_scan("adr-2026-068"),
-            measure: Measure::PatternInventory {
-                pattern: "unsafe {",
-                scope: &["crates/**"],
-                production_only: true,
-                mode: "exact",
-            },
-            known: &[],
-            inventory: &[("crates/a/src/ffi.rs", 3), ("crates/b/src/raw.rs", 1)],
-        );
-    }
-}
-
 /// Прежняя запись не меняется: закреплений у неё нет, и порядок полей по-прежнему любой.
 #[test]
 fn a_record_of_the_earlier_form_has_no_pins() {
@@ -154,49 +112,6 @@ fn a_record_with_pins_keeps_them_in_the_order_of_writing() {
 
 // --- охват в записи rule! (работа w-rule-scope) ---
 
-/// Записи без охвата и с охватом: поля `members` и `scope` необязательны, пишутся после `known` и
-/// `inventory` и по умолчанию пусты; запись с полями прежнего порядка собирается как раньше.
-pub mod reach_records {
-    use dacc_core::AdrRef;
-    use dacc_rules::Measure;
-
-    macro_rules! origin {
-        () => {
-            AdrRef::__from_scan("adr-2026-040")
-        };
-    }
-
-    pub mod plain {
-        use super::*;
-        crate::rule!("r-plain", origin: origin!(), measure: Measure::NoModRs, known: &[]);
-    }
-    pub mod reordered {
-        use super::*;
-        crate::rule!("r-reordered", known: &[], measure: Measure::NoModRs, origin: origin!());
-    }
-    pub mod members {
-        use super::*;
-        crate::rule!("r-members", origin: origin!(), measure: Measure::NoModRs, known: &[],
-            members: &["core", "query"]);
-    }
-    pub mod scope {
-        use super::*;
-        crate::rule!("r-scope", origin: origin!(), measure: Measure::NoModRs, known: &[],
-            scope: &["src/**"],);
-    }
-    pub mod both {
-        use super::*;
-        crate::rule!("r-both", origin: origin!(),
-            measure: Measure::FileBytes { limit: 100 }, known: &[],
-            members: &["core"], scope: &["src/**", "!src/gen/**"],);
-    }
-    pub mod inventory {
-        use super::*;
-        crate::rule!("r-inventory", origin: origin!(), measure: Measure::NoModRs, known: &[],
-            inventory: &[("a.rs", 1)], members: &["core"]);
-    }
-}
-
 #[test]
 fn a_record_without_reach_has_empty_members_and_scope() {
     for rule in [&reach_records::plain::RULE, &reach_records::reordered::RULE] {
@@ -219,35 +134,6 @@ fn the_optional_fields_fill_members_and_scope_and_default_the_rest() {
 }
 
 // --- тестовые пути в записи rule! (работа w-rule-test-paths) ---
-
-/// Поле `tests` необязательно, пишется последним, после `scope`, и по умолчанию пусто; записи
-/// без него собираются как раньше.
-pub mod tests_records {
-    use dacc_core::AdrRef;
-    use dacc_rules::Measure;
-
-    macro_rules! origin {
-        () => {
-            AdrRef::__from_scan("adr-2026-068")
-        };
-    }
-
-    const LINES: Measure = Measure::FileLines {
-        limit: 500,
-        test_limit: 1000,
-    };
-
-    pub mod only {
-        use super::*;
-        crate::rule!("r-tests", origin: origin!(), measure: LINES, known: &[],
-            tests: &["**/tests_*.rs", "**/*_tests/**"]);
-    }
-    pub mod all_fields {
-        use super::*;
-        crate::rule!("r-all", origin: origin!(), measure: LINES, known: &[],
-            inventory: &[], members: &["core"], scope: &["src/**"], tests: &["**/test_*.rs"],);
-    }
-}
 
 #[test]
 fn the_tests_field_fills_the_test_paths_and_defaults_to_empty() {

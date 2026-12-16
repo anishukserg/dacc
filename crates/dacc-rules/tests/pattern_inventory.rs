@@ -40,10 +40,15 @@ fn pin(path: &str, count: usize) -> AllowEntry {
 
 /// `n` функций с одним `unsafe {` каждая: вхождения на строках 2, 5, 8, …
 fn sites(n: usize) -> String {
-    (1..=n)
-        .map(|i| format!("pub fn f{i}(p: *const u8) -> u8 {{\n    unsafe {{ *p }}\n}}\n"))
-        .collect::<Vec<_>>()
-        .concat()
+    let mut out = String::new();
+    for i in 1..=n {
+        out.extend([
+            "pub fn f",
+            &i.to_string(),
+            "(p: *const u8) -> u8 {\n    unsafe { *p }\n}\n",
+        ]);
+    }
+    out
 }
 
 const EXACT: &str = "exact";
