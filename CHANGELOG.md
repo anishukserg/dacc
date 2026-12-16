@@ -24,7 +24,7 @@
   binaries M`; `tests_profile`, `tests_skipped`, `binaries_skipped` in JSON). Entering the key
   and changing the profile name are loosenings (`Dacc-Loosen`). `.config/nextest.toml` of this
   repository gains the profile `fast` and the start order of the heavy test binaries; the key
-  is not set in its `dacc.toml` yet.
+  is set in its `dacc.toml` (profile `fast`; a landing and `gate --full` run every test).
 
 - The gate runs the extra steps of a project (decision 82): `dacc.toml` names them with
   the flat keys `extra_steps` and `step_<name>_command|tier|timeout|version`, and a step

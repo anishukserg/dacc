@@ -113,7 +113,8 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `quality_files` of this repository. The profile `fast` of this repository leaves out the 20 binaries
   of 40 s or more of summed test time (the three e2e that build a project from scratch, the
   grants and review scenarios, the scan builds), and the profile `default` starts them first
-  with `priority`; the key itself is not set in `dacc.toml` of this repository yet.
+  with `priority`; the key is set in `dacc.toml` of this repository (profile `fast`); a landing and `gate --full`
+  run every test.
 - **The nightly tier of this repository**: `dacc.toml` of DACC itself names two nightly
   steps, run by `cargo dacc gate --nightly` by hand or from the scheduler of the machine
   (nothing on the server). Both are POSIX `sh` wrappers in `tools/nightly/`, which answer
