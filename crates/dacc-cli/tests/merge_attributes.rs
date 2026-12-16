@@ -11,7 +11,6 @@
 //! каждым родителем (находка 5 второго чтения), а прочие драйверы без атрибута слияние не меняют.
 //! Если `git check-attr` не ответил, слияние судится так же (находка 6). Выдачи прав —
 //! `merge_attributes_grants`.
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 mod common;
@@ -253,9 +252,10 @@ fn clean_debt_merge(name: &str) -> (TempRepo, String, String) {
     let repo = base(name, &rules());
     // Девять строк долга; `top` стоит перед ними, `bottom` после.
     let lines = |top: Option<&str>, bottom: Option<&str>| {
-        let body: String = (0..9)
-            .map(|n| format!("r-env\tsrc/query/f{n}.rs\t1\tw-dec\n"))
-            .collect();
+        let mut body = String::new();
+        for n in 0..9 {
+            body.extend(["r-env\tsrc/query/f", &n.to_string(), ".rs\t1\tw-dec\n"]);
+        }
         let line = |text: Option<&str>| text.map(|t| format!("{t}\n")).unwrap_or_default();
         format!("{HEADER}{}{body}{}", line(top), line(bottom))
     };

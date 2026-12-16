@@ -5,7 +5,6 @@
 //! `dacc.allow`, потому что в режиме `exact` новое вхождение в инвентарь есть именно рост числа.
 //! Обратные шаги ужесточают и трейлера не требуют. Оба пути держат правило: команда commit (хук
 //! commit-msg по индексу) и `msg-check --range`.
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 
@@ -29,10 +28,10 @@ fn exact() -> String {
 
 /// Закрепление основы: один файл `src/query/a.rs`; запись списка закреплений члена `a`.
 fn pins(entries: &[(&str, usize)]) -> String {
-    let lines: String = entries
-        .iter()
-        .map(|(path, count)| format!("r-env\t{path}\t{count}\tinventory\n"))
-        .collect();
+    let mut lines = String::new();
+    for &(path, count) in entries {
+        lines.extend(["r-env\t", path, "\t", &count.to_string(), "\tinventory\n"]);
+    }
     format!("{HEADER}{lines}")
 }
 

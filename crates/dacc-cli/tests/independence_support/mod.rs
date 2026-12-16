@@ -4,12 +4,10 @@
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 #![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(
     clippy::format_push_string,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(clippy::similar_names, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 17 мест на 2026-12-15")]
 
 use crate::common::{Run, TempRepo};
@@ -103,21 +101,21 @@ pub fn review_text(
     work: &str,
     reviewer: &str,
     states: &[&str],
-    reviewed: Option<&str>,
+    commit: Option<&str>,
 ) -> String {
-    let findings: String = states
-        .iter()
-        .map(|state| {
-            format!(
-                "        Finding {{\n            text: NonEmptyStr::new(\"Находка.\"),\n            state: {state},\n        }},\n"
-            )
-        })
-        .collect();
-    let reviewed = reviewed.map_or(String::new(), |sha| {
+    let mut findings = String::new();
+    for &state in states {
+        findings.extend([
+            "        Finding {\n            text: NonEmptyStr::new(\"Находка.\"),\n            state: ",
+            state,
+            ",\n        },\n",
+        ]);
+    }
+    let record = commit.map_or(String::new(), |sha| {
         format!("    reviewed: Reviewed::Commit(CommitSha::new(\"{sha}\")),\n")
     });
     format!(
-        "dacc_knowledge::review!(\"{slug}\",\n    title: NonEmptyStr::new(\"Проверка\"),\n    angle: NonEmptyStr::new(\"Угол.\"),\n    work: crate::work::{},\n    reviewer: {reviewer},\n{reviewed}    findings: &[\n{findings}    ],\n    authors: nonempty_str![\"Автор\"],\n    decided_at: dacc_core::date!(2026, 10, 10),\n);\n",
+        "dacc_knowledge::review!(\"{slug}\",\n    title: NonEmptyStr::new(\"Проверка\"),\n    angle: NonEmptyStr::new(\"Угол.\"),\n    work: crate::work::{},\n    reviewer: {reviewer},\n{record}    findings: &[\n{findings}    ],\n    authors: nonempty_str![\"Автор\"],\n    decided_at: dacc_core::date!(2026, 10, 10),\n);\n",
         work.replace('-', "_")
     )
 }

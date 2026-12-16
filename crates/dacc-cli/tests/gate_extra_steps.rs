@@ -3,7 +3,6 @@
 //! подставные скрипты в каталоге сценария; крейт — минимальный, на котором
 //! калитка проходит.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(clippy::similar_names, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
@@ -254,7 +253,7 @@ fn a_wrong_tool_version_refuses_before_the_step_runs() {
         "faketool",
         "if [ \"$1\" = --version ]; then echo 'faketool 1.2.3'; exit 0; fi\necho ran",
     );
-    let toml = |pin: &str| {
+    let config_with = |pin: &str| {
         format!(
             "doctest_floor = \"0\"\nextra_steps = \"t\"\n{}",
             step(
@@ -265,7 +264,7 @@ fn a_wrong_tool_version_refuses_before_the_step_runs() {
             )
         )
     };
-    repo.write("dacc.toml", &toml("faketool 2"));
+    repo.write("dacc.toml", &config_with("faketool 2"));
     let run = gate(&repo, &[]);
     assert_eq!(run.code, 2, "{}", run.output());
     assert!(
@@ -284,7 +283,7 @@ fn a_wrong_tool_version_refuses_before_the_step_runs() {
         run.output()
     );
 
-    repo.write("dacc.toml", &toml("faketool 1.2"));
+    repo.write("dacc.toml", &config_with("faketool 1.2"));
     let run = gate(&repo, &[]);
     assert_eq!(run.code, 0, "{}", run.output());
     assert!(

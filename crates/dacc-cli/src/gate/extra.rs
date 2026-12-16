@@ -234,7 +234,10 @@ mod tests {
     #[test]
     fn a_long_output_keeps_its_first_line_and_tail_and_cuts_the_middle() {
         let log = PathBuf::from("/t/extra-s.log");
-        let text: String = (0..3000).map(|n| format!("line {n} ёё\n")).collect();
+        let mut text = String::new();
+        for n in 0..3000 {
+            text.extend(["line ", &n.to_string(), " ёё\n"]);
+        }
         let answer = render("extra step s: failed (code 1)", &text, &log);
         assert!(answer.len() <= OUTPUT_LIMIT, "{} bytes", answer.len());
         let mut lines = answer.lines();

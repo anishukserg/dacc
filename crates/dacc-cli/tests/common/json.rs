@@ -10,10 +10,6 @@
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 #![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
-#![expect(
-    clippy::wildcard_enum_match_arm,
-    reason = "LINT-DEBT: 5 мест на 2026-12-15"
-)]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 9 мест на 2026-12-15")]
 
 /// Разобранное значение JSON: ровно столько, сколько нужно сценариям.
@@ -35,28 +31,52 @@ impl Json {
                 .iter()
                 .find(|(name, _)| name == key)
                 .map_or_else(|| panic!("нет поля {key:?} в {self:?}"), |(_, value)| value),
-            other => panic!("{other:?} не объект"),
+            other @ (Json::Null
+            | Json::Bool(_)
+            | Json::Number(_)
+            | Json::Text(_)
+            | Json::List(_)) => {
+                panic!("{other:?} не объект")
+            }
         }
     }
 
     pub fn keys(&self) -> Vec<&str> {
         match self {
             Json::Object(fields) => fields.iter().map(|(name, _)| name.as_str()).collect(),
-            other => panic!("{other:?} не объект"),
+            other @ (Json::Null
+            | Json::Bool(_)
+            | Json::Number(_)
+            | Json::Text(_)
+            | Json::List(_)) => {
+                panic!("{other:?} не объект")
+            }
         }
     }
 
     pub fn text(&self) -> &str {
         match self {
             Json::Text(text) => text,
-            other => panic!("{other:?} не строка"),
+            other @ (Json::Null
+            | Json::Bool(_)
+            | Json::Number(_)
+            | Json::List(_)
+            | Json::Object(_)) => {
+                panic!("{other:?} не строка")
+            }
         }
     }
 
     pub fn list(&self) -> &[Json] {
         match self {
             Json::List(items) => items,
-            other => panic!("{other:?} не массив"),
+            other @ (Json::Null
+            | Json::Bool(_)
+            | Json::Number(_)
+            | Json::Text(_)
+            | Json::Object(_)) => {
+                panic!("{other:?} не массив")
+            }
         }
     }
 
@@ -69,7 +89,7 @@ impl Json {
     pub fn number(&self) -> Option<usize> {
         match self {
             Json::Number(text) => text.parse().ok(),
-            _ => None,
+            Json::Null | Json::Bool(_) | Json::Text(_) | Json::List(_) | Json::Object(_) => None,
         }
     }
 

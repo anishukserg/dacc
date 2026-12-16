@@ -231,7 +231,7 @@ pub struct Problem {
 /// Итог проверки: причины отказа и правила, по которым проверяли.
 pub struct Checked {
     /// Причины отказа; пустой список — сообщение принято.
-    pub problems: Vec<Problem>,
+    pub(crate) problems: Vec<Problem>,
     config: Config,
     /// Вывод делегированной команды; показывается только при её отказе.
     output: String,

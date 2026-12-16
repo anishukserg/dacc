@@ -12,7 +12,7 @@ use std::path::Path;
 
 /// Репозиторий и свёртка журнала рабочего дерева.
 pub struct Context {
-    pub repo: git::Repo,
+    pub(crate) repo: git::Repo,
     pub(crate) journal: Journal,
 }
 

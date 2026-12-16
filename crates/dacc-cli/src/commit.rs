@@ -279,7 +279,7 @@ fn absolute(path: &Path) -> PathBuf {
 /// Отказ: код возврата, стабильный код причины и текст для вердикта.
 struct Refusal {
     exit_code: u8,
-    refusal: Code,
+    code: Code,
     reason: String,
     /// Строки вывода, относящиеся к причине; пусто — берутся из журнала.
     lines: Vec<String>,
@@ -288,7 +288,7 @@ struct Refusal {
 fn refuse(exit_code: u8, refusal: Code, reason: impl Into<String>) -> Refusal {
     Refusal {
         exit_code,
-        refusal,
+        code: refusal,
         reason: reason.into(),
         lines: Vec::new(),
     }
@@ -309,11 +309,11 @@ impl Refusal {
         let footer = log
             .filter(|log| log.is_file())
             .map(|log| format!("full output: {}", log.display()));
-        outcome::refused(self.refusal, &self.reason);
+        outcome::refused(self.code, &self.reason);
         match format {
             Format::Text | Format::Xml => print!(
                 "{}",
-                Report::new("COMMIT REFUSED", self.refusal, &self.reason)
+                Report::new("COMMIT REFUSED", self.code, &self.reason)
                     .evidence(&lines)
                     .footer(footer)
                     .text()

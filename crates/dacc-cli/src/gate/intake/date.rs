@@ -15,12 +15,12 @@ use std::path::Path;
 pub(crate) struct Day {
     year: i32,
     month: u32,
-    day: u32,
+    of_month: u32,
 }
 
 impl fmt::Display for Day {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.of_month)
     }
 }
 
@@ -37,7 +37,11 @@ fn days_in_month(year: i32, month: u32) -> u32 {
 impl Day {
     /// Существующий день; несуществующий — `None`.
     pub(crate) fn new(year: i32, month: u32, day: u32) -> Option<Day> {
-        (day >= 1 && day <= days_in_month(year, month)).then_some(Day { year, month, day })
+        (day >= 1 && day <= days_in_month(year, month)).then_some(Day {
+            year,
+            month,
+            of_month: day,
+        })
     }
 
     /// День из `ГГГГ-ММ-ДД`.
@@ -78,7 +82,7 @@ impl Day {
         let year_of_era = year - era * 400;
         let month = i64::from(self.month);
         let shifted = if month > 2 { month - 3 } else { month + 9 };
-        let day_of_year = (153 * shifted + 2) / 5 + i64::from(self.day) - 1;
+        let day_of_year = (153 * shifted + 2) / 5 + i64::from(self.of_month) - 1;
         let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
         era * 146_097 + day_of_era - 719_468
     }

@@ -109,7 +109,7 @@ pub(crate) fn introduced_self_landings(
                 continue;
             };
             if let Some(value) = field(added, "work") {
-                work = value.to_owned();
+                value.clone_into(&mut work);
                 pending = false;
             } else if added == "commit = \"self\"" {
                 pending = true;

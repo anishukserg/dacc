@@ -263,7 +263,7 @@ impl Config {
                         format!("key `{key}` takes a number of characters, not `{value}`; a valid entry is `72`")
                     })?;
                 }
-                "commit_rules" => config.commit_rules = value.to_owned(),
+                "commit_rules" => value.clone_into(&mut config.commit_rules),
                 "subject_started" => config.subject_started = template(key, value)?,
                 "subject_landed" => config.subject_landed = template(key, value)?,
                 "subject_abandoned" => config.subject_abandoned = template(key, value)?,

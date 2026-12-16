@@ -334,7 +334,9 @@ mod tests {
     fn every_refusal_names_both_versions_and_its_cause() {
         let text = |tool: &str, tree: &str| match relate(tool, tree) {
             Relation::Refused(text) => text,
-            other => panic!("tool {tool}, tree {tree}: {other:?}"),
+            other @ (Relation::Same | Relation::TreeOlder) => {
+                panic!("tool {tool}, tree {tree}: {other:?}")
+            }
         };
         let newer = text("1.1.0", "1.2.0");
         assert!(newer.contains("the tool runs 1.1.0"), "{newer}");

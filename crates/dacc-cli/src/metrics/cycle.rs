@@ -44,7 +44,11 @@ fn live(events: &[Event]) -> Vec<&Event> {
         .iter()
         .filter_map(|event| match &event.kind {
             Kind::Void { voids, .. } => Some(voids.as_str()),
-            _ => None,
+            Kind::Started { .. }
+            | Kind::Gate { .. }
+            | Kind::Landed { .. }
+            | Kind::Abandoned { .. }
+            | Kind::Closed => None,
         })
         .collect();
     let mut kept: Vec<&Event> = events
@@ -82,7 +86,7 @@ pub(super) fn spans(events: &[Event]) -> Vec<Span> {
             Kind::Abandoned { .. } => {
                 started.remove(work.as_str());
             }
-            _ => {}
+            Kind::Gate { .. } | Kind::Closed | Kind::Void { .. } => {}
         }
     }
     out

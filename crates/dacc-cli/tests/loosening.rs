@@ -9,7 +9,6 @@
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 
 mod common;
@@ -48,11 +47,16 @@ const RIGHTS: [&str; 4] = ["authorship", "landing", "irreversible", "loosen"];
 
 /// Запись профиля допуска `id`; `held` — какие из четырёх прав выданы.
 fn admission(id: &str, held: [bool; 4]) -> String {
-    let rights: String = RIGHTS
-        .iter()
-        .zip(held)
-        .map(|(name, held)| format!("        {name}: {held},\n"))
-        .collect();
+    let mut rights = String::new();
+    for (name, held) in RIGHTS.iter().zip(held) {
+        rights.extend([
+            "        ",
+            name,
+            ": ",
+            if held { "true" } else { "false" },
+            ",\n",
+        ]);
+    }
     format!(
         "dacc_work::admission!(\"{id}\",\n    identity: Identity::Agent {{\n        name: NonEmptyStr::new(\"Агент\"),\n        model: NonEmptyStr::new(\"m\"),\n    }},\n    rights: Rights {{\n{rights}    }},\n);\n"
     )

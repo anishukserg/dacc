@@ -3,7 +3,6 @@
 //! вершину (работа w-push-check).
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(
     clippy::format_push_string,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
@@ -97,9 +96,11 @@ pub fn install_hook(repo: &TempRepo, version: &str) {
 
 /// Строки стандартного ввода хука: `<ссылка> <локальный> <ссылка> <удалённый>`.
 pub fn lines(refs: &[(&str, &str, &str)]) -> String {
-    refs.iter()
-        .map(|(reference, local, remote)| format!("{reference} {local} {reference} {remote}\n"))
-        .collect()
+    let mut out = String::new();
+    for &(reference, local, remote) in refs {
+        out.extend([reference, " ", local, " ", reference, " ", remote, "\n"]);
+    }
+    out
 }
 
 /// Хук в обоих видах — подкоманда `hook pre-push` и sh — на один и тот же ввод

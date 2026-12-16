@@ -53,6 +53,7 @@ use crate::config::Config;
 use crate::work::short;
 use crate::{git, loosening};
 use dacc_journal::{Event, Evidence, Kind};
+use std::path::Path;
 
 /// Сколько файлов называть в тексте отказа.
 const NAMED: usize = 3;
@@ -299,7 +300,11 @@ impl Gate {
                 &self.root,
                 &["ls-tree", "-r", "--name-only", commit, "--", dir],
             )
-            .is_some_and(|listing| listing.lines().any(|path| path.ends_with(".toml")))
+            .is_some_and(|listing| {
+                listing
+                    .lines()
+                    .any(|path| Path::new(path).extension().is_some_and(|ext| ext == "toml"))
+            })
     }
 
     /// Коммиты истории опоры с трейлерами `Dacc-Work` и прежним `Slipway-Work`

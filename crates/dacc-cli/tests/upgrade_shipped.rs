@@ -13,7 +13,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 4 места на 2026-12-15"
 )]
-#![expect(clippy::similar_names, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 mod common;
@@ -427,10 +426,10 @@ fn an_empty_registry_says_so_and_points_to_the_command_without_the_flag() {
         .to_owned();
     assert!(note.contains("no upgrade records in doc/upgrade"), "{note}");
     let filled = mixed("upgrade-shipped-registry-range");
-    let none = stdout(&filled, &["upgrade", "--registry", "0.8.0", "0.9.0"]);
-    assert!(none.starts_with("no upgrade steps"), "{none}");
-    assert!(none.contains("0.8.0 -> 0.9.0"), "{none}");
-    assert!(none.contains("doc/upgrade"), "{none}");
+    let empty = stdout(&filled, &["upgrade", "--registry", "0.8.0", "0.9.0"]);
+    assert!(empty.starts_with("no upgrade steps"), "{empty}");
+    assert!(empty.contains("0.8.0 -> 0.9.0"), "{empty}");
+    assert!(empty.contains("doc/upgrade"), "{empty}");
     // `--registry` вне репозитория: реестра нет, и это называет отказ.
     let dir = plain_dir("upgrade-shipped-registry-plain");
     let outside = tool_at(&dir, &["upgrade", "--registry"], &[]);

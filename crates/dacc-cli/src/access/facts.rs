@@ -145,7 +145,7 @@ impl Field {
                     .collect();
                 pairs.join(" ")
             }
-            other => other.json(),
+            other @ (Field::Number(_) | Field::Flag(_) | Field::Null) => other.json(),
         }
     }
 }
@@ -175,7 +175,9 @@ pub(super) fn lines(fields: &[(String, Field)]) -> String {
                     out.push_str(&format!("  - {}\n", item.inline()));
                 }
             }
-            other => out.push_str(&format!("{key}: {}\n", other.inline())),
+            other @ (Field::Number(_) | Field::Flag(_) | Field::List(_) | Field::Map(_)) => {
+                out.push_str(&format!("{key}: {}\n", other.inline()));
+            }
         }
     }
     out
@@ -360,9 +362,10 @@ fn rule(text: &str) -> Reading {
         None => "-",
     };
     let params = Field::Map(params);
-    let title = match &params {
-        Field::Map(pairs) if pairs.is_empty() => measure.clone(),
-        shown => format!("{measure} {}", shown.inline()),
+    let title = if matches!(&params, Field::Map(pairs) if pairs.is_empty()) {
+        measure.clone()
+    } else {
+        format!("{measure} {}", params.inline())
     };
     Reading {
         status: status.to_owned(),

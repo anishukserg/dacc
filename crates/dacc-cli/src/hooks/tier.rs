@@ -228,7 +228,10 @@ fn events_at(root: &Path, config: &Config, rev: &str) -> Result<Vec<Event>, Stri
         let Some(relative) = path.strip_prefix(&format!("{dir}/")) else {
             continue;
         };
-        if !relative.ends_with(".toml") {
+        if Path::new(relative)
+            .extension()
+            .is_none_or(|ext| ext != "toml")
+        {
             continue;
         }
         let text =

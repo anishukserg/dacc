@@ -51,7 +51,7 @@ fn parse_args(args: &[OsString]) -> Result<Args, String> {
                     .ok_or_else(|| format!("{word} needs a value"))?;
                 rest = &rest[1..];
                 if word == "--tip" {
-                    tip = value.to_owned();
+                    value.clone_into(&mut tip);
                 } else {
                     format::parse(value)?;
                 }

@@ -13,16 +13,13 @@
 #![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 8 мест на 2026-12-15")]
 #![expect(clippy::unnecessary_wraps, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::wildcard_enum_match_arm,
-    reason = "LINT-DEBT: 5 мест на 2026-12-15"
-)]
 
 mod common;
 mod work_support;
 
 use common::{Run, TempRepo};
 use work_support::*;
+use Json::{Bool, List, Null, Object, Text};
 
 /// Разобранное значение JSON: ровно столько, сколько нужно проверке контракта.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,44 +35,44 @@ enum Json {
 impl Json {
     fn get(&self, key: &str) -> &Json {
         match self {
-            Json::Object(fields) => fields.iter().find(|(name, _)| name == key).map_or_else(
+            Object(fields) => fields.iter().find(|(name, _)| name == key).map_or_else(
                 || panic!("no field {key:?} in {self:?}"),
                 |(_, value)| value,
             ),
-            other => panic!("{other:?} is not an object"),
+            Null | Bool(_) | Text(_) | List(_) => panic!("{self:?} is not an object"),
         }
     }
 
     fn keys(&self) -> Vec<&str> {
         match self {
-            Json::Object(fields) => fields.iter().map(|(name, _)| name.as_str()).collect(),
-            other => panic!("{other:?} is not an object"),
+            Object(fields) => fields.iter().map(|(name, _)| name.as_str()).collect(),
+            Null | Bool(_) | Text(_) | List(_) => panic!("{self:?} is not an object"),
         }
     }
 
     fn text(&self) -> &str {
         match self {
-            Json::Text(text) => text,
-            other => panic!("{other:?} is not a string"),
+            Text(text) => text,
+            Null | Bool(_) | List(_) | Object(_) => panic!("{self:?} is not a string"),
         }
     }
 
     fn list(&self) -> &[Json] {
         match self {
-            Json::List(items) => items,
-            other => panic!("{other:?} is not an array"),
+            List(items) => items,
+            Null | Bool(_) | Text(_) | Object(_) => panic!("{self:?} is not an array"),
         }
     }
 
     fn flag(&self) -> bool {
         match self {
-            Json::Bool(value) => *value,
-            other => panic!("{other:?} is not a boolean"),
+            Bool(value) => *value,
+            Null | Text(_) | List(_) | Object(_) => panic!("{self:?} is not a boolean"),
         }
     }
 
     fn is_null(&self) -> bool {
-        *self == Json::Null
+        *self == Null
     }
 }
 
@@ -133,7 +130,7 @@ impl Reader<'_> {
                     self.eat(b':')?;
                     fields.push((name, self.value()?));
                 }
-                Ok(Json::Object(fields))
+                Ok(Object(fields))
             }
             Some(b'[') => {
                 self.at += 1;
@@ -144,20 +141,16 @@ impl Reader<'_> {
                     }
                     items.push(self.value()?);
                 }
-                Ok(Json::List(items))
+                Ok(List(items))
             }
-            Some(b'"') => self.string().map(Json::Text),
+            Some(b'"') => self.string().map(Text),
             _ => self.scalar(),
         }
     }
 
     fn scalar(&mut self) -> Result<Json, String> {
         let rest = &self.text[self.at..];
-        for (word, value) in [
-            ("true", Json::Bool(true)),
-            ("false", Json::Bool(false)),
-            ("null", Json::Null),
-        ] {
+        for (word, value) in [("true", Bool(true)), ("false", Bool(false)), ("null", Null)] {
             if rest.starts_with(word.as_bytes()) {
                 self.at += word.len();
                 return Ok(value);
@@ -169,9 +162,7 @@ impl Reader<'_> {
             .count();
         self.at += len;
         // Числа справки читаются как текст: проверке контракта их значение не нужно.
-        Ok(Json::Text(
-            String::from_utf8_lossy(&rest[..len]).into_owned(),
-        ))
+        Ok(Text(String::from_utf8_lossy(&rest[..len]).into_owned()))
     }
 
     fn string(&mut self) -> Result<String, String> {

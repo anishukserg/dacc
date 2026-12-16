@@ -168,7 +168,9 @@ fn rules(context: &Context) -> Rules {
                 &[("problem", &problem)],
             ));
         }
-        Ok(None) => out.note = "not checked (no rule projections or workspace snapshot)".to_owned(),
+        Ok(None) => {
+            "not checked (no rule projections or workspace snapshot)".clone_into(&mut out.note);
+        }
         Ok(Some(judgement)) => {
             out.checked = true;
             out.members = judgement.members.len();

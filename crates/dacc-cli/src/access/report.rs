@@ -225,11 +225,11 @@ pub(super) fn survey(args: &[OsString]) -> Result<u8, Refusal> {
             )
         })
         .collect();
-    let works = context.works()?.len();
+    let work_count = context.works()?.len();
 
     let graph = crate_deps(root);
     let text = format!(
-        "crates: {crates}\nsources: {sources}\nanchors: {}\nbus-factor: {}\nworks: {works}\ndependencies:\n{}\nrecords:\n{}\n{}",
+        "crates: {crates}\nsources: {sources}\nanchors: {}\nbus-factor: {}\nworks: {work_count}\ndependencies:\n{}\nrecords:\n{}\n{}",
         anchors.len(),
         bus_factor(root),
         graph

@@ -31,11 +31,6 @@
     test,
     expect(clippy::assert_is_empty, reason = "LINT-DEBT: 34 места на 2026-12-15")
 )]
-#![expect(clippy::assigning_clones, reason = "LINT-DEBT: 10 мест на 2026-12-15")]
-#![expect(
-    clippy::case_sensitive_file_extension_comparisons,
-    reason = "LINT-DEBT: 9 мест на 2026-12-15"
-)]
 #![expect(
     clippy::cognitive_complexity,
     reason = "LINT-DEBT: 3 места на 2026-12-15"
@@ -46,7 +41,6 @@
     reason = "LINT-DEBT: 74 места на 2026-12-15"
 )]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 #![expect(
     clippy::format_push_string,
     reason = "LINT-DEBT: 111 мест на 2026-12-15"
@@ -71,23 +65,14 @@
     reason = "LINT-DEBT: 7 мест на 2026-12-15"
 )]
 #![expect(clippy::option_option, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::partial_pub_fields,
-    reason = "LINT-DEBT: 3 места на 2026-12-15"
-)]
 #![expect(clippy::print_stderr, reason = "LINT-DEBT: 55 мест на 2026-12-15")]
 #![expect(clippy::print_stdout, reason = "LINT-DEBT: 146 мест на 2026-12-15")]
 #![expect(clippy::ref_option, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 59 мест на 2026-12-15")]
-#![expect(clippy::similar_names, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 81 место на 2026-12-15")]
 #![expect(
     clippy::struct_excessive_bools,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
-#![expect(
-    clippy::struct_field_names,
-    reason = "LINT-DEBT: 3 места на 2026-12-15"
 )]
 #![expect(
     clippy::too_many_arguments,
@@ -96,10 +81,6 @@
 #![expect(clippy::too_many_lines, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 #![expect(clippy::unnecessary_wraps, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 #![expect(clippy::unused_self, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::wildcard_enum_match_arm,
-    reason = "LINT-DEBT: 16 мест на 2026-12-15"
-)]
 #![cfg_attr(
     not(test),
     expect(clippy::wildcard_imports, reason = "LINT-DEBT: 1 место на 2026-12-15")

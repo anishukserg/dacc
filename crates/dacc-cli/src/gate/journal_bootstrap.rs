@@ -47,7 +47,10 @@ impl Gate {
                         ));
                     }
                 }
-                _ => {}
+                Kind::Started { .. }
+                | Kind::Abandoned { .. }
+                | Kind::Closed
+                | Kind::Void { .. } => {}
             }
         }
         problems

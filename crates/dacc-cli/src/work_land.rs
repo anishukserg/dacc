@@ -17,7 +17,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
             .copied()
             .ok_or_else(|| usage(code::FLAG_NEEDS_VALUE, format!("{flag} needs a value")))?;
         match flag {
-            "--commit" => revision = value.to_owned(),
+            "--commit" => value.clone_into(&mut revision),
             "--red-before" | "--mutation-proof" | "--anti-vacuum" => {
                 proof_flag(&mut proofs, flag, value)?;
             }

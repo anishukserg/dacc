@@ -2,7 +2,6 @@
 //! граф рабочего пространства судит скан реестра по снимку, поэтому шаг калитки правило не судит
 //! и записи долга по нему, чей путь — манифест члена, а не файл крейта, файлами крейта не
 //! считает. Остальные правила той же проекции судятся как прежде.
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 
@@ -13,14 +12,14 @@ const ROOT: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_c
 
 /// Правило графа с долгом на манифесты `known` (пути от корня рабочего пространства).
 fn graph_record(known: &[&str]) -> String {
-    let entries: String = known
-        .iter()
-        .map(|path| {
-            format!(
-                "        dacc_work::Known {{ path: \"{path}\", measure: 1, discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_gate) }},\n"
-            )
-        })
-        .collect();
+    let mut entries = String::new();
+    for &path in known {
+        entries.extend([
+            "        dacc_work::Known { path: \"",
+            path,
+            "\", measure: 1, discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_gate) },\n",
+        ]);
+    }
     format!(
         "dacc_work::rule!(\"r-lints\",\n    origin: crate::adr::adr_direct_plan,\n    \
          measure: dacc_rules::Measure::LintsInherited,\n    known: &[\n{entries}    ],\n);\n"

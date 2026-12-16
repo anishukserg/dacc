@@ -329,7 +329,10 @@ fn component_knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<St
     let entries = |read: &dyn Fn(&str) -> Option<String>| -> Vec<(String, String, Entry)> {
         changed
             .iter()
-            .filter(|path| path.starts_with(&prefix) && path.ends_with(".rs"))
+            .filter(|path| {
+                path.starts_with(&prefix)
+                    && Path::new(path).extension().is_some_and(|ext| ext == "rs")
+            })
             .filter_map(|path| {
                 let (member, entry) = entry_of(&read(path)?)?;
                 Some((path.clone(), member, entry))

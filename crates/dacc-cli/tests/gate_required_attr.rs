@@ -3,7 +3,6 @@
 //! атрибут. Область у меры не бывает, поэтому `rule-scope-empty` её не касается; известный долг
 //! корня — 1, и храповик двусторонний. Вердикт тот же, что у макроса, и `status` делит его с
 //! калиткой.
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
@@ -26,14 +25,14 @@ fn root(with_attr: bool) -> String {
 
 /// Запись правила `RequiredAttr` с долгом на корни `known` (пути от корня рабочего пространства).
 fn record(known: &[&str]) -> String {
-    let entries: String = known
-        .iter()
-        .map(|path| {
-            format!(
-                "        dacc_work::Known {{ path: \"{path}\", measure: 1, discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_gate) }},\n"
-            )
-        })
-        .collect();
+    let mut entries = String::new();
+    for &path in known {
+        entries.extend([
+            "        dacc_work::Known { path: \"",
+            path,
+            "\", measure: 1, discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_gate) },\n",
+        ]);
+    }
     format!(
         "dacc_work::rule!(\"r-unwrap\",\n    origin: crate::adr::adr_direct_plan,\n    \
          measure: dacc_rules::Measure::RequiredAttr {{ attr: r#\"{UNWRAP}\"# }},\n    \

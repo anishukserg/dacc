@@ -186,7 +186,10 @@ fn relative(base: &Path, path: &Path) -> Result<String, String> {
         .components()
         .filter_map(|part| match part {
             Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
-            _ => None,
+            Component::Prefix(_)
+            | Component::RootDir
+            | Component::CurDir
+            | Component::ParentDir => None,
         })
         .collect();
     Ok(if parts.is_empty() {

@@ -199,7 +199,7 @@ fn unwrap_revert(subject: &str) -> String {
         .strip_prefix("Revert \"")
         .and_then(|rest| rest.strip_suffix('"'))
     {
-        current = rest.replace("\\\"", "\"").trim().to_owned();
+        rest.replace("\\\"", "\"").trim().clone_into(&mut current);
     }
     current
 }

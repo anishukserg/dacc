@@ -41,10 +41,9 @@ const ARMED: &str = r#"^[[:space:]]*(\[[[:space:]]*(workspace[[:space:]]*\.[[:sp
 /// Ручки роста: пусто — оба числа не выросли или ручка ещё не включена. `doc` — каталог реестра.
 pub(super) fn knobs(sides: &Sides, doc: &str, changed: &[String]) -> Result<Vec<String>, String> {
     let registry = format!("{doc}/");
-    if !changed
-        .iter()
-        .any(|path| path.ends_with(".rs") && !path.starts_with(&registry))
-    {
+    if !changed.iter().any(|path| {
+        Path::new(path).extension().is_some_and(|ext| ext == "rs") && !path.starts_with(&registry)
+    }) {
         return Ok(Vec::new());
     }
     let skip = format!(":(exclude){doc}");

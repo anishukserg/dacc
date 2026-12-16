@@ -139,7 +139,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
             let fallback = format!("no upgrade steps for {}", chosen.range.label());
             println!("{}", chosen.note.as_deref().unwrap_or(&fallback));
         }
-        _ => print!("{}", answer.text()),
+        Format::Text | Format::Xml => print!("{}", answer.text()),
     }
     Ok(0)
 }

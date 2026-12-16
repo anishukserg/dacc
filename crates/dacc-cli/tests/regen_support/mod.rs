@@ -2,7 +2,6 @@
 //! основанием и репозиторий с записью правила.
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 14 мест на 2026-12-15")]
 
 use crate::common::{self, Run, TempRepo};
@@ -142,16 +141,14 @@ pub fn rules_repo_with(name: &str, known: &[&str], hooked: bool) -> TempRepo {
 }
 
 pub fn rule_record(limit: usize, known: &[&str]) -> String {
-    let debts: String = known
-        .iter()
-        .map(|path| {
-            format!(
-                "        dacc_work::Known {{\n            path: \"{path}\",\n            \
-                 measure: 1148,\n            discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_gate),\n        \
-                 }},\n"
-            )
-        })
-        .collect();
+    let mut debts = String::new();
+    for &path in known {
+        debts.extend([
+            "        dacc_work::Known {\n            path: \"",
+            path,
+            "\",\n            measure: 1148,\n            discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_split_gate),\n        },\n",
+        ]);
+    }
     format!(
         "dacc_work::rule!(\"r-file-size\",\n    origin: crate::adr::adr_direct_plan,\n    \
          measure: dacc_rules::Measure::FileLines {{ limit: {limit}, test_limit: 1000 }},\n    \

@@ -2,7 +2,6 @@
 //! работа w-digest-reader): сводка, называющая провал без строк `FAILED`,
 //! оборванный прогон, вывод теста внутри прогона, список `failures:`, суффиксы
 //! имён doctest. Каждая форма снята с настоящих `cargo test`, а не придумана.
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 
@@ -275,10 +274,10 @@ fn a_printed_failures_list_is_not_taken_for_failed_tests() {
 #[test]
 fn time_prefixes_keep_the_indent_of_the_failures_list() {
     let repo = TempRepo::new("digest-prefixed-list");
-    let prefixed: String = NOCAPTURE_LOG
-        .lines()
-        .map(|line| format!("2026-10-31T12:34:56.1234567Z {line}\n"))
-        .collect();
+    let mut prefixed = String::new();
+    for line in NOCAPTURE_LOG.lines() {
+        prefixed.extend(["2026-10-31T12:34:56.1234567Z ", line, "\n"]);
+    }
     repo.write("ci.log", &prefixed);
     let run = repo.tool(&["digest", "ci.log"]);
     assert_eq!(run.code, 1, "{}", run.output());

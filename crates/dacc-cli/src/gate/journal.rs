@@ -10,7 +10,7 @@ use super::{fail, start_fail, Fail, Gate};
 use crate::{code, git, proof};
 use dacc_journal::Kind;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 impl Gate {
     /// Шаг 3: файлы событий из опоры (HEAD или `--base`) не изменены и не удалены, а каждое
@@ -141,7 +141,7 @@ impl Gate {
             let Some(sha) = meta.split_whitespace().nth(2) else {
                 continue;
             };
-            if !path.ends_with(".toml") {
+            if Path::new(path).extension().is_none_or(|ext| ext != "toml") {
                 continue;
             }
             let file = self.tree.join(path);

@@ -8,10 +8,10 @@ fn record(to: &str) -> UpgradeRecord {
 }
 
 fn marked(versions: &[&str]) -> Vec<Block> {
-    let text: String = versions
-        .iter()
-        .map(|version| format!("{OPEN_PREFIX}{version}{OPEN_SUFFIX}\n{CLOSE}\n"))
-        .collect();
+    let mut text = String::new();
+    for version in versions {
+        text.extend([OPEN_PREFIX, version, OPEN_SUFFIX, "\n", CLOSE, "\n"]);
+    }
     blocks(&text).expect("метки разобраны")
 }
 
@@ -134,10 +134,10 @@ fn without_blocks_keeps_prose_and_markers() {
 /// Версии блоков идут в порядке файла.
 #[test]
 fn versions_follow_the_order_of_the_file() {
-    let text: String = ["1.1.0", "1.0.0"]
-        .iter()
-        .map(|version| format!("{OPEN_PREFIX}{version}{OPEN_SUFFIX}\n{CLOSE}\n"))
-        .collect();
+    let mut text = String::new();
+    for version in ["1.1.0", "1.0.0"] {
+        text.extend([OPEN_PREFIX, version, OPEN_SUFFIX, "\n", CLOSE, "\n"]);
+    }
     assert_eq!(
         versions(&text),
         Some(vec!["1.1.0".to_owned(), "1.0.0".to_owned()])

@@ -29,7 +29,6 @@
 )]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 10 мест на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
-#![expect(clippy::similar_names, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
@@ -350,16 +349,16 @@ fn a_tool_newer_than_the_tree_works_and_leaves_the_generated_files_to_the_pin() 
 
     // 7. Без подмены версии всё как прежде: файлы устарели, `emit all` их порождает, калитка
     // судит их свежесть и проходит.
-    let stale = shell(&repo, "cargo dacc status", &path);
+    let drifted = shell(&repo, "cargo dacc status", &path);
     assert!(
-        stale.stdout.contains("AGENTS.md is stale"),
+        drifted.stdout.contains("AGENTS.md is stale"),
         "{}",
-        stale.output()
+        drifted.output()
     );
     assert!(
-        stale.stdout.contains("next: cargo dacc emit"),
+        drifted.stdout.contains("next: cargo dacc emit"),
         "{}",
-        stale.output()
+        drifted.output()
     );
     let refused = shell(&repo, "cargo dacc gate", &path);
     assert_eq!(refused.code, 1, "{}", refused.output());

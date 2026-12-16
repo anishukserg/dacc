@@ -2,9 +2,7 @@
 //! w-push-check, первый круг ревью): диапазон хука — подмножество диапазона
 //! push-check, push по адресу, вердикт вершины, список внешних имён. Вердикты
 //! пишет настоящий `push-check`, хук идёт в обоих видах — sh и `hook pre-push`.
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::similar_names, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod push_support;
@@ -177,10 +175,10 @@ fn every_pushed_tip_needs_its_own_tip_verdict() {
     );
 
     let older = [("HEAD~1", base.as_str(), "refs/heads/master", ZERO)];
-    let input: String = older
-        .iter()
-        .map(|(l, s, r, z)| format!("{l} {s} {r} {z}\n"))
-        .collect();
+    let mut input = String::new();
+    for &(l, s, r, z) in &older {
+        input.extend([l, " ", s, " ", r, " ", z, "\n"]);
+    }
     for (kind, run) in both_input(&repo, "origin", "url", &input) {
         assert_eq!(run.code, 1, "{kind}: {}", run.output());
         assert!(
@@ -284,8 +282,8 @@ fn an_annotated_tag_is_judged_by_the_commit_it_points_at() {
     let light = [("refs/tags/light", base.as_str(), ZERO)];
     all_answer(both(&repo, "origin", "url", &light), 0);
 
-    let bare = [("refs/tags/tree", tree.as_str(), ZERO)];
-    for (kind, run) in both(&repo, "origin", "url", &bare) {
+    let tree_tags = [("refs/tags/tree", tree.as_str(), ZERO)];
+    for (kind, run) in both(&repo, "origin", "url", &tree_tags) {
         assert_eq!(run.code, 1, "{kind}: {}", run.output());
         assert!(
             run.stderr

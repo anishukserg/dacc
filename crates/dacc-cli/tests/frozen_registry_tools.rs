@@ -7,7 +7,6 @@
 //!
 //! Чего тест не доказывает: что записи образца собирает компилятор (это делает
 //! калитка) и что команды записи, а не чтения, принимают образец.
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
@@ -210,9 +209,11 @@ fn ls_names_the_status_variant_of_adr_and_invariant() {
         ),
     ];
     let text = |rows: &[(&str, &str, &str)]| -> String {
-        rows.iter()
-            .map(|(id, status, title)| format!("{id}  {status}  {title}\n"))
-            .collect()
+        let mut out = String::new();
+        for &(id, status, title) in rows {
+            out.extend([id, "  ", status, "  ", title, "\n"]);
+        }
+        out
     };
     // Вид в JSON называется по реестру: каталог `adr` — вид `decision`.
     let json = |kind: &str, rows: &[(&str, &str, &str)]| -> String {

@@ -5,7 +5,7 @@
 use crate::code::{self, Code};
 use crate::format::Format;
 use crate::work_new_checks as checks;
-use crate::work_new_form::{self, Form};
+use crate::work_new_form::{self, rust_string, Form};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -138,7 +138,14 @@ pub fn work_new(words: &[String], format: Format) -> Result<u8, crate::work::Ref
         Origin::Divergence { rfc, limitation } => {
             Some(work_new_form::divergence_note(rfc, limitation))
         }
-        _ => None,
+        Origin::Decision(_)
+        | Origin::Specification(_)
+        | Origin::Defect { .. }
+        | Origin::Inquiry { .. }
+        | Origin::Retirement(_)
+        | Origin::Obligation(_)
+        | Origin::Request(_)
+        | Origin::Toil(_) => None,
     };
     work_new_form::answer(&spec.id, &path, note.as_deref(), format);
     Ok(0)
@@ -473,24 +480,6 @@ fn resolve_taxon(repo: &crate::git::Repo, value: &str) -> Result<String, crate::
                 ),
             )
         })
-}
-
-/// Строковый литерал Rust в двойных кавычках, с экранированием.
-pub(crate) fn rust_string(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 2);
-    out.push('"');
-    for c in value.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\t' => out.push_str("\\t"),
-            c if c.is_control() => out.push(' '),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 /// Rust-идентификатор из slug: дефисы заменяются подчёркиваниями.

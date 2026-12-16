@@ -118,7 +118,7 @@ pub(crate) fn read_upgrades(dir: &Path) -> Result<Vec<UpgradeRecord>, Refusal> {
     })?;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.ends_with(".rs") {
+        if Path::new(&name).extension().is_none_or(|ext| ext != "rs") {
             continue;
         }
         let text = fs::read_to_string(entry.path()).unwrap_or_default();

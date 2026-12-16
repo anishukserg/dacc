@@ -27,10 +27,6 @@
     clippy::needless_pass_by_value,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(
-    clippy::partial_pub_fields,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 40 мест на 2026-12-15")]
 
@@ -86,7 +82,7 @@ impl Run {
 /// не упал; упавший остаётся для разбора.
 pub struct TempRepo {
     case: PathBuf,
-    pub root: PathBuf,
+    pub(crate) root: PathBuf,
     /// Профиль допуска детей по умолчанию; `None` — переменная снята.
     executor: Mutex<Option<String>>,
     /// Версия инструмента детей (`DACC_TEST_TOOL_VERSION`); `None` — версия пакета.

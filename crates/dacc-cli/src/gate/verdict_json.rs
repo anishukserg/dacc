@@ -15,7 +15,7 @@ pub(crate) fn counts_from_json(json: &str) -> Option<(usize, usize)> {
     let value = json_read::parse(json).ok()?;
     let number = |key: &str| match value.get(key)? {
         Value::Number(text) => text.parse::<usize>().ok(),
-        _ => None,
+        Value::Null | Value::Bool(_) | Value::Str(_) | Value::Array(_) | Value::Object(_) => None,
     };
     Some((number("passed")?, number("total")?))
 }
@@ -32,7 +32,9 @@ impl Verdict {
         }
         let number = |key: &str| match value.get(key)? {
             Value::Number(text) => text.parse::<usize>().ok(),
-            _ => None,
+            Value::Null | Value::Bool(_) | Value::Str(_) | Value::Array(_) | Value::Object(_) => {
+                None
+            }
         };
         let names = |key: &str| -> Option<Vec<String>> {
             value

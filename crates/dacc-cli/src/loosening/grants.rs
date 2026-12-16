@@ -340,7 +340,10 @@ pub(crate) fn journal_events(dir: &Path, at: &str, config: &Config) -> Vec<Event
         let Some(relative) = path.strip_prefix(&format!("{journal}/")) else {
             continue;
         };
-        if !relative.ends_with(".toml") {
+        if Path::new(relative)
+            .extension()
+            .is_none_or(|ext| ext != "toml")
+        {
             continue;
         }
         if let Some(text) = git::read(dir, &["show", &format!("{at}:{path}")]) {

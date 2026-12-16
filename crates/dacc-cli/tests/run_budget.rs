@@ -7,7 +7,6 @@
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
 #![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 
@@ -117,9 +116,16 @@ fn a_clean_run_with_many_warnings_is_cut_before_its_verdict() {
 
 #[test]
 fn the_log_tail_of_a_failure_without_a_named_cause_is_cut_to_the_budget() {
-    let log: String = (0..100)
-        .map(|i| format!("строка хвоста {i:03} {}\n", "ж".repeat(140)))
-        .collect();
+    let mut log = String::new();
+    for i in 0..100 {
+        log.extend([
+            "строка хвоста ",
+            &format!("{i:03}"),
+            " ",
+            &"ж".repeat(140),
+            "\n",
+        ]);
+    }
     let text = emit("run-budget-tail", &log, "3", &[]);
     sound(&text, 1);
     assert!(text.stdout.contains("earlier lines"), "{}", text.output());

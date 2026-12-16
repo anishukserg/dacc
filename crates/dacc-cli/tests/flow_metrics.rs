@@ -6,7 +6,6 @@
 //! Фикстура — история с заданными датами коммитера (пока тест не назначит дату,
 //! git берёт часы), поэтому все ожидаемые числа точны.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
@@ -64,13 +63,14 @@ fn commit_at(repo: &TempRepo, date: &str, subject: &str, trailer: &str) {
 
 /// Запись правила с `debts` записями известного долга, исполнитель — w-001.
 fn rule(debts: usize) -> String {
-    let known: String = (0..debts)
-        .map(|i| {
-            format!(
-                "        dacc_work::Known {{\n            path: \"crates/alpha/src/d{i}.rs\",\n            measure: 7,\n            discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_001),\n        }},\n"
-            )
-        })
-        .collect();
+    let mut known = String::new();
+    for i in 0..debts {
+        known.extend([
+            "        dacc_work::Known {\n            path: \"crates/alpha/src/d",
+            &i.to_string(),
+            ".rs\",\n            measure: 7,\n            discharge: dacc_work::DebtDischarge::ByWork(crate::work::w_001),\n        },\n",
+        ]);
+    }
     format!(
         "dacc_work::rule!(\"r-file-size\",\n    origin: crate::adr::adr_direct_plan,\n    measure: dacc_rules::Measure::FileLines {{ limit: 5, test_limit: 10 }},\n    known: &[\n{known}    ],\n);\n"
     )

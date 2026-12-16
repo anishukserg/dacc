@@ -14,10 +14,6 @@
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::partial_pub_fields,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 
@@ -87,7 +83,7 @@ const NEXTEST_STUB: &str = "#!/bin/sh\necho 'cargo-nextest 0.0.0'\n";
 pub struct FakeCargo {
     bin: PathBuf,
     /// Каталог сборки, который подставной `cargo metadata` называет проекту.
-    pub target: PathBuf,
+    pub(crate) target: PathBuf,
     record: PathBuf,
 }
 

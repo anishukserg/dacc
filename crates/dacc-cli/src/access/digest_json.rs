@@ -24,7 +24,7 @@ pub(super) fn is_cargo_shaped(line: &str) -> bool {
 fn number(value: &Value) -> Option<usize> {
     match value {
         Value::Number(text) => text.parse().ok(),
-        _ => None,
+        Value::Null | Value::Bool(_) | Value::Str(_) | Value::Array(_) | Value::Object(_) => None,
     }
 }
 

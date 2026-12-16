@@ -5,7 +5,6 @@
 //! `regenerated: <путь>`. Пол атак поднимается до числа прошедших, если это
 //! единственный отказ. Калитка остаётся строгим судьёй: `--no-regen` возвращает
 //! прежний отказ с исправлением.
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod done_support;
@@ -18,13 +17,15 @@ use regen_support::*;
 /// Атака на элементе: у крейтового doctest нет имени элемента, и калитка его
 /// не считает.
 fn attacks(count: u8) -> String {
-    (1..=count)
-        .map(|n| {
-            format!(
-                "/// ```compile_fail,E0308\n/// let _: u8 = \"x\";\n/// ```\npub struct A{n};\n\n"
-            )
-        })
-        .collect()
+    let mut out = String::new();
+    for n in 1..=count {
+        out.extend([
+            "/// ```compile_fail,E0308\n/// let _: u8 = \"x\";\n/// ```\npub struct A",
+            &n.to_string(),
+            ";\n\n",
+        ]);
+    }
+    out
 }
 
 /// (a) Коммит, после которого снимок устарел, проходит без ручного `emit`:

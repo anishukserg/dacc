@@ -7,10 +7,6 @@
     clippy::arithmetic_side_effects,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
-#![expect(
-    clippy::case_sensitive_file_extension_comparisons,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 2 места на 2026-12-15")]
@@ -88,7 +84,9 @@ fn the_1_0_0_block_is_reproduced_byte_for_byte() {
     for entry in fs::read_dir(root.join("doc/upgrade")).expect("doc/upgrade") {
         let entry = entry.expect("запись каталога");
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with("u-1-0-0-") && name.ends_with(".rs") {
+        if name.starts_with("u-1-0-0-")
+            && Path::new(&name).extension().is_some_and(|ext| ext == "rs")
+        {
             repo.write(
                 &format!("doc/upgrade/{name}"),
                 &fs::read_to_string(entry.path()).expect("запись upgrade!"),

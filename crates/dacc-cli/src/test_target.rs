@@ -117,7 +117,7 @@ fn member_of(root: &Path, rev: &str, file: &str) -> Result<(String, String), Str
             }
         }
         match dir.rsplit_once('/') {
-            Some((up, _)) => dir = up.to_owned(),
+            Some((up, _)) => dir.truncate(up.len()),
             None if dir.is_empty() => return Err(format!("{file} lies in no cargo package")),
             None => dir.clear(),
         }

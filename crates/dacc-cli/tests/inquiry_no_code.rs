@@ -3,7 +3,6 @@
 //! меняет только реестр и Markdown. Правило держат оба пути — команда commit
 //! (хук commit-msg по индексу) и `msg-check --range` по истории.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
@@ -47,7 +46,10 @@ fn repo_with_works(name: &str) -> TempRepo {
 }
 
 fn message(kind: &str, works: &[&str]) -> String {
-    let trailers: String = works.iter().map(|w| format!("Dacc-Work: {w}\n")).collect();
+    let mut trailers = String::new();
+    for &work in works {
+        trailers.extend(["Dacc-Work: ", work, "\n"]);
+    }
     format!("[{kind}](cli): изменение\n\n{trailers}")
 }
 

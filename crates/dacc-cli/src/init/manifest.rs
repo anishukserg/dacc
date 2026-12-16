@@ -171,10 +171,10 @@ fn literals(code: &str) -> Vec<(String, Option<char>, Option<char>)> {
 /// отказа, даже если форма списка правке неизвестна. Цена — ложное срабатывание на чужой список с
 /// тем же словом; оно оставляет манифест без правки, и сборка калитки это покажет.
 fn listed_anywhere(parsed: &[Line<'_>], member: &str) -> bool {
-    let code: String = parsed
-        .iter()
-        .map(|line| format!("{}\n", line.code))
-        .collect();
+    let mut code = String::new();
+    for line in parsed {
+        code.extend([line.code, "\n"]);
+    }
     literals(&code).iter().any(|(value, before, after)| {
         value == member && matches!(before, Some('[' | ',')) && matches!(after, Some(',' | ']'))
     })

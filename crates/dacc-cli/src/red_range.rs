@@ -361,10 +361,10 @@ fn run_exact(
         let group: Vec<usize> = (index..targets.len())
             .filter(|at| targets[*at].cargo_args() == args)
             .collect();
-        let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
         let mut names: Vec<&str> = vec!["--exact"];
         names.extend(group.iter().map(|at| targets[*at].path.as_str()));
-        let run = run_tree(repo, rev, &argv, &names, prepare)?;
+        let run = run_tree(repo, rev, &arg_refs, &names, prepare)?;
         for at in group {
             ran[at] = Some(outcome(&targets[at].path, run.success, &run.stdout));
         }

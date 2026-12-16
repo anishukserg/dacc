@@ -4,10 +4,6 @@
 //! `cargo dacc digest`, чтобы агент не разбирал текст.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::wildcard_enum_match_arm,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
 
 mod common;
 
@@ -27,7 +23,9 @@ fn probe(name: &str, lib: &str) -> TempRepo {
 fn number(value: &Json) -> usize {
     match value {
         Json::Number(text) => text.parse().expect("число"),
-        other => panic!("{other:?} не число"),
+        other @ (Json::Null | Json::Bool(_) | Json::Text(_) | Json::List(_) | Json::Object(_)) => {
+            panic!("{other:?} не число")
+        }
     }
 }
 
@@ -120,7 +118,11 @@ fn tests_ran_is_a_field_of_the_test_verb_only() {
         if data.keys().contains(&"tests_ran") {
             match data.get("tests_ran") {
                 Json::Bool(flag) => Some(*flag),
-                other => panic!("{other:?} не булево"),
+                other @ (Json::Null
+                | Json::Number(_)
+                | Json::Text(_)
+                | Json::List(_)
+                | Json::Object(_)) => panic!("{other:?} не булево"),
             }
         } else {
             None

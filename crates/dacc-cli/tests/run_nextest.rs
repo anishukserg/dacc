@@ -6,10 +6,6 @@
 //! вывод, отказывают до первого `--`; `tests_ran` и `no test ran` работают и
 //! для nextest.
 #![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::case_sensitive_file_extension_comparisons,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 mod common;
 
@@ -17,6 +13,7 @@ use common::fake_cargo::FakeCargo;
 use common::json::parse;
 use common::{Run, TempRepo};
 use std::fs;
+use std::path::Path;
 
 fn setup(name: &str) -> (TempRepo, FakeCargo) {
     let repo = TempRepo::new(name);
@@ -83,7 +80,8 @@ fn cargo_gets_nextest_run_and_the_json_format_before_the_users_words() {
     assert_eq!(logs.len(), 1, "{logs:?}");
     let name = logs[0].file_name().and_then(|n| n.to_str()).unwrap_or("");
     assert!(
-        name.starts_with("nextest-") && name.ends_with(".log"),
+        name.starts_with("nextest-")
+            && Path::new(&name).extension().is_some_and(|ext| ext == "log"),
         "{name}"
     );
 }

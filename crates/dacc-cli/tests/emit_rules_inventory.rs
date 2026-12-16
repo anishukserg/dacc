@@ -3,7 +3,6 @@
 //! чей каталог самый длинный префикс пути. Закрепление не долг: погашения у него нет (в колонке
 //! стоит слово `inventory`), и `debt_capacity` его не считает. Снижение числа записывает правка
 //! записи и порождение: сам `emit` исходников не читает и числа не меняет.
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
@@ -14,10 +13,10 @@ const HEADER: &str = "# порождено cargo dacc emit rules — не пра
 
 /// Запись правила: `unsafe {` закреплён списком; режим и закрепления заданы вызывающим.
 fn record(mode: &str, pins: &[(&str, usize)]) -> String {
-    let entries: String = pins
-        .iter()
-        .map(|(path, count)| format!("({path:?}, {count}), "))
-        .collect();
+    let mut entries = String::new();
+    for &(path, count) in pins {
+        entries.extend(["(", &format!("{path:?}"), ", ", &count.to_string(), "), "]);
+    }
     format!(
         "dacc_work::rule!(\"r-unsafe\",\n    origin: crate::adr::adr_direct_plan,\n    \
          measure: dacc_rules::Measure::PatternInventory {{\n        pattern: \"unsafe {{\",\n        \

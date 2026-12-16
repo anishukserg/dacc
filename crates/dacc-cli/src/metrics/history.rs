@@ -51,8 +51,11 @@ pub(crate) fn is_service(path: &str, config: &Config) -> bool {
         config.slice_dir(),
         format!("{}/thrust", config.doc),
     ];
-    plan.iter()
-        .any(|dir| under(dir).is_some_and(|name| name.ends_with(".rs") && !name.contains('/')))
+    plan.iter().any(|dir| {
+        under(dir).is_some_and(|name| {
+            Path::new(name).extension().is_some_and(|ext| ext == "rs") && !name.contains('/')
+        })
+    })
 }
 
 /// Разбирает `git log --format=%x1e%H%x1f%B%x1f --name-only`: запись коммита

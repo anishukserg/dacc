@@ -28,7 +28,7 @@ pub type Problem = (Code, String);
 
 /// Свежее порождение: пути от корня дерева и тексты файлов, по порядку путей.
 pub struct Fresh {
-    pub files: BTreeMap<String, String>,
+    pub(crate) files: BTreeMap<String, String>,
     /// Каталоги членов, от корня дерева (`.` — сам корень).
     members: Vec<String>,
 }
@@ -112,9 +112,9 @@ pub fn render(tree: &Path, config: &Config) -> Result<Fresh, Problem> {
         let measure = MeasureBuf::parse(&rule.measure_kind, &rule.measure_params)
             .map_err(|problem| (code::RULES_NOT_READ, format!("{}: {problem}", rule.id)))?;
         let mut built = Rule::new(rule.id.clone(), measure);
-        built.members = rule.members.clone();
-        built.scope = rule.scope.clone();
-        built.tests = rule.tests.clone();
+        built.members.clone_from(&rule.members);
+        built.scope.clone_from(&rule.scope);
+        built.tests.clone_from(&rule.tests);
         built
             .validate()
             .map_err(|problem| (code::RULES_NOT_READ, format!("{}: {problem}", rule.id)))?;

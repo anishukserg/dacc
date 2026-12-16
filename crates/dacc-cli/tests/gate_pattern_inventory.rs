@@ -2,7 +2,6 @@
 //! вхождения шаблона в каждом члене сверяются с закреплениями его `dacc.allow`. В режиме `exact`
 //! любое расхождение — отказ с файлом, ожидаемым и найденным числами; в режиме `ratchet-down`
 //! отказ только за рост. Вердикт тот же, что у макроса, и `status` делит его с калиткой.
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 
@@ -13,9 +12,15 @@ const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\nch
 
 /// `n` функций по одному `unsafe {`: вхождения на строках 2, 5, 8, …
 fn sites(n: usize) -> String {
-    (1..=n)
-        .map(|i| format!("pub fn f{i}(p: *const u8) -> u8 {{\n    unsafe {{ *p }}\n}}\n"))
-        .collect()
+    let mut out = String::new();
+    for i in 1..=n {
+        out.extend([
+            "pub fn f",
+            &i.to_string(),
+            "(p: *const u8) -> u8 {\n    unsafe { *p }\n}\n",
+        ]);
+    }
+    out
 }
 
 /// Запись правила: каждый `unsafe {` в `src/` закреплён, режим `mode`; закрепления — пути от

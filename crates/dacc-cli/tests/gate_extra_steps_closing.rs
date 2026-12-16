@@ -15,7 +15,6 @@
     reason = "LINT-DEBT: 4 места на 2026-12-15"
 )]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::similar_names, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 mod common;
@@ -89,11 +88,11 @@ fn a_version_pin_does_not_accept_a_longer_number() {
         "faketool",
         "if [ \"$1\" = --version ]; then cat \"$0.version\"; exit 0; fi\necho ran",
     );
-    let toml = format!(
+    let config = format!(
         "doctest_floor = \"0\"\nextra_steps = \"t\"\n{}",
         step("t", &tool, "commit", "step_t_version = \"faketool 1.2\"\n")
     );
-    repo.write("dacc.toml", &toml);
+    repo.write("dacc.toml", &config);
     let said = |text: &str| fs::write(format!("{tool}.version"), text).expect("версия");
     said("faketool 1.20\n");
     let run = gate(&repo, &[]);

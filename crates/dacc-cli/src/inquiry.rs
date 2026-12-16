@@ -87,7 +87,7 @@ pub fn problem(
 fn allowed(path: &str, doc: &str) -> bool {
     path.strip_prefix(doc)
         .is_some_and(|rest| rest.starts_with('/'))
-        || path.ends_with(".md")
+        || Path::new(path).extension().is_some_and(|ext| ext == "md")
 }
 
 /// Работа `work` в дереве `tree` имеет происхождение Inquiry. Записи нет или

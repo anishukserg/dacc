@@ -5,7 +5,6 @@
 //! `error: no tests to run`, `error: command … exited with code`, обрыв без
 //! Summary — читаются как производные или как корень. Формы сняты с настоящего
 //! `cargo nextest run` 0.9.137.
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 
@@ -416,10 +415,10 @@ fn colour_and_a_ci_time_prefix_do_not_hide_the_structure() {
         run.output()
     );
 
-    let stamped: String = coloured
-        .lines()
-        .map(|line| format!("2026-11-01T12:00:00.1234567Z {line}\n"))
-        .collect();
+    let mut stamped = String::new();
+    for line in coloured.lines() {
+        stamped.extend(["2026-11-01T12:00:00.1234567Z ", line, "\n"]);
+    }
     let ci = digest("digest-nx-ci-prefix", &stamped);
     assert_eq!(ci.code, 1, "{}", ci.output());
     once(

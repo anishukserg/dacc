@@ -136,7 +136,7 @@ fn executor_of(kind: &Kind) -> Option<Option<&str>> {
         Kind::Started { executor }
         | Kind::Gate { executor, .. }
         | Kind::Landed { executor, .. } => Some(executor.as_deref()),
-        _ => None,
+        Kind::Abandoned { .. } | Kind::Closed | Kind::Void { .. } => None,
     }
 }
 
