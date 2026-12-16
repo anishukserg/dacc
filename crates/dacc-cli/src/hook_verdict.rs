@@ -2,6 +2,7 @@
 //! JSON — человекочитаемая строка GATE, и отказ печатается отказом (работа
 //! w-hook-verdict-prose).
 
+use crate::gate::counts_from_json;
 use crate::gate::Verdict;
 
 /// Строка `fix:` для отказа калитки по строке прозы `GATE FAIL: …`: пусто для
@@ -22,8 +23,13 @@ pub(crate) fn prose_from_json(json: &str) -> String {
         let text = |key: &str| json_string(json, key).unwrap_or_else(|| "?".to_owned());
         return format!("GATE FAIL: {} [{}]", text("step"), text("code"));
     }
-    // Строка, которую не прочесть, не отказ: вердикт без счёта.
-    Verdict::from_json(json).map_or_else(|| "GATE OK".to_owned(), |verdict| verdict.text())
+    // Часть, которую не прочесть (калитка другой версии), не прячет счёт; строка
+    // без счёта не отказ: вердикт без числа.
+    match (Verdict::from_json(json), counts_from_json(json)) {
+        (Some(verdict), _) => verdict.text(),
+        (None, Some((passed, total))) => format!("GATE OK ({passed} of {total})"),
+        (None, None) => "GATE OK".to_owned(),
+    }
 }
 
 /// Строковое значение ключа плоского JSON калитки с раскрытыми `\"` и `\\`.
@@ -97,82 +103,107 @@ mod tests {
         );
     }
 
-    /// Круг: проза хука равна прозе калитки для каждой формы вердикта.
-    #[test]
-    fn the_prose_of_the_hook_is_the_prose_of_the_gate_for_every_form() {
-        let forms = [
-            (
-                "commit tier with attacks",
+    /// Ярус вердикта по номеру: пять ярусов, как их строит калитка.
+    fn tier(index: usize, verdict: Verdict) -> (&'static str, Verdict) {
+        match index {
+            0 => (
+                "commit",
                 Verdict {
                     attacks: Some(20),
-                    ..bare()
+                    ..verdict
                 },
             ),
-            (
-                "commit tier with the tests profile",
-                Verdict {
-                    attacks: Some(20),
-                    tests_profile: Some(profile()),
-                    ..bare()
-                },
-            ),
-            (
-                "commit tier with extra steps",
-                Verdict {
-                    attacks: Some(20),
-                    extra: Some((1, 2)),
-                    ..bare()
-                },
-            ),
-            (
-                "commit tier with steps not run",
-                Verdict {
-                    passed: 8,
-                    total: 9,
-                    skipped: vec!["external names".to_owned(), "markdown links".to_owned()],
-                    attacks: Some(20),
-                    ..bare()
-                },
-            ),
-            (
-                "full tier with msrv",
+            1 => (
+                "commit with msrv",
                 Verdict {
                     attacks: Some(20),
                     msrv: Some("1.83.0".to_owned()),
                     msrv_attacks: Some(19),
-                    ..bare()
+                    ..verdict
                 },
             ),
-            (
-                "records tier",
+            2 => (
+                "records",
                 Verdict {
-                    total: 14,
-                    passed: 13,
-                    skipped: vec!["external names".to_owned()],
                     records_tier: Some(vec!["app".to_owned(), "reg".to_owned()]),
-                    ..bare()
+                    ..verdict
                 },
             ),
-            (
-                "nightly tier",
-                Verdict {
-                    nightly: Some(vec!["cov".to_owned(), "mutants".to_owned()]),
-                    ..bare()
-                },
-            ),
-            (
+            3 => (
                 "journal only",
                 Verdict {
-                    total: 4,
-                    passed: 3,
                     journal_only: true,
-                    ..bare()
+                    ..verdict
                 },
             ),
-        ];
-        for (form, verdict) in forms {
-            assert_eq!(prose_from_json(&verdict.json()), verdict.text(), "{form}");
+            _ => (
+                "nightly",
+                Verdict {
+                    nightly: Some(vec!["cov".to_owned(), "mutants".to_owned()]),
+                    ..verdict
+                },
+            ),
         }
+    }
+
+    /// Круг: проза хука равна прозе калитки для каждого сочетания яруса, добавочных
+    /// шагов, профиля тестов и невыполненных шагов, и для тех, что калитка не
+    /// строит (ночной ярус с профилем тестов, например).
+    #[test]
+    fn the_prose_of_the_hook_is_the_prose_of_the_gate_for_every_combination() {
+        let mut checked = 0;
+        for index in 0..5 {
+            for extra in [None, Some((1, 2))] {
+                for tests_profile in [None, Some(profile())] {
+                    for skipped in [
+                        vec![],
+                        vec!["external names".to_owned(), "markdown links".to_owned()],
+                    ] {
+                        let base = Verdict {
+                            extra,
+                            tests_profile: tests_profile.clone(),
+                            skipped,
+                            ..bare()
+                        };
+                        let (name, verdict) = tier(index, base);
+                        assert_eq!(
+                            prose_from_json(&verdict.json()),
+                            verdict.text(),
+                            "{name}, json {}",
+                            verdict.json()
+                        );
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(checked, 40);
+    }
+
+    /// Калитка другой версии: часть вердикта не читается, а счёт читается, и хук
+    /// печатает счёт, ничего не додумывая нулями.
+    #[test]
+    fn a_tests_profile_without_its_counts_leaves_the_count() {
+        assert_eq!(
+            prose_from_json("{\"ok\":true,\"passed\":16,\"total\":16,\"attacks\":20,\"tests_profile\":\"fast\"}"),
+            "GATE OK (16 of 16)"
+        );
+    }
+
+    #[test]
+    fn a_records_tier_without_its_packages_leaves_the_count() {
+        assert_eq!(
+            prose_from_json("{\"ok\":true,\"passed\":14,\"total\":14,\"tier\":\"records\"}"),
+            "GATE OK (14 of 14)"
+        );
+    }
+
+    #[test]
+    fn a_nightly_tier_without_its_steps_leaves_the_count() {
+        assert_eq!(
+            prose_from_json("{\"ok\":true,\"passed\":2,\"total\":2,\"tier\":\"nightly\"}"),
+            "GATE OK (2 of 2)"
+        );
     }
 
     #[test]

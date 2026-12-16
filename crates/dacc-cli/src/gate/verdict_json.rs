@@ -8,10 +8,23 @@
 use super::{TestsProfile, Verdict};
 use crate::json_read::{self, Value};
 
+/// Счёт `(passed, total)` из строки `Verdict::json`, когда прочие части её не
+/// читаются: калитка и хук дерева с инструментом бывают разных версий, и хук
+/// печатает хотя бы счёт, а не голое `GATE OK`. Непрочитанное нулями не додумывается.
+pub(crate) fn counts_from_json(json: &str) -> Option<(usize, usize)> {
+    let value = json_read::parse(json).ok()?;
+    let number = |key: &str| match value.get(key)? {
+        Value::Number(text) => text.parse::<usize>().ok(),
+        _ => None,
+    };
+    Some((number("passed")?, number("total")?))
+}
+
 impl Verdict {
     /// Вердикт успеха из строки `Verdict::json`. `None` для отказа, для не-JSON и
-    /// для строки без `passed` и `total`. Поле `tests_profile` без обоих счётов
-    /// строку портит, а не додумывается нулями.
+    /// для строки без `passed` и `total`. Часть, которую не прочесть (`tests_profile` без
+    /// счёта, `tier` без `packages` или `steps`), портит весь разбор, а не
+    /// додумывается нулями; счёт тогда даёт [`counts_from_json`].
     pub(crate) fn from_json(json: &str) -> Option<Verdict> {
         let value = json_read::parse(json).ok()?;
         if !matches!(value.get("ok"), Some(Value::Bool(true))) {

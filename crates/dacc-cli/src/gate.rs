@@ -218,6 +218,7 @@ pub use self::tree::{
 };
 pub(crate) use self::verdict::Fail;
 pub use self::verdict::{TestsProfile, Verdict};
+pub(crate) use self::verdict_json::counts_from_json;
 
 /// Число шагов полной калитки — длина таблицы предметов (решение 28, 59).
 const DACC_TOTAL: usize = steps::STEPS.len();
