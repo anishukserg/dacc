@@ -14,6 +14,10 @@ use std::{collections::BTreeSet, fmt::Write as _, path::Path};
 /// порождает модуль состояния (решение 43): новые события дописываются в одну
 /// запись, прежние файлы остаются замороженной историей, и свёртка читает оба
 /// источника.
+///
+/// # Errors
+///
+/// Запись журнала или каталог файлов не читается либо нарушает форму.
 pub fn scan_journal(file: &Path, dir: &Path, work: &[ScannedSlug]) -> Result<String, ScanError> {
     let (mut events, mut violations) = dacc_journal::read_file(file)
         .map_err(|error| ScanError::Io(format!("{}: {error}", file.display())))?;
@@ -28,6 +32,7 @@ pub fn scan_journal(file: &Path, dir: &Path, work: &[ScannedSlug]) -> Result<Str
 }
 
 /// Порождает код состояния по событиям и нарушениям разбора.
+#[must_use]
 pub fn emit_journal(
     events: &[Event],
     read_violations: &[Violation],

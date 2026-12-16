@@ -9,6 +9,7 @@ use crate::{Presence, ScanError};
 /// квадратные скобки с slug-идентификатором разметки, закрывающие обратные
 /// кавычки. Только эта форма проверяется; свободное упоминание имени символа
 /// ссылкой не является и не извлекается.
+#[must_use]
 pub fn extract_inline_links(text: &str) -> Vec<String> {
     let mut links = Vec::new();
     let mut i = 0;
@@ -35,6 +36,10 @@ pub fn extract_inline_links(text: &str) -> Vec<String> {
 
 /// Сверяет инлайн-ссылки прозы файла реестра с разметкой: несуществующий
 /// якорь — отказ (решение 24).
+///
+/// # Errors
+///
+/// Инлайн-ссылка называет несуществующий якорь.
 pub fn check_inline_links<S: BuildHasher>(
     text: &str,
     file: &str,

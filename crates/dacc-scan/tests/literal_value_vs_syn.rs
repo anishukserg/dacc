@@ -16,16 +16,6 @@
     clippy::arithmetic_side_effects,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::cast_possible_truncation,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(
-    clippy::format_push_string,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
-#![expect(clippy::integer_division, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(
     clippy::let_underscore_must_use,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
@@ -34,10 +24,18 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
-#![expect(clippy::range_plus_one, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(
+    clippy::cast_possible_truncation,
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
+)]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(
+    clippy::format_push_string,
+    reason = "LINT-DEBT: 2 места на 2026-12-15"
+)]
 
 use dacc_rules::{check_member, AllowEntry, MeasureBuf, Rule};
 use std::fs;
@@ -126,7 +124,7 @@ fn string_values_in_a_pattern_agree_with_the_literal_parser() {
     let (mut source, mut atoms, mut valid, mut total) = (String::new(), Vec::new(), 0usize, 0usize);
     let mut non_empty = 0usize;
     for index in 0..2_000 {
-        let body: String = (0..1 + rng.below(6))
+        let body: String = (0..=rng.below(6))
             .map(|_| FRAGMENTS[rng.below(FRAGMENTS.len())])
             .collect();
         let raw = index % 3 == 0;
@@ -162,7 +160,7 @@ fn string_values_in_a_pattern_agree_with_the_literal_parser() {
         }
     }
     assert!(
-        valid > total / 4 && valid < total - total / 4,
+        valid * 4 > total && (total - valid) * 4 > total,
         "{valid} of {total}"
     );
     assert!(atoms.len() > 200, "distinct values: {}", atoms.len());

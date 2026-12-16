@@ -2,16 +2,9 @@
 //! разрывом литералом Rust, проверяет его тем же разбором, что читает макрос, и пишет в проекцию тот же
 //! текст, что `dacc_rules::Measure::params`. Негодный разрыв останавливает сборку реестра с именем
 //! файла и параметра, а `RequiredAttr` разрыва не берёт.
-#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::assertions_on_result_states,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(
-    clippy::needless_raw_string_hashes,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(trivial_casts, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+
+/// Построитель записи правила по тексту шаблона.
+type Make<'a> = &'a dyn Fn(&str) -> String;
 
 use dacc_scan::rules::scan_rules;
 
@@ -38,7 +31,7 @@ fn a_gapped_pattern_in_an_ordinary_and_in_a_raw_string_reaches_the_projection_un
         ),
         // Разрыв рядом с атомом и знаком кода `|`: записано сырой строкой.
         (
-            r###"r#"f ( "a,b"* ..3 \| ..1 x"#"###,
+            r##"r#"f ( "a,b"* ..3 \| ..1 x"#"##,
             r#"f ( "a,b"* ..3 \| ..1 x"#,
         ),
     ];
@@ -111,10 +104,8 @@ fn the_other_measures_with_a_pattern_take_a_gap_too() {
             "",
         )
     };
-    for (tag, make) in [
-        ("marker", &marker as &dyn Fn(&str) -> String),
-        ("inventory", &inventory),
-    ] {
+    let cases: [(&str, Make<'_>); 2] = [("marker", &marker), ("inventory", &inventory)];
+    for (tag, make) in cases {
         let ok = fixture(
             &format!("gap-{tag}-ok"),
             &[("r-x.rs", &make("\"a ..3 b\""))],
@@ -138,7 +129,7 @@ fn an_attribute_with_a_gap_stops_the_registry_build() {
         )
     };
     let control = fixture("gap-attr-ok", &[("r-x.rs", &attr("\"#![deny(a)]\""))]);
-    assert!(scan_rules(&control).is_ok());
+    scan_rules(&control).unwrap();
     assert_refused(
         "gap-attr",
         &attr("\"#![cfg(a ..3 b)]\""),

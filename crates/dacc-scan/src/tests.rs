@@ -232,7 +232,7 @@ mod cases {
     #[test]
     fn removing_markup_breaks_the_link() {
         let with_anchor: HashSet<&str> = ["plan-ir"].into_iter().collect();
-        assert!(check_inline_links("Ссылка `[plan-ir]`.", "a.rs", &with_anchor).is_ok());
+        check_inline_links("Ссылка `[plan-ir]`.", "a.rs", &with_anchor).unwrap();
 
         let without_anchor: HashSet<&str> = HashSet::new();
         let err = check_inline_links("Ссылка `[plan-ir]`.", "a.rs", &without_anchor).unwrap_err();
@@ -244,9 +244,7 @@ mod cases {
     #[test]
     fn free_mention_of_a_symbol_is_not_checked() {
         let anchors: HashSet<&str> = HashSet::new();
-        assert!(
-            check_inline_links("Упоминание plan_ir без формы ссылки.", "a.rs", &anchors).is_ok()
-        );
+        check_inline_links("Упоминание plan_ir без формы ссылки.", "a.rs", &anchors).unwrap();
     }
 
     /// Снимок порождаемого текста: весь он английский (решение 22).
@@ -315,7 +313,7 @@ mod cases {
             plan::emit_plan(&work, &plan::WORK),
             plan::emit_work_checks(&work),
             journal_code,
-            anchors::emit_anchor_refs(&found),
+            emit_anchor_refs(&found),
         ];
         for text in &generated {
             let cyrillic = text.chars().find(|c| matches!(c, '\u{0400}'..='\u{04FF}'));
@@ -328,7 +326,7 @@ mod cases {
     #[test]
     fn mention_in_prose_is_not_a_bypass() {
         let text = "dacc_knowledge::adr!(status: DocStatus::Active, context: r#\"вызов __from_scan руками запрещён\"#,);";
-        assert!(parse_decision(text, "adr-2026-001").is_ok());
+        parse_decision(text, "adr-2026-001").unwrap();
     }
 
     /// Anti-vacuity: порождённый код без конструктора скана — протухший
@@ -336,7 +334,7 @@ mod cases {
     #[test]
     fn a_dead_bypass_pattern_is_refused() {
         assert!(check_bypass_patterns_live("no constructor here").is_err());
-        assert!(check_bypass_patterns_live("AdrRef::__from_scan(\"adr-x\")").is_ok());
+        check_bypass_patterns_live("AdrRef::__from_scan(\"adr-x\")").unwrap();
     }
 
     /// Способ исправления есть у каждого нарушения: подсказка «как чинить»
@@ -406,7 +404,7 @@ mod cases {
             "#[doc_anchor(id = \"hdr\")]\npub struct B;\n",
         )
         .unwrap();
-        let err = anchors::scan_anchors(&[&dir]).unwrap_err();
+        let err = scan_anchors(&[&dir]).unwrap_err();
         assert!(err.to_string().contains("fix:"), "{err}");
     }
 

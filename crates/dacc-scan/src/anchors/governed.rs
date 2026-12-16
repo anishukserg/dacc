@@ -30,6 +30,10 @@ pub struct ScannedGoverned {
 
 /// Собирает маркеры `governed_by` дерева исходников; решения с реестром не
 /// сверяются — это делает [`emit_markup`].
+///
+/// # Errors
+///
+/// Каталог или файл не читается либо исходник не разбирается.
 pub fn scan_governed(roots: &[&Path]) -> Result<Vec<ScannedGoverned>, ScanError> {
     super::scan_markup(roots).map(|markup| markup.governed)
 }
@@ -72,6 +76,10 @@ pub(crate) const GOVERNED_FILE: &str = "governed.rs";
 /// Файлы перекрывают умолчание, которое пишет `emit_registry`, в любом порядке вызовов.
 /// Порождённый код называет слои своими крейтами; реестру с единственной зависимостью от
 /// `dacc` нужен `dacc::emit_markup`.
+///
+/// # Errors
+///
+/// Скан не удался или файл не записан; маркер называет несуществующее, замещённое или не действующее решение.
 pub fn emit_markup(
     registry_dir: &Path,
     src_dirs: &[&Path],

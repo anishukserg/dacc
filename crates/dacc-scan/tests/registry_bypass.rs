@@ -1,7 +1,6 @@
 //! Атаки на невыразимость подделки ссылки в самом крейте реестра
 //! (работа w-registry-bypass): конструктор скана не должен попадать в крейт
 //! ни из ручного модуля, ни через `include!` или `#[path]` в файле записи.
-#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 #![expect(
     clippy::let_underscore_must_use,
@@ -143,7 +142,7 @@ fn record_with_include_is_refused() {
     assert_refused(&root, "adr-evil.rs", "include!");
 }
 
-/// `include!` с путём из OUT_DIR в записи тоже запрещён: запись не подключает код.
+/// `include!` с путём из `OUT_DIR` в записи тоже запрещён: запись не подключает код.
 #[test]
 fn record_with_out_dir_include_is_refused() {
     let root = fixture(
@@ -195,7 +194,7 @@ fn record_with_cfg_attr_path_is_refused() {
     assert_refused(&root, "adr-evil.rs", "#[path]");
 }
 
-/// В ручном модуле `include!` допустим только из OUT_DIR.
+/// В ручном модуле `include!` допустим только из `OUT_DIR`.
 #[test]
 fn module_include_outside_out_dir_is_refused() {
     let root = fixture(
@@ -205,7 +204,7 @@ fn module_include_outside_out_dir_is_refused() {
     assert_refused(&root, "taxonomy.rs", "include!");
 }
 
-/// Выход из OUT_DIR через `..` — не та форма.
+/// Выход из `OUT_DIR` через `..` — не та форма.
 #[test]
 fn module_include_escaping_out_dir_is_refused() {
     let root = fixture(

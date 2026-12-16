@@ -1,7 +1,6 @@
 //! Запись `rule!` (работа w-rule-record): скан разбирает её синтаксическим
 //! деревом, порождает модуль `rule` со ссылками `RuleRef` и списком
 //! `ALL_RULES`, а `rules::scan_rules` отдаёт данные для проекций.
-#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
@@ -93,7 +92,7 @@ fn scan_rules_returns_projection_data() {
     );
     assert_eq!(rules[1].measure_kind, "no-mod-rs");
     assert_eq!(rules[1].measure_params, "");
-    assert!(rules[1].known.is_empty());
+    assert_eq!(rules[1].known, Vec::new());
 }
 
 /// Скан и `dacc_rules::Measure` называют меру одинаково (один формат проекции).
@@ -133,7 +132,7 @@ fn scanned_measures_match_the_measure_type() {
 #[test]
 fn missing_or_empty_rule_dir_is_an_empty_registry() {
     let missing = fixture("missing", &[]);
-    assert!(scan_rules(&missing).expect("нет каталога").is_empty());
+    assert_eq!(scan_rules(&missing).expect("нет каталога"), Vec::new());
     let code = emit(&missing).expect("реестр без каталога отвергнут");
     assert!(
         code.contains("pub static ALL_RULES: &[&dacc_work::Rule] = &["),
@@ -143,7 +142,7 @@ fn missing_or_empty_rule_dir_is_an_empty_registry() {
 
     let empty = fixture("empty", &[]);
     fs::create_dir_all(empty.join("rule")).expect("пустой каталог создан");
-    assert!(scan_rules(&empty).expect("пустой каталог").is_empty());
+    assert_eq!(scan_rules(&empty).expect("пустой каталог"), Vec::new());
     emit(&empty).expect("реестр с пустым каталогом отвергнут");
 }
 

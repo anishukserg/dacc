@@ -50,6 +50,6 @@ mod tests {
             code.contains("intakes_reconciled(ALL_INTAKES, ALL_WORK)"),
             "{code}"
         );
-        assert!(emit_intake_checks(&[]).is_empty());
+        assert_eq!(emit_intake_checks(&[]), "");
     }
 }

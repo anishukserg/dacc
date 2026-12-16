@@ -114,10 +114,10 @@ pub(crate) fn emit_checks(registry_dir: &Path, rules: &[ScannedRule]) -> Result<
                 from, to, reason, ..
             } => edges::checks(rule, (&from, &to, &reason), &members, &snapshot, &mut out)?,
             MeasureOf::BuildScripts { allowed } => {
-                scripts::checks(rule, &allowed, &members, &snapshot, &mut out)?
+                scripts::checks(rule, &allowed, &members, &snapshot, &mut out)?;
             }
             MeasureOf::Acyclic { kinds } => {
-                cycles::checks(rule, &kinds, &members, &snapshot, &mut out)?
+                cycles::checks(rule, &kinds, &members, &snapshot, &mut out)?;
             }
             other => {
                 return Err(ScanError::parse(
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn a_graph_rule_records_one_debt_per_manifest() {
         let manifest = "crates/a/Cargo.toml";
-        assert!(check_known("lints-inherited", "", &[known(manifest, 1)], &fail).is_ok());
+        check_known("lints-inherited", "", &[known(manifest, 1)], &fail).unwrap();
         let error = check_known("lints-inherited", "", &[known(manifest, 2)], &fail)
             .unwrap_err()
             .to_string();
@@ -210,13 +210,13 @@ mod tests {
             "{error}"
         );
         // Другие меры берут любое положительное число: их мера — строки и вхождения.
-        assert!(check_known(
+        check_known(
             "file-lines",
             "limit=5,test_limit=5",
             &[known("a.rs", 7)],
-            &fail
+            &fail,
         )
-        .is_ok());
+        .unwrap();
     }
 
     #[test]
@@ -233,6 +233,6 @@ mod tests {
             tests: Vec::new(),
         };
         let out = emit_checks(Path::new("/no/such/registry"), &[rule]).unwrap();
-        assert!(out.is_empty());
+        assert_eq!(out, "");
     }
 }

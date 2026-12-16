@@ -170,14 +170,15 @@ mod tests {
 
     /// Члены из строк `имя: зависимости`.
     fn members(lines: &[(&str, &str)]) -> Vec<Member> {
-        let text: String = lines
+        let text = lines
             .iter()
             .map(|(name, deps)| {
                 format!(
                     "{name}\tcrates/{name}\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps={deps}\n"
                 )
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .concat();
         workspace::parse(&text, "workspace.tsv").expect("a valid snapshot")
     }
 

@@ -368,7 +368,7 @@ mod tests {
         );
         assert_eq!(members[1].lints, Lints::Own);
         assert!(members[1].build);
-        assert!(members[1].deps.is_empty());
+        assert_eq!(members[1].deps, Vec::new());
         let both = "a\ta\ts\tlints=none\tbuild=no\tdeps=b:normal,b:build,b:dev\n";
         let member = &parse(both, "workspace.tsv").unwrap()[0];
         assert_eq!(member.lints, Lints::Absent);
@@ -419,7 +419,7 @@ mod tests {
             let error = parse(&line(deps), "workspace.tsv").unwrap_err();
             assert!(matches!(error, ScanError::StaleSnapshot { .. }), "{deps}");
         }
-        assert!(parse(&line(""), "workspace.tsv").is_ok());
+        parse(&line(""), "workspace.tsv").unwrap();
     }
 
     /// Значения `lints=` и `build=` закрыты: незнакомое значение — отказ, а не молчаливое «своё».

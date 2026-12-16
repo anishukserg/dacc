@@ -2,11 +2,6 @@
 //! необязательное поле последним после `scope`; скан берёт его литералом, проверяет тем же
 //! `Rule::validate`, что читает проекцию, и отказывает мере, которая тесты не различает. Запись
 //! без поля читается как прежде.
-#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::assertions_on_result_states,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use dacc_scan::rules::scan_rules;
@@ -28,7 +23,7 @@ fn record(measure: &str, tail: &str) -> String {
 fn a_record_without_the_field_scans_as_before() {
     let root = fixture("tests-plain", &[("r-no-mod-rs.rs", NO_MOD_RS)]);
     let rules = scan_rules(&root).expect("a plain record scans");
-    assert!(rules[0].tests.is_empty());
+    assert_eq!(rules[0].tests, Vec::<String>::new());
 }
 
 #[test]
@@ -123,5 +118,5 @@ fn the_field_comes_last_in_the_documented_order() {
     }
     let ordered = record(LINES, ", scope: &[\"src/**\"], tests: &[\"**/test_*.rs\"]");
     let root = fixture("tests-order-ok", &[("r-x.rs", &ordered)]);
-    assert!(scan_rules(&root).is_ok());
+    scan_rules(&root).unwrap();
 }

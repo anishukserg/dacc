@@ -7,7 +7,7 @@ const RECORD: &str = "dacc_work::work!(\"w-a\", title: NonEmptyStr::new(\"x\"),)
 
 #[test]
 fn a_matching_literal_passes_and_a_differing_one_is_named() {
-    assert!(check_record_id(RECORD, "work", "w-a", "w-a.rs").is_ok());
+    check_record_id(RECORD, "work", "w-a", "w-a.rs").unwrap();
     let err = check_record_id(RECORD, "work", "w-b", "w-b.rs").unwrap_err();
     assert!(
         matches!(&err, ScanError::IdMismatch { declared, expected, .. }

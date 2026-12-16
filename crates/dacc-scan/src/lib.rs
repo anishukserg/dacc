@@ -18,38 +18,7 @@
     clippy::arithmetic_side_effects,
     reason = "LINT-DEBT: 29 мест на 2026-12-15"
 )]
-#![expect(clippy::as_conversions, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
-#![cfg_attr(
-    test,
-    expect(clippy::assert_is_empty, reason = "LINT-DEBT: 7 мест на 2026-12-15")
-)]
-#![cfg_attr(
-    test,
-    expect(
-        clippy::assertions_on_result_states,
-        reason = "LINT-DEBT: 8 мест на 2026-12-15"
-    )
-)]
-#![expect(
-    clippy::case_sensitive_file_extension_comparisons,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(
-    clippy::cast_possible_truncation,
-    reason = "LINT-DEBT: 3 места на 2026-12-15"
-)]
-#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
-#![cfg_attr(
-    test,
-    expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")
-)]
-#![expect(
-    clippy::format_push_string,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 17 мест на 2026-12-15")]
 #![expect(
     clippy::let_underscore_must_use,
     reason = "LINT-DEBT: 68 мест на 2026-12-15"
@@ -57,24 +26,6 @@
 #![expect(
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 9 мест на 2026-12-15"
-)]
-#![expect(clippy::map_err_ignore, reason = "LINT-DEBT: 3 места на 2026-12-15")]
-#![expect(
-    clippy::missing_errors_doc,
-    reason = "LINT-DEBT: 14 мест на 2026-12-15"
-)]
-#![expect(
-    clippy::must_use_candidate,
-    reason = "LINT-DEBT: 16 мест на 2026-12-15"
-)]
-#![expect(clippy::print_stdout, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::renamed_function_params,
-    reason = "LINT-DEBT: 4 места на 2026-12-15"
-)]
-#![expect(
-    clippy::semicolon_if_nothing_returned,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 13 мест на 2026-12-15")]
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 11 мест на 2026-12-15")]
@@ -88,11 +39,19 @@
     expect(let_underscore_drop, reason = "LINT-DEBT: 8 мест на 2026-12-15")
 )]
 #![expect(
-    missing_debug_implementations,
+    clippy::case_sensitive_file_extension_comparisons,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
+#![expect(
+    clippy::cast_possible_truncation,
+    reason = "LINT-DEBT: 3 места на 2026-12-15"
+)]
+#![expect(clippy::as_conversions, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
+#![expect(clippy::print_stdout, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::map_err_ignore, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 17 мест на 2026-12-15")]
 #![expect(missing_docs, reason = "LINT-DEBT: 39 мест на 2026-12-15")]
-#![expect(unused_qualifications, reason = "LINT-DEBT: 3 места на 2026-12-15")]
+#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 // Правила о форме дерева проверяются при сборке крейта (решение 60, работа w-file-size-rule).
 dacc_rules_macro::check_crate!();
@@ -159,6 +118,10 @@ fn check_bypass_patterns_live(generated: &str) -> Result<(), ScanError> {
 /// Файл без метки — разметка `emit_markup` или файл проекта — скан не трогает.
 /// Порождённый код называет слои своими крейтами (`dacc_core`, `dacc_work`, `dacc_knowledge`):
 /// реестру с единственной зависимостью от `dacc` нужен `dacc::emit_registry`.
+///
+/// # Errors
+///
+/// Скан реестра не удался либо файл не записан в `out_dir`.
 pub fn emit_registry(
     registry_dir: &Path,
     src_dirs: &[&Path],
@@ -188,7 +151,7 @@ fn emit_with(
     let mut out = Output::new(out_dir, layers);
     bypass::check_registry_modules(registry_dir)?;
     // Разметка кода нужна раньше: по ней сверяются инлайн-ссылки прозы (решение 24).
-    let anchors = anchors::scan_anchors(src_dirs)?;
+    let anchors = scan_anchors(src_dirs)?;
     let anchor_ids: HashSet<&str> = anchors.iter().map(|a| a.id.as_str()).collect();
     inline_links::check_dir(&registry_dir.join("adr"), &anchor_ids, Presence::Required)?;
     inline_links::check_dir(&registry_dir.join("rfc"), &anchor_ids, Presence::Optional)?;

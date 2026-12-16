@@ -73,6 +73,10 @@ pub struct ScannedKnown {
 }
 
 /// Сканирует каталог `rule` реестра. Нет каталога — нет правил.
+///
+/// # Errors
+///
+/// Каталог или файл правила не читается либо запись правила нарушает форму.
 pub fn scan_rules(registry_dir: &Path) -> Result<Vec<ScannedRule>, ScanError> {
     let dir = registry_dir.join("rule");
     if !dir.is_dir() {
@@ -460,7 +464,7 @@ mod tests {
     fn a_rule_without_debt_needs_no_registry_files() {
         let rule = parse(&rule_text("dacc_rules::Measure::NoModRs", "&[]")).unwrap();
         assert_eq!(rule.measure_kind, "no-mod-rs");
-        assert!(rule.known.is_empty());
+        assert_eq!(rule.known, Vec::new());
     }
 
     #[test]
@@ -495,7 +499,7 @@ mod tests {
             code.contains("rule_discharges_live(&r_x::RULE, WORK_STATES, debt::STATUS)"),
             "{code}"
         );
-        assert!(emit_checks(&[]).is_empty());
+        assert_eq!(emit_checks(&[]), "");
     }
 
     /// Погашение долгом продукта получает своё утверждение с именем долга.

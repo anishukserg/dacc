@@ -61,7 +61,7 @@ mod cases {
         if git_output(&root, &["rev-parse", "--git-dir"]).is_some() {
             return;
         }
-        assert!(head_rerun_paths(&root).is_empty());
+        assert_eq!(head_rerun_paths(&root), Vec::<PathBuf>::new());
         assert!(commit_constant(&root).contains("= \"\";"));
     }
 

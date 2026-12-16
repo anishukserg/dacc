@@ -2,10 +2,6 @@
 //! шаблон литералом, обычным или сырым, проверяет его тем же разбором, что читает макрос, и пишет
 //! в проекцию тот же текст, что `dacc_rules::Measure::params`. Негодный шаблон останавливает
 //! сборку реестра с именем файла и параметра, а не доживает до `cargo dacc emit rules`.
-#![expect(
-    clippy::assertions_on_result_states,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 use dacc_scan::rules::scan_rules;
 
@@ -100,7 +96,7 @@ fn an_attribute_with_a_pipe_stops_the_registry_build() {
         )
     };
     let control = fixture("alt-attr-ok", &[("r-x.rs", &attr("#![deny(a)]"))]);
-    assert!(scan_rules(&control).is_ok());
+    scan_rules(&control).unwrap();
     assert_refused(
         "alt-attr",
         &attr("#![deny(a)] | #![deny(b)]"),

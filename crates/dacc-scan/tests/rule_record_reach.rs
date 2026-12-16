@@ -2,16 +2,12 @@
 //! `scope` необязательны и пишутся после `known` и `inventory`; скан берёт их литералами,
 //! проверяет тем же разбором, что читает проекцию, и отказывает, когда названный член не входит в
 //! снимок рабочего пространства. Запись без новых полей читается как прежде.
-#![expect(
-    clippy::assertions_on_result_states,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 #![expect(
     clippy::format_push_string,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 
 use std::fs;
 use std::path::Path;
@@ -256,5 +252,5 @@ fn the_optional_fields_keep_their_documented_order() {
     let ordered = record(SIZE, ", members: &[\"a\"], scope: &[\"src/**\"]");
     let root = fixture("reach-order-ok", &[("r-x.rs", &ordered)]);
     write_snapshot(&root, &["a"]);
-    assert!(scan_rules(&root).is_ok());
+    scan_rules(&root).unwrap();
 }

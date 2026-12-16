@@ -2,16 +2,9 @@
 //! литералом Rust, обычным с `\"` или сырым `r#"…"#`, проверяет его тем же разбором, что читает
 //! макрос, и пишет в проекцию тот же текст, что `dacc_rules::Measure::params`. Негодный шаблон
 //! останавливает сборку реестра с именем файла и параметра.
-#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::assertions_on_result_states,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(
-    clippy::needless_raw_string_hashes,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(trivial_casts, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+
+/// Построитель записи правила по тексту шаблона.
+type Make<'a> = &'a dyn Fn(&str) -> String;
 
 use dacc_scan::rules::scan_rules;
 
@@ -42,10 +35,7 @@ fn an_atom_pattern_in_an_ordinary_and_in_a_raw_string_reaches_the_projection_unc
             r#"( "PILOT_A_"* | , "PILOT_A_"*"#,
         ),
         // Точное значение, без учёта регистра, оба.
-        (
-            r###"r#""PILOT_A_RUN_PROFILE""#"###,
-            r#""PILOT_A_RUN_PROFILE""#,
-        ),
+        ("r#\"\"PILOT_A_RUN_PROFILE\"\"#", r#""PILOT_A_RUN_PROFILE""#),
         (r##"r#"i"pg_catalog."*"#"##, r#"i"pg_catalog."*"#),
         // Значение с обратной чертой, запятой, точкой с запятой, табуляцией, кавычкой и `|`.
         (
@@ -125,10 +115,8 @@ fn the_other_measures_with_a_pattern_take_an_atom_too() {
             "",
         )
     };
-    for (tag, make) in [
-        ("marker", &marker as &dyn Fn(&str) -> String),
-        ("inventory", &inventory),
-    ] {
+    let cases: [(&str, Make<'_>); 2] = [("marker", &marker), ("inventory", &inventory)];
+    for (tag, make) in cases {
         let ok = fixture(
             &format!("lit-{tag}-ok"),
             &[("r-x.rs", &make(r##"r#"var ( "A_"* )"#"##))],
@@ -152,7 +140,7 @@ fn an_attribute_with_a_string_stops_the_registry_build() {
         )
     };
     let control = fixture("lit-attr-ok", &[("r-x.rs", &attr("\"#![deny(a)]\""))]);
-    assert!(scan_rules(&control).is_ok());
+    scan_rules(&control).unwrap();
     for (tag, literal) in [
         ("plain", "\"#![doc = \\\"x\\\"]\""),
         ("raw", "r##\"#![doc = r\"x\"]\"##"),

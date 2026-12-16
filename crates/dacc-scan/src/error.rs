@@ -163,6 +163,7 @@ impl ScanError {
     /// Способ исправления — обязательная подсказка «как чинить». У каждого
     /// варианта она есть по построению, поэтому нарушение без способа
     /// исправления невыразимо.
+    #[must_use]
     pub const fn fix(&self) -> &'static str {
         match self {
             Self::Io(_) => "check the path and permissions of the file",

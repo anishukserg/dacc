@@ -1,6 +1,5 @@
 //! Контракт ошибки скана для потребителя: это `std::error::Error`, и ошибка
 //! разбора называет путь файла, строку и столбец.
-#![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(
     clippy::let_underscore_must_use,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
@@ -15,7 +14,7 @@ use std::fs;
 
 fn assert_error<E: std::error::Error>() {}
 
-/// ScanError пригоден для `?` в `Box<dyn Error>` — build.rs потребителя.
+/// `ScanError` пригоден для `?` в `Box<dyn Error>` — build.rs потребителя.
 #[test]
 fn scan_error_is_a_std_error() {
     assert_error::<dacc_scan::ScanError>();

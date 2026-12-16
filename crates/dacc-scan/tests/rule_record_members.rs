@@ -10,12 +10,12 @@
 //!
 //! Отказ называет файл записи, правило и элемент; без снимка шаблоны так же неизвестны, как имена.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
+#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 1 место на 2026-12-15")]
+#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(
     clippy::format_push_string,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

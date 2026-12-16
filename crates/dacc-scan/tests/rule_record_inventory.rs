@@ -2,11 +2,6 @@
 //! скан берёт режим литералом, проверяет его тем же разбором, что читает макрос, называет меру тем
 //! же текстом, что `dacc_rules::Measure::params`, и держит закрепления отдельно от известного
 //! долга. Закрепление — не долг: у него нет исполнителя, и правило с инвентарём долга не имеет.
-#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 4 места на 2026-12-15")]
-#![expect(
-    clippy::assertions_on_result_states,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 use dacc_scan::rules::{scan_rules, ScannedPin};
@@ -94,7 +89,7 @@ fn an_inventory_rule_keeps_its_pins_apart_from_known_debt() {
             },
         ]
     );
-    assert!(rules[0].known.is_empty());
+    assert_eq!(rules[0].known, Vec::new());
 }
 
 /// Поле необязательно: каждая прежняя запись, без `inventory`, читается как раньше и закреплений
@@ -103,16 +98,17 @@ fn an_inventory_rule_keeps_its_pins_apart_from_known_debt() {
 fn a_record_without_the_inventory_field_has_no_pins() {
     let root = fixture("inventory-absent", &[("r-no-mod-rs.rs", NO_MOD_RS)]);
     let rules = scan_rules(&root).expect("a record of the earlier form");
-    assert!(rules[0].inventory.is_empty());
+    assert_eq!(rules[0].inventory, Vec::new());
     let bare = "dacc_work::rule!(\"r-x\", origin: crate::adr::adr_direct_plan, measure: dacc_rules::Measure::PatternInventory { pattern: \"unsafe {\", scope: &[\"crates/**\"], production_only: true, mode: \"exact\" }, known: &[],);";
     let root = fixture("inventory-bare", &[("r-x.rs", bare)]);
     let rules = scan_rules(&root).expect("an inventory rule with no pins yet");
-    assert!(rules[0].inventory.is_empty());
+    assert_eq!(rules[0].inventory, Vec::new());
     let empty = record(INVENTORY, "", "");
     let root = fixture("inventory-empty", &[("r-x.rs", &empty)]);
-    assert!(scan_rules(&root).expect("empty pins")[0]
-        .inventory
-        .is_empty());
+    assert_eq!(
+        scan_rules(&root).expect("empty pins")[0].inventory,
+        Vec::new()
+    );
 }
 
 #[test]
@@ -229,7 +225,7 @@ fn a_record_with_pins_must_write_its_fields_in_the_documented_order() {
     let ordered =
         format!("dacc_work::rule!(\"r-x\", {origin}, measure: {measure}, known: &[], {pins},);");
     let root = fixture("inventory-ordered", &[("r-x.rs", &ordered)]);
-    assert!(scan_rules(&root).is_ok());
+    scan_rules(&root).unwrap();
 }
 
 /// Закрепления бывают только у `PatternInventory`, а известный долг у него не бывает: смешение
@@ -265,5 +261,5 @@ fn pins_belong_to_an_inventory_rule_and_known_debt_does_not() {
         "inventory-empty-elsewhere",
         &[("r-x.rs", &record("dacc_rules::Measure::NoModRs", "", ""))],
     );
-    assert!(scan_rules(&root).is_ok());
+    scan_rules(&root).unwrap();
 }
