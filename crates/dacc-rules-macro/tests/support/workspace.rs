@@ -19,10 +19,8 @@
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::time::Instant;
 
 /// Первая строка проекций.
 pub(crate) const HEADER: &str = "# порождено cargo dacc emit rules — не править\n";
@@ -144,8 +142,7 @@ fn cargo_check_with(root: &Path, extra: &[&str]) -> Output {
     }
     // RUSTUP_TOOLCHAIN остаётся: фикстура собирается тем же тулчейном, что и сам тест, и не
     // тянет другой из сети.
-    let started = Instant::now();
-    let output = command
+    command
         .current_dir(root)
         // Свой каталог сборки у каждой фикстуры: у членов рабочего пространства хеш сборки не
         // зависит от абсолютного пути, и общий каталог принимал бы свежую фикстуру за уже
@@ -154,14 +151,7 @@ fn cargo_check_with(root: &Path, extra: &[&str]) -> Output {
         .args(["check", "--offline", "--color", "never"])
         .args(extra)
         .output()
-        .expect("cargo не запустился");
-    writeln!(
-        std::io::stderr(),
-        "cargo check фикстуры: {:?}",
-        started.elapsed()
-    )
-    .unwrap_or_default();
-    output
+        .expect("cargo не запустился")
 }
 
 pub(crate) fn stderr(output: &Output) -> String {
