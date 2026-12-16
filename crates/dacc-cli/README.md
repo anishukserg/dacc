@@ -229,10 +229,15 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   violations) may only shrink: deleted and reordered lines are free, an added line or a line
   repeated more often is a knob. Narrowing either key (an element removed, the key removed)
   is a knob; adding an element or the first declaration is free. The knobs read
-  `quality file changed: <path>`, `lints table changed: <path>`, `quality baseline grew:
-  <path>`, `quality_files narrowed: <element>` and `quality_baselines narrowed: <element>`.
-  A deleted protected file is judged too (a manifest deleted with its lint tables is a
-  `lints table changed` knob), and a move such as `git mv clippy.toml sub/clippy.toml` is a
+  `quality file changed: <path>`, `lints table changed: <path>`,
+  `lints table missing: <path>`, `quality baseline grew: <path>`,
+  `quality_files narrowed: <element>` and `quality_baselines narrowed: <element>`.
+  A new package manifest (no such file in the parent, a `[package]` table in its code) without
+  any lint table is the knob `lints table missing: <path>`: the package does not inherit the
+  workspace lints; a rename counts by the new path, a virtual workspace root without
+  `[package]` and an edit of an existing manifest outside the lint tables are free, and a
+  new manifest with `[lints]` is `lints table changed`. A deleted protected file is judged too
+  (a manifest deleted with its lint tables is a `lints table changed` knob), and a move such as `git mv clippy.toml sub/clippy.toml` is a
   deletion at the old path and a new file at the new one: a knob at both paths. A narrowing
   stays a knob even when another element still covers the removed one.
   A path protected by either side of the comparison counts, so adding a file to the key and

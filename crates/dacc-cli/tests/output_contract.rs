@@ -244,6 +244,7 @@ fn a_commit_of_an_unlanded_work_points_at_land() {
 #[test]
 fn landing_and_closing_name_the_next_step_of_the_ritual() {
     let repo = planned_repo("contract-land-next");
+    ignore_probe_build(&repo);
     minimal_crate(&repo);
     repo.commit_work("[CHORE](cli): минимальный крейт", "w-001");
     let first = repo.tool(&["work", "land", "w-001"]);

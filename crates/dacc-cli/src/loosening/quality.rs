@@ -18,6 +18,9 @@
 //! - файлы баз `quality_baselines`: правка, у которой после неё нет ни одной строки сверх прежних
 //!   (мультимножество строк без пустых), — одни удаления и перестановка, свободна; добавленная
 //!   строка или лишний повтор — ручка;
+//! - новый манифест пакета (в родителе файла нет, в коде есть `[package]`) без таблицы линтов — ручка
+//!   `lints table missing`: пакет не наследует линты рабочего пространства; виртуальный корень не
+//!   пакет, правка существующего манифеста вне таблиц линтов свободна;
 //! - сами ключи: убранный элемент списка (сужение) и снятый ключ — ручка, добавление элемента свободно.
 //!
 //! Защищённость файла считается по настройкам обеих сторон сравнения: правка списка вместе с
@@ -107,7 +110,18 @@ pub(super) fn knobs(sides: &Sides, old: &Config, new: &Config, changed: &[String
                 out.push(format!("quality baseline grew: {path}"));
             }
         } else if is_manifest(path) {
-            if protected_text(path, before.as_deref()) != protected_text(path, after.as_deref()) {
+            let (was, now) = (
+                protected_text(path, before.as_deref()),
+                protected_text(path, after.as_deref()),
+            );
+            // Новый пакет без таблицы линтов не наследует линты рабочего пространства: изменения
+            // таблицы нет, но дыра есть. Виртуальный корень (без `[package]`) не пакет.
+            let new_package = before.is_none()
+                && after.as_deref().is_some_and(has_package)
+                && now.as_deref().is_none_or(str::is_empty);
+            if new_package {
+                out.push(format!("lints table missing: {path}"));
+            } else if was != now {
                 out.push(format!("lints table changed: {path}"));
             }
         } else if (is_file(path, old) || is_file(path, new)) && before != after {
@@ -115,6 +129,22 @@ pub(super) fn knobs(sides: &Sides, old: &Config, new: &Config, changed: &[String
         }
     }
     out
+}
+
+/// В коде манифеста (не в комментариях) есть таблица `[package]`: заголовок `package` или `package.*`,
+/// либо точечный ключ `package.*` в корне.
+fn has_package(manifest: &str) -> bool {
+    let mut in_table = false;
+    manifest.lines().any(|raw| {
+        let line = code_part(raw).trim();
+        match header(line) {
+            Some(name) => {
+                in_table = true;
+                name == "package" || name.starts_with("package.")
+            }
+            None => !in_table && line.replace(' ', "").starts_with("package."),
+        }
+    })
 }
 
 /// Судимый текст файла: у манифеста — строки кода таблиц линтов, у остальных — весь текст; `None` —

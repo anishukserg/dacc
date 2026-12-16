@@ -460,6 +460,8 @@ fn a_bootstrap_with_an_unresolvable_key_is_refused() {
 fn the_gate_refuses_a_forged_bootstrap_mark() {
     let repo = base("bootstrap-gate", true);
     with_doc_crate(&repo);
+    // Крейт документов пополнил корень: приземляется обычный, не корневой коммит.
+    repo.commit_work("[CHORE](cli): обычный коммит", "w-001");
     let commit = head(&repo);
     let tree = repo
         .tool(&["journal", "hash", "HEAD"])

@@ -18,6 +18,7 @@ use work_support::*;
 #[test]
 fn done_lands_a_work_in_one_commit_with_a_self_landed() {
     let repo = done_repo("done-one-commit");
+    ignore_probe_build(&repo);
     let before = commits(&repo);
     feature(&repo);
 

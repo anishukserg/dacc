@@ -14,6 +14,7 @@ mod work_support;
 use common::tier::{ordinary_proofs, records_proofs};
 use done_support::*;
 use std::fs;
+use work_support::commit_base;
 
 /// Крейт документов — член рабочего пространства: реестр, который ярус записей
 /// проверяет сборкой.
@@ -43,7 +44,7 @@ fn registry_member(repo: &common::TempRepo) {
         String::from_utf8_lossy(&lock.stderr)
     );
     repo.write(".gitignore", "target/\n");
-    repo.commit_work("[CHORE](cli): реестр в рабочем пространстве", "w-001");
+    commit_base(repo, "[CHORE](cli): реестр в рабочем пространстве", "w-001");
 }
 
 #[test]

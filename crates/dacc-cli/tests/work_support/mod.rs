@@ -79,10 +79,71 @@ pub fn with_parent(repo: &TempRepo) {
     repo.commit_work("[CHORE](cli): журнал", "w-001");
 }
 
+/// Минимальный крейт пополняет корневой коммит задним числом, история после корня переносится на него:
+/// сценарий сперва проверяет приземление без крейта, а новый манифест пакета без таблицы линтов в
+/// истории после корня — ручка (w-rules-protection). Дерево должно быть чистым.
+pub fn crate_into_root(repo: &TempRepo) {
+    let branch = repo
+        .git(&["rev-parse", "--abbrev-ref", "HEAD"])
+        .trim()
+        .to_owned();
+    let root = repo
+        .git(&["rev-list", "--max-parents=0", "HEAD"])
+        .trim()
+        .to_owned();
+    repo.git(&["checkout", "-q", "--detach", &root]);
+    let paths: Vec<&str> = common::minimal_crate_files()
+        .iter()
+        .map(|(path, text)| {
+            repo.write(path, text);
+            *path
+        })
+        .collect();
+    let mut add = vec!["add", "--"];
+    add.extend(paths);
+    repo.git(&add);
+    repo.git(&["commit", "-q", "--amend", "--no-edit", "--no-verify"]);
+    let new_root = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["rebase", "-q", "--onto", &new_root, &root, &branch]);
+}
+
+/// Приземление собирает пробный пакет в `target/`, а новый манифест пакета без таблицы линтов — ручка
+/// (w-rules-protection): `git add -A` не должен его подхватить, исключение стоит вне дерева.
+pub fn ignore_probe_build(repo: &TempRepo) {
+    repo.write(".git/info/exclude", "target/\n");
+}
+
+/// Коммит базы с крейтом: новый манифест пакета без таблицы линтов — ручка (w-rules-protection), а
+/// приземление судит историю после корня, поэтому единственный коммит пополняется, корень не судится.
+pub fn commit_base(repo: &TempRepo, subject: &str, work: &str) {
+    if repo.git(&["rev-list", "--count", "HEAD"]).trim() == "1" {
+        repo.git(&["add", "-A"]);
+        repo.git(&["commit", "-q", "--amend", "--no-edit", "--no-verify"]);
+    } else {
+        repo.commit_work(subject, work);
+    }
+}
+
 /// Минимальный крейт, на котором полный ярус калитки проходит.
+///
+/// Новый манифест пакета без таблицы линтов — ручка (w-rules-protection), а приземление судит историю
+/// после корня и корень не судит: если в репозитории один коммит, крейт пополняет его, и следующий
+/// коммит теста остаётся обычным (не корневым) предметом приземления.
 pub fn minimal_crate(repo: &TempRepo) {
-    for (path, text) in common::minimal_crate_files() {
-        repo.write(path, text);
+    let paths: Vec<&str> = common::minimal_crate_files()
+        .iter()
+        .map(|(path, text)| {
+            repo.write(path, text);
+            *path
+        })
+        .collect();
+    let single = repo.git_code(&["rev-parse", "--verify", "-q", "HEAD"]) == 0
+        && repo.git(&["rev-list", "--count", "HEAD"]).trim() == "1";
+    if single {
+        let mut add = vec!["add", "--"];
+        add.extend(paths);
+        repo.git(&add);
+        repo.git(&["commit", "-q", "--amend", "--no-edit", "--no-verify"]);
     }
 }
 

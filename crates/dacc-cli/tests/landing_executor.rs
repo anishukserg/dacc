@@ -148,6 +148,8 @@ fn journal_naming(repo: &TempRepo, executor: &str) -> String {
 fn the_gate_wants_a_known_executor_in_new_events() {
     let repo = x_repo("landing-executor-gate");
     with_doc_crate(&repo);
+    // Крейт документов пополнил корень: журнал называет обычный, не корневой коммит.
+    repo.commit_work("[CHORE](cli): обычный коммит", "w-001");
     for (executor, ok) in [("a-x", true), ("a-ghost", false), ("", false)] {
         repo.write("doc/journal.toml", &journal_naming(&repo, executor));
         let run = repo.tool(&["gate", "--journal-only"]);

@@ -403,3 +403,53 @@ fn the_lint_tables_of_a_manifest_are_protected_and_the_rest_is_free() {
         )],
     );
 }
+
+/// Новый пакет без таблицы линтов не наследует линты рабочего пространства: ручка `lints table
+/// missing`; с `[lints]` он по-прежнему `lints table changed`.
+#[test]
+fn a_new_package_without_a_lint_table_is_a_loosening() {
+    let bare = "[package]\nname = \"b\"\nversion = \"0.1.0\"\n";
+    loosens(
+        "np-bare",
+        "",
+        &[("Cargo.toml", MANIFEST)],
+        &[("crates/b/Cargo.toml", bare)],
+        "lints table missing: crates/b/Cargo.toml",
+    );
+    let inherits = format!("{bare}\n[lints]\nworkspace = true\n");
+    loosens(
+        "np-inherits",
+        "",
+        &[("Cargo.toml", MANIFEST)],
+        &[("crates/b/Cargo.toml", &inherits)],
+        "lints table changed: crates/b/Cargo.toml",
+    );
+}
+
+/// Виртуальный корень без `[package]`, манифест с `[package]` только в комментарии и правка
+/// существующего манифеста без `[lints]` вне таблиц линтов свободны.
+#[test]
+fn a_manifest_that_is_not_a_new_package_is_free() {
+    free(
+        "np-virtual",
+        "",
+        &[],
+        &[("crates/Cargo.toml", "[workspace]\nmembers = [\"b\"]\n")],
+    );
+    free(
+        "np-comment",
+        "",
+        &[],
+        &[("crates/b/Cargo.toml", "# [package]\nname = \"b\"\n")],
+    );
+    let bare = "[package]\nname = \"b\"\nversion = \"0.1.0\"\n";
+    free(
+        "np-existing",
+        "",
+        &[("crates/b/Cargo.toml", bare)],
+        &[(
+            "crates/b/Cargo.toml",
+            &format!("{bare}\n[dependencies]\nserde = \"1\"\n"),
+        )],
+    );
+}

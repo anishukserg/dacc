@@ -16,11 +16,19 @@ use done_support::*;
 use independence_support::*;
 use recheck_support::*;
 
+/// Репозиторий сценариев диапазона: сборка при приземлении кладёт пробный пакет в `target/`, а новый
+/// манифест пакета без таблицы линтов — ручка (w-rules-protection): `git add -A` его не подхватывает.
+fn ranged_repo(name: &str, works: &[(&str, Option<&str>)]) -> TempRepo {
+    let repo = recheck_repo(name, works);
+    repo.write(".git/info/exclude", "target/\n");
+    repo
+}
+
 /// Диапазон от коммита крейта документов: проверка Crate-работы отдельным
 /// коммитом, затем `work done` под a-anna (приземление `self`) и посторонний
 /// коммит. Возвращает репозиторий и начало диапазона.
 fn honest_range(name: &str) -> (TempRepo, String) {
-    let repo = recheck_repo(name, &[("w-010", Some("Crate"))]);
+    let repo = ranged_repo(name, &[("w-010", Some("Crate"))]);
     let start = head(&repo);
     feature(&repo);
     add_review(&repo, "v-001", "w-010", "a-sonnet", &[RESOLVED]);
@@ -91,7 +99,7 @@ fn a_forged_landing_inside_the_range_is_refused() {
 /// своих событий — нет.
 #[test]
 fn a_landing_written_by_a_merge_commit_is_refused() {
-    let repo = recheck_repo("range-merge", &[]);
+    let repo = ranged_repo("range-merge", &[]);
     let start = head(&repo);
     repo.git(&["checkout", "-q", "-b", "side"]);
     feature(&repo);
@@ -132,7 +140,7 @@ fn a_landing_written_by_a_merge_commit_is_refused() {
 /// проверяемого дерева). Возвращает репозиторий, начало диапазона и коммит
 /// работы, чьё приземление записано.
 fn pinned_range(name: &str, version: &str) -> (TempRepo, String, String) {
-    let repo = recheck_repo(name, &[]);
+    let repo = ranged_repo(name, &[]);
     let start = head(&repo);
     pin(&repo, version);
     forged_commit(&repo, "a-nolanding");

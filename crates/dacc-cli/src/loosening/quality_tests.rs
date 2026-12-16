@@ -170,3 +170,17 @@ fn only_deletions_and_reordering_are_free() {
     // Удаление и добавление в одной правке — рост: строка `d` новая.
     assert!(!only_deletions(base, "b\nd\n"));
 }
+
+/// Пакет узнаётся по `[package]` в коде манифеста; комментарий и виртуальный корень — не пакет.
+#[test]
+fn a_package_is_told_by_its_package_table_in_code() {
+    assert!(has_package("[package]\nname = \"a\"\n"));
+    assert!(has_package("  [ package ]  # пакет\nname = \"a\"\n"));
+    assert!(has_package("[package.metadata]\nx = 1\n"));
+    assert!(has_package("package.name = \"a\"\n"));
+    assert!(!has_package("# [package]\nname = \"a\"\n"));
+    assert!(!has_package("[workspace]\nmembers = []\n"));
+    assert!(!has_package("[workspace.package]\nversion = \"1\"\n"));
+    assert!(!has_package("[dependencies]\npackage.x = 1\n"));
+    assert!(!has_package(""));
+}

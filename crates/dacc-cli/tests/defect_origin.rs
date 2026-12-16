@@ -19,7 +19,7 @@ fn a_defect_work_lands_only_with_a_red_before_proof() {
     let repo = planned_repo("defect-origin-land");
     repo.write("doc/work/w-003.rs", DEFECT_WORK);
     minimal_crate(&repo);
-    repo.commit_work("[CHORE](cli): база с крейтом", "w-001");
+    commit_base(&repo, "[CHORE](cli): база с крейтом", "w-001");
     fix_commit(
         &repo,
         "[FIX](cli): дефект починен",
@@ -39,7 +39,7 @@ fn a_defect_without_a_red_test_is_refused() {
     let repo = planned_repo("defect-origin-no-red");
     repo.write("doc/work/w-003.rs", DEFECT_WORK);
     minimal_crate(&repo);
-    repo.commit_work("[CHORE](cli): база с крейтом", "w-001");
+    commit_base(&repo, "[CHORE](cli): база с крейтом", "w-001");
     fix_commit(
         &repo,
         "[FIX](cli): дефект без красного теста",

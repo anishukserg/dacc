@@ -32,16 +32,7 @@ fn start_land_drop_and_close_write_events_and_commit_them() {
     // Минимальный крейт, на котором полный ярус проходит, — приземление пишет
     // события started, gate и landed одним коммитом, и вердикт gate несёт msrv
     // полного яруса.
-    minimal_crate(&repo);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): минимальный крейт",
-        "-m",
-        "Dacc-Work: w-001",
-    ]);
+    crate_into_root(&repo);
     let run = repo.tool(&["work", "land", "w-001"]);
     assert_ok(&run);
     let files = repo.git(&["show", "--name-only", "--format=", "HEAD"]);
@@ -137,6 +128,7 @@ fn proof_flags_refuse_an_empty_subject_and_repeats() {
     repo.git(&["add", "-A"]);
     repo.git(&[
         "commit",
+        "--allow-empty",
         "-q",
         "-m",
         "[CHORE](cli): минимальный крейт",
@@ -169,6 +161,7 @@ fn journal_write_is_locked_across_processes() {
     repo.git(&["add", "-A"]);
     repo.git(&[
         "commit",
+        "--allow-empty",
         "-q",
         "-m",
         "[CHORE](cli): минимальный крейт",

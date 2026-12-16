@@ -22,7 +22,7 @@ use crate::recheck_support::*;
 /// Две Crate-работы с приземлениями по снимкам и работа w-002 без радиуса,
 /// которой приземляется сама граница.
 pub fn repo(name: &str) -> TempRepo {
-    recheck_repo(
+    let repo = recheck_repo(
         name,
         &[
             ("w-010", Some("Crate")),
@@ -30,7 +30,9 @@ pub fn repo(name: &str) -> TempRepo {
             ("w-012", Some("Crate")),
             ("w-020", None),
         ],
-    )
+    );
+    crate::work_support::ignore_probe_build(&repo);
+    repo
 }
 
 /// Ревью приземления, записанного мимо хуков.

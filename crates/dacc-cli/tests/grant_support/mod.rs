@@ -43,6 +43,7 @@ pub fn repo(name: &str) -> TempRepo {
         ("w-017", None),
     ];
     let repo = recheck_repo(name, &works);
+    crate::work_support::ignore_probe_build(&repo);
     // a-holder держит loosen и не держит irreversible: ему есть что выдать себе.
     repo.write(
         "doc/admission/a-holder.rs",

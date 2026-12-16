@@ -294,7 +294,9 @@ fn work_next_answers_ok_with_the_admitted_work() {
 fn a_landing_answers_ok_with_the_landed_work() {
     let repo = planned_repo("outcome-work-land");
     minimal_crate(&repo);
-    repo.commit_work("[CHORE](cli): минимальный крейт", "w-001");
+    commit_base(&repo, "[CHORE](cli): минимальный крейт", "w-001");
+    // Крейт пополнил корень; приземляется следующий, не корневой коммит.
+    repo.commit_work("[CHORE](cli): коммит работы", "w-001");
     let run = repo.tool(&["work", "land", "w-001", "--format", "json"]);
     assert_eq!(run.code, 0, "{}", run.output());
     let json = outcome(&run, "work land", "OK");

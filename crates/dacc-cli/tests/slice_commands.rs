@@ -18,6 +18,7 @@ fn slice_close_demands_an_enforced_contract() {
     repo.git(&["add", "-A"]);
     repo.git(&[
         "commit",
+        "--allow-empty",
         "-q",
         "-m",
         "[CHORE](cli): минимальный крейт",
@@ -85,6 +86,7 @@ fn slice_close_reads_values_not_substrings() {
     repo.git(&["add", "-A"]);
     repo.git(&[
         "commit",
+        "--allow-empty",
         "-q",
         "-m",
         "[CHORE](cli): минимальный крейт",
@@ -133,6 +135,7 @@ fn slice_close_demands_a_test_anchor_for_enforced() {
     repo.git(&["add", "-A"]);
     repo.git(&[
         "commit",
+        "--allow-empty",
         "-q",
         "-m",
         "[CHORE](cli): минимальный крейт",
@@ -176,6 +179,7 @@ fn slice_close_demands_a_test_anchor_for_enforced() {
 #[test]
 fn slice_close_refuses_an_unredeemed_obligation() {
     let repo = planned_repo("work-obligation-close");
+    ignore_probe_build(&repo);
     repo.write(
         "doc/obligation/o-001.rs",
         "dacc_work::obligation!(\"o-001\",\n    title: NonEmptyStr::new(\"Погасить открытый вопрос\"),\n    discharge: Discharge::Obligation,\n    criteria: nonempty_str![\"названа мера решения\"],\n);\n",
@@ -188,6 +192,7 @@ fn slice_close_refuses_an_unredeemed_obligation() {
     repo.git(&["add", "-A"]);
     repo.git(&[
         "commit",
+        "--allow-empty",
         "-q",
         "-m",
         "[CHORE](cli): обязательство и крейт",
