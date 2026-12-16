@@ -318,12 +318,19 @@ fn build(name: &str, scenario: &Scenario, with_work: bool) -> TempRepo {
 fn check(name: &str, scenario: &Scenario) {
     let with = build(&format!("or-{name}-w"), scenario, true);
     let without = build(&format!("or-{name}-n"), scenario, false);
+    let neutral = scenario.steps.iter().all(|step| !step.concerns_lander());
+    // Признаки «строже» и «нейтрально» противоречат друг другу: сценарий, объявленный строже,
+    // обязан касаться приземляющего.
+    assert!(
+        !(scenario.stricter && neutral),
+        "сценарий {name} объявлен строже, но ни один его шаг не касается приземляющего"
+    );
     let expect = Expect {
         lander: scenario.lander,
         absent: scenario.absent,
         relation: if scenario.stricter {
             Relation::Stricter
-        } else if scenario.steps.iter().all(|step| !step.concerns_lander()) {
+        } else if neutral {
             Relation::Neutral
         } else {
             Relation::Free

@@ -16,8 +16,6 @@
 //! инструментом, воспроизведена правкой записи посаженной работы — дерево то же, а прежнего
 //! инструмента в тесте нет.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
-#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod init_support;
@@ -121,29 +119,45 @@ fn review(work: &str, reviewer: &str, sha: &str, date: (i64, i64, i64)) -> Strin
 
 const NORM: &str = "declares a radius above Local";
 
-#[test]
-fn a_toil_work_above_local_is_judged_until_it_is_landed() {
-    let (repo, path) = new_project("toil-landing");
-    let (year, month, day) = today();
-    let rfc = format!("rfc_{year}_001");
+/// `cargo dacc work new` работы Toil в срезе `s-routine` с радиусом `radius`.
+fn new_work(repo: &TempRepo, path: &str, slug: &str, radius: &str) -> common::Run {
+    shell(
+        repo,
+        &format!("cargo dacc work new {slug} --slice s-routine --title 'Routine {slug}' --outcome 'The routine edit is done.' --taxon core --radius {radius} --origin toil --justification 'A routine edit.'"),
+        path,
+    )
+}
 
-    // 1. init и его приземление: проект на фасаде, реестр собирается.
-    let init = shell(&repo, "cargo dacc init", &path);
+/// `cargo dacc work done w-wide` от имени `executor`: с путями, пока содержание не закоммичено;
+/// без путей, когда проверка называет его коммит.
+fn land_wide(repo: &TempRepo, path: &str, executor: &str, paths: &str) -> common::Run {
+    shell(
+        repo,
+        &format!("DACC_EXECUTOR={executor} cargo dacc work done w-wide -m '[CHORE](core): a wide routine edit'{paths}"),
+        path,
+    )
+}
+
+/// Шаг 1: `init` и его приземление, затем хуки: проект на фасаде, реестр собирается.
+fn init_and_hooks(repo: &TempRepo, path: &str) {
+    let init = shell(repo, "cargo dacc init", path);
     ok(&init, "cargo dacc init");
     let land = printed(&init, "DACC_EXECUTOR=");
-    ok(&shell(&repo, &land, &path), &land);
+    ok(&shell(repo, &land, path), &land);
     // Хуки стоят, как у проекта, который завёл их сразу: коммит записи идёт через калитку.
     let hooks = printed(&init, "cargo dacc hooks install");
-    ok(&shell(&repo, &hooks, &path), &hooks);
+    ok(&shell(repo, &hooks, path), &hooks);
     let hooked = shell(
-        &repo,
+        repo,
         "cargo dacc commit -m '[CHORE](core): the hooks of the project' -m 'Dacc-Work: w-adopt-dacc' -- .githooks .gitattributes",
-        &path,
+        path,
     );
     ok(&hooked, "commit of the hooks");
+}
 
-    // 2. Работа Toil с радиусом Local садится вместе со срезом и профилями автора и проверяющего.
-    repo.write("doc/slice/s-routine.rs", &slice("s-routine", &rfc));
+/// Шаг 2: работа Toil с радиусом Local садится вместе со срезом и профилями автора и проверяющего.
+fn land_routine(repo: &TempRepo, path: &str, rfc: &str) {
+    repo.write("doc/slice/s-routine.rs", &slice("s-routine", rfc));
     repo.write(
         "doc/admission/a-author.rs",
         &admission("a-author", "Author Person"),
@@ -152,18 +166,14 @@ fn a_toil_work_above_local_is_judged_until_it_is_landed() {
         "doc/admission/a-reviewer.rs",
         &admission("a-reviewer", "Reviewer Person"),
     );
-    let new = |slug: &str, radius: &str| {
-        shell(
-            &repo,
-            &format!("cargo dacc work new {slug} --slice s-routine --title 'Routine {slug}' --outcome 'The routine edit is done.' --taxon core --radius {radius} --origin toil --justification 'A routine edit.'"),
-            &path,
-        )
-    };
-    ok(&new("w-routine", "local"), "work new w-routine");
+    ok(
+        &new_work(repo, path, "w-routine", "local"),
+        "work new w-routine",
+    );
     let local = shell(
-        &repo,
+        repo,
         "DACC_EXECUTOR=a-owner cargo dacc work done w-routine -m '[CHORE](core): a routine edit and the profiles' --trailer 'Dacc-Loosen: two profiles are granted' -- doc/slice/s-routine.rs doc/work/w-routine.rs doc/work-new.tsv doc/admission/a-author.rs doc/admission/a-reviewer.rs",
-        &path,
+        path,
     );
     ok(&local, "work done w-routine (Local)");
     assert!(
@@ -171,43 +181,50 @@ fn a_toil_work_above_local_is_judged_until_it_is_landed() {
         "{}",
         local.output()
     );
+}
 
-    // 3. Прошлое: запись посаженной работы Toil показывает радиус Crate, как у проекта, который
-    // сажал её до нормы. Калитка чиста: реестр собирается, переписывать запись не нужно.
-    let record = read(&repo, "doc/work/w-routine.rs");
+/// Шаг 3: прошлое. Запись посаженной работы Toil показывает радиус Crate, как у проекта, который
+/// сажал её до нормы. Калитка чиста: реестр собирается, переписывать запись не нужно.
+fn past_landed_crate_passes_gate(repo: &TempRepo, path: &str) {
+    let record = read(repo, "doc/work/w-routine.rs");
     assert!(record.contains("BlastRadius::Local"), "{record}");
     repo.write(
         "doc/work/w-routine.rs",
         &record.replace("BlastRadius::Local", "BlastRadius::Crate"),
     );
-    let past = shell(&repo, "cargo dacc gate", &path);
+    let past = shell(repo, "cargo dacc gate", path);
     ok(
         &past,
         "cargo dacc gate with a landed Toil work of radius Crate",
     );
     assert!(past.verdict().starts_with("GATE OK ("), "{}", past.output());
     repo.git(&["checkout", "--", "doc/work/w-routine.rs"]);
+}
 
-    // 4. Будущее: новая работа Toil с радиусом Crate. Коммит её записи отказывает.
-    // `work new` теперь отказывает работе Toil выше Local сразу (работа w-trial-refusals): запись с
-    // радиусом Crate пишется в дерево так, как её написал бы автор вручную.
-    let refused = new("w-wide", "crate");
+/// Шаг 4: будущее. Новая работа Toil с радиусом Crate: коммит её записи отказывает.
+/// `work new` теперь отказывает работе Toil выше Local сразу (работа w-trial-refusals): запись с
+/// радиусом Crate пишется в дерево так, как её написал бы автор вручную.
+fn wide_record_commit_refused(repo: &TempRepo, path: &str) {
+    let refused = new_work(repo, path, "w-wide", "crate");
     assert_ne!(refused.code, 0, "{}", refused.output());
     assert!(
         refused.output().contains("[toil-above-local]"),
         "{}",
         refused.output()
     );
-    ok(&new("w-wide", "local"), "work new w-wide (Local)");
-    let wide = read(&repo, "doc/work/w-wide.rs");
+    ok(
+        &new_work(repo, path, "w-wide", "local"),
+        "work new w-wide (Local)",
+    );
+    let wide = read(repo, "doc/work/w-wide.rs");
     repo.write(
         "doc/work/w-wide.rs",
         &wide.replace("BlastRadius::Local", "BlastRadius::Crate"),
     );
     let commit = shell(
-        &repo,
+        repo,
         "cargo dacc commit -m '[CHORE](core): a wide routine edit' -m 'Dacc-Work: w-wide' -- doc/work/w-wide.rs doc/work-new.tsv",
-        &path,
+        path,
     );
     assert_ne!(commit.code, 0, "{}", commit.output());
     assert!(
@@ -222,31 +239,29 @@ fn a_toil_work_above_local_is_judged_until_it_is_landed() {
         "{}",
         commit.output()
     );
+}
 
-    // Посадка без независимой проверки отказывает независимостью: радиус Crate её требует.
+/// Шаг 5: посадка без независимой проверки отказывает независимостью: радиус Crate её требует.
+/// Возвращает журнал до отказа: следующий шаг сверяет с ним.
+fn land_without_review_refused(repo: &TempRepo, path: &str) -> String {
     repo.write(
         "src/lib.rs",
         "/// One.\npub fn one() -> u32 {\n    1\n}\n\n/// Two.\npub fn two() -> u32 {\n    2\n}\n",
     );
-    // С путями, пока содержание не закоммичено; без путей, когда проверка называет его коммит.
-    let land_wide = |executor: &str, paths: &str| {
-        shell(
-            &repo,
-            &format!("DACC_EXECUTOR={executor} cargo dacc work done w-wide -m '[CHORE](core): a wide routine edit'{paths}"),
-            &path,
-        )
-    };
-    let journal = read(&repo, "doc/journal.toml");
-    let unreviewed = land_wide("a-author", " -- src/lib.rs");
+    let journal = read(repo, "doc/journal.toml");
+    let unreviewed = land_wide(repo, path, "a-author", " -- src/lib.rs");
     assert_eq!(unreviewed.code, 1, "{}", unreviewed.output());
     assert!(
         unreviewed.verdict().ends_with("[review-missing]"),
         "{}",
         unreviewed.output()
     );
+    journal
+}
 
-    // С независимой проверкой в дереве родителя — запись и проверка попали туда в обход калитки
-    // коммита — отказывает уже реестр, и отказ называет работу.
+/// Шаг 6: с независимой проверкой в дереве родителя — запись и проверка попали туда в обход
+/// калитки коммита — отказывает уже реестр, и отказ называет работу.
+fn land_with_review_refused(repo: &TempRepo, path: &str, date: (i64, i64, i64), journal: &str) {
     // Содержание закоммичено в обход калитки коммита: проверка называет коммит истории, а не
     // висячий снимок (ADR-2026-079).
     repo.git(&[
@@ -267,7 +282,7 @@ fn a_toil_work_above_local_is_judged_until_it_is_landed() {
     let sha = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
     repo.write(
         "doc/review/v-w-wide.rs",
-        &review("w-wide", "a-reviewer", &sha, (year, month, day)),
+        &review("w-wide", "a-reviewer", &sha, date),
     );
     repo.git(&["add", "doc/review"]);
     repo.git(&[
@@ -278,7 +293,7 @@ fn a_toil_work_above_local_is_judged_until_it_is_landed() {
         "the review of a wide routine edit, without the commit gate",
     ]);
     let committed = repo.git(&["rev-parse", "HEAD"]);
-    let refused = land_wide("a-author", "");
+    let refused = land_wide(repo, path, "a-author", "");
     assert_eq!(refused.code, 1, "{}", refused.output());
     assert!(
         refused.verdict().starts_with("WORK REFUSED")
@@ -299,12 +314,29 @@ fn a_toil_work_above_local_is_judged_until_it_is_landed() {
         committed,
         "коммит отказом создан"
     );
-    assert_eq!(read(&repo, "doc/journal.toml"), journal);
+    assert_eq!(
+        read(repo, "doc/journal.toml"),
+        journal,
+        "журнал изменён отказом"
+    );
     assert!(
         repo.git(&["status", "--porcelain", "--", "doc/journal.toml"])
             .is_empty(),
         "журнал изменён отказом"
     );
-    let state = shell(&repo, "cargo dacc work state w-wide", &path);
+    let state = shell(repo, "cargo dacc work state w-wide", path);
     assert!(!state.stdout.contains("landed"), "{}", state.output());
+}
+
+#[test]
+fn a_toil_work_above_local_is_judged_until_it_is_landed() {
+    let (repo, path) = new_project("toil-landing");
+    let (year, month, day) = today();
+    let rfc = format!("rfc_{year}_001");
+    init_and_hooks(&repo, &path);
+    land_routine(&repo, &path, &rfc);
+    past_landed_crate_passes_gate(&repo, &path);
+    wide_record_commit_refused(&repo, &path);
+    let journal = land_without_review_refused(&repo, &path);
+    land_with_review_refused(&repo, &path, (year, month, day), &journal);
 }

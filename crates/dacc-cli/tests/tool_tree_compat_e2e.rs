@@ -23,13 +23,8 @@
     clippy::arithmetic_side_effects,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
-#![expect(
-    clippy::cognitive_complexity,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 10 мест на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
-#![expect(clippy::too_many_lines, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
 mod init_support;
@@ -202,19 +197,9 @@ fn new_work(repo: &TempRepo, path: &str, slug: &str) -> String {
     format!("{REGISTRY_DIR}/work/{slug}.rs {REGISTRY_DIR}/work-new.tsv")
 }
 
-#[test]
-fn a_tool_newer_than_the_tree_works_and_leaves_the_generated_files_to_the_pin() {
-    let (repo, path) = project("tool-tree-compat");
-    let tool = newer();
-    let with_tool = format!("DACC_TEST_TOOL_VERSION={tool} ");
-    let before = generated(&repo);
-
-    // Образец собирается закреплённой сборкой, а порождённые файлы читаются ею: комментарий и
-    // заголовок прежнего выпуска ей не мешают.
-    build(&repo, &path, "до всего");
-
-    // Контроль: под инструментом закрепления те же файлы устарели, и это видно.
-    let control = shell(&repo, "cargo dacc status", &path);
+/// Контроль: под инструментом закрепления те же файлы устарели, и это видно.
+fn control_shows_stale(repo: &TempRepo, path: &str) {
+    let control = shell(repo, "cargo dacc status", path);
     ok(&control, "status под инструментом закрепления");
     assert!(
         control
@@ -230,9 +215,11 @@ fn a_tool_newer_than_the_tree_works_and_leaves_the_generated_files_to_the_pin() 
         "{}",
         control.output()
     );
+}
 
-    // 1. status: файлы не названы устаревшими, `emit` не советуется, строка называет обе версии.
-    let status = shell(&repo, &format!("{with_tool}cargo dacc status"), &path);
+/// Шаг 1. status: файлы не названы устаревшими, `emit` не советуется, строка называет обе версии.
+fn status_leaves_files_to_the_pin(repo: &TempRepo, path: &str, with_tool: &str, tool: &str) {
+    let status = shell(repo, &format!("{with_tool}cargo dacc status"), path);
     ok(&status, "status");
     assert_eq!(status.verdict(), "STATUS OK (clean)", "{}", status.output());
     assert!(status.stdout.contains("stale: none"), "{}", status.output());
@@ -240,35 +227,42 @@ fn a_tool_newer_than_the_tree_works_and_leaves_the_generated_files_to_the_pin() 
     let line = lines_with(&status, "generated:");
     assert_eq!(line.len(), 1, "{}", status.output());
     assert!(
-        line[0].contains(&format!("pinned version {VERSION}"))
-            && line[0].contains(&format!("the tool is {tool}")),
+        line.first().is_some_and(|text| {
+            text.contains(&format!("pinned version {VERSION}"))
+                && text.contains(&format!("the tool is {tool}"))
+        }),
         "{}",
-        line[0]
+        line.join("\n")
     );
+}
 
-    // 2. gate: проходит; шаги свежести названы незапущенными с причиной.
-    let gate = shell(&repo, &format!("{with_tool}cargo dacc gate"), &path);
+/// Шаг 2. gate: проходит; шаги свежести названы незапущенными с причиной.
+fn gate_passes_with_fresh_steps_not_run(repo: &TempRepo, path: &str, with_tool: &str) {
+    let gate = shell(repo, &format!("{with_tool}cargo dacc gate"), path);
     ok(&gate, "gate");
     assert!(gate.verdict().starts_with("GATE OK ("), "{}", gate.output());
     for step in ["directives", "workspace", "rules projections", "changelog"] {
         let line = lines_with(&gate, &format!("{step}:"));
         assert_eq!(line.len(), 1, "{step}: {}", gate.output());
         assert!(
-            line[0].contains(&format!("pinned version {VERSION}"))
-                && line[0].contains("step not run"),
+            line.first().is_some_and(|text| {
+                text.contains(&format!("pinned version {VERSION}")) && text.contains("step not run")
+            }),
             "{}",
-            line[0]
+            line.join("\n")
         );
         assert!(gate.verdict().contains(step), "{step}: {}", gate.output());
     }
     assert!(!gate.output().contains("stale"), "{}", gate.output());
+}
 
-    // 3. work done: приземление работы; перепорождения нет, названо одной строкой.
-    let paths = new_work(&repo, &path, "w-compat-first");
+/// Шаг 3. work done: приземление работы; перепорождения нет, названо одной строкой.
+fn work_done_does_not_regenerate(repo: &TempRepo, path: &str, with_tool: &str) {
+    let paths = new_work(repo, path, "w-compat-first");
     let done = shell(
-        &repo,
+        repo,
         &format!("{with_tool}DACC_EXECUTOR=a-frozen-human cargo dacc work done w-compat-first -m '[CHORE](core): the first probe work' -- {paths}"),
-        &path,
+        path,
     );
     ok(&done, "work done");
     assert!(
@@ -294,13 +288,15 @@ fn a_tool_newer_than_the_tree_works_and_leaves_the_generated_files_to_the_pin() 
             "{file} в коммите:\n{landed}"
         );
     }
+}
 
-    // 4. commit: обычный коммит через хук проходит калитку той же версии.
+/// Шаг 4. commit: обычный коммит через хук проходит калитку той же версии.
+fn commit_passes_the_gate(repo: &TempRepo, path: &str, with_tool: &str) {
     repo.write("NOTES.md", "notes\n");
     let commit = shell(
-        &repo,
+        repo,
         &format!("{with_tool}cargo dacc commit -m '[CHORE](core): notes' -m 'Dacc-Work: w-compat-first' -- NOTES.md"),
-        &path,
+        path,
     );
     ok(&commit, "commit");
     assert!(
@@ -317,12 +313,15 @@ fn a_tool_newer_than_the_tree_works_and_leaves_the_generated_files_to_the_pin() 
     assert_eq!(
         repo.git(&["show", "--name-only", "--format=", "HEAD"])
             .trim(),
-        "NOTES.md"
+        "NOTES.md",
+        "в коммит попал не только NOTES.md"
     );
+}
 
-    // 5. emit: все виды отказывают новым кодом, `--check` не судит и отвечает успехом.
+/// Шаг 5. emit: все виды отказывают новым кодом, `--check` не судит и отвечает успехом.
+fn emit_refuses_by_pin(repo: &TempRepo, path: &str, with_tool: &str) {
     for kind in ["all", "workspace", "rules", "changelog"] {
-        let refused = shell(&repo, &format!("{with_tool}cargo dacc emit {kind}"), &path);
+        let refused = shell(repo, &format!("{with_tool}cargo dacc emit {kind}"), path);
         assert_eq!(refused.code, 1, "emit {kind}: {}", refused.output());
         assert!(
             refused.verdict().ends_with("[generated-by-pin]"),
@@ -330,26 +329,42 @@ fn a_tool_newer_than_the_tree_works_and_leaves_the_generated_files_to_the_pin() 
             refused.output()
         );
         let check = shell(
-            &repo,
+            repo,
             &format!("{with_tool}cargo dacc emit {kind} --check"),
-            &path,
+            path,
         );
         ok(&check, &format!("emit {kind} --check"));
         assert!(check.stdout.contains("not judged"), "{}", check.output());
     }
+}
 
-    // 6. Закреплённая сборка по-прежнему собирает реестр, порождённые файлы не изменились ни
-    // на байт и рабочее дерево чисто. Сборка идёт первой: если бы инструмент переписал файл в
-    // форме, которой закреплённая сборка не читает, отказала бы она, и отказ был бы настоящим.
-    build(&repo, &path, "после команд инструмента новее дерева");
-    assert_eq!(generated(&repo), before);
-    assert_eq!(repo.git(&["status", "--porcelain"]), "");
-    let state = shell(&repo, "cargo dacc work state w-compat-first", &path);
+/// Шаг 6. Закреплённая сборка по-прежнему собирает реестр, порождённые файлы не изменились ни
+/// на байт и рабочее дерево чисто. Сборка идёт первой: если бы инструмент переписал файл в
+/// форме, которой закреплённая сборка не читает, отказала бы она, и отказ был бы настоящим.
+fn pinned_build_and_files_unchanged(
+    repo: &TempRepo,
+    path: &str,
+    before: &BTreeMap<&'static str, String>,
+) {
+    build(repo, path, "после команд инструмента новее дерева");
+    assert_eq!(&generated(repo), before, "порождённые файлы изменились");
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]),
+        "",
+        "рабочее дерево не чисто"
+    );
+    let state = shell(repo, "cargo dacc work state w-compat-first", path);
     assert!(state.stdout.contains("landed"), "{}", state.output());
+}
 
-    // 7. Без подмены версии всё как прежде: файлы устарели, `emit all` их порождает, калитка
-    // судит их свежесть и проходит.
-    let drifted = shell(&repo, "cargo dacc status", &path);
+/// Шаг 7. Без подмены версии всё как прежде: файлы устарели, `emit all` их порождает, калитка
+/// судит их свежесть и проходит.
+fn without_override_emit_all_regenerates(
+    repo: &TempRepo,
+    path: &str,
+    before: &BTreeMap<&'static str, String>,
+) {
+    let drifted = shell(repo, "cargo dacc status", path);
     assert!(
         drifted.stdout.contains("AGENTS.md is stale"),
         "{}",
@@ -360,16 +375,16 @@ fn a_tool_newer_than_the_tree_works_and_leaves_the_generated_files_to_the_pin() 
         "{}",
         drifted.output()
     );
-    let refused = shell(&repo, "cargo dacc gate", &path);
+    let refused = shell(repo, "cargo dacc gate", path);
     assert_eq!(refused.code, 1, "{}", refused.output());
     assert!(
         refused.verdict().contains("directives-stale"),
         "{}",
         refused.output()
     );
-    ok(&shell(&repo, "cargo dacc emit all", &path), "emit all");
-    assert_ne!(generated(&repo), before);
-    let fresh = shell(&repo, "cargo dacc gate", &path);
+    ok(&shell(repo, "cargo dacc emit all", path), "emit all");
+    assert_ne!(&generated(repo), before, "emit all не породил файлы заново");
+    let fresh = shell(repo, "cargo dacc gate", path);
     ok(&fresh, "gate после emit all");
     assert!(
         fresh.verdict().starts_with("GATE OK ("),
@@ -381,16 +396,18 @@ fn a_tool_newer_than_the_tree_works_and_leaves_the_generated_files_to_the_pin() 
         "шаг directives судит: {}",
         fresh.output()
     );
-    build(&repo, &path, "после emit all");
+    build(repo, path, "после emit all");
+}
 
-    // 8. Дерево, с которым инструмент работать не умеет: инструмент старше дерева и другой
-    // major отказывают калитке и `work done` кодом tool-version-drift.
+/// Шаг 8. Дерево, с которым инструмент работать не умеет: инструмент старше дерева и другой
+/// major отказывают калитке и `work done` кодом tool-version-drift.
+fn unsupported_tools_refuse(repo: &TempRepo, path: &str) {
     repo.git(&["add", "-A"]);
     repo.git(&["commit", "-q", "--no-verify", "-m", "the files of the tool"]);
-    let paths = new_work(&repo, &path, "w-compat-second");
+    let paths = new_work(repo, path, "w-compat-second");
     for tool in [older(), other_major()] {
         let with = format!("DACC_TEST_TOOL_VERSION={tool} ");
-        let gate = shell(&repo, &format!("{with}cargo dacc gate"), &path);
+        let gate = shell(repo, &format!("{with}cargo dacc gate"), path);
         assert_eq!(gate.code, 2, "tool {tool}: {}", gate.output());
         assert!(
             gate.verdict().ends_with("[tool-version-drift]"),
@@ -403,9 +420,9 @@ fn a_tool_newer_than_the_tree_works_and_leaves_the_generated_files_to_the_pin() 
             gate.output()
         );
         let done = shell(
-            &repo,
+            repo,
             &format!("{with}DACC_EXECUTOR=a-frozen-human cargo dacc work done w-compat-second -m '[CHORE](core): the second probe work' -- {paths}"),
-            &path,
+            path,
         );
         assert_eq!(done.code, 1, "tool {tool}: {}", done.output());
         assert!(
@@ -415,7 +432,28 @@ fn a_tool_newer_than_the_tree_works_and_leaves_the_generated_files_to_the_pin() 
             "{}",
             done.output()
         );
-        let state = shell(&repo, "cargo dacc work state w-compat-second", &path);
+        let state = shell(repo, "cargo dacc work state w-compat-second", path);
         assert!(!state.stdout.contains("landed"), "{}", state.output());
     }
+}
+
+#[test]
+fn a_tool_newer_than_the_tree_works_and_leaves_the_generated_files_to_the_pin() {
+    let (repo, path) = project("tool-tree-compat");
+    let tool = newer();
+    let with_tool = format!("DACC_TEST_TOOL_VERSION={tool} ");
+    let before = generated(&repo);
+
+    // Образец собирается закреплённой сборкой, а порождённые файлы читаются ею: комментарий и
+    // заголовок прежнего выпуска ей не мешают.
+    build(&repo, &path, "до всего");
+    control_shows_stale(&repo, &path);
+    status_leaves_files_to_the_pin(&repo, &path, &with_tool, &tool);
+    gate_passes_with_fresh_steps_not_run(&repo, &path, &with_tool);
+    work_done_does_not_regenerate(&repo, &path, &with_tool);
+    commit_passes_the_gate(&repo, &path, &with_tool);
+    emit_refuses_by_pin(&repo, &path, &with_tool);
+    pinned_build_and_files_unchanged(&repo, &path, &before);
+    without_override_emit_all_regenerates(&repo, &path, &before);
+    unsupported_tools_refuse(&repo, &path);
 }

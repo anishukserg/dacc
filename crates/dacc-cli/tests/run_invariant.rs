@@ -3,15 +3,11 @@
 //! (работа w-dacc-run): каждый глагол списка доходит до cargo первым словом и
 //! оставляет журнал обоих потоков, а перечень посторонних подкоманд и форм не
 //! доходит до cargo вовсе; прогон не оставляет следов в реестре и git.
-#![expect(
-    clippy::cognitive_complexity,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 
 mod common;
 
 use common::fake_cargo::FakeCargo;
-use common::TempRepo;
+use common::{Run, TempRepo};
 use std::fs;
 
 /// Слова, которые не глагол списка: подкоманды cargo, регистр, цепочки оболочки,
@@ -46,6 +42,43 @@ const FOREIGN: [&str; 27] = [
     "help",
 ];
 
+/// Прогон `args` отказан кодом `marker` до cargo: код 2, cargo не запущен, журнала нет.
+fn assert_refused_before_cargo(
+    fake: &FakeCargo,
+    repo: &TempRepo,
+    args: &[&str],
+    label: &str,
+    marker: &str,
+) {
+    let run = fake.tool(&repo.root, args, "ok", &[]);
+    assert_eq!(run.code, 2, "{label}: {}", run.output());
+    assert!(run.stdout.contains(marker), "{label}: {}", run.output());
+    assert!(fake.record().is_empty(), "{label}: cargo запускался");
+    assert!(fake.logs().is_empty(), "{label}: журнал создан");
+}
+
+/// Глагол списка: cargo получил его первым словом; журнал по счёту `expected_logs` назван в
+/// ответе. У nextest подкоманда всегда `run`. Возвращает ответ раннера.
+fn run_listed_verb(fake: &FakeCargo, repo: &TempRepo, verb: &str, expected_logs: usize) -> Run {
+    let run = fake.tool(&repo.root, &["run", verb], "ok", &[]);
+    assert_eq!(run.code, 0, "{verb}: {}", run.output());
+    assert_eq!(
+        fake.args().first().map(String::as_str),
+        Some(verb),
+        "{verb}: cargo получил другое первое слово"
+    );
+    if verb == "nextest" {
+        assert_eq!(
+            fake.args().get(1).map(String::as_str),
+            Some("run"),
+            "nextest: подкоманда не run"
+        );
+    }
+    let logs = fake.logs();
+    assert_eq!(logs.len(), expected_logs, "{verb}: {logs:?}");
+    run
+}
+
 #[dacc_derive::doc_anchor(id = "run-closed-verbs-enforced")]
 #[test]
 fn every_run_starts_only_a_listed_verb_and_keeps_the_full_log() {
@@ -61,15 +94,13 @@ fn every_run_starts_only_a_listed_verb_and_keeps_the_full_log() {
 
     // Посторонние слова: отказ с кодом, cargo не запущен, журнала нет.
     for word in FOREIGN {
-        let run = fake.tool(&repo.root, &["run", word], "ok", &[]);
-        assert_eq!(run.code, 2, "{word:?}: {}", run.output());
-        assert!(
-            run.stdout.contains("run-verb-refused"),
-            "{word:?}: {}",
-            run.output()
+        assert_refused_before_cargo(
+            &fake,
+            &repo,
+            &["run", word],
+            &format!("{word:?}"),
+            "run-verb-refused",
         );
-        assert!(fake.record().is_empty(), "{word:?}: cargo запускался");
-        assert!(fake.logs().is_empty(), "{word:?}: журнал создан");
     }
 
     // Аргументы, что правили бы дерево, запускали бы программы или подменяли бы
@@ -81,15 +112,7 @@ fn every_run_starts_only_a_listed_verb_and_keeps_the_full_log() {
         "-Zfoo",
         "--message-format=short",
     ] {
-        let run = fake.tool(&repo.root, &["run", "check", arg], "ok", &[]);
-        assert_eq!(run.code, 2, "{arg}: {}", run.output());
-        assert!(
-            run.stdout.contains("run-arg-refused"),
-            "{arg}: {}",
-            run.output()
-        );
-        assert!(fake.record().is_empty(), "{arg}: cargo запускался");
-        assert!(fake.logs().is_empty(), "{arg}: журнал создан");
+        assert_refused_before_cargo(&fake, &repo, &["run", "check", arg], arg, "run-arg-refused");
     }
 
     // Аргументы nextest, что подменили бы конфигурацию, собранные бинари или
@@ -104,15 +127,13 @@ fn every_run_starts_only_a_listed_verb_and_keeps_the_full_log() {
         "--debugger=gdb",
         "--tracer=strace",
     ] {
-        let run = fake.tool(&repo.root, &["run", "nextest", arg], "ok", &[]);
-        assert_eq!(run.code, 2, "{arg}: {}", run.output());
-        assert!(
-            run.stdout.contains("run-arg-refused"),
-            "{arg}: {}",
-            run.output()
+        assert_refused_before_cargo(
+            &fake,
+            &repo,
+            &["run", "nextest", arg],
+            arg,
+            "run-arg-refused",
         );
-        assert!(fake.record().is_empty(), "{arg}: cargo запускался");
-        assert!(fake.logs().is_empty(), "{arg}: журнал создан");
     }
 
     // Каждый глагол списка: cargo получил его первым словом, а журнал хранит
@@ -121,14 +142,7 @@ fn every_run_starts_only_a_listed_verb_and_keeps_the_full_log() {
         .into_iter()
         .enumerate()
     {
-        let run = fake.tool(&repo.root, &["run", verb], "ok", &[]);
-        assert_eq!(run.code, 0, "{verb}: {}", run.output());
-        assert_eq!(fake.args().first().map(String::as_str), Some(verb));
-        if verb == "nextest" {
-            assert_eq!(fake.args().get(1).map(String::as_str), Some("run"));
-        }
-        let logs = fake.logs();
-        assert_eq!(logs.len(), at + 1, "{verb}: {logs:?}");
+        let run = run_listed_verb(&fake, &repo, verb, at + 1);
         let named = run
             .stdout
             .lines()
