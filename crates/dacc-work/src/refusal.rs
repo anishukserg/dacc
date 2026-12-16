@@ -10,6 +10,7 @@ const CAPACITY: usize = 512;
 
 /// Текст отказа в буфере постоянного размера.
 #[doc(hidden)]
+#[derive(Debug)]
 pub struct Refusal {
     bytes: [u8; CAPACITY],
     len: usize,
@@ -17,6 +18,7 @@ pub struct Refusal {
 
 /// Склеивает куски в текст отказа. Функция `const`: зовёт её порождённый скан код внутри константы.
 #[doc(hidden)]
+#[must_use]
 pub const fn __refusal(parts: &[&str]) -> Refusal {
     let mut bytes = [0u8; CAPACITY];
     let mut len = 0;
@@ -37,6 +39,7 @@ pub const fn __refusal(parts: &[&str]) -> Refusal {
 impl Refusal {
     /// Текст отказа; обрезка посреди символа — ошибка вычисления, а не молчаливый обрывок.
     #[doc(hidden)]
+    #[must_use]
     pub const fn as_str(&self) -> &str {
         match core::str::from_utf8(self.bytes.split_at(self.len).0) {
             Ok(text) => text,

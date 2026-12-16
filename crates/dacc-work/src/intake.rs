@@ -49,6 +49,7 @@ pub enum KnowledgeRef {
 
 impl KnowledgeRef {
     /// Slug записи знания, как он записан в имени её файла.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Adr(adr) => adr.as_str(),
@@ -101,6 +102,7 @@ pub struct Intake {
 }
 
 /// Срок не раньше даты открытия.
+#[must_use]
 pub const fn due_not_before_opened(opened: CalendarDate, due: CalendarDate) -> bool {
     opened.is_not_after(due)
 }
@@ -113,6 +115,7 @@ impl Intake {
         clippy::too_many_arguments,
         reason = "поля записи intake! — по параметру на поле; проверки записи идут в const-контексте"
     )]
+    #[must_use]
     pub const fn __record(
         id: &'static str,
         title: NonEmptyStr,
@@ -203,6 +206,7 @@ macro_rules! intake {
 ///
 /// Функция `const`: скан порождает утверждение, и расхождение — ошибка
 /// вычисления константы, а не находка валидатора.
+#[must_use]
 pub const fn intakes_reconciled(intakes: &[&Intake], work: &[&WorkItem]) -> bool {
     let mut i = 0;
     while i < intakes.len() {

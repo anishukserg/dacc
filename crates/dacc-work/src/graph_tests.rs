@@ -1,9 +1,8 @@
-//! Тесты фактов графа: суждение LintsInherited о члене снимка вычисляется в `const`-контексте.
+//! Тесты фактов графа: суждение `LintsInherited` о члене снимка вычисляется в `const`-контексте.
 
 use super::*;
-use crate::{DebtDischarge, Known, Rule};
+use crate::{DebtDischarge, Known};
 use dacc_core::{AdrRef, WorkRef};
-use dacc_rules::Measure;
 
 const MANIFEST: &str = "crates/a/Cargo.toml";
 const OTHER: &str = "crates/b/Cargo.toml";

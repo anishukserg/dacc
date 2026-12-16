@@ -12,6 +12,7 @@
 /// }
 /// ```
 #[dacc_derive::doc_anchor(id = "attack-retirement-live-ref")]
+#[derive(Debug)]
 pub struct AttackRetirementLiveRef;
 
 /// Позитивный контроль: уборка по ссылке замещённого решения набирается.
@@ -22,6 +23,7 @@ pub struct AttackRetirementLiveRef;
 /// }
 /// ```
 #[dacc_derive::doc_anchor(id = "control-retirement-superseded-ref")]
+#[derive(Debug)]
 pub struct ControlRetirementSupersededRef;
 
 /// Атака контракта «исследование не приземляет код»: поле `lands_code` у
@@ -39,6 +41,7 @@ pub struct ControlRetirementSupersededRef;
 /// }
 /// ```
 #[dacc_derive::doc_anchor(id = "attack-inquiry-lands-code")]
+#[derive(Debug)]
 pub struct AttackInquiryLandsCode;
 
 /// Позитивный контроль: исследование без поля приземления кода набирается и
@@ -56,6 +59,7 @@ pub struct AttackInquiryLandsCode;
 /// assert!(!control().lands_code());
 /// ```
 #[dacc_derive::doc_anchor(id = "control-inquiry-timeboxed")]
+#[derive(Debug)]
 pub struct ControlInquiryTimeboxed;
 
 /// Атака контракта «долг имеет условие погашения»: обязательство без
@@ -72,6 +76,7 @@ pub struct ControlInquiryTimeboxed;
 /// };
 /// ```
 #[dacc_derive::doc_anchor(id = "attack-obligation-without-discharge")]
+#[derive(Debug)]
 pub struct AttackObligationWithoutDischarge;
 
 /// Позитивный контроль: обязательство с условием погашения набирается.
@@ -89,4 +94,5 @@ pub struct AttackObligationWithoutDischarge;
 /// assert!(matches!(OBLIGATION.discharge, Discharge::Obligation));
 /// ```
 #[dacc_derive::doc_anchor(id = "control-obligation-with-discharge")]
+#[derive(Debug)]
 pub struct ControlObligationWithDischarge;

@@ -25,7 +25,7 @@ pub enum Lints {
     Absent,
 }
 
-/// Правило — LintsInherited. Суждение о правиле другой меры не выносится: оно ложно.
+/// Правило — `LintsInherited`. Суждение о правиле другой меры не выносится: оно ложно.
 const fn is_lints_rule(rule: &Rule) -> bool {
     matches!(rule.measure, Measure::LintsInherited)
 }
@@ -42,9 +42,10 @@ const fn recorded(rule: &Rule, manifest: &str) -> Option<usize> {
     None
 }
 
-/// Член соблюдает правило LintsInherited: наследует линты рабочего пространства либо его манифест
+/// Член соблюдает правило `LintsInherited`: наследует линты рабочего пространства либо его манифест
 /// записан в известный долг правила с мерой 1 (долг члена — 0 или 1). Запись другого члена и
 /// запись с другим числом члена не оправдывают.
+#[must_use]
 pub const fn lints_inherited_or_known(rule: &Rule, manifest: &str, lints: Lints) -> bool {
     if !is_lints_rule(rule) {
         return false;
@@ -55,9 +56,10 @@ pub const fn lints_inherited_or_known(rule: &Rule, manifest: &str, lints: Lints)
     }
 }
 
-/// Запись долга члена по правилу LintsInherited ещё нужна: у члена нет записи либо его линты всё
+/// Запись долга члена по правилу `LintsInherited` ещё нужна: у члена нет записи либо его линты всё
 /// ещё не наследуются. Запись на члена, который уже наследует линты, устарела — храповик
 /// двусторонний, как у остальных мер: погашенный долг остаётся ошибкой, пока запись не снята.
+#[must_use]
 pub const fn lints_known_still_needed(rule: &Rule, manifest: &str, lints: Lints) -> bool {
     if !is_lints_rule(rule) {
         return false;
@@ -78,6 +80,7 @@ pub enum DepKind {
 
 impl DepKind {
     /// Имя вида в снимке и в параметре `kinds` меры.
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             DepKind::Normal => "normal",
@@ -87,11 +90,12 @@ impl DepKind {
     }
 }
 
-/// Ребро `from -> to` заданного вида не запрещено правилом BannedEdges: пара не та, которую правило
+/// Ребро `from -> to` заданного вида не запрещено правилом `BannedEdges`: пара не та, которую правило
 /// называет, или вид не из его перечня (пустой перечень — любой вид). Имена сравниваются целиком, а
 /// не по префиксу, и ребро направленное. Суждение закрыто: правило с мерой другого вида не
 /// разрешает ничего. Скан порождает утверждение на каждое ребро снимка между `from` и `to` правила;
 /// запрещает ли его запись, решает эта функция.
+#[must_use]
 pub const fn edge_not_banned(rule: &Rule, from: &str, to: &str, kind: DepKind) -> bool {
     let Measure::BannedEdges {
         from: banned_from,
@@ -130,9 +134,10 @@ const fn names_contain(list: &[&str], name: &str) -> bool {
     false
 }
 
-/// Член соблюдает правило BuildScripts: у него нет build-скрипта либо он назван в перечне `allowed`.
+/// Член соблюдает правило `BuildScripts`: у него нет build-скрипта либо он назван в перечне `allowed`.
 /// Имя сравнивается целиком. Суждение закрыто: правило с мерой другого вида не оправдывает никого.
 /// Скан порождает утверждение на каждого члена снимка.
+#[must_use]
 pub const fn build_script_allowed(rule: &Rule, member: &str, has_build_script: bool) -> bool {
     let Measure::BuildScripts { allowed } = &rule.measure else {
         return false;
@@ -144,6 +149,7 @@ pub const fn build_script_allowed(rule: &Rule, member: &str, has_build_script: b
 /// без build-скрипта — устаревшее разрешение: храповик двусторонний, и пока оно в перечне, скрипт
 /// вернулся бы без ручки. Суждение закрыто, как у `build_script_allowed`. Скан порождает утверждение
 /// на каждого названного в перечне члена.
+#[must_use]
 pub const fn build_allowance_needed(rule: &Rule, member: &str, has_build_script: bool) -> bool {
     let Measure::BuildScripts { allowed } = &rule.measure else {
         return false;
@@ -178,6 +184,23 @@ const fn index_of<const N: usize>(members: &[&str; N], name: &str) -> Option<usi
     None
 }
 
+/// Снимает входящие рёбра, выходящие из вычеркнутого члена `member`.
+const fn release_edges<const N: usize, const E: usize>(
+    member: usize,
+    from: &[usize; E],
+    to: &[usize; E],
+    live: &[bool; E],
+    incoming: &mut [usize; N],
+) {
+    let mut edge = 0;
+    while edge < E {
+        if live[edge] && from[edge] == member {
+            incoming[to[edge]] -= 1;
+        }
+        edge += 1;
+    }
+}
+
 /// Граф членов по рёбрам видов правила Acyclic не имеет цикла. Члены — снимок, рёбра — все его
 /// зависимости `(от, к, вид)`; рёбра видов вне перечня правила (пустой перечень — все) в граф не
 /// входят. Цикл ищет вычеркивание: пока есть член без входящих рёбер графа, его вычёркивают вместе с
@@ -185,6 +208,7 @@ const fn index_of<const N: usize>(members: &[&str; N], name: &str) -> Option<usi
 /// от любого начала, в том числе не достижимого из первого члена. Суждение закрыто: правило другой
 /// меры и ребро с концом вне списка членов не оправдываются. Скан порождает по одному такому
 /// утверждению на правило и называет в сообщении цикл, который нашёл сам.
+#[must_use]
 pub const fn graph_is_acyclic<const N: usize, const E: usize>(
     rule: &Rule,
     members: &[&str; N],
@@ -222,13 +246,7 @@ pub const fn graph_is_acyclic<const N: usize, const E: usize>(
                 removed[member] = true;
                 done += 1;
                 progress = true;
-                let mut edge = 0;
-                while edge < E {
-                    if live[edge] && from[edge] == member {
-                        incoming[to[edge]] -= 1;
-                    }
-                    edge += 1;
-                }
+                release_edges(member, &from, &to, &live, &mut incoming);
             }
             member += 1;
         }

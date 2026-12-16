@@ -14,6 +14,7 @@ use dacc_core::{BlastRadius, WorkRef};
 /// Функция `const`: скан порождает утверждение на каждую единицу работы,
 /// и нарушение становится ошибкой вычисления константы, а не находкой
 /// валидатора. Правило связывает две записи, но вычисляется компилятором.
+#[must_use]
 pub const fn radius_within_slice(work: &WorkItem, slices: &[&Slice]) -> bool {
     let mut i = 0;
     while i < slices.len() {
@@ -31,6 +32,7 @@ pub const fn radius_within_slice(work: &WorkItem, slices: &[&Slice]) -> bool {
 /// вычисления константы, а не находкой валидатора. Сверка не знает состояний работы и судит
 /// каждую Toil выше Local: `emit_registry` порождает [`toil_radius_settled`], а эту зовёт
 /// `build.rs`, собранный из отдельных функций.
+#[must_use]
 pub const fn toil_within_local_radius(work: &WorkItem) -> bool {
     if let WorkOrigin::Toil { .. } = work.origin {
         return matches!(work.radius, BlastRadius::Local);
@@ -55,6 +57,7 @@ pub const fn toil_within_local_radius(work: &WorkItem) -> bool {
 /// или `Started`. Функция `const`: скан порождает утверждение на каждую единицу работы, и
 /// нарушение — ошибка вычисления константы. [`toil_within_local_radius`] остаётся прежним, без
 /// состояний: его может звать `build.rs`, собранный из отдельных функций.
+#[must_use]
 pub const fn toil_radius_settled(work: &WorkItem, states: &[(WorkRef, WorkState)]) -> bool {
     toil_within_local_radius(work) || finished(work.id, states)
 }
@@ -77,6 +80,7 @@ const fn finished(id: &str, states: &[(WorkRef, WorkState)]) -> bool {
 /// Функция `const`: скан порождает утверждение, и нарушение — ошибка вычисления
 /// константы, а не находка валидатора. Так молчаливое забывание обязательства
 /// невыразимо.
+#[must_use]
 pub const fn obligations_redeemed(
     obligations: &[&Obligation],
     work: &[&WorkItem],
@@ -148,6 +152,7 @@ pub(crate) const fn not_abandoned(id: &str, states: &[(WorkRef, WorkState)]) -> 
 /// или записанное обязательство с предикатом [`Discharge`], ссылающимся на
 /// него. Функция `const`: скан порождает утверждение, и норма без исполнителя
 /// не может быть молча пропущена.
+#[must_use]
 pub const fn norms_reconciled(
     adrs: &[(&str, bool)],
     rfcs: &[(&str, bool)],
@@ -215,6 +220,7 @@ const fn norm_has_executor(
 /// работы которого приземлены, и ссылку `Resolved` судит [`limitation_lifecycle`]. Функция
 /// `const`: скан порождает утверждение, и необъявленное живое ограничение — ошибка
 /// вычисления константы, а не находка валидатора.
+#[must_use]
 pub const fn limitations_declared(limitations: &[&Limitation], work: &[&WorkItem]) -> bool {
     let mut i = 0;
     while i < limitations.len() {
@@ -236,6 +242,7 @@ pub const fn limitations_declared(limitations: &[&Limitation], work: &[&WorkItem
 /// берётся из свёртки журнала ([`WorkState`]), как у [`obligations_redeemed`]. Живое и снятое
 /// ограничение сверка не касается. Функция `const`: скан порождает утверждение на каждое
 /// ограничение, называющее его slug, и нарушение — ошибка вычисления константы.
+#[must_use]
 pub const fn accepted_limitation_unclaimed(
     limitation: &Limitation,
     work: &[&WorkItem],
@@ -314,6 +321,7 @@ pub enum LimitationLifecycle {
 ///   принимается — привязку к ограничению не проверяет никто, как и достаточность теста `w`.
 ///
 /// `Accepted` приговора не получает: принятое судит [`accepted_limitation_unclaimed`].
+#[must_use]
 pub const fn limitation_lifecycle(
     limitation: &Limitation,
     work: &[&WorkItem],
@@ -337,18 +345,21 @@ const fn live_is_closed(slug: &str, work: &[&WorkItem], states: &[(WorkRef, Work
     let mut landed = false;
     let mut j = 0;
     while j < work.len() {
-        if let WorkOrigin::Divergence { limitation, .. } = work[j].origin {
-            if slug_eq(slug, limitation.as_str()) {
-                match state_of(work[j].id, states) {
-                    Some(WorkState::Landed | WorkState::LandedFromHistory) => landed = true,
-                    Some(WorkState::Abandoned) => {}
-                    Some(WorkState::Planned | WorkState::Started) | None => return false,
-                }
+        if declares_divergence(slug, work[j].origin) {
+            match state_of(work[j].id, states) {
+                Some(WorkState::Landed | WorkState::LandedFromHistory) => landed = true,
+                Some(WorkState::Abandoned) => {}
+                Some(WorkState::Planned | WorkState::Started) | None => return false,
             }
         }
         j += 1;
     }
     landed
+}
+
+/// Названо ли в происхождении расхождение с ограничением `slug`.
+const fn declares_divergence(slug: &str, origin: WorkOrigin) -> bool {
+    matches!(origin, WorkOrigin::Divergence { limitation, .. } if slug_eq(slug, limitation.as_str()))
 }
 
 const fn resolved_verdict(
@@ -387,10 +398,8 @@ const fn declaring_in_flight(
 ) -> LimitationLifecycle {
     let mut j = 0;
     while j < work.len() {
-        if let WorkOrigin::Divergence { limitation, .. } = work[j].origin {
-            if slug_eq(slug, limitation.as_str()) && in_flight(state_of(work[j].id, states)) {
-                return LimitationLifecycle::ResolvedWhileWorkInFlight(work[j].id);
-            }
+        if declares_divergence(slug, work[j].origin) && in_flight(state_of(work[j].id, states)) {
+            return LimitationLifecycle::ResolvedWhileWorkInFlight(work[j].id);
         }
         j += 1;
     }
@@ -403,7 +412,13 @@ const fn origin_resolves(slug: &str, origin: WorkOrigin) -> bool {
     match origin {
         WorkOrigin::Divergence { limitation, .. } => slug_eq(slug, limitation.as_str()),
         WorkOrigin::Defect { .. } => true,
-        _ => false,
+        WorkOrigin::Decision(_)
+        | WorkOrigin::Specification(_)
+        | WorkOrigin::Request(_)
+        | WorkOrigin::Inquiry { .. }
+        | WorkOrigin::Retirement(_)
+        | WorkOrigin::Obligation(_)
+        | WorkOrigin::Toil { .. } => false,
     }
 }
 

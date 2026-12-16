@@ -5,6 +5,8 @@ use super::*;
 const LIVE: WorkRef = WorkRef::__from_scan("w-live");
 const GONE: WorkRef = WorkRef::__from_scan("w-gone");
 const STATES: &[(WorkRef, WorkState)] = &[(LIVE, WorkState::Started), (GONE, WorkState::Abandoned)];
+/// Пустой перечень имён: поля `members`, `scope` и `tests` записи правила.
+const NO_NAMES: &[&str] = &[];
 const OPEN: DebtRef = DebtRef::__from_scan("TD-open");
 const CLOSED: DebtRef = DebtRef::__from_scan("TD-closed");
 const DEBTS: &[(DebtRef, DebtStatus)] = &[(OPEN, DebtStatus::Open), (CLOSED, DebtStatus::Closed)];
@@ -89,7 +91,7 @@ fn unknown_product_debt_is_refused() {
 /// Записи правил, как их разворачивает `rule!`: прежняя форма без `inventory`, в любом порядке
 /// полей, и новая — с закреплениями последним полем.
 mod records {
-    pub mod bare {
+    pub(crate) mod bare {
         use dacc_core::AdrRef;
         use dacc_rules::Measure;
 
@@ -100,7 +102,7 @@ mod records {
         );
     }
 
-    pub mod shuffled {
+    pub(crate) mod shuffled {
         use dacc_core::AdrRef;
         use dacc_rules::Measure;
 
@@ -111,7 +113,7 @@ mod records {
         );
     }
 
-    pub mod pinned {
+    pub(crate) mod pinned {
         use dacc_core::AdrRef;
         use dacc_rules::Measure;
 
@@ -132,8 +134,8 @@ mod records {
 /// Прежняя запись не меняется: закреплений у неё нет, и порядок полей по-прежнему любой.
 #[test]
 fn a_record_of_the_earlier_form_has_no_pins() {
-    assert!(records::bare::RULE.inventory.is_empty());
-    assert!(records::shuffled::RULE.inventory.is_empty());
+    assert_eq!(records::bare::RULE.inventory, &[]);
+    assert_eq!(records::shuffled::RULE.inventory, &[]);
     assert_eq!(records::shuffled::RULE.id, "r-shuffled");
 }
 
@@ -164,31 +166,31 @@ mod reach_records {
         };
     }
 
-    pub mod plain {
+    pub(crate) mod plain {
         use super::*;
         crate::rule!("r-plain", origin: origin!(), measure: Measure::NoModRs, known: &[]);
     }
-    pub mod reordered {
+    pub(crate) mod reordered {
         use super::*;
         crate::rule!("r-reordered", known: &[], measure: Measure::NoModRs, origin: origin!());
     }
-    pub mod members {
+    pub(crate) mod members {
         use super::*;
         crate::rule!("r-members", origin: origin!(), measure: Measure::NoModRs, known: &[],
             members: &["core", "query"]);
     }
-    pub mod scope {
+    pub(crate) mod scope {
         use super::*;
         crate::rule!("r-scope", origin: origin!(), measure: Measure::NoModRs, known: &[],
             scope: &["src/**"],);
     }
-    pub mod both {
+    pub(crate) mod both {
         use super::*;
         crate::rule!("r-both", origin: origin!(),
             measure: Measure::FileBytes { limit: 100 }, known: &[],
             members: &["core"], scope: &["src/**", "!src/gen/**"],);
     }
-    pub mod inventory {
+    pub(crate) mod inventory {
         use super::*;
         crate::rule!("r-inventory", origin: origin!(), measure: Measure::NoModRs, known: &[],
             inventory: &[("a.rs", 1)], members: &["core"]);
@@ -199,19 +201,19 @@ mod reach_records {
 fn a_record_without_reach_has_empty_members_and_scope() {
     for rule in [&reach_records::plain::RULE, &reach_records::reordered::RULE] {
         assert!(rule.members.is_empty() && rule.scope.is_empty());
-        assert!(rule.inventory.is_empty());
+        assert_eq!(rule.inventory, &[]);
     }
 }
 
 #[test]
 fn the_optional_fields_fill_members_and_scope_and_default_the_rest() {
     assert_eq!(reach_records::members::RULE.members, ["core", "query"]);
-    assert!(reach_records::members::RULE.scope.is_empty());
-    assert!(reach_records::scope::RULE.members.is_empty());
+    assert_eq!(reach_records::members::RULE.scope, NO_NAMES);
+    assert_eq!(reach_records::scope::RULE.members, NO_NAMES);
     assert_eq!(reach_records::scope::RULE.scope, ["src/**"]);
     assert_eq!(reach_records::both::RULE.members, ["core"]);
     assert_eq!(reach_records::both::RULE.scope, ["src/**", "!src/gen/**"]);
-    assert!(reach_records::both::RULE.inventory.is_empty());
+    assert_eq!(reach_records::both::RULE.inventory, &[]);
     assert_eq!(reach_records::inventory::RULE.inventory, [("a.rs", 1)]);
     assert_eq!(reach_records::inventory::RULE.members, ["core"]);
 }
@@ -235,12 +237,12 @@ mod tests_records {
         test_limit: 1000,
     };
 
-    pub mod only {
+    pub(crate) mod only {
         use super::*;
         crate::rule!("r-tests", origin: origin!(), measure: LINES, known: &[],
             tests: &["**/tests_*.rs", "**/*_tests/**"]);
     }
-    pub mod all_fields {
+    pub(crate) mod all_fields {
         use super::*;
         crate::rule!("r-all", origin: origin!(), measure: LINES, known: &[],
             inventory: &[], members: &["core"], scope: &["src/**"], tests: &["**/test_*.rs"],);
@@ -253,12 +255,12 @@ fn the_tests_field_fills_the_test_paths_and_defaults_to_empty() {
         tests_records::only::RULE.tests,
         ["**/tests_*.rs", "**/*_tests/**"]
     );
-    assert!(tests_records::only::RULE.members.is_empty());
-    assert!(tests_records::only::RULE.scope.is_empty());
+    assert_eq!(tests_records::only::RULE.members, NO_NAMES);
+    assert_eq!(tests_records::only::RULE.scope, NO_NAMES);
     assert_eq!(tests_records::all_fields::RULE.tests, ["**/test_*.rs"]);
     assert_eq!(tests_records::all_fields::RULE.scope, ["src/**"]);
     // Записи прежнего вида тестовых путей не имеют.
-    assert!(reach_records::plain::RULE.tests.is_empty());
-    assert!(reach_records::both::RULE.tests.is_empty());
-    assert!(records::pinned::RULE.tests.is_empty());
+    assert_eq!(reach_records::plain::RULE.tests, NO_NAMES);
+    assert_eq!(reach_records::both::RULE.tests, NO_NAMES);
+    assert_eq!(records::pinned::RULE.tests, NO_NAMES);
 }

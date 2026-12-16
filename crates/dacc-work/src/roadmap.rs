@@ -5,11 +5,18 @@
 
 use crate::{Slice, Thrust, WorkItem, WorkState};
 use dacc_core::{SliceRef, WorkRef};
-use std::fmt::Write as _;
+use std::fmt;
+
+/// Дописывает форматированную строку с переводом строки; запись в `String` не отказывает.
+fn putln(out: &mut String, args: fmt::Arguments<'_>) {
+    out.push_str(&args.to_string());
+    out.push('\n');
+}
 
 /// Рендерит направления, их срезы с признаком закрытия и работы с состояниями
 /// журнала одним документом Markdown. `commit` — коммит, из которого собран
 /// реестр; пустая строка отображается как неизвестный.
+#[must_use]
 pub fn render_roadmap(
     thrusts: &[&Thrust],
     slices: &[&Slice],
@@ -22,14 +29,17 @@ pub fn render_roadmap(
     if commit.is_empty() {
         out.push_str("Built from an unknown commit.\n");
     } else {
-        let _ = writeln!(out, "Built from commit `{commit}`.");
+        putln(&mut out, format_args!("Built from commit `{commit}`."));
     }
 
     let mut thrusts: Vec<&&Thrust> = thrusts.iter().collect();
     thrusts.sort_by_key(|t| t.id);
     for thrust in thrusts {
-        let _ = writeln!(out, "\n## {} — {}\n", thrust.id, thrust.title.as_str());
-        let _ = writeln!(out, "{}\n", thrust.outcome.as_str());
+        putln(
+            &mut out,
+            format_args!("\n## {} — {}\n", thrust.id, thrust.title.as_str()),
+        );
+        putln(&mut out, format_args!("{}\n", thrust.outcome.as_str()));
 
         let mut own: Vec<&&Slice> = slices
             .iter()
@@ -42,14 +52,11 @@ pub fn render_roadmap(
             } else {
                 ""
             };
-            let _ = writeln!(
-                out,
-                "\n### {} — {}{}\n",
-                slice.id,
-                slice.title.as_str(),
-                suffix
+            putln(
+                &mut out,
+                format_args!("\n### {} — {}{}\n", slice.id, slice.title.as_str(), suffix),
             );
-            let _ = writeln!(out, "{}\n", slice.outcome.as_str());
+            putln(&mut out, format_args!("{}\n", slice.outcome.as_str()));
 
             let mut items: Vec<&&WorkItem> = work
                 .iter()
@@ -62,12 +69,9 @@ pub fn render_roadmap(
                     .iter()
                     .find(|(r, _)| r.as_str() == item.id)
                     .map_or(WorkState::Planned, |(_, s)| *s);
-                let _ = writeln!(
-                    out,
-                    "- {} {} — {}",
-                    item.id,
-                    item.title.as_str(),
-                    state.name()
+                putln(
+                    &mut out,
+                    format_args!("- {} {} — {}", item.id, item.title.as_str(), state.name()),
                 );
             }
             if has_items {
@@ -81,8 +85,8 @@ pub fn render_roadmap(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Slice, Thrust, WorkItem, WorkOrigin};
-    use dacc_core::{BlastRadius, NonEmptyStr, RfcRef, SliceRef, ThrustRef, WorkRef};
+    use crate::WorkOrigin;
+    use dacc_core::{BlastRadius, NonEmptyStr, RfcRef, ThrustRef};
 
     dacc_core::declare_taxonomy! { Subsystem => [Core] }
 

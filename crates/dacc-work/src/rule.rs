@@ -79,6 +79,7 @@ pub enum DebtDischarge {
 /// идентификатор вне таблицы — расхождение с файлом `debt_ids` — открытым не
 /// считается. Функция `const`: скан порождает утверждение на каждое погашение
 /// долгом, и закрытый долг называет само сообщение сборки.
+#[must_use]
 pub const fn debt_is_open(debt: DebtRef, statuses: &[(DebtRef, DebtStatus)]) -> bool {
     let mut i = 0;
     while i < statuses.len() {
@@ -95,6 +96,7 @@ pub const fn debt_is_open(debt: DebtRef, statuses: &[(DebtRef, DebtStatus)]) -> 
 /// правило, и запись долга на снятую или неизвестную работу либо на закрытый
 /// или неизвестный долг — ошибка вычисления константы. Поиск закрыт: работа
 /// вне свёртки журнала и долг вне таблицы статусов исполнителем не считаются.
+#[must_use]
 pub const fn rule_discharges_live(
     rule: &Rule,
     states: &[(WorkRef, WorkState)],

@@ -344,8 +344,8 @@ fn a_resolved_limitation_waits_for_a_declaring_work_in_flight() {
         in_flight("w-002")
     );
     // Не приземлённая цель судится раньше: она сама и есть работа в работе.
-    let target = divergence("w-001", "l-x");
-    assert_eq!(verdict(&resolved, &[(&target, Started)]), UNLANDED);
+    let unlanded_target = divergence("w-001", "l-x");
+    assert_eq!(verdict(&resolved, &[(&unlanded_target, Started)]), UNLANDED);
 }
 
 /// Работа чужого происхождения ограничение не снимает: Divergence другого ограничения, Toil, решение.

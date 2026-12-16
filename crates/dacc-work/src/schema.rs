@@ -248,7 +248,7 @@ pub enum WorkOrigin {
     /// Дефект без отдельной записи (решение 63): починка нарушенного обещания
     /// спецификации. Нарушенное названо прямо в работе, а не записью
     /// [`Limitation`] — `limitation!` остаётся для перечисляемых ограничений.
-    /// Приземляется с тем же доказательством RedBefore, что и Divergence;
+    /// Приземляется с тем же доказательством `RedBefore`, что и Divergence;
     /// пустое `violated` не компилируется.
     Defect {
         specification: RfcRef,
@@ -317,6 +317,7 @@ impl WorkState {
     }
 
     /// После этого состояния событий у работы нет.
+    #[must_use]
     pub const fn is_finished(self) -> bool {
         matches!(
             self,
@@ -327,6 +328,7 @@ impl WorkState {
 
 impl WorkOrigin {
     /// Приземляет ли работа код. Выводится из варианта, а не хранится.
+    #[must_use]
     pub const fn lands_code(&self) -> bool {
         !matches!(self, Self::Inquiry { .. })
     }
@@ -363,7 +365,7 @@ mod contract_anchors {
     #[dacc_derive::doc_anchor(id = "work-origin-enforced")]
     #[test]
     fn work_origin_carries_a_reference_to_an_existing_decision() {
-        let origin = WorkOrigin::Decision(dacc_core::AdrRef::__from_scan("adr-2026-001"));
+        let origin = WorkOrigin::Decision(AdrRef::__from_scan("adr-2026-001"));
         assert!(matches!(origin, WorkOrigin::Decision(_)));
     }
 

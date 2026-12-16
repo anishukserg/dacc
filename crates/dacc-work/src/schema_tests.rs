@@ -4,7 +4,7 @@ mod cases {
     use super::super::*;
     use crate::consistency::*;
     use crate::optional::LimitationStatus;
-    use dacc_core::{BlastRadius, NonEmptyStr, SliceRef, WorkRef};
+    use dacc_core::WorkRef;
 
     dacc_core::declare_taxonomy! { Subsystem => [Core] }
 
@@ -101,7 +101,7 @@ mod cases {
     }
 
     /// Работа w-discharge-predicate: обязательство погашается не только работой
-    /// WorkOrigin::Obligation, но и приземлённой работой, реализующей решение
+    /// `WorkOrigin::Obligation`, но и приземлённой работой, реализующей решение
     /// или спецификацию, которую называет предикат Discharge.
     #[test]
     fn obligations_are_redeemed_by_decision_and_specification() {
@@ -156,7 +156,7 @@ mod cases {
     }
 
     /// Обратная сверка (w-obligation-gate-both-ways): документ с
-    /// introduces_norm: true обязан иметь исполнителя или обязательство.
+    /// `introduces_norm`: true обязан иметь исполнителя или обязательство.
     #[test]
     fn norms_are_reconciled_by_an_executor_or_an_obligation() {
         let adrs = [("adr-2026-001", true)];
