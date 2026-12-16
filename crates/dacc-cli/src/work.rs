@@ -102,6 +102,11 @@ impl Refusal {
         self
     }
 
+    /// Строки вывода git, относящиеся к причине; пусто, если их нет.
+    pub(crate) fn lines(&self) -> &[String] {
+        &self.lines
+    }
+
     /// Код причины отказа — машинный контракт (решение 22).
     pub(crate) fn code(&self) -> Code {
         self.refusal

@@ -230,6 +230,11 @@ pub(crate) fn finish_json(format: Format, outcome: Result<u8, Refusal>) -> u8 {
                 crate::format::string(refusal.reason()),
                 crate::outcome::optional(fix.as_deref())
             );
+            // Строки причины от git не меняют схему: как у commit, они идут в
+            // stderr.
+            for line in refusal.lines() {
+                eprintln!("{line}");
+            }
             crate::outcome::refused(refusal.code(), refusal.reason());
             refusal.exit_code()
         }

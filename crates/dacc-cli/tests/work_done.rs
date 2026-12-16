@@ -314,3 +314,48 @@ fn done_names_the_cause_of_a_failed_git_add() {
     let temp_index = repo.root.join(".git").join("dacc-done-index");
     assert!(!temp_index.exists(), "временный индекс остался");
 }
+
+/// То же в `--format json`: stdout несёт разбираемый `dacc-error` с кодом
+/// `git-add-failed`, а строки причины от git — stderr, как у `commit`.
+#[test]
+fn done_json_names_the_cause_of_a_failed_git_add_on_stderr() {
+    let repo = done_repo("done-git-add-cause-json");
+    let before = head(&repo);
+    let journal = journal_at_head(&repo);
+    feature(&repo);
+    let run = repo.tool_env(
+        &[
+            "work",
+            "done",
+            "w-002",
+            "-m",
+            "[FEAT](cli): значение",
+            "--format",
+            "json",
+            "--",
+            "src/lib.rs",
+            "nope/x",
+        ],
+        &[("LC_ALL", "C")],
+    );
+    assert_refused_untouched(&repo, &run, &before, &journal);
+    let line = run.stdout.lines().next().unwrap_or_default();
+    assert!(
+        line.starts_with("{\"schema\": \"dacc-error\"") && line.ends_with('}'),
+        "{}",
+        run.output()
+    );
+    assert!(
+        line.contains("\"code\": \"git-add-failed\""),
+        "{}",
+        run.output()
+    );
+    assert!(
+        run.stderr
+            .lines()
+            .any(|l| l.contains("pathspec") && l.contains("nope/x")),
+        "stderr: {}",
+        run.stderr
+    );
+    assert!(!line.contains("pathspec"), "{}", run.output());
+}
