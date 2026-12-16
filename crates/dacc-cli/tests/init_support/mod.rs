@@ -86,10 +86,16 @@ pub fn patch_table() -> String {
     ] {
         text.push_str(&format!(
             "{name} = {{ path = \"{}\" }}\n",
-            root.join("crates").join(name).display()
+            toml_basic(&root.join("crates").join(name).display().to_string())
         ));
     }
     text
+}
+
+/// Содержимое базовой строки TOML: `\` и `"` экранированы, чтобы любой путь чекаута остался
+/// верной строкой.
+fn toml_basic(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 /// Текст файла проекта; тест падает, если файла нет.
