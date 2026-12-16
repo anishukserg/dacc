@@ -353,6 +353,22 @@ fn extra_steps_run_after_a_delegated_gate_command() {
     assert!(log(&repo, "ok").is_file());
 }
 
+/// Команда проекта (`gate_command`) получает `CARGO_TERM_COLOR=never`: цвет из окружения
+/// пользователя не доходит и до неё.
+#[test]
+fn a_delegated_gate_command_runs_without_color() {
+    let repo = project("extra-delegated-color", "");
+    let color = script(&repo, "color.sh", "echo \"color=$CARGO_TERM_COLOR\"");
+    repo.write(
+        "dacc.toml",
+        &format!("doctest_floor = \"0\"\ngate_command = \"sh {color}\"\n"),
+    );
+    let run = repo.tool_env(&["gate"], &[("CARGO_TERM_COLOR", "always")]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    let said = fs::read_to_string(repo.path("target/gate-tree/project.log")).expect("журнал");
+    assert!(said.lines().any(|line| line == "color=never"), "{said}");
+}
+
 /// Согласованность ключей проверяет разбор настройки: отказ — ошибка запуска с
 /// ясной строкой.
 #[test]

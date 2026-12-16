@@ -2,7 +2,7 @@
 //! вердикт.
 
 use super::cargo_steps::{Scope, JSON, NEXTEST};
-use super::runner::{installed, tree_command};
+use super::runner::{installed, no_color, tree_command};
 use super::{
     attacks, fail, start_fail, Fail, Gate, Verdict, DACC_TOTAL, DELEGATED_STEPS, FULL_TIER_STEPS,
     JOURNAL_ONLY_TOTAL,
@@ -290,6 +290,7 @@ impl Gate {
         // окружения, что и cargo: её дочерний git не пишет в индекс коммита,
         // ради которого запущен хук.
         let mut command = tree_command(program, &self.tree);
+        no_color(&mut command);
         command.args(args);
         let label = format!("project command: {}", words.join(" "));
         self.cargo_step(&label, "project", &mut command)?;

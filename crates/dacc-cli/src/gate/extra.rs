@@ -72,8 +72,8 @@ impl Gate {
     }
 
     /// Программа шага в проверяемом дереве с окружением сборки калитки: каталог
-    /// сборки дерева и `RUSTUP_AUTO_INSTALL=0`, даже если программа не cargo —
-    /// скрипт шага зовёт cargo сам.
+    /// сборки дерева, `RUSTUP_AUTO_INSTALL=0` и `CARGO_TERM_COLOR=never`, даже
+    /// если программа не cargo — скрипт шага зовёт cargo сам.
     fn extra_command(&self, program: &str) -> std::process::Command {
         let mut command = tree_command(program, &self.tree);
         build_env(&mut command, &self.target);
