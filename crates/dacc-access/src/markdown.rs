@@ -7,6 +7,7 @@ use dacc_knowledge::{ArchitectureDecision, DomainSpecification};
 use std::fmt::Write as _;
 
 /// Сайт реестра: оглавление mdBook и страницы Markdown.
+#[derive(Debug)]
 pub struct Site {
     /// Содержимое `SUMMARY.md` — навигация книги.
     pub summary: String,
@@ -17,6 +18,7 @@ pub struct Site {
 /// Рендерит сайт реестра: вступление, страницы решений и страницы спецификаций,
 /// и оглавление mdBook. Сайт статичен — ни коммита сборки, ни состояний работ,
 /// поэтому закоммиченный Markdown совпадает с порождённым из реестра.
+#[must_use]
 pub fn render_site(
     decisions: &[(&str, &ArchitectureDecision)],
     specs: &[(&str, &DomainSpecification)],
@@ -61,11 +63,11 @@ pub fn render_site(
     summary.push_str("- [Introduction](README.md)\n");
     summary.push_str("- [Decisions](decisions/README.md)\n");
     for (id, d) in &decisions {
-        let _ = writeln!(summary, "  - [{id} — {}](decisions/{id}.md)", d.title);
+        putln!(summary, "  - [{id} — {}](decisions/{id}.md)", d.title);
     }
     summary.push_str("- [Specifications](specifications/README.md)\n");
     for (id, s) in &specs {
-        let _ = writeln!(summary, "  - [{id} — {}](specifications/{id}.md)", s.title);
+        putln!(summary, "  - [{id} — {}](specifications/{id}.md)", s.title);
     }
 
     Site { summary, pages }
@@ -74,20 +76,20 @@ pub fn render_site(
 /// Страница решения: статус, контекст, решение, компромиссы и ограничения.
 fn render_decision(id: &str, d: &ArchitectureDecision) -> String {
     let mut out = format!("# {id} — {}\n\n", d.title);
-    let _ = writeln!(out, "Status: {}\n", d.status.name());
-    let _ = writeln!(out, "{}\n", d.context);
-    let _ = writeln!(out, "## Decision\n\n{}\n", d.decision);
+    putln!(out, "Status: {}\n", d.status.name());
+    putln!(out, "{}\n", d.context);
+    putln!(out, "## Decision\n\n{}\n", d.decision);
     if !d.trade_offs.is_empty() {
         out.push_str("<details>\n<summary>Trade-offs</summary>\n\n");
         for t in d.trade_offs {
-            let _ = writeln!(out, "- {t}");
+            putln!(out, "- {t}");
         }
         out.push_str("\n</details>\n");
     }
     if !d.constraints.is_empty() {
         out.push_str("<details>\n<summary>Constraints</summary>\n\n");
         for c in d.constraints {
-            let _ = writeln!(out, "- {c}");
+            putln!(out, "- {c}");
         }
         out.push_str("\n</details>\n");
     }
@@ -97,20 +99,20 @@ fn render_decision(id: &str, d: &ArchitectureDecision) -> String {
 /// Страница спецификации: цель, входной и выходной контракты, инварианты.
 fn render_spec(id: &str, s: &DomainSpecification) -> String {
     let mut out = format!("# {id} — {}\n\n", s.title);
-    let _ = writeln!(out, "{}\n", s.goal);
-    let _ = writeln!(
+    putln!(out, "{}\n", s.goal);
+    putln!(
         out,
         "<details>\n<summary>Input contract</summary>\n\n{}\n\n</details>\n",
         s.input_contract
     );
-    let _ = writeln!(
+    putln!(
         out,
         "<details>\n<summary>Output contract</summary>\n\n{}\n\n</details>\n",
         s.output_contract
     );
     out.push_str("## Invariants\n\n");
     for invariant in s.invariants.iter() {
-        let _ = writeln!(out, "- {}", invariant.as_str());
+        putln!(out, "- {}", invariant.as_str());
     }
     out.push('\n');
     out
@@ -191,7 +193,6 @@ mod tests {
         site.pages
             .iter()
             .find(|(p, _)| p == path)
-            .map(|(_, c)| c.as_str())
-            .unwrap_or_else(|| panic!("no page {path}"))
+            .map_or_else(|| panic!("no page {path}"), |(_, c)| c.as_str())
     }
 }

@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 /// чей заголовок или подсистемы содержат `question` (без учёта регистра).
 /// Пустой вопрос даёт пустой срез — ценность даёт срез по вопросу, а не весь
 /// дамп (решение 21).
+#[must_use]
 pub fn export_slice(
     decisions: &[(&str, &ArchitectureDecision)],
     specs: &[(&str, &DomainSpecification)],
@@ -17,7 +18,7 @@ pub fn export_slice(
     commit: &str,
 ) -> String {
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-    let _ = writeln!(
+    putln!(
         out,
         "<registry version=\"{}\" commit=\"{}\">",
         SCHEMA_VERSION,
@@ -28,29 +29,29 @@ pub fn export_slice(
     if !q.is_empty() {
         for (id, d) in decisions {
             if matches_decision(d, &q) {
-                let _ = writeln!(
+                putln!(
                     out,
                     "  <decision id=\"{}\" status=\"{}\">",
                     escape(id),
                     d.status.name()
                 );
-                let _ = writeln!(out, "    <title>{}</title>", escape(d.title));
-                let _ = writeln!(out, "    <context>{}</context>", escape(d.context));
-                let _ = writeln!(out, "    <decision>{}</decision>", escape(d.decision));
+                putln!(out, "    <title>{}</title>", escape(d.title));
+                putln!(out, "    <context>{}</context>", escape(d.context));
+                putln!(out, "    <decision>{}</decision>", escape(d.decision));
                 out.push_str("  </decision>\n");
             }
         }
         for (id, s) in specs {
             if matches_spec(s, &q) {
-                let _ = writeln!(out, "  <specification id=\"{}\">", escape(id));
-                let _ = writeln!(out, "    <title>{}</title>", escape(s.title));
-                let _ = writeln!(out, "    <goal>{}</goal>", escape(s.goal));
-                let _ = writeln!(
+                putln!(out, "  <specification id=\"{}\">", escape(id));
+                putln!(out, "    <title>{}</title>", escape(s.title));
+                putln!(out, "    <goal>{}</goal>", escape(s.goal));
+                putln!(
                     out,
                     "    <input_contract>{}</input_contract>",
                     escape(s.input_contract)
                 );
-                let _ = writeln!(
+                putln!(
                     out,
                     "    <output_contract>{}</output_contract>",
                     escape(s.output_contract)

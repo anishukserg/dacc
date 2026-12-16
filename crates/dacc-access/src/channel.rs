@@ -13,6 +13,11 @@ pub type ChannelDocuments<'a> = (
 
 /// Документы канала: решения и спецификации только этого канала, либо ошибка
 /// при ссылке из документа канала в документ другого канала (решение 21).
+///
+/// # Errors
+///
+/// Ошибка с текстом, если решение канала ссылается на спецификацию другого
+/// канала или спецификация канала опирается на решение другого канала.
 pub fn publish_channel<'a>(
     decisions: &'a [(&'a str, &'a ArchitectureDecision)],
     specs: &'a [(&'a str, &'a DomainSpecification)],
@@ -36,27 +41,29 @@ pub fn publish_channel<'a>(
 
     for (id, d) in &decisions {
         for rfc in d.related_rfcs {
-            if let Some(other) = spec_channel.get(rfc.as_str()) {
-                if *other != channel {
-                    return Err(format!(
-                        "decision {id} links to rfc {} of channel {} — cross-channel link",
-                        rfc.as_str(),
-                        other.as_str()
-                    ));
-                }
+            if let Some(other) = spec_channel
+                .get(rfc.as_str())
+                .filter(|other| **other != channel)
+            {
+                return Err(format!(
+                    "decision {id} links to rfc {} of channel {} — cross-channel link",
+                    rfc.as_str(),
+                    other.as_str()
+                ));
             }
         }
     }
     for (id, s) in &specs {
         for adr in s.decided_by {
-            if let Some(other) = decision_channel.get(adr.as_str()) {
-                if *other != channel {
-                    return Err(format!(
-                        "spec {id} is decided by adr {} of channel {} — cross-channel link",
-                        adr.as_str(),
-                        other.as_str()
-                    ));
-                }
+            if let Some(other) = decision_channel
+                .get(adr.as_str())
+                .filter(|other| **other != channel)
+            {
+                return Err(format!(
+                    "spec {id} is decided by adr {} of channel {} — cross-channel link",
+                    adr.as_str(),
+                    other.as_str()
+                ));
             }
         }
     }

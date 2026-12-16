@@ -17,6 +17,7 @@ pub const SCHEMA_VERSION: &str = "1";
     clippy::too_many_arguments,
     reason = "снимок реестра — по параметру на слой; дробить его ради линта хуже читаемости"
 )]
+#[must_use]
 pub fn export_graph(
     decisions: &[(&str, &ArchitectureDecision)],
     specs: &[(&str, &DomainSpecification)],
@@ -28,16 +29,16 @@ pub fn export_graph(
     commit: &str,
 ) -> String {
     let mut out = String::from("{\n");
-    let _ = writeln!(out, "  \"schema\": \"dacc-registry\",");
-    let _ = writeln!(out, "  \"version\": \"{}\",", SCHEMA_VERSION);
-    let _ = writeln!(out, "  \"commit\": \"{}\",", escape(commit));
+    putln!(out, "  \"schema\": \"dacc-registry\",");
+    putln!(out, "  \"version\": \"{SCHEMA_VERSION}\",");
+    putln!(out, "  \"commit\": \"{}\",", escape(commit));
 
     out.push_str("  \"decisions\": [");
     for (i, (id, d)) in decisions.iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
-        let _ = write!(
+        put!(
             out,
             "\n    {{\"id\": \"{}\", \"title\": \"{}\", \"status\": \"{}\", \"subsystems\": [{}], \"related_rfcs\": [{}]}}",
             escape(id),
@@ -54,7 +55,7 @@ pub fn export_graph(
         if i > 0 {
             out.push(',');
         }
-        let _ = write!(
+        put!(
             out,
             "\n    {{\"id\": \"{}\", \"title\": \"{}\", \"target\": [{}], \"decided_by\": [{}]}}",
             escape(id),
@@ -70,7 +71,7 @@ pub fn export_graph(
         if i > 0 {
             out.push(',');
         }
-        let _ = write!(
+        put!(
             out,
             "\n    {{\"id\": \"{}\", \"title\": \"{}\"}}",
             escape(t.id),
@@ -84,7 +85,7 @@ pub fn export_graph(
         if i > 0 {
             out.push(',');
         }
-        let _ = write!(
+        put!(
             out,
             "\n    {{\"id\": \"{}\", \"title\": \"{}\", \"thrust\": \"{}\", \"specification\": \"{}\", \"closed\": {}}}",
             escape(s.id),
@@ -101,7 +102,7 @@ pub fn export_graph(
         if i > 0 {
             out.push(',');
         }
-        let _ = write!(
+        put!(
             out,
             "\n    {{\"id\": \"{}\", \"title\": \"{}\", \"slice\": \"{}\", \"origin\": \"{}\", \"taxon\": \"{}\", \"state\": \"{}\"}}",
             escape(w.id),
@@ -128,8 +129,8 @@ fn escape(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
+            c if u32::from(c) < 0x20 => {
+                put!(out, "\\u{:04x}", u32::from(c));
             }
             c => out.push(c),
         }
@@ -196,8 +197,8 @@ mod tests {
     dacc_core::declare_taxonomy! { Subsystem => [Access] }
     dacc_core::declare_channels! { Public }
 
-    static RELATED_RFCS: &[dacc_core::RfcRef] = &[dacc_core::RfcRef::__from_scan("rfc-2026-003")];
-    static DECIDED_BY: &[dacc_core::AdrRef] = &[dacc_core::AdrRef::__from_scan("adr-2026-021")];
+    static RELATED_RFCS: &[RfcRef] = &[RfcRef::__from_scan("rfc-2026-003")];
+    static DECIDED_BY: &[AdrRef] = &[AdrRef::__from_scan("adr-2026-021")];
 
     #[test]
     fn escape_covers_json_metacharacters() {
@@ -249,22 +250,22 @@ mod tests {
             title: NonEmptyStr::new("Публикуемая проекция"),
             thrust: dacc_core::ThrustRef::__from_scan("t-003"),
             outcome: NonEmptyStr::new("Реестр отдаётся проекцией"),
-            specification: dacc_core::RfcRef::__from_scan("rfc-2026-003"),
+            specification: RfcRef::__from_scan("rfc-2026-003"),
             max_radius: BlastRadius::Crate,
             optional: dacc_work::SliceOptional::NONE,
         };
         let work = WorkItem {
             id: "w-036",
             title: NonEmptyStr::new("Дорожная карта"),
-            slice: dacc_core::SliceRef::__from_scan("s-013"),
-            origin: dacc_work::WorkOrigin::Decision(dacc_core::AdrRef::__from_scan("adr-2026-021")),
+            slice: SliceRef::__from_scan("s-013"),
+            origin: WorkOrigin::Decision(AdrRef::__from_scan("adr-2026-021")),
             taxon: taxon!(Subsystem, Access),
             radius: BlastRadius::Local,
             outcome: NonEmptyStr::new("Карта из скомпилированного реестра"),
             optional: dacc_work::WorkItemOptional::NONE,
         };
-        let states = [(dacc_core::WorkRef::__from_scan("w-036"), WorkState::Landed)];
-        let closed = [dacc_core::SliceRef::__from_scan("s-013")];
+        let states = [(WorkRef::__from_scan("w-036"), WorkState::Landed)];
+        let closed = [SliceRef::__from_scan("s-013")];
 
         let out = export_graph(
             &[("adr-2026-021", &decision)],

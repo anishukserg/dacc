@@ -2,14 +2,15 @@
 //! включая спецификацию среза. Ссылка `RfcRef` несёт slug, который скан
 //! гарантирует безопасным, но сериализатор не должен на это полагаться, а
 //! конструктор `__from_scan` позволяет собрать такую ссылку напрямую.
-#![expect(
-    clippy::arithmetic_side_effects,
-    reason = "LINT-DEBT: 7 мест на 2026-12-15"
-)]
-#![expect(clippy::as_conversions, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use dacc_core::{BlastRadius, NonEmptyStr, RfcRef, ThrustRef};
 use dacc_work::Slice;
+
+/// Позиция на `by` знаков дальше; переполнение — ошибка разбора.
+fn advance(at: usize, by: usize) -> Result<usize, String> {
+    at.checked_add(by)
+        .ok_or_else(|| "position overflow".to_owned())
+}
 
 /// Разбор строкового литерала JSON с позиции открывающей кавычки: значение и
 /// позиция после закрывающей. Неэкранированный управляющий знак или неверный
@@ -18,29 +19,32 @@ fn string(text: &[char], mut at: usize) -> Result<(String, usize), String> {
     if text.get(at) != Some(&'"') {
         return Err(format!("expected a string at {at}"));
     }
-    at += 1;
+    at = advance(at, 1)?;
     let mut value = String::new();
     loop {
         match text.get(at).copied() {
             None => return Err("unterminated string".to_owned()),
-            Some('"') => return Ok((value, at + 1)),
+            Some('"') => return Ok((value, advance(at, 1)?)),
             Some('\\') => {
-                let code = text.get(at + 1).copied().ok_or("dangling backslash")?;
+                let code = text
+                    .get(advance(at, 1)?)
+                    .copied()
+                    .ok_or("dangling backslash")?;
                 match code {
                     '"' | '\\' | '/' => value.push(code),
                     'n' => value.push('\n'),
                     'r' => value.push('\r'),
                     't' => value.push('\t'),
                     'b' | 'f' => {}
-                    'u' => at += 4,
+                    'u' => at = advance(at, 4)?,
                     other => return Err(format!("bad escape \\{other}")),
                 }
-                at += 2;
+                at = advance(at, 2)?;
             }
-            Some(c) if (c as u32) < 0x20 => return Err("raw control character".to_owned()),
+            Some(c) if u32::from(c) < 0x20 => return Err("raw control character".to_owned()),
             Some(c) => {
                 value.push(c);
-                at += 1;
+                at = advance(at, 1)?;
             }
         }
     }
@@ -55,7 +59,7 @@ fn field(json: &str, key: &str) -> Result<String, String> {
         .windows(needle.len())
         .position(|window| window == needle.as_slice())
         .ok_or_else(|| format!("no key {key}"))?;
-    let (value, end) = string(&text, start + needle.len())?;
+    let (value, end) = string(&text, advance(start, needle.len())?)?;
     match text.get(end) {
         Some(',' | '}') => Ok(value),
         other => Err(format!("junk after the value of {key}: {other:?}")),
