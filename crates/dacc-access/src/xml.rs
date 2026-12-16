@@ -4,7 +4,6 @@
 
 use crate::json::SCHEMA_VERSION;
 use dacc_knowledge::{ArchitectureDecision, DomainSpecification};
-use std::fmt::Write as _;
 
 /// Экспортирует срез реестра одним документом XML: решения и спецификации,
 /// чей заголовок или подсистемы содержат `question` (без учёта регистра).

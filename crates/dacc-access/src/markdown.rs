@@ -4,7 +4,6 @@
 //! проекция (дорожная карта), а не часть статичного сайта.
 
 use dacc_knowledge::{ArchitectureDecision, DomainSpecification};
-use std::fmt::Write as _;
 
 /// Сайт реестра: оглавление mdBook и страницы Markdown.
 #[derive(Debug)]

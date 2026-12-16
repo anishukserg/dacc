@@ -4,7 +4,6 @@
 use dacc_core::{axis, AdrRef, RfcRef, SliceRef, Taxon, WorkRef};
 use dacc_knowledge::{ArchitectureDecision, DomainSpecification};
 use dacc_work::{Slice, Thrust, WorkItem, WorkOrigin, WorkState};
-use std::fmt::Write as _;
 
 /// Версия схемы вывода — часть версионированного контракта.
 pub const SCHEMA_VERSION: &str = "1";
