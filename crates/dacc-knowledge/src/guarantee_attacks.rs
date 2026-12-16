@@ -12,6 +12,7 @@
 /// }
 /// ```
 #[dacc_derive::doc_anchor(id = "attack-breaking-without-migration")]
+#[derive(Debug)]
 pub struct AttackBreakingWithoutMigration;
 
 /// Позитивный контроль: ломающее решение с инструкциями миграции набирается.
@@ -25,6 +26,7 @@ pub struct AttackBreakingWithoutMigration;
 /// assert!(control().is_breaking());
 /// ```
 #[dacc_derive::doc_anchor(id = "control-breaking-with-migration")]
+#[derive(Debug)]
 pub struct ControlBreakingWithMigration;
 
 /// Атака контракта «термин глоссария указывает на существующий тип»:
@@ -37,6 +39,7 @@ pub struct ControlBreakingWithMigration;
 /// }
 /// ```
 #[dacc_derive::doc_anchor(id = "attack-taxon-missing")]
+#[derive(Debug)]
 pub struct AttackTaxonMissing;
 
 /// Позитивный контроль: путь к объявленному значению оси резолвится.
@@ -49,4 +52,5 @@ pub struct AttackTaxonMissing;
 /// assert!(control());
 /// ```
 #[dacc_derive::doc_anchor(id = "control-taxon-live")]
+#[derive(Debug)]
 pub struct ControlTaxonLive;

@@ -56,6 +56,7 @@ pub enum Breaking {
 }
 
 impl Breaking {
+    #[must_use]
     pub const fn is_breaking(&self) -> bool {
         matches!(self, Self::Yes { .. })
     }
@@ -192,10 +193,16 @@ impl Invariant {
     /// Проверка записи в `const`: `Claimed` говорит «код и тесты есть», и
     /// без единого теста запись не собирается (E0080). `Adversarial` непуст
     /// по типу, `Planned` и `Unrepresentable` тестов не требуют.
+    ///
+    /// # Panics
+    ///
+    /// Паникует у записи `Claimed` без единого теста.
+    #[must_use]
     pub const fn checked(self) -> Self {
-        if matches!(self.status, InvariantStatus::Claimed { .. }) && self.tests.is_empty() {
-            panic!("dacc: инвариант Claimed без единого теста");
-        }
+        assert!(
+            !(matches!(self.status, InvariantStatus::Claimed { .. }) && self.tests.is_empty()),
+            "dacc: инвариант Claimed без единого теста"
+        );
         self
     }
 }
@@ -259,13 +266,14 @@ pub struct Review {
 impl Review {
     /// Есть ли находка в состоянии «открыта»: открытая находка — отказ
     /// приземления (решение 66).
+    #[must_use]
     pub const fn has_open_findings(&self) -> bool {
-        let mut i = 0;
-        while i < self.findings.len() {
-            if matches!(self.findings[i].state, FindingState::Open) {
+        let mut rest = self.findings;
+        while let [finding, tail @ ..] = rest {
+            if matches!(finding.state, FindingState::Open) {
                 return true;
             }
-            i += 1;
+            rest = tail;
         }
         false
     }
@@ -289,6 +297,7 @@ pub enum Reviewer {
 
 impl Reviewer {
     /// Профиль проверяющего; у постороннего его нет.
+    #[must_use]
     pub const fn profile(&self) -> Option<AdmissionRef> {
         match self {
             Reviewer::Profile(profile) => Some(*profile),
@@ -319,6 +328,7 @@ pub enum Reviewed {
 
 impl Reviewed {
     /// Названный коммит; `None` у непривязанной проверки.
+    #[must_use]
     pub const fn commit(&self) -> Option<CommitSha> {
         match self {
             Reviewed::Commit(sha) => Some(*sha),
@@ -358,6 +368,7 @@ pub struct ReviewLink {
 
 impl ReviewLink {
     /// Строка таблицы для записи; `const`, потому что таблица — `static`.
+    #[must_use]
     pub const fn of(review: &Review) -> Self {
         Self {
             work: review.work,
@@ -388,6 +399,11 @@ pub struct Guarantee {
 impl Guarantee {
     /// Запись гарантии. Совпадение `attack` и `control` — паника, а в `static`
     /// или `const` — ошибка компиляции.
+    ///
+    /// # Panics
+    ///
+    /// Паникует, если `attack` и `control` — одна и та же разметка.
+    #[must_use]
     pub const fn new(
         id: &'static str,
         promise: NonEmptyStr,
@@ -406,21 +422,25 @@ impl Guarantee {
         }
     }
 
+    #[must_use]
     pub const fn id(&self) -> &'static str {
         self.id
     }
 
     /// Обещание — текст из GUARANTEES.md, которому служит эта запись.
+    #[must_use]
     pub const fn promise(&self) -> NonEmptyStr {
         self.promise
     }
 
     /// Разметка атакующего compile_fail-теста.
+    #[must_use]
     pub const fn attack(&self) -> AnchorId {
         self.attack
     }
 
     /// Разметка позитивного контроля той же формы.
+    #[must_use]
     pub const fn control(&self) -> AnchorId {
         self.control
     }

@@ -21,23 +21,29 @@ impl CommitSha {
     pub const LONGEST: usize = 40;
 
     /// Хэш; форма нарушена — паника, а в `static` или `const` — ошибка сборки.
+    ///
+    /// # Panics
+    ///
+    /// Паникует, если длина не от 7 до 40 знаков или есть знак вне `0-9a-f`.
+    #[must_use]
     pub const fn new(sha: &'static str) -> Self {
         let bytes = sha.as_bytes();
         assert!(
             bytes.len() >= Self::SHORTEST && bytes.len() <= Self::LONGEST,
             "dacc: хэш коммита — от 7 до 40 знаков"
         );
-        let mut i = 0;
-        while i < bytes.len() {
+        let mut rest = bytes;
+        while let [byte, tail @ ..] = rest {
             assert!(
-                matches!(bytes[i], b'0'..=b'9' | b'a'..=b'f'),
+                matches!(*byte, b'0'..=b'9' | b'a'..=b'f'),
                 "dacc: хэш коммита — строчные шестнадцатеричные знаки 0-9 и a-f"
             );
-            i += 1;
+            rest = tail;
         }
         Self(sha)
     }
 
+    #[must_use]
     pub const fn as_str(&self) -> &'static str {
         self.0
     }
