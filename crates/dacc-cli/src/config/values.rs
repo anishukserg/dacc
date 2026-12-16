@@ -33,14 +33,15 @@ pub(super) fn paths(key: &str, value: &str, example: &str) -> Result<Vec<String>
 
 /// Пути защищаемых файлов (`quality_files`, `quality_baselines`): как `paths`, но ещё без компонента
 /// `.` и пустого компонента (`./a`, `a//b`) — такой элемент совпал бы с путём из изменения лишь по
-/// виду и молча ничего не защитил бы. Хвостовой `/` срезается: каталог и файл пишутся одинаково.
+/// виду и молча ничего не защитил бы. Хвостовой `/` — признак каталога от корня и остаётся в элементе
+/// ровно одним: `ci/` не то же, что `ci` (имя файла в любом каталоге).
 pub(super) fn protected_paths(
     key: &str,
     value: &str,
     example: &str,
 ) -> Result<Vec<String>, String> {
-    let list = paths(key, value, example)?;
-    for (word, path) in value.split_whitespace().zip(&list) {
+    let mut list = paths(key, value, example)?;
+    for (word, path) in value.split_whitespace().zip(&mut list) {
         if path
             .split(['/', '\\'])
             .any(|part| part.is_empty() || part == ".")
@@ -48,6 +49,9 @@ pub(super) fn protected_paths(
             return Err(format!(
                 "key `{key}` takes a path from the repository root without `.` or empty parts, not `{word}`; a valid entry is `{example}`"
             ));
+        }
+        if word.ends_with('/') {
+            path.push('/');
         }
     }
     Ok(list)

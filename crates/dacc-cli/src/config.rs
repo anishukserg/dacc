@@ -604,9 +604,12 @@ mod tests {
         .expect("ключи разобраны");
         assert_eq!(
             config.quality_files,
-            [".config/nextest.toml", "tools/nightly", "strict.toml"]
+            [".config/nextest.toml", "tools/nightly/", "strict.toml"]
         );
         assert_eq!(config.quality_baselines, ["tools/base.txt"]);
+        // Хвостовой `/` — признак каталога: остаётся ровно одним, `ci` без него — другой элемент.
+        let slashes = Config::parse("quality_files = \"ci/ ci b//\"\n").expect("ключ разобран");
+        assert_eq!(slashes.quality_files, ["ci/", "ci", "b/"]);
         assert!(Config::default().quality_files.is_empty());
         assert!(Config::default().quality_baselines.is_empty());
         for key in ["quality_files", "quality_baselines"] {

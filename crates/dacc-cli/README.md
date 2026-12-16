@@ -218,8 +218,9 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `.cargo/config` under any directory (the last two path components), every file named in the
   key `quality_files` of `dacc.toml` (it adds to that list; an element without a `/` is a
   file name in any directory, an element with a `/` is a path from the root: the path itself
-  and everything under it, so a directory protects its files; a trailing `/` means the
-  same; an element that is absolute, has a `.` or `..` component or is empty is a settings
+  and everything under it, so a directory protects its files; an element with a trailing
+  `/` is a directory from the root and protects only what is under it, `ci/` and `ci`
+  being different elements; an element that is absolute, has a `.` or `..` component or is empty is a settings
   error naming the key and the element; `quality_files = ".config/nextest.toml
   tools/nightly"`), and
   the lint tables of every `Cargo.toml` (`[lints]`, `[lints.*]`, `[workspace.lints]`,

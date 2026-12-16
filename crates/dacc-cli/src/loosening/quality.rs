@@ -9,8 +9,8 @@
 //!   `rustqual.toml`, а также `.cargo/config.toml` и `.cargo/config` (старое имя) — эти два по двум
 //!   последним компонентам пути, то есть при любом каталоге над `.cargo`;
 //! - файлы ключа `quality_files` в `dacc.toml`, он дополняет умолчание: элемент без `/` — имя файла
-//!   в любом каталоге, с `/` — путь от корня репозитория: сам путь и всё под ним (каталог защищает
-//!   файлы в нём); в тексте файла судится каждый знак;
+//!   в любом каталоге, с `/` внутри — путь от корня репозитория: сам путь и всё под ним, с `/` в конце — каталог от корня
+//!   и всё под ним (каталог защищает файлы в нём); в тексте файла судится каждый знак;
 //! - таблицы линтов любого `Cargo.toml` — `[lints]`, `[lints.*]`, `[workspace.lints]`,
 //!   `[workspace.lints.*]` и точечные ключи `lints.*`, `workspace.lints.*` вне таблиц линтов — по
 //!   строкам кода (комментарии, пустые строки и отступы не в счёте); остальное в манифесте, в том числе
@@ -41,10 +41,13 @@ const DEFAULT_CARGO: [&str; 2] = [".cargo/config.toml", ".cargo/config"];
 /// Имя манифеста: судится его текст линтов, а не весь файл.
 const MANIFEST: &str = "Cargo.toml";
 
-/// Путь `path` назван элементом списка: без `/` — имя файла в любом каталоге, с `/` — путь от корня и
-/// всё под ним (как `covers` в `review_binding`). Хвостовой `/` разбор ключа уже срезал.
+/// Путь `path` назван элементом списка: без `/` — имя файла в любом каталоге; с `/` внутри — путь от
+/// корня и всё под ним (как `covers` в `review_binding`); с `/` в конце — каталог от корня и всё под
+/// ним. Хвостовой `/` разбор ключа сохраняет ровно одним.
 fn listed(element: &str, path: &str) -> bool {
-    if element.contains('/') {
+    if element.ends_with('/') {
+        path.starts_with(element)
+    } else if element.contains('/') {
         path == element
             || path
                 .strip_prefix(element)
@@ -132,7 +135,7 @@ pub(super) fn knobs(sides: &Sides, old: &Config, new: &Config, changed: &[String
 }
 
 /// В коде манифеста (не в комментариях) есть таблица `[package]`: заголовок `package` или `package.*`,
-/// либо точечный ключ `package.*` в корне.
+/// либо точечный ключ `package.*` или встроенная таблица `package = { … }` в корне.
 fn has_package(manifest: &str) -> bool {
     let mut in_table = false;
     manifest.lines().any(|raw| {
@@ -142,7 +145,10 @@ fn has_package(manifest: &str) -> bool {
                 in_table = true;
                 name == "package" || name.starts_with("package.")
             }
-            None => !in_table && line.replace(' ', "").starts_with("package."),
+            None => {
+                let key = line.replace(' ', "");
+                !in_table && (key.starts_with("package.") || key.starts_with("package="))
+            }
         }
     })
 }

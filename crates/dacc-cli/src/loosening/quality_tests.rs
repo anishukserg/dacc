@@ -82,6 +82,29 @@ fn a_listed_directory_protects_everything_under_it() {
     }
 }
 
+/// Хвостовой `/` — каталог от корня и всё под ним; без `/` то же слово — имя файла в любом каталоге.
+#[test]
+fn a_trailing_slash_names_a_directory_from_the_root() {
+    let dir = config(&["ci/", "tools/nightly/"], &["lint/"]);
+    for path in ["ci/run.sh", "ci/a/b", "tools/nightly/x", "lint/base.txt"] {
+        assert!(protects(path, &dir), "{path}");
+    }
+    for path in [
+        "a/ci/run.sh",
+        "ci",
+        "a/ci",
+        "cix/run.sh",
+        "tools/nightly",
+        "lint",
+    ] {
+        assert!(!protects(path, &dir), "{path}");
+    }
+    let name = config(&["ci"], &[]);
+    assert!(protects("ci", &name));
+    assert!(protects("a/ci", &name));
+    assert!(!protects("ci/run.sh", &name));
+}
+
 /// Не манифест судится по всему тексту, отсутствие файла отличается от пустого файла.
 #[test]
 fn a_plain_file_is_judged_by_its_whole_text() {
@@ -178,9 +201,13 @@ fn a_package_is_told_by_its_package_table_in_code() {
     assert!(has_package("  [ package ]  # пакет\nname = \"a\"\n"));
     assert!(has_package("[package.metadata]\nx = 1\n"));
     assert!(has_package("package.name = \"a\"\n"));
+    assert!(has_package("package = { name = \"a\", version = \"1\" }\n"));
+    assert!(has_package("package={ name = \"a\" }\n"));
     assert!(!has_package("# [package]\nname = \"a\"\n"));
     assert!(!has_package("[workspace]\nmembers = []\n"));
     assert!(!has_package("[workspace.package]\nversion = \"1\"\n"));
     assert!(!has_package("[dependencies]\npackage.x = 1\n"));
+    assert!(!has_package("[dependencies]\npackage = { path = \"a\" }\n"));
+    assert!(!has_package("packages = []\n"));
     assert!(!has_package(""));
 }

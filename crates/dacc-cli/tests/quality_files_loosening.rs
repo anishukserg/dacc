@@ -228,6 +228,27 @@ fn a_listed_directory_protects_the_files_under_it() {
     );
 }
 
+/// Элемент с хвостовым `/` — каталог от корня: файлы под ним защищены, а одноимённый каталог глубже
+/// и файл с таким именем свободны.
+#[test]
+fn a_trailing_slash_names_a_directory_from_the_root() {
+    let keys = "quality_files = \"ci/\"\n";
+    loosens(
+        "qslash-under",
+        keys,
+        &[("ci/run.sh", "a\n")],
+        &[("ci/run.sh", "b\n")],
+        "quality file changed: ci/run.sh",
+    );
+    free(
+        "qslash-nested",
+        keys,
+        &[("a/ci/run.sh", "a\n")],
+        &[("a/ci/run.sh", "b\n")],
+    );
+    free("qslash-name", keys, &[("a/ci", "a\n")], &[("a/ci", "b\n")]);
+}
+
 /// Элемент с `.` или `..` в пути, абсолютный и пустой — ошибка настройки, а не молчаливое отсутствие защиты.
 #[test]
 fn a_malformed_key_element_is_refused() {
