@@ -66,10 +66,10 @@ pub(crate) fn crate_root(call_file: &Path) -> Result<CrateRoot, String> {
             canonical.display()
         ));
     }
-    let root_file = call_file
-        .strip_prefix(&canonical)
-        .map(Path::to_path_buf)
-        .map_err(|_| "check_crate! call file is outside the crate directory".to_owned())?;
+    let Ok(relative) = call_file.strip_prefix(&canonical) else {
+        return Err("check_crate! call file is outside the crate directory".to_owned());
+    };
+    let root_file = relative.to_path_buf();
     if !root_dir_allowed(&root_file) {
         return Err(format!(
             "{}: check_crate! must be called in the crate root file, directly in the crate directory or its src/ — not in a nested module",

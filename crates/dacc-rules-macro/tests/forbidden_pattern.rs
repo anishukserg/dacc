@@ -15,7 +15,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 4 места на 2026-12-15"
 )]
-#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use std::fs;
@@ -133,17 +132,17 @@ fn known_debt_allows_exactly_n_occurrences() {
     );
 
     write_allow(&root, "r-no-env\tsrc/bad.rs\t3\tw-settings\n");
-    let output = cargo_check(&root);
-    let expected = assert_refused_with_verdict(&root, &rules(true), &output);
+    let output_2 = cargo_check(&root);
+    let expected_2 = assert_refused_with_verdict(&root, &rules(true), &output_2);
     assert_eq!(
-        expected,
+        expected_2,
         ["src/bad.rs: r-no-env: measure 2 is below the recorded 3 — lower the allow entry to 2"]
     );
 
     write_allow(&root, "");
-    let output = cargo_check(&root);
-    let expected = assert_refused_with_verdict(&root, &rules(true), &output);
-    assert!(expected[0].contains("at lines 2, 3 — fix the violation or record known debt"));
+    let output_3 = cargo_check(&root);
+    let expected_3 = assert_refused_with_verdict(&root, &rules(true), &output_3);
+    assert!(expected_3[0].contains("at lines 2, 3 — fix the violation or record known debt"));
     let _ = fs::remove_dir_all(&root);
 }
 

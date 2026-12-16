@@ -6,7 +6,6 @@
 //! самого `dacc-rules` (`check_crate` на каталоге члена), поэтому сборка и
 //! калитка печатают одно и то же дословно (§5 технического проекта).
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(
     clippy::let_underscore_must_use,
     reason = "LINT-DEBT: 10 мест на 2026-12-15"
@@ -15,7 +14,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 10 мест на 2026-12-15"
 )]
-#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 10 мест на 2026-12-15")]
 
 use std::fs;
@@ -41,9 +39,10 @@ fn write_fixture(root: &Path, rules: Option<&str>, lines: usize) {
 
 /// Файл ровно из `lines` production-строк.
 fn write_big(root: &Path, lines: usize) {
-    let text: String = (0..lines)
+    let text = (0..lines)
         .map(|i| format!("pub const C{i}: u32 = {i};\n"))
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     fs::write(root.join("member/src/big.rs"), text).expect("big.rs записан");
 }
 
@@ -175,17 +174,18 @@ fn a_root_in_the_crate_directory_walks_the_whole_crate_directory() {
         "dacc_rules_macro::check_crate!();\n#[path = \"deep/big.rs\"]\npub mod big;\n",
     )
     .expect("lib.rs записан");
-    let big: String = (0..30)
+    let big = (0..30)
         .map(|i| format!("pub const C{i}: u32 = {i};\n"))
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     fs::write(root.join("member/deep/big.rs"), big).expect("big.rs записан");
 
     let output = cargo_check(&root);
-    let text = stderr(&output);
-    assert!(!output.status.success(), "нарушение собралось:\n{text}");
+    let text_2 = stderr(&output);
+    assert!(!output.status.success(), "нарушение собралось:\n{text_2}");
     assert!(
-        text.contains("error: deep/big.rs: r-file-size: 30 production lines, limit 20"),
-        "нет строки вердикта для deep/big.rs:\n{text}"
+        text_2.contains("error: deep/big.rs: r-file-size: 30 production lines, limit 20"),
+        "нет строки вердикта для deep/big.rs:\n{text_2}"
     );
 
     fs::write(

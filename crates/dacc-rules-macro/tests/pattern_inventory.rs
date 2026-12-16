@@ -8,11 +8,6 @@
 //! вердикта тест берёт у самого `dacc-rules`, как и остальные тесты макроса, а точные строки
 //! сверяет литералами.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
-#![expect(clippy::format_collect, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::format_push_string,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
 #![expect(
     clippy::let_underscore_must_use,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
@@ -21,7 +16,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
-#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use std::fs;
@@ -53,10 +47,11 @@ fn write_bad(root: &Path, text: &str) {
 
 /// Закрепления члена: путь от каталога члена и число вхождений.
 fn write_pins(root: &Path, pins: &[(&str, usize)]) {
-    let entries: String = pins
+    let entries = pins
         .iter()
         .map(|(path, count)| format!("r-unsafe\t{path}\t{count}\tinventory\n"))
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     fs::write(root.join("member/dacc.allow"), format!("{HEADER}{entries}"))
         .expect("dacc.allow записан");
 }
@@ -64,13 +59,11 @@ fn write_pins(root: &Path, pins: &[(&str, usize)]) {
 /// Файл с `n` функциями по одному `unsafe {`; первая строка занята документацией, поэтому
 /// вхождения на строках 3, 6, 9, …
 fn sites(n: usize) -> String {
-    let mut text = String::from("//! Raw reads.\n");
-    for i in 1..=n {
-        text.push_str(&format!(
-            "pub fn f{i}(p: *const u8) -> u8 {{\n    unsafe {{ *p }}\n}}\n"
-        ));
-    }
-    text
+    let functions = (1..=n)
+        .map(|i| format!("pub fn f{i}(p: *const u8) -> u8 {{\n    unsafe {{ *p }}\n}}\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    format!("//! Raw reads.\n{functions}")
 }
 
 const NEW_SITE: &str = "remove the new occurrence or record it in the inventory";
@@ -100,9 +93,9 @@ fn an_unsafe_site_outside_the_inventory_fails_the_build_and_a_pinned_one_passes(
     assert_builds_quietly(&cargo_check(&root));
 
     write_bad(&root, &sites(2));
-    let output = cargo_check(&root);
-    let expected = assert_refused_with_verdict(&root, &rules("exact"), &output);
-    assert_eq!(expected, [over(1, 2, "lines 3, 6")]);
+    let output_2 = cargo_check(&root);
+    let expected_2 = assert_refused_with_verdict(&root, &rules("exact"), &output_2);
+    assert_eq!(expected_2, [over(1, 2, "lines 3, 6")]);
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -127,10 +120,10 @@ fn a_removed_site_fails_exact_and_passes_ratchet_down_and_growth_fails_both() {
     assert_builds_quietly(&cargo_check(&root));
 
     write_bad(&root, &sites(3));
-    let output = cargo_check(&root);
-    let expected = assert_refused_with_verdict(&root, &rules("ratchet-down"), &output);
+    let output_2 = cargo_check(&root);
+    let expected_2 = assert_refused_with_verdict(&root, &rules("ratchet-down"), &output_2);
     assert_eq!(
-        expected,
+        expected_2,
         [format!(
             "src/bad.rs: r-unsafe: pattern `unsafe{{`: the inventory allows at most 2 occurrences, found 3 at lines 3, 6, 9 — {NEW_SITE}"
         )]

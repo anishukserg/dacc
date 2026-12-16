@@ -15,11 +15,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 3 места на 2026-12-15"
 )]
-#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
-#![expect(
-    clippy::unnecessary_safety_comment,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 use std::fs;
@@ -34,7 +29,7 @@ use workspace::{
 
 const LIB: &str = "dacc_rules_macro::check_crate!();\npub mod bad;\n";
 
-/// Проекция с правилом: `unsafe {` требует `SAFETY:` в пределах `window` строк.
+/// Проекция с правилом: `unsafe {` требует маркер `SAFETY` в пределах `window` строк.
 fn rules(window: usize, production_only: bool) -> String {
     format!(
         "{HEADER}r-safety\tmarker-near\tpattern=unsafe {{,marker=SAFETY:,window={window},scope=src/**,production_only={production_only}\n"
@@ -109,9 +104,9 @@ fn unsafe_without_a_safety_comment_fails_the_build_and_a_marker_within_the_windo
         &root,
         "//! Reads through a raw pointer.\npub fn read(p: *const u8) -> u8 {\n    // SAFETY: the caller passes a valid pointer.\n    let _a = 1;\n    let _b = 2;\n    let _c = 3;\n    unsafe { *p }\n}\n",
     );
-    let output = cargo_check(&root);
-    let expected = assert_refused_with_verdict(&root, &rules(2, true), &output);
-    assert_eq!(expected, [unmarked(2, "line 7")]);
+    let output_2 = cargo_check(&root);
+    let expected_2 = assert_refused_with_verdict(&root, &rules(2, true), &output_2);
+    assert_eq!(expected_2, [unmarked(2, "line 7")]);
 
     // Пометка в строке и в атрибуте — не комментарий.
     for (name, source) in [
@@ -125,9 +120,9 @@ fn unsafe_without_a_safety_comment_fails_the_build_and_a_marker_within_the_windo
         ),
     ] {
         write_bad(&root, source);
-        let output = cargo_check(&root);
-        let expected = assert_refused_with_verdict(&root, &rules(2, true), &output);
-        assert_eq!(expected, [unmarked(2, "line 4")], "{name}");
+        let output_3 = cargo_check(&root);
+        let expected_3 = assert_refused_with_verdict(&root, &rules(2, true), &output_3);
+        assert_eq!(expected_3, [unmarked(2, "line 4")], "{name}");
     }
     let _ = fs::remove_dir_all(&root);
 }
@@ -150,9 +145,9 @@ fn the_window_and_production_only_of_the_projection_decide() {
     assert_builds_quietly(&cargo_check(&root));
 
     write_rules(&root, &rules(0, true));
-    let output = cargo_check(&root);
-    let expected = assert_refused_with_verdict(&root, &rules(0, true), &output);
-    assert_eq!(expected, [unmarked(0, "line 6")]);
+    let output_2 = cargo_check(&root);
+    let expected_2 = assert_refused_with_verdict(&root, &rules(0, true), &output_2);
+    assert_eq!(expected_2, [unmarked(0, "line 6")]);
 
     write_bad(
         &root,
@@ -161,9 +156,9 @@ fn the_window_and_production_only_of_the_projection_decide() {
     write_rules(&root, &rules(2, true));
     assert_builds_quietly(&cargo_check(&root));
     write_rules(&root, &rules(2, false));
-    let output = cargo_check(&root);
-    let expected = assert_refused_with_verdict(&root, &rules(2, false), &output);
-    assert_eq!(expected, [unmarked(2, "line 5")]);
+    let output_3 = cargo_check(&root);
+    let expected_3 = assert_refused_with_verdict(&root, &rules(2, false), &output_3);
+    assert_eq!(expected_3, [unmarked(2, "line 5")]);
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -195,16 +190,16 @@ fn known_debt_allows_exactly_n_unmarked_occurrences() {
     );
 
     write_allow(&root, "r-safety\tsrc/bad.rs\t3\tw-ffi\n");
-    let output = cargo_check(&root);
-    let expected = assert_refused_with_verdict(&root, &rules(1, true), &output);
+    let output_2 = cargo_check(&root);
+    let expected_2 = assert_refused_with_verdict(&root, &rules(1, true), &output_2);
     assert_eq!(
-        expected,
+        expected_2,
         ["src/bad.rs: r-safety: measure 2 is below the recorded 3 — lower the allow entry to 2"]
     );
 
     write_allow(&root, "");
-    let output = cargo_check(&root);
-    let expected = assert_refused_with_verdict(&root, &rules(1, true), &output);
-    assert_eq!(expected, [unmarked(1, "lines 2, 9")]);
+    let output_3 = cargo_check(&root);
+    let expected_3 = assert_refused_with_verdict(&root, &rules(1, true), &output_3);
+    assert_eq!(expected_3, [unmarked(1, "lines 2, 9")]);
     let _ = fs::remove_dir_all(&root);
 }

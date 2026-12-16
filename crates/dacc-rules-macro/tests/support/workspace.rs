@@ -16,25 +16,20 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
-#![expect(clippy::print_stderr, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::unnecessary_debug_formatting,
-    reason = "LINT-DEBT: 3 места на 2026-12-15"
-)]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(unreachable_pub, reason = "LINT-DEBT: 11 мест на 2026-12-15")]
 
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::Instant;
 
 /// Первая строка проекций.
-pub const HEADER: &str = "# порождено cargo dacc emit rules — не править\n";
+pub(crate) const HEADER: &str = "# порождено cargo dacc emit rules — не править\n";
 
 /// Каталог фикстуры — в каталоге сборки тестов, а не в TMPDIR (TMPDIR может указывать внутрь
 /// чужого проекта и чужого `rust-toolchain.toml`).
-pub fn fixture_root(name: &str) -> PathBuf {
+pub(crate) fn fixture_root(name: &str) -> PathBuf {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("dacc-rules-macro")
         .join(format!("{name}-{}", std::process::id()));
@@ -44,7 +39,7 @@ pub fn fixture_root(name: &str) -> PathBuf {
 }
 
 /// Рабочее пространство с одним членом `member`, чей `src/lib.rs` — `lib_rs`.
-pub fn write_workspace(root: &Path, lib_rs: &str) {
+pub(crate) fn write_workspace(root: &Path, lib_rs: &str) {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)
@@ -59,7 +54,7 @@ pub fn write_workspace(root: &Path, lib_rs: &str) {
         format!(
             "[package]\nname = \"fixture-member\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
              [dependencies]\ndacc-rules-macro = {{ path = {macro_dir:?} }}\n",
-            macro_dir = Path::new(env!("CARGO_MANIFEST_DIR")),
+            macro_dir = Path::new(env!("CARGO_MANIFEST_DIR")).to_string_lossy(),
         ),
     )
     .expect("манифест члена записан");
@@ -70,7 +65,7 @@ pub fn write_workspace(root: &Path, lib_rs: &str) {
 
 /// Второй член рабочего пространства `second` (пакет `fixture-second`) с `src/lib.rs` = `lib_rs`;
 /// первый — тот, что записал `write_workspace` (пакет `fixture-member`, каталог `member`).
-pub fn add_second_member(root: &Path, lib_rs: &str) {
+pub(crate) fn add_second_member(root: &Path, lib_rs: &str) {
     fs::create_dir_all(root.join("second/src")).expect("каталог второго члена создан");
     fs::write(
         root.join("Cargo.toml"),
@@ -82,7 +77,7 @@ pub fn add_second_member(root: &Path, lib_rs: &str) {
         format!(
             "[package]\nname = \"fixture-second\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
              [dependencies]\ndacc-rules-macro = {{ path = {macro_dir:?} }}\n",
-            macro_dir = Path::new(env!("CARGO_MANIFEST_DIR")),
+            macro_dir = Path::new(env!("CARGO_MANIFEST_DIR")).to_string_lossy(),
         ),
     )
     .expect("манифест второго члена записан");
@@ -92,7 +87,7 @@ pub fn add_second_member(root: &Path, lib_rs: &str) {
 /// Ещё один член с произвольным именем пакета `package` в каталоге `dir`, с `src/lib.rs` =
 /// `lib_rs`; каталог дописан в `members` манифеста рабочего пространства. Имена членов, которые
 /// шаблон `members` правила должен различать (`engine-core`, `engine-new`, `app`), задаёт тест.
-pub fn add_named_member(root: &Path, dir: &str, package: &str, lib_rs: &str) {
+pub(crate) fn add_named_member(root: &Path, dir: &str, package: &str, lib_rs: &str) {
     let manifest = root.join("Cargo.toml");
     let text = fs::read_to_string(&manifest).expect("манифест рабочего пространства прочитан");
     let listed = text.replacen("\"]\n", &format!("\", {dir:?}]\n"), 1);
@@ -104,7 +99,7 @@ pub fn add_named_member(root: &Path, dir: &str, package: &str, lib_rs: &str) {
         format!(
             "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
              [dependencies]\ndacc-rules-macro = {{ path = {macro_dir:?} }}\n",
-            macro_dir = Path::new(env!("CARGO_MANIFEST_DIR")),
+            macro_dir = Path::new(env!("CARGO_MANIFEST_DIR")).to_string_lossy(),
         ),
     )
     .expect("манифест члена записан");
@@ -114,12 +109,12 @@ pub fn add_named_member(root: &Path, dir: &str, package: &str, lib_rs: &str) {
 /// `cargo check` фикстуры без сети и с отдельным каталогом сборки. Переменные родительского
 /// cargo, git и тест-раннера не утекают: они направили бы вложенную сборку в чужой каталог
 /// сборки, манифест или индекс.
-pub fn cargo_check(root: &Path) -> Output {
+pub(crate) fn cargo_check(root: &Path) -> Output {
     cargo_check_with(root, &[])
 }
 
 /// То же для одного пакета рабочего пространства: `cargo check -p <пакет>`.
-pub fn cargo_check_package(root: &Path, package: &str) -> Output {
+pub(crate) fn cargo_check_package(root: &Path, package: &str) -> Output {
     cargo_check_with(root, &["-p", package])
 }
 
@@ -160,17 +155,22 @@ fn cargo_check_with(root: &Path, extra: &[&str]) -> Output {
         .args(extra)
         .output()
         .expect("cargo не запустился");
-    eprintln!("cargo check фикстуры: {:?}", started.elapsed());
+    writeln!(
+        std::io::stderr(),
+        "cargo check фикстуры: {:?}",
+        started.elapsed()
+    )
+    .unwrap_or_default();
     output
 }
 
-pub fn stderr(output: &Output) -> String {
+pub(crate) fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
 /// Вердикт `dacc-rules` на члене фикстуры при проекции правил `rules_text` — то, что макрос
 /// обязан напечатать.
-pub fn expected_errors(root: &Path, rules_text: &str) -> Vec<String> {
+pub(crate) fn expected_errors(root: &Path, rules_text: &str) -> Vec<String> {
     let rules = dacc_rules::parse_rules(rules_text).expect("правила разбираются");
     let allow_text = fs::read_to_string(root.join("member/dacc.allow")).unwrap_or_default();
     let allow = dacc_rules::parse_allow(&allow_text).expect("записи разбираются");
@@ -185,7 +185,7 @@ pub fn expected_errors(root: &Path, rules_text: &str) -> Vec<String> {
 
 /// Сборка прошла, а в её выводе нет ни одной строки `warning:` (макрос не пишет предупреждений
 /// ни в каком виде).
-pub fn assert_builds_quietly(output: &Output) {
+pub(crate) fn assert_builds_quietly(output: &Output) {
     let text = stderr(output);
     assert!(output.status.success(), "сборка упала:\n{text}");
     assert!(
@@ -203,7 +203,11 @@ pub fn assert_builds_quietly(output: &Output) {
 
 /// Сборка упала, и каждая ошибка вердикта `dacc-rules` при проекции `rules_text` — отдельная
 /// `error: <строка>`, дословно; других ошибок нет.
-pub fn assert_refused_with_verdict(root: &Path, rules_text: &str, output: &Output) -> Vec<String> {
+pub(crate) fn assert_refused_with_verdict(
+    root: &Path,
+    rules_text: &str,
+    output: &Output,
+) -> Vec<String> {
     let text = stderr(output);
     assert!(!output.status.success(), "нарушение собралось:\n{text}");
     let expected = expected_errors(root, rules_text);

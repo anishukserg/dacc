@@ -15,7 +15,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 4 места на 2026-12-15"
 )]
-#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use std::fs;
@@ -77,8 +76,8 @@ fn a_member_limited_rule_fires_only_in_its_member() {
     );
 
     write_rules(&root, "r-size\tfile-lines\tlimit=3,test_limit=3\n");
-    let output = cargo_check_package(&root, "fixture-member");
-    assert!(!output.status.success(), "{}", stderr(&output));
+    let output_2 = cargo_check_package(&root, "fixture-member");
+    assert!(!output_2.status.success(), "{}", stderr(&output_2));
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -146,17 +145,17 @@ fn two_file_lines_rules_with_different_scopes_and_limits_coexist() {
         "member/src/query/plan.rs",
         &format!("{FIVE_LINES}pub fn f() {{}}\npub fn g() {{}}\n"),
     );
-    let output = cargo_check(&root);
-    let text = stderr(&output);
-    assert!(!output.status.success(), "{text}");
+    let output_2 = cargo_check(&root);
+    let text_2 = stderr(&output_2);
+    assert!(!output_2.status.success(), "{text_2}");
     assert!(
         has_error(
-            &text,
+            &text_2,
             "src/query/plan.rs: r-size-query: 7 production lines, limit 6 — fix the violation or record known debt"
         ),
-        "{text}"
+        "{text_2}"
     );
-    assert!(!text.contains("r-size:"), "{text}");
+    assert!(!text_2.contains("r-size:"), "{text_2}");
     let _ = fs::remove_dir_all(&root);
 }
 

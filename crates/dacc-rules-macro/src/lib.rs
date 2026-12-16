@@ -48,11 +48,6 @@
 // Нестабильные возможности запрещены и в doctest: lints манифеста на них не
 // распространяются, а атаки выполняются под RUSTC_BOOTSTRAP (решение 12).
 #![doc(test(attr(forbid(unstable_features))))]
-#![expect(
-    clippy::format_push_string,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(clippy::map_err_ignore, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use proc_macro::{Literal, Span, TokenStream};
 use std::fs;
@@ -94,10 +89,11 @@ impl Report {
         let mut source = String::new();
         for path in &self.tracked {
             match path.to_str() {
-                Some(text) => source.push_str(&format!(
-                    "const _: &[u8] = include_bytes!({});\n",
-                    Literal::string(text)
-                )),
+                Some(text) => {
+                    source.push_str("const _: &[u8] = include_bytes!(");
+                    source.push_str(&Literal::string(text).to_string());
+                    source.push_str(");\n");
+                }
                 None => source.push_str(&compile_error(&format!(
                     "{}: check: non-UTF-8 path — move the workspace to a UTF-8 path",
                     path.display()

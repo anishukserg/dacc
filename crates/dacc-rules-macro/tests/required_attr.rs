@@ -12,7 +12,6 @@
     clippy::let_underscore_untyped,
     reason = "LINT-DEBT: 3 места на 2026-12-15"
 )]
-#![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 use std::fs;
@@ -99,9 +98,9 @@ fn a_root_without_the_attribute_fails_the_build_and_with_it_passes() {
         ),
     ] {
         write_lib(&root, &lib);
-        let output = cargo_check(&root);
-        let expected = assert_refused_with_verdict(&root, &rules(UNWRAP), &output);
-        assert_eq!(expected, [missing(UNWRAP_SHOWN)], "{name}");
+        let output_2 = cargo_check(&root);
+        let expected_2 = assert_refused_with_verdict(&root, &rules(UNWRAP), &output_2);
+        assert_eq!(expected_2, [missing(UNWRAP_SHOWN)], "{name}");
     }
     let _ = fs::remove_dir_all(&root);
 }
