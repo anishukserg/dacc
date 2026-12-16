@@ -7,6 +7,7 @@
 
 use super::next::kind_of;
 use super::Args;
+use crate::review_binding::{differing_paths, Ignored};
 use crate::{git, next_step, review_snapshot};
 use std::ffi::OsString;
 use std::path::Path;
@@ -20,8 +21,9 @@ pub(super) fn announce(args: &Args, user_entry: bool, sha: &str, paths: &[OsStri
     }
 }
 
-/// Строка стража: вход пользователя, коммит содержания, трейлер работы и висящий
-/// снимок этой же работы. Всё, что не читается, молча даёт `None`.
+/// Строка стража: вход пользователя, коммит содержания (не запись проверки), трейлер работы и
+/// висящий снимок этой же работы. Деревья сравниваются с теми же прощениями, что у привязки
+/// проверки ([`differing_paths`]). Всё, что не читается, молча даёт `None`.
 fn warning(args: &Args, user_entry: bool, sha: &str, paths: &[OsString]) -> Option<String> {
     if !user_entry {
         return None;
@@ -32,11 +34,19 @@ fn warning(args: &Args, user_entry: bool, sha: &str, paths: &[OsString]) -> Opti
     if kind_of(&repo, paths) != next_step::Kind::Content {
         return None;
     }
+    let ignored = Ignored::of(&repo, &format!("{sha}^"));
+    let record = |path: &OsString| {
+        path.to_str()
+            .is_some_and(|path| ignored.is_review(path.strip_prefix("./").unwrap_or(path)))
+    };
+    if paths.iter().all(record) {
+        return None;
+    }
     let snapshot = review_snapshot::all(&repo)
         .into_iter()
         .find(|pending| pending.work == work)?;
-    let tree_of = |rev: &str| git::read(&repo.root, &["rev-parse", &format!("{rev}^{{tree}}")]);
-    Some(line(work, sha, tree_of("HEAD")? == tree_of(&snapshot.sha)?))
+    let differing = differing_paths(&repo, &snapshot.sha, sha, &ignored)?;
+    Some(line(work, sha, differing.is_empty()))
 }
 
 /// Текст строки: дерево коммита совпадает со снимком или расходится с ним.
@@ -47,7 +57,7 @@ fn line(work: &str, sha: &str, same_tree: bool) -> String {
         )
     } else {
         format!(
-            "warning: review snapshot of {work} hangs and its tree differs from this commit {sha}: a review of the snapshot will not land (review-not-durable); take a new snapshot (cargo dacc review snapshot {work}) or review this commit, or land in one commit (cargo dacc work done {work} -- <paths>)"
+            "warning: review snapshot of {work} hangs and its tree differs from this commit {sha}: a review of the snapshot will not land (review-not-durable); the review must name a commit of the history, this one or a later content commit (a new snapshot only helps to read it)"
         )
     }
 }

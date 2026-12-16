@@ -149,12 +149,14 @@ impl Ignored {
         }
     }
 
+    /// Путь — запись проверки: она появляется после коммита, который называет.
+    pub(crate) fn is_review(&self, path: &str) -> bool {
+        under(path, &self.reviews)
+    }
+
     /// Путь не считается расхождением.
     pub(crate) fn covers(&self, path: &str) -> bool {
-        let under = |dir: &str| {
-            path.strip_prefix(dir)
-                .is_some_and(|rest| rest.starts_with('/'))
-        };
+        let under = |dir: &str| under(path, dir);
         let name = path.rsplit('/').next().unwrap_or(path);
         under(&self.reviews)
             || path == self.journal_file
@@ -168,6 +170,12 @@ impl Ignored {
                 .iter()
                 .any(|derived| path == derived || under(derived))
     }
+}
+
+/// Путь лежит в каталоге `dir`.
+fn under(path: &str, dir: &str) -> bool {
+    path.strip_prefix(dir)
+        .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// Привязана ли проверка `text` к дереву приземляемого коммита `commit`.
@@ -197,34 +205,49 @@ pub(crate) fn judge(repo: &Repo, commit: &str, text: &str, ignored: &Ignored) ->
     if !review_durable::in_history(repo, &reviewed, commit) {
         return Err(Gap::NotDurable(review_durable::why(&named)));
     }
-    let Some(changed) = changed_paths(repo, &reviewed, commit) else {
+    let Some(differing) = differing_paths(repo, &reviewed, commit, ignored) else {
         return Err(Gap::Stale(format!(
             "the trees of the commit it reads ({}) and of the landing commit cannot be compared",
             short(&reviewed)
         )));
     };
-    let mut differing: Vec<&String> = changed.iter().filter(|p| !ignored.covers(p)).collect();
-    if differing.iter().any(|path| *path == layout::CONFIG)
-        && floor_only_raised(
-            &Config::read_tree(&repo.root, &reviewed),
-            &Config::read_tree(&repo.root, commit),
-        )
-    {
-        differing.retain(|path| *path != layout::CONFIG);
-    }
-    if differing.iter().any(|path| *path == changelog_emit::FILE)
-        && blocks_only_differ(repo, &reviewed, commit)
-    {
-        differing.retain(|path| *path != changelog_emit::FILE);
-    }
     if differing.is_empty() {
         return Ok(());
     }
+    let differing: Vec<&String> = differing.iter().collect();
     Err(Gap::Stale(format!(
         "reads commit {}, and the landed tree differs from it in {} (the review records, the journal, derived files, a raised doctest_floor and the content of upgrade-notes blocks are ignored)",
         short(&reviewed),
         named_paths(&differing)
     )))
+}
+
+/// Пути, которыми дерево `commit` отличается от дерева `reviewed` сверх прощённого:
+/// записи проверок, журнал, порождённые файлы, подъём точного пола и содержимое блоков
+/// Upgrade notes. Пусто — деревья совпадают с точностью до прощённого; `None` — git не
+/// прочитал. Одно определение для привязки проверки и для стража `commit`.
+pub(crate) fn differing_paths(
+    repo: &Repo,
+    reviewed: &str,
+    commit: &str,
+    ignored: &Ignored,
+) -> Option<Vec<String>> {
+    let mut differing = changed_paths(repo, reviewed, commit)?;
+    differing.retain(|path| !ignored.covers(path));
+    if differing.iter().any(|path| path == layout::CONFIG)
+        && floor_only_raised(
+            &Config::read_tree(&repo.root, reviewed),
+            &Config::read_tree(&repo.root, commit),
+        )
+    {
+        differing.retain(|path| path != layout::CONFIG);
+    }
+    if differing.iter().any(|path| path == changelog_emit::FILE)
+        && blocks_only_differ(repo, reviewed, commit)
+    {
+        differing.retain(|path| path != changelog_emit::FILE);
+    }
+    Some(differing)
 }
 
 /// `dacc.toml` приземляемого коммита (`landing`) отличается от `dacc.toml`

@@ -61,8 +61,8 @@ fn a_content_commit_beside_a_hanging_snapshot_warns_about_the_review() {
         "warning:",
         "w-001",
         "review-not-durable",
-        "cargo dacc review snapshot w-001",
-        "cargo dacc work done w-001",
+        "must name a commit of the history",
+        "a new snapshot only helps to read it",
     ] {
         assert!(line.contains(part), "{part}: {}", run.output());
     }
@@ -71,7 +71,20 @@ fn a_content_commit_beside_a_hanging_snapshot_warns_about_the_review() {
         "строка не называет коммит: {}",
         run.output()
     );
+    assert!(
+        !line.contains("work done"),
+        "совет посадки одним коммитом ведёт в отказ: {}",
+        run.output()
+    );
     assert!(run.verdict().starts_with("COMMIT OK "), "{}", run.output());
+    // Строка стоит перед `next:`, а вердикт остаётся последним.
+    let at = |needle: &str| run.stdout.lines().position(|l| l.starts_with(needle));
+    let (guard, next) = (at("warning:"), at("next:"));
+    assert!(
+        guard.is_some() && next.is_some() && guard < next,
+        "{}",
+        run.output()
+    );
 }
 
 /// Снимок и коммит одного дерева: строка просит назвать в ревью этот коммит.
@@ -89,7 +102,33 @@ fn a_commit_of_the_very_tree_of_the_snapshot_asks_to_name_the_commit() {
         "{}",
         run.output()
     );
-    assert!(!line.contains("warning:"), "{}", run.output());
+    assert!(line.starts_with("note:"), "{}", run.output());
+}
+
+/// Прощения те же, что у привязки проверки: деревья различаются только порождённым
+/// файлом (`AGENTS.md`) — это то же дерево, и строка просит назвать коммит.
+#[test]
+fn a_difference_only_in_a_generated_file_is_the_same_tree() {
+    let repo = planned_repo("inflight-guard-forgiven");
+    repo.write("feature.txt", "правка\n");
+    repo.write("AGENTS.md", "порождённое\n");
+    snapshot(&repo, "w-001");
+
+    let run = commit(&repo, "w-001", &["feature.txt"]);
+    let line = guard_line(&run).unwrap_or_default();
+    assert!(line.starts_with("note:"), "{}", run.output());
+}
+
+/// Коммит записи проверки с трейлером работы при висящем снимке: запись
+/// появляется после коммита, который называет, и страж молчит.
+#[test]
+fn a_review_record_commit_beside_a_snapshot_is_silent() {
+    let repo = planned_repo("inflight-guard-review-record");
+    snapshot(&repo, "w-001");
+    repo.write("doc/review/v-001.rs", "// запись проверки\n");
+
+    let run = commit(&repo, "w-001", &["doc/review/v-001.rs"]);
+    assert_eq!(guard_line(&run), None, "{}", run.output());
 }
 
 /// Без снимка и со снимком другой работы страж молчит: законный поток
