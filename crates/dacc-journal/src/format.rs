@@ -6,11 +6,13 @@
 /// Запись файла журнала: пары ключ — значение в порядке файла.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Record {
+    /// Пары ключ — значение в порядке файла.
     pub fields: Vec<(String, String)>,
 }
 
 impl Record {
     /// Значение ключа.
+    #[must_use]
     pub fn get(&self, key: &str) -> Option<&str> {
         self.fields
             .iter()
@@ -32,11 +34,18 @@ pub fn is_full_object_id(text: &str) -> bool {
 /// Ошибка разбора: номер строки с единицы и причина.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormatError {
+    /// Номер строки с единицы.
     pub line: usize,
+    /// Причина отказа.
     pub reason: String,
 }
 
 /// Разбирает текст файла события.
+///
+/// # Errors
+///
+/// Ошибка с номером строки, если строка выходит за плоское подмножество TOML:
+/// не пара `ключ = "строка"`, повторный ключ, неверный экранированный знак.
 pub fn parse(text: &str) -> Result<Record, FormatError> {
     let mut record = Record::default();
     for (index, raw) in text.lines().enumerate() {
@@ -44,13 +53,18 @@ pub fn parse(text: &str) -> Result<Record, FormatError> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        parse_pair(&mut record, line, index + 1)?;
+        parse_pair(&mut record, line, index.saturating_add(1))?;
     }
     Ok(record)
 }
 
 /// Разбирает одну запись журнала (решение 43): массив таблиц `[[events]]`, по
 /// одной таблице на событие. Запись без таблиц — ошибка.
+///
+/// # Errors
+///
+/// Ошибка с номером строки: пара стоит до первой таблицы `[[events]]`, строка
+/// выходит за подмножество, либо в записи нет ни одного события.
 pub fn parse_events(text: &str) -> Result<Vec<Record>, FormatError> {
     let mut records = Vec::new();
     let mut current: Option<Record> = None;
@@ -59,7 +73,7 @@ pub fn parse_events(text: &str) -> Result<Vec<Record>, FormatError> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let line_no = index + 1;
+        let line_no = index.saturating_add(1);
         if line == "[[events]]" {
             if let Some(record) = current.take() {
                 records.push(record);

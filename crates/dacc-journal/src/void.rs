@@ -60,7 +60,10 @@ fn target(ordered: &[&Event], at: usize, voids: &str) -> Result<usize, String> {
             "void names {voids}, which is not earlier than the void itself"
         ));
     }
-    if matches!(ordered[found].kind, Kind::Void { .. }) {
+    if ordered
+        .get(found)
+        .is_some_and(|event| matches!(event.kind, Kind::Void { .. }))
+    {
         return Err(format!("void names {voids}, which is itself a void"));
     }
     Ok(found)
@@ -121,7 +124,7 @@ mod tests {
             let records = crate::format::parse_events(text).unwrap();
             Event::from_entry(&records[0], 0)
         };
-        assert!(read(&format!("{base}reason = \"x\"\n")).is_ok());
+        read(&format!("{base}reason = \"x\"\n")).unwrap();
         assert!(read(base).unwrap_err().contains("reason"));
         let extra = read(&format!("{base}reason = \"x\"\ngate = \"commit\"\n"));
         assert!(extra.unwrap_err().contains("gate"));
@@ -220,7 +223,7 @@ mod tests {
             void_kind("journal.toml#1"),
             void_kind("journal.toml#1"),
         ]);
-        assert!(violated(&events).is_empty());
+        assert_eq!(violated(&events), Vec::<String>::new());
     }
 
     /// Порядок — позиция, а не время: отмена с более ранним временем, но
@@ -233,6 +236,6 @@ mod tests {
             void_kind("journal.toml#1"),
         ]);
         events[2].at = "2026-01-01T00:00:00Z".to_owned();
-        assert!(violated(&events).is_empty());
+        assert_eq!(violated(&events), Vec::<String>::new());
     }
 }

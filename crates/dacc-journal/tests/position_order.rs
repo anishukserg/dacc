@@ -1,8 +1,6 @@
 //! Порядок свёртки — позиция события, а не его время (решение 2026-057,
 //! работа w-journal-position-order): сначала файлы прежнего формата, затем
 //! `journal.toml` по номеру записи как числу.
-#![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use dacc_journal::{
     fold, fold_sequence, format, place_appended, read_dir, read_file, Event, Journal, Kind, Stage,
@@ -13,12 +11,12 @@ use std::path::Path;
 const TREE: &str = "0123456789abcdef0123456789abcdef01234567";
 
 /// События из текста `journal.toml`: файл каждого — `journal.toml#<номер>`.
-fn parse(text: &str) -> Vec<Event> {
+fn parse(text: &str) -> Result<Vec<Event>, String> {
     format::parse_events(text)
-        .expect("журнал разбирается")
+        .map_err(|error| format!("строка {}: {}", error.line, error.reason))?
         .iter()
         .enumerate()
-        .map(|(index, record)| Event::from_entry(record, index).expect("запись разбирается"))
+        .map(|(index, record)| Event::from_entry(record, index))
         .collect()
 }
 
@@ -56,7 +54,7 @@ fn skewed_clock_does_not_reorder_a_valid_history() {
         landed("w-skew", "2026-10-01T11:00:01Z"),
     ]
     .concat();
-    let (journal, violations) = fold(&parse(&text), &[], &[]);
+    let (journal, violations) = fold(&parse(&text).expect("журнал разбирается"), &[], &[]);
     assert!(violations.is_empty(), "{violations:?}");
     assert_eq!(journal.stage("w-skew"), Stage::Landed);
 }
@@ -74,7 +72,7 @@ fn record_ten_follows_record_nine_numerically() {
     }
     text += &closed("s-x", at); // запись 9
     text += &closed("s-x", at); // запись 10: повторное закрытие
-    let events = parse(&text);
+    let events = parse(&text).expect("журнал разбирается");
     assert_eq!(events.len(), 11);
     let (journal, violations) = fold(&events, &[], &[]);
     assert_eq!(
@@ -101,7 +99,7 @@ fn legacy_files_precede_journal_toml_regardless_of_slice_order() {
         started("w-new", "2026-09-01T00:00:00Z"),
     ]
     .concat();
-    let mut events = parse(&text);
+    let mut events = parse(&text).expect("журнал разбирается");
     events.reverse();
     events.insert(0, legacy.clone());
     let (journal, violations) = fold(&events, &[], &[]);
@@ -154,7 +152,7 @@ fn real_journal_folds_identically_under_old_and_position_order() {
     events.extend(legacy);
     read_violations.extend(legacy_violations);
     assert!(read_violations.is_empty(), "{read_violations:?}");
-    assert!(!events.is_empty());
+    assert_ne!(events, Vec::new(), "журнал проекта не пуст");
 
     let (new, new_violations) = fold(&events, &[], &[]);
     let (old, old_violations) = fold_sequence(&old_order(&events), &[], &[]);
@@ -174,7 +172,7 @@ fn real_journal_folds_identically_under_old_and_position_order() {
 /// даже если его время раньше уже записанных.
 #[test]
 fn appended_events_take_the_next_entry_numbers() {
-    let mut events = parse(&started("w-a", "2026-10-01T12:00:00Z"));
+    let mut events = parse(&started("w-a", "2026-10-01T12:00:00Z")).expect("журнал разбирается");
     let fresh = vec![
         Event::new(
             Subject::Work("w-a".to_owned()),

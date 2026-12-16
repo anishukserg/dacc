@@ -21,7 +21,9 @@ pub use crate::proof::Proof;
 /// Предмет события: единица работы, срез или обязательство, адресуемый slug.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Subject {
+    /// Единица работы, slug вида `w-fix-gitignore`.
     Work(String),
+    /// Срез, slug вида `s-versioning`.
     Slice(String),
     /// Обязательство (решение 35). Событий у обязательства нет: погашение —
     /// приземлённая работа, а не событие журнала. Ось нужна для свёртки.
@@ -30,6 +32,7 @@ pub enum Subject {
 
 impl Subject {
     /// Идентификатор в плане: `w-fix-gitignore`, `s-versioning` или `o-fix-x`.
+    #[must_use]
     pub fn id(&self) -> &str {
         match self {
             Self::Work(slug) | Self::Slice(slug) | Self::Obligation(slug) => slug,
@@ -37,6 +40,7 @@ impl Subject {
     }
 
     /// Разбирает `w-fix-gitignore`, `s-versioning` или `o-fix-x`.
+    #[must_use]
     pub fn parse(text: &str) -> Option<Subject> {
         match text.as_bytes() {
             [b'w', b'-', ..] => Some(Self::Work(text.to_owned())),
@@ -73,10 +77,15 @@ pub enum GateVerdict {
     /// только у полного яруса; ярус коммита минимальную версию не исполняет
     /// (решение 33), и `msrv` у него отсутствует.
     Structured {
+        /// Число пройденных шагов калитки.
         passed: usize,
+        /// Общее число шагов калитки.
         total: usize,
+        /// Имена пропущенных шагов.
         skipped: Vec<String>,
+        /// Число пройденных атак.
         attacks: usize,
+        /// Минимальный тулчейн полного яруса.
         msrv: Option<String>,
     },
 }
@@ -84,23 +93,32 @@ pub enum GateVerdict {
 /// Вид события и его поля.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
+    /// Работа начата.
     Started {
         /// Профиль исполнителя, начавшего работу, — автор работы для проверки
         /// независимости при приземлении (w-land-independence). Прежние
         /// события его не несут.
         executor: Option<String>,
     },
+    /// Калитка проверила дерево.
     Gate {
+        /// Имя яруса калитки.
         gate: String,
+        /// Хэш проверенного дерева.
         tree: String,
+        /// Вердикт калитки.
         verdict: GateVerdict,
         /// Профиль исполнителя (тезис 4 DACC.md). Прежние события его не
         /// несут, и это не ошибка; новые пишут его всегда.
         executor: Option<String>,
     },
+    /// Работа приземлена.
     Landed {
+        /// Хэш коммита приземления или [`SELF_COMMIT`].
         commit: String,
+        /// Хэш дерева приземления.
         tree: String,
+        /// Чем подтверждено приземление.
         evidence: Evidence,
         /// Анти-вакуумные виды доказательства в порядке ключей события.
         proofs: Vec<Proof>,
@@ -108,24 +126,31 @@ pub enum Kind {
         /// несут.
         executor: Option<String>,
     },
+    /// Работа снята.
     Abandoned {
+        /// Причина снятия.
         reason: String,
     },
+    /// Срез закрыт.
     Closed,
     /// Отмена события: позиция отменяемой записи и причина (ADR-2026-057).
     Void {
+        /// Позиция отменяемой записи: `journal.toml#N`.
         voids: String,
+        /// Причина отмены.
         reason: String,
     },
 }
 
 impl Kind {
     /// Приземление в одном коммите с содержанием: `commit = "self"`.
+    #[must_use]
     pub fn is_self_landed(&self) -> bool {
         matches!(self, Self::Landed { commit, .. } if commit == SELF_COMMIT)
     }
 
     /// Имя вида в файле и в имени файла.
+    #[must_use]
     pub fn name(&self) -> &'static str {
         match self {
             Self::Started { .. } => "started",
@@ -143,9 +168,11 @@ impl Kind {
 pub struct Event {
     /// Путь файла от каталога журнала через `/` — имя события в сообщениях.
     pub file: String,
+    /// Предмет события.
     pub subject: Subject,
     /// Время в UTC, `ГГГГ-ММ-ДДTЧЧ:ММ:ССZ`.
     pub at: String,
+    /// Вид события и его поля.
     pub kind: Kind,
     /// Событие начального приземления (w-admission-bootstrap): права читались
     /// из дерева самого коммита. Только у gate и landed; прежние события поля не
@@ -156,6 +183,7 @@ pub struct Event {
 
 impl Event {
     /// Новое событие с каноническим путём файла.
+    #[must_use]
     pub fn new(subject: Subject, at: String, kind: Kind) -> Event {
         Event {
             file: relative_path(&subject, &at, &kind, 0),
@@ -175,6 +203,11 @@ impl Event {
 
     /// Событие из разобранного файла. Поля проверяются строго: лишнее,
     /// недостающее или неверно записанное поле — ошибка с названием поля.
+    ///
+    /// # Errors
+    ///
+    /// Текст ошибки — причина отказа: поле отсутствует, лишнее или записано
+    /// неверно, либо имя файла не соответствует предмету, времени и виду.
     pub fn from_record(file: &str, record: &Record) -> Result<Event, String> {
         let (subject, at, kind, bootstrap) = parse_fields(record)?;
         let event = Event {
@@ -195,6 +228,11 @@ impl Event {
 
     /// Событие из таблицы одной записи журнала (решение 43): события адресуются
     /// позицией, а не именем файла, поэтому имя файла не сверяется.
+    ///
+    /// # Errors
+    ///
+    /// Текст ошибки — причина отказа: поле отсутствует, лишнее или записано
+    /// неверно.
     pub fn from_entry(record: &Record, index: usize) -> Result<Event, String> {
         let (subject, at, kind, bootstrap) = parse_fields(record)?;
         Ok(Event {
@@ -207,6 +245,7 @@ impl Event {
     }
 
     /// Текст файла события.
+    #[must_use]
     pub fn to_text(&self) -> String {
         let subject_key = match self.subject {
             Subject::Work(_) => "work",
@@ -234,28 +273,7 @@ impl Event {
             } => {
                 fields.push(("gate".to_owned(), gate.clone()));
                 fields.push(("tree".to_owned(), tree.clone()));
-                match verdict {
-                    GateVerdict::Prose(verdict) => {
-                        fields.push(("verdict".to_owned(), verdict.clone()));
-                    }
-                    GateVerdict::Structured {
-                        passed,
-                        total,
-                        skipped,
-                        attacks,
-                        msrv,
-                    } => {
-                        fields.push(("passed".to_owned(), passed.to_string()));
-                        fields.push(("total".to_owned(), total.to_string()));
-                        if !skipped.is_empty() {
-                            fields.push(("skipped".to_owned(), skipped.join(", ")));
-                        }
-                        fields.push(("attacks".to_owned(), attacks.to_string()));
-                        if let Some(msrv) = msrv {
-                            fields.push(("msrv".to_owned(), msrv.clone()));
-                        }
-                    }
-                }
+                push_verdict(&mut fields, verdict);
                 if let Some(executor) = executor {
                     fields.push(("executor".to_owned(), executor.clone()));
                 }
@@ -272,11 +290,7 @@ impl Event {
                 if *evidence == Evidence::History {
                     fields.push(("evidence".to_owned(), "history".to_owned()));
                 }
-                for key in ["red_before", "mutation_proof", "anti_vacuum"] {
-                    if let Some(proof) = proofs.iter().find(|proof| proof.key() == key) {
-                        fields.push((key.to_owned(), proof.subject().to_owned()));
-                    }
-                }
+                push_proofs(&mut fields, proofs);
                 if let Some(executor) = executor {
                     fields.push(("executor".to_owned(), executor.clone()));
                 }
@@ -295,6 +309,7 @@ impl Event {
 
     /// Текст события как таблицы `[[events]]` для одной записи журнала
     /// (решение 43): заголовок таблицы и плоские поля события.
+    #[must_use]
     pub fn to_table(&self) -> String {
         format!("[[events]]\n{}", self.to_text())
     }
@@ -315,8 +330,44 @@ impl Event {
     }
 }
 
+/// Поля вердикта калитки в порядке файла события.
+fn push_verdict(fields: &mut Vec<(String, String)>, verdict: &GateVerdict) {
+    match verdict {
+        GateVerdict::Prose(verdict) => {
+            fields.push(("verdict".to_owned(), verdict.clone()));
+        }
+        GateVerdict::Structured {
+            passed,
+            total,
+            skipped,
+            attacks,
+            msrv,
+        } => {
+            fields.push(("passed".to_owned(), passed.to_string()));
+            fields.push(("total".to_owned(), total.to_string()));
+            if !skipped.is_empty() {
+                fields.push(("skipped".to_owned(), skipped.join(", ")));
+            }
+            fields.push(("attacks".to_owned(), attacks.to_string()));
+            if let Some(msrv) = msrv {
+                fields.push(("msrv".to_owned(), msrv.clone()));
+            }
+        }
+    }
+}
+
+/// Поля анти-вакуумных доказательств в порядке ключей события.
+fn push_proofs(fields: &mut Vec<(String, String)>, proofs: &[Proof]) {
+    for key in ["red_before", "mutation_proof", "anti_vacuum"] {
+        if let Some(proof) = proofs.iter().find(|proof| proof.key() == key) {
+            fields.push((key.to_owned(), proof.subject().to_owned()));
+        }
+    }
+}
+
 /// Путь файла события от каталога журнала; `attempt` больше нуля добавляет
 /// суффикс для событий с одинаковым временем.
+#[must_use]
 pub fn relative_path(subject: &Subject, at: &str, kind: &Kind, attempt: u32) -> String {
     let compact: String = at.chars().filter(|c| *c != '-' && *c != ':').collect();
     let name = kind.name();
@@ -331,12 +382,15 @@ pub fn relative_path(subject: &Subject, at: &str, kind: &Kind, attempt: u32) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::format;
 
     const TREE: &str = "0123456789abcdef0123456789abcdef01234567";
 
+    fn record(text: &str) -> Record {
+        format::parse(text).unwrap()
+    }
+
     fn event(file: &str, text: &str) -> Result<Event, String> {
-        Event::from_record(file, &format::parse(text).unwrap())
+        Event::from_record(file, &record(text))
     }
 
     #[test]
@@ -421,9 +475,9 @@ mod tests {
         );
 
         let structured = "event = \"gate\"\nwork = \"w-022\"\nat = \"2026-09-11T03:15:00Z\"\ngate = \"commit\"\ntree = \"0123456789abcdef0123456789abcdef01234567\"\npassed = \"11\"\ntotal = \"12\"\nskipped = \"external names\"\nattacks = \"20\"\nmsrv = \"1.83.0\"\n";
-        let read = event("w-022/20260911T031500Z-gate.toml", structured).unwrap();
+        let structured_read = event("w-022/20260911T031500Z-gate.toml", structured).unwrap();
         assert_eq!(
-            read.kind,
+            structured_read.kind,
             Kind::Gate {
                 gate: "commit".into(),
                 tree: TREE.into(),
@@ -494,7 +548,7 @@ mod tests {
     #[test]
     fn file_name_must_match_the_event() {
         let text = "event = \"started\"\nwork = \"w-022\"\nat = \"2026-09-11T03:15:00Z\"\n";
-        assert!(event("w-022/20260911T031500Z-started-2.toml", text).is_ok());
+        event("w-022/20260911T031500Z-started-2.toml", text).unwrap();
         let error = event("w0023/20260911T031500Z-started.toml", text).unwrap_err();
         assert!(
             error.contains("expected w-022/20260911T031500Z-started.toml"),
@@ -526,7 +580,7 @@ mod tests {
             ),
         ];
         let text = events.iter().map(Event::to_table).collect::<String>();
-        let records = crate::format::parse_events(&text).expect("массив таблиц");
+        let records = format::parse_events(&text).expect("массив таблиц");
         let read: Vec<Event> = records
             .iter()
             .enumerate()

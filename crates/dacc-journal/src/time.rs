@@ -10,6 +10,7 @@ use dacc_core::date;
 /// Формат упорядочивается сравнением строк; календарную проверку даты делает
 /// `dacc_core::date::is_valid_ymd` — тот же валидатор, что и макрос `date!`,
 /// поэтому «31 февраля» невозможна ни в реестре, ни в журнале.
+#[must_use]
 pub fn is_timestamp(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.len() != 20 {
@@ -23,7 +24,10 @@ pub fn is_timestamp(text: &str) -> bool {
         (16, b':'),
         (19, b'Z'),
     ];
-    if separators.iter().any(|&(at, sep)| bytes[at] != sep) {
+    if separators
+        .iter()
+        .any(|&(at, sep)| bytes.get(at) != Some(&sep))
+    {
         return false;
     }
     let number = |from: usize, to: usize| -> Option<u32> {
@@ -43,10 +47,14 @@ pub fn is_timestamp(text: &str) -> bool {
     ) else {
         return false;
     };
-    hour <= 23 && minute <= 59 && second <= 60 && date::is_valid_ymd(year as i32, month, day)
+    let Ok(year) = i32::try_from(year) else {
+        return false;
+    };
+    hour <= 23 && minute <= 59 && second <= 60 && date::is_valid_ymd(year, month, day)
 }
 
 /// Текущее время в формате журнала.
+#[must_use]
 pub fn now() -> String {
     let seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -55,6 +63,7 @@ pub fn now() -> String {
 }
 
 /// Секунды от 1970-01-01T00:00:00Z в формате журнала.
+#[must_use]
 pub fn format_unix(seconds: u64) -> String {
     let days = i64::try_from(seconds / 86_400).unwrap_or(i64::MAX / 2);
     let rest = seconds % 86_400;

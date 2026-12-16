@@ -17,6 +17,7 @@ pub enum Proof {
 
 impl Proof {
     /// Ключ поля вида в событии.
+    #[must_use]
     pub fn key(&self) -> &'static str {
         match self {
             Self::RedBefore(_) => "red_before",
@@ -26,6 +27,7 @@ impl Proof {
     }
 
     /// Предмет вида.
+    #[must_use]
     pub fn subject(&self) -> &str {
         match self {
             Self::RedBefore(subject) | Self::Mutation(subject) | Self::AntiVacuum(subject) => {

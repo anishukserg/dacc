@@ -26,6 +26,7 @@ pub enum Stage {
 
 impl Stage {
     /// После этой стадии событий у работы нет.
+    #[must_use]
     pub fn is_finished(self) -> bool {
         matches!(
             self,
@@ -59,6 +60,7 @@ pub struct Journal {
 
 impl Journal {
     /// Стадия работы; работа без событий запланирована.
+    #[must_use]
     pub fn stage(&self, work: &str) -> Stage {
         self.works.get(work).copied().unwrap_or(Stage::Planned)
     }
@@ -67,7 +69,9 @@ impl Journal {
 /// Нарушение: файл события и причина.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Violation {
+    /// Путь файла события, нарушившего правило.
     pub file: String,
+    /// Причина нарушения.
     pub reason: String,
 }
 
@@ -77,6 +81,7 @@ pub struct Violation {
 /// (slug работы, slug обязательства) для работ с происхождением
 /// `WorkOrigin::Obligation`. Обязательство погашено, когда такая работа
 /// приземлена (решение 35).
+#[must_use]
 pub fn fold(
     events: &[Event],
     obligations: &[&str],
@@ -89,6 +94,7 @@ pub fn fold(
 
 /// Сворачивает события в переданном порядке, не переупорядочивая их. События
 /// `void` сначала скрывают отменённые записи (ADR-2026-057, `crate::void`).
+#[must_use]
 pub fn fold_sequence(
     ordered: &[&Event],
     obligations: &[&str],
@@ -113,8 +119,8 @@ pub fn fold_sequence(
     }
 
     for obligation in obligations {
-        let discharged = discharges.iter().any(|(work, obl)| {
-            obl == obligation
+        let is_discharged = discharges.iter().any(|(work, target)| {
+            target == obligation
                 && matches!(
                     journal.stage(work),
                     Stage::Landed | Stage::LandedFromHistory
@@ -122,7 +128,7 @@ pub fn fold_sequence(
         });
         journal.obligations.insert(
             (*obligation).to_owned(),
-            if discharged {
+            if is_discharged {
                 Stage::Landed
             } else {
                 Stage::Planned
@@ -137,16 +143,17 @@ pub fn fold_sequence(
 /// (решение 2026-057), а `Event::new` даёт событию путь файла прежнего формата,
 /// который встал бы раньше записей. Каждое событие получает следующий номер
 /// записи после наибольшего у `existing`.
+#[must_use]
 pub fn place_appended(existing: &[Event], new: Vec<Event>) -> Vec<Event> {
     let mut next = existing
         .iter()
         .filter_map(|event| entry_index(&event.file))
         .max()
-        .map_or(0, |last| last + 1);
+        .map_or(0, |last| last.saturating_add(1));
     new.into_iter()
         .map(|mut event| {
             event.file = format!("{ENTRY_PREFIX}{next}");
-            next += 1;
+            next = next.saturating_add(1);
             event
         })
         .collect()
@@ -356,7 +363,7 @@ mod tests {
             work(1, Kind::Started { executor: None }),
             work(2, gate(TREE_A)),
         ];
-        assert!(fold(&events, &[], &[]).1.is_empty());
+        assert_eq!(fold(&events, &[], &[]).1, []);
     }
 
     #[test]
@@ -444,12 +451,12 @@ mod tests {
             at(1),
             Kind::Closed,
         );
-        let (_, violations) = fold(&[obligation_event], &[], &[]);
+        let (_, obligation_violations) = fold(&[obligation_event], &[], &[]);
         assert!(
-            violations
+            obligation_violations
                 .iter()
                 .any(|v| v.reason.contains("no journal events")),
-            "{violations:?}"
+            "{obligation_violations:?}"
         );
     }
     /// Свёртка называет исполнителя приземления; прежнее событие без него
@@ -478,8 +485,8 @@ mod tests {
             journal.landed_by.get("w-022").map(String::as_str),
             Some("a-x")
         );
-        let (old, violations) = fold(&named(None), &[], &[]);
-        assert!(violations.is_empty(), "{violations:?}");
+        let (old, old_violations) = fold(&named(None), &[], &[]);
+        assert!(old_violations.is_empty(), "{old_violations:?}");
         assert!(old.landed_by.is_empty());
     }
 
