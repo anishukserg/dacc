@@ -27,17 +27,19 @@
   is set in its `dacc.toml` (profile `fast`; a landing and `gate --full` run every test).
 
 - In the DACC tree `clippy-driver` wraps the builds of the workspace members and of the
-  cargo projects under the tree (`[build] rustc-workspace-wrapper` in `.cargo/config.toml`),
-  by a measurement (decision 82): the median ratios with the wrapper to without are 1.11
-  for `cargo check` after an edit of one file, 1.31 for a cold
-  `cargo check --workspace --all-targets --locked`, 0.98 for the full test run and 1.05 for
-  a test rebuild after an edit, all under the threshold 1.5; the 0.98 is a run on a warm
-  build and hardly feels the wrapper. The clippy lints at `deny` now break plain `check`, `build` and `test` too; clippy
-  stays one step of the gate. The tool is built from the working tree under the wrapper, so a
-  clippy violation in an uncommitted edit blocks `cargo dacc` and the pre-commit hook for
-  everyone who works in that tree (the gate is not bypassed); `tools/agent` takes the
-  already built binary for `run`. The nightly mutation tier runs without the wrapper, and so
-  do the nested cargo of the tests.
+  cargo projects under the tree (`[build] rustc-workspace-wrapper` in
+  `.cargo/config.toml`), by a measurement (decision 82): the median ratios with the
+  wrapper to without are 1.11 for `cargo check` after an edit of one file, 1.31 for a cold
+  `cargo check --workspace --all-targets --locked`, 0.98 for the full test run and 1.05
+  for a test rebuild after an edit, all under the threshold 1.5; the 0.98 is a run on a
+  warm build and hardly feels the wrapper. The clippy lints at `deny` now break plain
+  `check`, `build` and `test` too; clippy stays one step of the gate. The tool is built
+  from the working tree under the wrapper, so a clippy violation in an uncommitted edit
+  blocks `cargo dacc` and the pre-commit hook for everyone who works in that tree (the
+  gate is not bypassed); `tools/agent` takes the already built binary for `run`. The
+  nightly mutation tier runs without the wrapper, and so do the nested cargo of the test
+  helpers in dacc-scan, dacc-rules-macro and dacc-derive; the fixtures of the dacc-cli
+  tests still go under the wrapper when the build directory is inside the tree.
 
 - The gate runs the extra steps of a project (decision 82): `dacc.toml` names them with
   the flat keys `extra_steps` and `step_<name>_command|tier|timeout|version`, and a step

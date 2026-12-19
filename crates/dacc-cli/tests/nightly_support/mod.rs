@@ -9,7 +9,8 @@ use std::process::Command;
 pub const MUTANTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/nightly/mutants");
 pub const COVERAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/nightly/coverage");
 
-/// Подставной `cargo`: записывает argv и CARGO_TARGET_DIR в файлы рядом с собой,
+/// Подставной `cargo`: записывает argv, CARGO_TARGET_DIR и RUSTC_WORKSPACE_WRAPPER (`wrapper`;
+/// `unset`, если переменной нет) в файлы рядом с собой,
 /// кладёт в каталог `--output` файлы исходов (число строк — из FAKE_CAUGHT,
 /// FAKE_MISSED, FAKE_TIMEOUT, FAKE_UNVIABLE) и выходит с кодом FAKE_CODE; прогон
 /// покрытия печатает FAKE_NEXTEST_OUT, ждёт файл FAKE_GO (до 5 с) и называет, дождался ли, спит FAKE_HANG секунд, отчёт — таблицу
