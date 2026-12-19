@@ -82,6 +82,9 @@ fn cargo_build(root: &Path) -> std::io::Result<Output> {
     command
         .current_dir(root)
         .env("CARGO_TARGET_DIR", root.join("target"))
+        // Пустое значение перекрывает и обёртку из .cargo/config.toml дерева: каталог сборки
+        // может лежать внутри дерева.
+        .env("RUSTC_WORKSPACE_WRAPPER", "")
         .args(["build", "--offline", "--color", "never"])
         .output()
 }

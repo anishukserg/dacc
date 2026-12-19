@@ -87,6 +87,22 @@ fn mutants_run_in_the_nextest_profile_mutants_after_the_double_dash() {
     assert_eq!(&argv[tail..], ["--", "--profile", "mutants"], "{argv:?}");
 }
 
+#[test]
+fn mutants_run_without_the_clippy_wrapper_of_the_tree() {
+    let case = Case::new("no-wrapper");
+    // Копия дерева у cargo-mutants несёт .cargo/config.toml с обёрткой clippy-driver; пустая
+    // переменная перекрывает файл, иначе мутанты с неиспользованными параметрами становятся
+    // unviable (pedantic deny), а не missed.
+    let (code, _, _) = case.run(
+        MUTANTS,
+        &["5", "3"],
+        &[("RUSTC_WORKSPACE_WRAPPER", "clippy-driver")],
+    );
+    assert_eq!(code, 0);
+    assert!(case.argv("mutants").is_some(), "cargo mutants не вызван");
+    assert_eq!(case.wrapper(), "", "обёртка дошла до cargo mutants");
+}
+
 /// Таблицы файла настройки nextest без комментариев: заголовок (`[a]` или `[[a]]`) и тело.
 fn nextest_tables() -> Vec<(String, String)> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.config/nextest.toml");

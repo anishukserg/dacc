@@ -306,6 +306,8 @@ pub fn shell(repo: &TempRepo, script: &str, path: &str) -> Run {
     let output = command
         .env("PATH", path)
         .env("CARGO_NET_OFFLINE", "true")
+        // Пустое значение перекрывает и обёртку из .cargo/config.toml, если проект лежит в дереве.
+        .env("RUSTC_WORKSPACE_WRAPPER", "")
         .current_dir(&repo.root)
         .args(["-c", script])
         .stdin(std::process::Stdio::null())

@@ -73,6 +73,12 @@ out=${DACC_NIGHTLY_OUT:-${CARGO_TARGET_DIR:-target}/nightly-mutants}
 mkdir -p "$out" || exit 1
 unset CARGO_TARGET_DIR
 
+# cargo-mutants copies the tree with .cargo/config.toml, and the clippy-driver
+# wrapper of the tree would turn the mutants that leave parameters unused into
+# build errors (pedantic is deny): unviable, not missed. The empty value
+# overrides the file and keeps the build as it was before the wrapper.
+export RUSTC_WORKSPACE_WRAPPER=
+
 echo "mutants: shard $k/$n, result in $out/mutants.out"
 cargo mutants --workspace --test-tool nextest --sharding round-robin \
     --shard "$k/$n" --output "$out" -- --profile mutants

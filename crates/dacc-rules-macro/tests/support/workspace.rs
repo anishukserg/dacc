@@ -148,6 +148,9 @@ fn cargo_check_with(root: &Path, extra: &[&str]) -> Output {
         // зависит от абсолютного пути, и общий каталог принимал бы свежую фикстуру за уже
         // собранную.
         .env("CARGO_TARGET_DIR", root.join("target"))
+        // Пустое значение перекрывает и обёртку из .cargo/config.toml дерева: каталог сборки
+        // может лежать внутри дерева.
+        .env("RUSTC_WORKSPACE_WRAPPER", "")
         .args(["check", "--offline", "--color", "never"])
         .args(extra)
         .output()

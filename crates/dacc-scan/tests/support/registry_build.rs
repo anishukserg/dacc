@@ -183,6 +183,9 @@ pub fn cargo_build(group: &str, root: &Path) -> Output {
     command
         .current_dir(root.join("registry"))
         .env("CARGO_TARGET_DIR", shared)
+        // Пустое значение перекрывает и обёртку из .cargo/config.toml дерева: каталог сборки
+        // может лежать внутри дерева.
+        .env("RUSTC_WORKSPACE_WRAPPER", "")
         .args(["build", "--offline", "--color", "never"])
         .output()
         .expect("cargo не запустился")

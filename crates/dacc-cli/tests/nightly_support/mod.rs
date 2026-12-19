@@ -26,6 +26,7 @@ call=$sub
 [ "$sub" = llvm-cov ] && call=$sub-$1
 printf '%s\n' "$sub" "$@" > "$here/argv-$call"
 echo "${CARGO_TARGET_DIR-unset}" > "$here/target"
+echo "${RUSTC_WORKSPACE_WRAPPER-unset}" > "$here/wrapper"
 lines() {
     i=0
     while [ "$i" -lt "$1" ]; do
@@ -123,7 +124,16 @@ impl Case {
     }
 
     pub fn target(&self) -> String {
-        fs::read_to_string(self.dir.join("bin/target"))
+        self.recorded("target")
+    }
+
+    /// RUSTC_WORKSPACE_WRAPPER последнего вызова: `unset` — переменной нет, пусто — задана пустой.
+    pub fn wrapper(&self) -> String {
+        self.recorded("wrapper")
+    }
+
+    fn recorded(&self, name: &str) -> String {
+        fs::read_to_string(self.dir.join("bin").join(name))
             .expect("cargo не вызван")
             .trim()
             .to_owned()
