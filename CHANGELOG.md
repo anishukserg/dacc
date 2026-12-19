@@ -26,6 +26,13 @@
   repository gains the profile `fast` and the start order of the heavy test binaries; the key
   is set in its `dacc.toml` (profile `fast`; a landing and `gate --full` run every test).
 
+- In the DACC tree `clippy-driver` wraps every build (`[build] rustc-workspace-wrapper` in
+  `.cargo/config.toml`), by a measurement (ADR-2026-082): the median
+  ratios with the wrapper to without are 1.11 for `cargo check` after an edit of one file, 1.31
+  for a cold `cargo check --workspace`, 0.98 for the full test run and 1.05 for a test rebuild
+  after an edit, all under the threshold 1.5. The clippy lints at `deny` now break plain
+  `check`, `build` and `test` too; clippy stays one step of the gate.
+
 - The gate runs the extra steps of a project (decision 82): `dacc.toml` names them with
   the flat keys `extra_steps` and `step_<name>_command|tier|timeout|version`, and a step
   of the tier `commit` or `land` runs after the built-in steps, a step of the tier

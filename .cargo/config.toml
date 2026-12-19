@@ -3,3 +3,9 @@
 # глобальная установка отсюда ломала бы проект пилота B (w-dacc-alias).
 [alias]
 dacc = "run -q --locked -p dacc-cli --"
+
+# По замеру w-clippy-driver-measure (ADR-2026-082): clippy-driver в каждой
+# сборке дерева, медианы ×0,98–1,31 при пороге 1,5; deny-линты clippy
+# ломают и обычные check/build/test.
+[build]
+rustc-workspace-wrapper = "clippy-driver"
