@@ -137,9 +137,10 @@ pub(crate) struct Ignored {
     workspace: String,
     derived: Vec<String>,
     limitations: String,
-    /// Работа, чьё приземление судится: её запись ограничения со снятием прощается
-    /// ([`resolution`]). У стража `commit` приземления нет, и запись не прощается.
-    landing: Option<String>,
+    /// Работа Divergence, чьё приземление судится, и ограничение её происхождения: запись этого
+    /// ограничения со снятием прощается ([`resolution`]). У стража `commit` приземления нет,
+    /// а у работы другого происхождения нет ограничения, и запись не прощается.
+    landing: Option<(String, String)>,
 }
 
 impl Ignored {
@@ -160,12 +161,27 @@ impl Ignored {
         }
     }
 
-    /// Перечень приземления работы `work`: ещё и её запись ограничения, ставшая снятой.
-    pub(crate) fn landing(repo: &Repo, parent: &str, work: &str) -> Ignored {
+    /// Перечень приземления работы `work`; `limitation` — ограничение её происхождения
+    /// Divergence, `None` у прочих происхождений. Прощается ещё и запись этого ограничения,
+    /// ставшая снятой самой работой.
+    pub(crate) fn landing(
+        repo: &Repo,
+        parent: &str,
+        work: &str,
+        limitation: Option<String>,
+    ) -> Ignored {
         Ignored {
-            landing: Some(work.to_owned()),
+            landing: limitation.map(|limitation| (work.to_owned(), limitation)),
             ..Ignored::of(repo, parent)
         }
+    }
+
+    /// Единственная запись, которую приземление может снять без обесценивания проверки: путь
+    /// записи ограничения происхождения Divergence и приземляемая работа. Работа другого
+    /// происхождения (Defect) записи не прощает.
+    fn resolution_record(&self) -> Option<(String, &str)> {
+        let (work, limitation) = self.landing.as_ref()?;
+        Some((format!("{}/{limitation}.rs", self.limitations), work))
     }
 
     /// Путь — запись проверки: она появляется после коммита, который называет.
@@ -253,10 +269,9 @@ pub(crate) fn differing_paths(
 ) -> Option<Vec<String>> {
     let mut differing = changed_paths(repo, reviewed, commit)?;
     differing.retain(|path| !ignored.covers(path));
-    if let Some(work) = &ignored.landing {
+    if let Some((record, work)) = ignored.resolution_record() {
         differing.retain(|path| {
-            !(under(path, &ignored.limitations)
-                && resolution::only_resolved_by(repo, reviewed, commit, path, work))
+            *path != record || !resolution::only_resolved_by(repo, reviewed, commit, path, work)
         });
     }
     if differing.iter().any(|path| path == layout::CONFIG)
@@ -417,6 +432,31 @@ mod tests {
         // Слова в комментарии поля не читаются.
         let commented = "// reviewed: Reviewed::Commit(CommitSha::new(\"abc1234\"))\n";
         assert_eq!(sha(commented), Reviewed::Unbound);
+    }
+
+    /// Прощается одна запись по происхождению Divergence: работа без ограничения в происхождении
+    /// (Defect) не прощает ничего, а запись другого ограничения не та, что названа.
+    #[test]
+    fn only_the_limitation_of_a_divergence_origin_is_the_resolution_record() {
+        let ignored = |landing: Option<(&str, &str)>| Ignored {
+            reviews: "doc/review".to_owned(),
+            journal_file: "doc/journal.toml".to_owned(),
+            journal_dir: "doc/journal".to_owned(),
+            workspace: "doc/workspace.tsv".to_owned(),
+            derived: Vec::new(),
+            limitations: "doc/limitation".to_owned(),
+            landing: landing.map(|(work, limitation)| (work.to_owned(), limitation.to_owned())),
+        };
+        let divergence = ignored(Some(("w-x", "l-a")));
+        assert_eq!(
+            divergence.resolution_record(),
+            Some(("doc/limitation/l-a.rs".to_owned(), "w-x"))
+        );
+        assert_ne!(
+            divergence.resolution_record().map(|(path, _)| path),
+            Some("doc/limitation/l-b.rs".to_owned())
+        );
+        assert_eq!(ignored(None).resolution_record(), None);
     }
 
     #[test]

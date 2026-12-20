@@ -3,7 +3,8 @@
 use crate::code;
 use crate::git;
 use crate::record::{
-    field_slug, field_value, flat, last_ident, obligation_ref, record_fields, string_literal,
+    field_slug, field_value, flat, last_ident, obligation_ref, record_fields, slug_of,
+    string_literal, variant_fields,
 };
 use crate::work::{refused, usage, Refusal};
 use dacc_journal::{fold, Journal, Subject};
@@ -115,6 +116,15 @@ fn origin_is_defect(value: &str) -> bool {
     name.ends_with("WorkOrigin::Divergence") || name.ends_with("WorkOrigin::Defect")
 }
 
+/// Ограничение, названное происхождением Divergence: `limitation: crate::limitation::l_x` — `l-x`.
+/// Другое происхождение ограничения не называет.
+fn divergence_limitation(origin: &str) -> Option<String> {
+    let (name, fields) = variant_fields(origin);
+    (name == "Divergence")
+        .then(|| field_value(&fields, "limitation").and_then(slug_of))
+        .flatten()
+}
+
 /// То, что команды читают из текста файла работы или среза.
 pub(crate) struct Record {
     pub(crate) title: String,
@@ -125,6 +135,9 @@ pub(crate) struct Record {
     /// починка без RedBefore не приземляется (решение 63: Defect не требует
     /// записи limitation!, но доказательство то же).
     pub(crate) defect: bool,
+    /// Ограничение происхождения `WorkOrigin::Divergence { limitation: … }` — slug записи, которую
+    /// объявляет работа. У Defect и прочих происхождений записи нет.
+    pub(crate) limitation: Option<String>,
     /// Обязательство происхождения `WorkOrigin::Obligation` — slug записи,
     /// погашение которой приземляет эта работа (решение 35).
     pub(crate) obligation: Option<String>,
@@ -154,6 +167,7 @@ impl Record {
                 .and_then(last_ident)
                 .map(|radius| radius.to_lowercase()),
             defect: field_value(&fields, "origin").is_some_and(origin_is_defect),
+            limitation: field_value(&fields, "origin").and_then(divergence_limitation),
             obligation: field_value(&fields, "origin").and_then(obligation_ref),
             specification: field_value(&fields, "specification").and_then(last_ident),
         }
@@ -192,6 +206,7 @@ mod tests {
             "dacc_work::work!(\"w-x\",\n    origin: WorkOrigin::Divergence { specification: crate::rfc::rfc_2026_002, limitation: crate::limitation::l_x },\n);",
         );
         assert!(defect.defect);
+        assert_eq!(defect.limitation.as_deref(), Some("l-x"));
         let plain = Record::parse("dacc_work::work!(\"w-x\",\n    radius: BlastRadius::Local,\n);");
         assert!(!plain.defect);
     }
@@ -204,6 +219,7 @@ mod tests {
             "dacc_work::work!(\"w-x\",\n    origin: WorkOrigin::Defect { specification: crate::rfc::rfc_2026_002, violated: NonEmptyStr::new(\"x\") },\n);",
         );
         assert!(defect.defect);
+        assert_eq!(defect.limitation, None);
         let toil = Record::parse(
             "dacc_work::work!(\"w-x\",\n    origin: WorkOrigin::Toil { justification: NonEmptyStr::new(\"Defect Divergence\") },\n);",
         );

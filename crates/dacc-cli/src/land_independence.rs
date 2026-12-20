@@ -132,7 +132,8 @@ pub(crate) fn check_with(
         Author::Unnamed => AuthorSide::Unknown,
     };
     let (mut rejected, mut unbound) = (Vec::new(), Vec::new());
-    let ignored = review_binding::Ignored::landing(repo, &parent, id);
+    let ignored =
+        review_binding::Ignored::landing(repo, &parent, id, declared_limitation(repo, id, &parent));
     for (slug, text) in &reviews {
         let problems = judge(kind, id, text, &admission, &author, &landing);
         if !problems.is_empty() {
@@ -158,6 +159,14 @@ pub(crate) fn check_with(
             rejected.join(" | ")
         ),
     ))
+}
+
+/// Ограничение происхождения Divergence работы `id` по записи работы в дереве `parent`; `None` —
+/// происхождение другое или записи нет.
+fn declared_limitation(repo: &Repo, id: &str, parent: &str) -> Option<String> {
+    let path = format!("{}/{id}.rs", repo.config.work_dir());
+    let text = git::read(&repo.root, &["show", &format!("{parent}:{path}")])?;
+    Record::parse(&text).limitation
 }
 
 /// Профиль автора в сравнении; `from_landing` — автор взят из приземляющего.
