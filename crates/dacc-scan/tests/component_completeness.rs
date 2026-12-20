@@ -225,21 +225,28 @@ fn a_direct_dependency_without_a_record_is_refused() {
     );
 }
 
-/// Без каталога `third_party` проверки нет (по запросу проекта): зависимость без записи и снимок
-/// из шести полей, как у выпуска 1.1, собираются.
+/// Без записей `third_party!` проверки нет (по запросу проекта): зависимость без записи и снимок
+/// из шести полей, как у выпуска 1.1, собираются — и без каталога, и с пустым каталогом (git его
+/// не хранит, поэтому дерево и клон судятся одинаково).
 #[test]
-fn without_a_third_party_directory_there_is_no_check() {
-    let text = snapshot("chrono:normal:registry", "");
-    let with_ext = fixture("tp-nodir", Some(&text), &components());
-    emit(&with_ext).expect("без каталога проверки нет");
+fn without_a_third_party_record_there_is_no_check() {
     let old = "# порождено cargo dacc emit workspace — не править\n\
         alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n";
-    let six = fixture(
-        "tp-nodir-old",
-        Some(old),
-        &[("c-alpha.rs", record("c-alpha", "alpha"))],
-    );
-    emit(&six).expect("снимок из шести полей без каталога собирается");
+    for with_directory in [false, true] {
+        let text = snapshot("chrono:normal:registry", "");
+        let with_ext = fixture("tp-nodir", Some(&text), &components());
+        let six = fixture(
+            "tp-nodir-old",
+            Some(old),
+            &[("c-alpha.rs", record("c-alpha", "alpha"))],
+        );
+        if with_directory {
+            put(&with_ext, &[]).expect("пустой каталог записей создан");
+            put(&six, &[]).expect("пустой каталог записей создан");
+        }
+        emit(&with_ext).unwrap_or_else(|error| panic!("{with_directory}: {error}"));
+        emit(&six).unwrap_or_else(|error| panic!("{with_directory}: {error}"));
+    }
 }
 
 /// Лишняя запись (пакет, от которого не зависит ни один член) и две записи на один пакет — отказ,
@@ -293,10 +300,10 @@ fn a_record_without_a_package_field_is_refused() {
     assert!(error.contains("no `package:` field"), "{error}");
 }
 
-/// Каталог есть, а в снимке нет поля `ext=` — прежний формат: отказ с лечением, а не молчаливое
-/// «зависимостей нет».
+/// Запись есть, а в снимке нет поля `ext=` — прежний формат: отказ с лечением, а не молчаливое
+/// «зависимостей нет». Текст отказа называет записи, а не каталог.
 #[test]
-fn a_snapshot_without_the_ext_field_is_stale_when_the_directory_exists() {
+fn a_snapshot_without_the_ext_field_is_stale_when_a_record_exists() {
     let old = "# порождено cargo dacc emit workspace — не править\n\
         alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n";
     let root = fixture(
@@ -304,12 +311,18 @@ fn a_snapshot_without_the_ext_field_is_stale_when_the_directory_exists() {
         Some(old),
         &[("c-alpha.rs", record("c-alpha", "alpha"))],
     );
-    put(&root, &[]).expect("каталог записей создан");
+    put(
+        &root,
+        &[("tp-chrono.rs", third_party("tp-chrono", "chrono"))],
+    )
+    .expect("запись сторонней зависимости записана");
     let result = emit(&root);
     assert!(
         matches!(result, Err(dacc_scan::ScanError::StaleSnapshot { .. })),
         "{result:?}"
     );
     let error = refusal(result);
+    assert!(error.contains("has no `ext=` field"), "{error}");
+    assert!(error.contains("third_party records"), "{error}");
     assert!(error.contains("cargo dacc emit workspace"), "{error}");
 }

@@ -7,6 +7,8 @@
 //! Вид зависимости и класс её источника читаются из полей метаданных. Чего
 //! метаданные не дали прочесть — отказ с причиной, а не молчаливая подмена.
 
+use dacc_scan::SourceClass;
+
 use crate::json_read::Value;
 
 /// Вид зависимости в манифесте. Порядок вариантов — порядок записей снимка.
@@ -47,43 +49,22 @@ impl Kind {
     }
 }
 
-/// Откуда берётся зависимость: класс поля `source` метаданных.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum SourceClass {
-    /// Реестр пакетов: `registry+…` или `sparse+…`.
-    Registry,
-    /// Репозиторий git: `git+…`.
-    Git,
-    /// Путь: `source` — `null`.
-    Path,
-}
-
-impl SourceClass {
-    /// Имя класса в снимке.
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            SourceClass::Registry => "registry",
-            SourceClass::Git => "git",
-            SourceClass::Path => "path",
-        }
+/// Класс источника зависимости из поля `source` метаданных: `null` — путь, `registry+…` и
+/// `sparse+…` — реестр, `git+…` — git. Незнакомый — отказ. Само перечисление — `dacc_scan`.
+fn source_class(dependency: &Value) -> Result<SourceClass, String> {
+    let source = dependency
+        .get("source")
+        .ok_or_else(|| "cargo metadata: a dependency has no `source`".to_owned())?;
+    if source.is_null() {
+        return Ok(SourceClass::Path);
     }
-
-    /// Класс источника зависимости из метаданных; незнакомый — отказ.
-    fn of(dependency: &Value) -> Result<SourceClass, String> {
-        let source = dependency
-            .get("source")
-            .ok_or_else(|| "cargo metadata: a dependency has no `source`".to_owned())?;
-        if source.is_null() {
-            return Ok(SourceClass::Path);
-        }
-        let text = source.as_str().unwrap_or_default();
-        if text.starts_with("registry+") || text.starts_with("sparse+") {
-            Ok(SourceClass::Registry)
-        } else if text.starts_with("git+") {
-            Ok(SourceClass::Git)
-        } else {
-            Err("cargo metadata: unknown dependency `source`".to_owned())
-        }
+    let text = source.as_str().unwrap_or_default();
+    if text.starts_with("registry+") || text.starts_with("sparse+") {
+        Ok(SourceClass::Registry)
+    } else if text.starts_with("git+") {
+        Ok(SourceClass::Git)
+    } else {
+        Err("cargo metadata: unknown dependency `source`".to_owned())
     }
 }
 
@@ -110,7 +91,7 @@ pub(crate) fn dependencies(package: &Value) -> Result<Vec<Dependency<'_>>, Strin
                     .and_then(Value::as_str)
                     .ok_or_else(|| "cargo metadata: a dependency has no `name`".to_owned())?,
                 kind: Kind::of(dependency)?,
-                source: SourceClass::of(dependency)?,
+                source: source_class(dependency)?,
             })
         })
         .collect()

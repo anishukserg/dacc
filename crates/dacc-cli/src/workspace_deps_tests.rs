@@ -38,14 +38,14 @@ fn the_source_class_comes_from_the_metadata_field() {
         ),
     ] {
         assert_eq!(
-            SourceClass::of(&json_read::parse(text).unwrap()),
+            source_class(&json_read::parse(text).unwrap()),
             Ok(class),
             "{text}"
         );
     }
     // Незнакомый или отсутствующий источник — отказ, а не молчаливый класс.
     for text in [r#"{"source": "ftp+x"}"#, r#"{"source": 7}"#, "{}"] {
-        SourceClass::of(&json_read::parse(text).unwrap()).expect_err(text);
+        source_class(&json_read::parse(text).unwrap()).expect_err(text);
     }
 }
 

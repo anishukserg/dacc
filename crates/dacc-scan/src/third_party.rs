@@ -7,13 +7,15 @@
 //! только то, что записано. Свежесть снимка проверяет шаг калитки `workspace`,
 //! поэтому отдельного шага у этой проверки нет. Нет снимка — сверять не с чем.
 //!
-//! Проверка — по запросу проекта: её включает каталог `third_party` в каталоге реестра.
-//! Реестр 1.1 без каталога собирается как прежде, и снимок без поля `ext=` ему не мешает
-//! (обещание GUARANTEES: запись формы 1.1 собирается на каждом выпуске 1.x без правок).
+//! Проверка — по запросу проекта: её включает хотя бы одна запись `third_party!`. Каталог её не
+//! включает: пустой каталог git не хранит, и дерево с ним судилось бы иначе, чем клон. Реестр 1.1
+//! без записей собирается как прежде, и снимок без поля `ext=` ему не мешает (обещание GUARANTEES:
+//! запись формы 1.1 собирается на каждом выпуске 1.x без правок). Нет снимка — сверять не с чем,
+//! и записи тогда не проверяются.
 
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{collections::BTreeMap, fs};
 
-use crate::{plan, record_text, workspace, ScanError, ScannedSlug};
+use crate::{record_text, workspace, ScanError, ScannedSlug};
 
 /// Пакет записи — строковое значение поля `package:`; поля читает общий разбор записей.
 pub(crate) fn package_of(record: &ScannedSlug) -> Result<String, ScanError> {
@@ -41,16 +43,15 @@ fn dependents(members: &[workspace::Member]) -> BTreeMap<&str, &str> {
     out
 }
 
-/// Проверка включается каталогом `third_party` реестра `registry_dir` (по запросу проекта; без
-/// каталога её нет). Тогда в снимке у каждого члена должно быть поле `ext=`, иначе снимок
-/// устарел; каждая сторонняя прямая зависимость покрыта ровно одной записью, лишних записей нет.
+/// Проверка включается хотя бы одной записью в `records` (по запросу проекта; без записей её нет).
+/// Тогда в снимке у каждого члена должно быть поле `ext=`, иначе снимок устарел; каждая сторонняя
+/// прямая зависимость покрыта ровно одной записью, лишних записей нет.
 pub(crate) fn check_completeness(
-    registry_dir: &Path,
     members: &[workspace::Member],
     records: &[(&ScannedSlug, String)],
     snapshot: &str,
 ) -> Result<(), ScanError> {
-    if !registry_dir.join(plan::THIRD_PARTIES.dir()).is_dir() {
+    if records.is_empty() {
         return Ok(());
     }
     if let Some(member) = members.iter().find(|member| member.ext.is_none()) {

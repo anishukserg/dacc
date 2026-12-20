@@ -183,7 +183,7 @@ fn deps_of(field: &str, key: &str) -> Result<Vec<Dep>, DepsError> {
             )));
         };
         let source = match source {
-            Some(text) => Some(SourceClass::of(text).ok_or_else(|| {
+            Some(text) => Some(SourceClass::from_name(text).ok_or_else(|| {
                 DepsError::Malformed(format!(
                     "unknown source `{text}` for `{name}` (registry, git or path)"
                 ))

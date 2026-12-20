@@ -107,6 +107,25 @@ fn facade_names_every_ref_with_an_accessor() {
     assert_eq!(dacc::GuaranteeRef::__from_scan("g-a").as_str(), "g-a");
     assert_eq!(dacc::LevelRef::__from_scan("level-a").as_str(), "level-a");
     assert_eq!(dacc::AdmissionRef::__from_scan("a-a").as_str(), "a-a");
+    assert_eq!(dacc::ThirdPartyRef::__from_scan("tp-a").as_str(), "tp-a");
+}
+
+/// Запись `third_party!` (работа w-component-direct-deps) в форме, которую предлагает шаг
+/// обновления 1.2.0: `dacc::third_party!` без прямой зависимости от слоя работы.
+mod third_party_record {
+    use dacc::NonEmptyStr;
+
+    dacc::third_party!("tp-chrono",
+        title: NonEmptyStr::new("даты и время"),
+        package: NonEmptyStr::new("chrono"),
+    );
+
+    #[test]
+    fn facade_form_of_a_third_party_record_builds() {
+        let record: &dacc::ThirdParty = &THIRD_PARTY;
+        assert_eq!(record.id, "tp-chrono");
+        assert_eq!(record.package.as_str(), "chrono");
+    }
 }
 
 /// Порождение реестра доступно build.rs потребителя через фасад.

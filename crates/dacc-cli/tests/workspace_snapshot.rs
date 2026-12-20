@@ -221,6 +221,90 @@ fn emit_workspace_names_the_kind_of_every_dependency() {
     assert_eq!(check.code, 0, "{}", check.output());
 }
 
+/// Сквозная сверка словаря: снимок, который пишет `emit workspace` (классы registry, git и path),
+/// читает скан реестра, и классы те же. Записи `third_party!` на все пять сторонних пакетов и
+/// `component!` на четыре члена — сборка проходит; убрать запись пакета git или пути — отказ с
+/// именем пакета, значит, скан прочёл и эти классы, а не пропустил их. Тест лежит здесь, а не в
+/// dacc-scan: тому нужен настоящий вывод `cargo metadata`, а не рукописный снимок.
+#[test]
+fn the_scan_reads_the_source_classes_the_emitter_wrote() {
+    let repo = kinds_repo("workspace-snapshot-scan");
+    let run = repo.tool(&["emit", "workspace"]);
+    assert_eq!(run.code, 0, "{}", run.output());
+    let registry = repo.path("reg");
+    for dir in [
+        "adr",
+        "rfc",
+        "thrust",
+        "slice",
+        "work",
+        "obligation",
+        "limitation",
+        "upgrade",
+        "invariant",
+        "review",
+        "guarantee",
+        "level",
+        "admission",
+        "journal",
+        "component",
+    ] {
+        std::fs::create_dir_all(registry.join(dir)).expect("каталог создан");
+    }
+    std::fs::create_dir_all(repo.path("out")).expect("каталог порождения создан");
+    std::fs::copy(
+        repo.path("doc/workspace.tsv"),
+        registry.join("workspace.tsv"),
+    )
+    .expect("снимок скопирован");
+    repo.write(
+        "reg/adr/adr-direct-plan.rs",
+        "dacc_knowledge::adr!(status: DocStatus::Active,);",
+    );
+    for member in ["app", "codegen", "core_lib", "helper"] {
+        let slug = member.replace('_', "-");
+        repo.write(
+            &format!("reg/component/c-{slug}.rs"),
+            &format!(
+                "dacc_work::component!(\"c-{slug}\",\n    member: crate::workspace::{member},\n    \
+                 subsystem: taxon!(Subsystem, Scan),\n    owner: taxon!(Team, Core),\n    \
+                 rules: RulesEntry::Macro,\n);\n"
+            ),
+        );
+    }
+    let packages = ["cc", "gitdep", "outside", "rand", "serde"];
+    for package in packages {
+        repo.write(
+            &format!("reg/third_party/tp-{package}.rs"),
+            &format!(
+                "dacc_work::third_party!(\"tp-{package}\",\n    title: NonEmptyStr::new(\"x\"),\n    \
+                 package: NonEmptyStr::new(\"{package}\"),\n);\n"
+            ),
+        );
+    }
+    let scan = || dacc_scan::emit_registry(&registry, &[], &repo.path("out"));
+    scan().expect("полный набор записей принят");
+    for package in ["gitdep", "outside"] {
+        std::fs::remove_file(registry.join(format!("third_party/tp-{package}.rs")))
+            .expect("запись убрана");
+        let error = scan()
+            .expect_err("без записи сверка отказывает")
+            .to_string();
+        assert!(
+            error.contains(&format!("package {package} (a direct dependency of app)")),
+            "{error}"
+        );
+        // Запись вернулась: следующий пакет судится сам по себе.
+        repo.write(
+            &format!("reg/third_party/tp-{package}.rs"),
+            &format!(
+                "dacc_work::third_party!(\"tp-{package}\",\n    title: NonEmptyStr::new(\"x\"),\n    \
+                 package: NonEmptyStr::new(\"{package}\"),\n);\n"
+            ),
+        );
+    }
+}
+
 /// Снимок прежнего формата читается как устаревший, а не как нечитаемый: и
 /// `--check`, и калитка называют лечение `cargo dacc emit workspace`, а
 /// порождение переводит файл в новый формат.

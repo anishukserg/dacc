@@ -80,6 +80,7 @@ pub use refs::{emit_refs, emit_spec_refs};
 pub use slug_scan::{
     parse_decision, parse_slug_entry, scan_decisions, scan_specs, ScannedSlug, Status,
 };
+pub use workspace_ext::SourceClass;
 // Сканирование каталога по имени макроса нужно разбору плана.
 pub(crate) use slug_scan::{scan_slug_dir, Presence};
 
@@ -185,7 +186,7 @@ fn emit_with(
         registry_dir,
         &plan::THIRD_PARTIES,
         third_party::package_of,
-        |members, named, file| third_party::check_completeness(registry_dir, members, named, file),
+        third_party::check_completeness,
     )?;
     let intakes = plan::scan_optional(registry_dir, &plan::INTAKES)?;
     let mut code = plan::emit_plan(&thrusts, &plan::THRUSTS);

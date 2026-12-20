@@ -77,3 +77,13 @@ fn a_snapshot_without_the_ext_field_is_read() {
     assert_eq!(members[0].ext, None);
     assert_eq!(members[0].deps.len(), 1);
 }
+
+/// Имя класса и разбор имени обратны друг другу; незнакомое имя класса не даёт.
+#[test]
+fn the_source_class_name_and_its_parse_are_inverse() {
+    for class in [SourceClass::Registry, SourceClass::Git, SourceClass::Path] {
+        assert_eq!(SourceClass::from_name(class.name()), Some(class));
+    }
+    assert_eq!(SourceClass::from_name("sparse"), None);
+    assert_eq!(SourceClass::from_name(""), None);
+}

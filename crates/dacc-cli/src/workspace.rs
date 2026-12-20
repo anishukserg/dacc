@@ -33,7 +33,8 @@
 use crate::config::Config;
 use crate::json_read::{self, Value};
 use crate::layout;
-use crate::workspace_deps::{dependencies, Kind, SourceClass};
+use crate::workspace_deps::{dependencies, Kind};
+use dacc_scan::SourceClass;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -422,6 +423,35 @@ mod tests {
         // Манифесты в /w не существуют: чтение падает с путём, а не молча.
         let error = members(&metadata).err().expect("манифеста нет");
         assert!(error.contains("/w/b/Cargo.toml"), "{error}");
+    }
+
+    /// У переименованной зависимости (`alias = { package = "serde" }`) в метаданных `name` — имя
+    /// пакета, а переименование лежит отдельно в `rename`: в `ext=` и в сверке с `package` записи
+    /// идёт имя пакета, а повтор той же зависимости под другим именем — одна запись.
+    #[test]
+    fn a_renamed_dependency_is_recorded_under_its_package_name() {
+        let dir =
+            std::env::temp_dir().join(format!("dacc-workspace-rename-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("Cargo.toml"), "[package]\nname = \"a\"\n").unwrap();
+        let metadata = json_read::parse(&format!(
+            r#"{{"workspace_root": "{root}", "packages": [
+              {{"name": "a", "manifest_path": "{root}/Cargo.toml",
+               "targets": [{{"kind": ["lib"], "src_path": "{root}/src/lib.rs"}}],
+               "dependencies": [
+                 {{"name": "serde", "rename": "alias", "kind": null, "source": "registry+https://x"}},
+                 {{"name": "serde", "rename": null, "kind": null, "source": "registry+https://x"}},
+                 {{"name": "syn", "rename": "parser", "kind": "build", "source": "registry+https://x"}}]}}]}}"#,
+            root = dir.display()
+        ))
+        .unwrap();
+        let found = members(&metadata);
+        fs::remove_dir_all(&dir).unwrap();
+        let found = found.unwrap();
+        assert_eq!(
+            deps_field(&found[0].ext),
+            "serde:normal:registry,syn:build:registry"
+        );
     }
 
     #[test]
