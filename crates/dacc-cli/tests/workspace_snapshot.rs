@@ -11,10 +11,11 @@ use common::TempRepo;
 /// Заголовок снимка: комментарий о порождении и описание формата, в том числе
 /// вида зависимости.
 const HEADER: &str = "# порождено cargo dacc emit workspace — не править\n\
-# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>, ext=<список>\n\
+# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>, ext=<список>, publish=<yes|no>\n\
 # deps= — зависимости от членов этого же пространства через запятую, каждая <имя>:<вид>; вид — normal, build или dev\n\
 # ext= — сторонние прямые зависимости любого вида через запятую, каждая <имя>:<вид>:<источник>; источник — registry, git или path\n\
-# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev\n";
+# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev\n\
+# publish= — публикуется ли член: no при publish = false в Cargo.toml, иначе yes; по нему скан вычисляет, входит ли сторонний пакет в продукт\n";
 
 /// Снимок прежнего формата (до решения 68): одна строка заголовка, зависимости
 /// без вида. Так выглядел вывод генератора для `workspace_repo`.
@@ -32,7 +33,7 @@ fn workspace_repo(name: &str) -> TempRepo {
     );
     repo.write(
         "crates/alpha/Cargo.toml",
-        "[package]\nname = \"alpha\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lints]\nworkspace = true\n\n[dependencies]\nbeta = { path = \"../beta\" }\n",
+        "[package]\nname = \"alpha\"\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\n[lints]\nworkspace = true\n\n[dependencies]\nbeta = { path = \"../beta\" }\n",
     );
     repo.write("crates/alpha/src/lib.rs", "//! Alpha.\n");
     repo.write(
@@ -50,15 +51,16 @@ fn snapshot(repo: &TempRepo) -> String {
 }
 
 /// Формат раздела 8: комментарий, затем по строке на члена, по пути каталога;
-/// поля — имя, каталог, корень цели, линты, build-скрипт, внутренние зависимости.
+/// поля — имя, каталог, корень цели, линты, build-скрипт, внутренние зависимости, сторонние
+/// зависимости и признак публикации (`publish = false` у `alpha` — `no`, без него у `beta` — `yes`).
 #[test]
 fn emit_workspace_writes_the_snapshot_of_the_members() {
     let repo = workspace_repo("workspace-snapshot-write");
     let run = repo.tool(&["emit", "workspace"]);
     assert_eq!(run.code, 0, "{}", run.output());
     let expected = format!(
-        "{HEADER}alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=beta:normal\text=\n\
-         beta\tcrates/beta\tsrc/lib.rs\tlints=own\tbuild=yes\tdeps=\text=\n"
+        "{HEADER}alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=beta:normal\text=\tpublish=no\n\
+         beta\tcrates/beta\tsrc/lib.rs\tlints=own\tbuild=yes\tdeps=\text=\tpublish=yes\n"
     );
     assert_eq!(snapshot(&repo), expected);
 }
@@ -103,8 +105,9 @@ fn emit_workspace_check_refuses_a_stale_snapshot() {
 
     // Обновлённый снимок снова свеж, а потом смена линтов члена его старит.
     assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
-    assert!(snapshot(&repo)
-        .contains("gamma\tcrates/gamma\tsrc/main.rs\tlints=none\tbuild=no\tdeps=\text=\n"));
+    assert!(snapshot(&repo).contains(
+        "gamma\tcrates/gamma\tsrc/main.rs\tlints=none\tbuild=no\tdeps=\text=\tpublish=yes\n"
+    ));
     assert_eq!(repo.tool(&["emit", "workspace", "--check"]).code, 0);
     repo.write(
         "crates/alpha/Cargo.toml",
@@ -190,10 +193,17 @@ fn kinds_repo(name: &str) -> TempRepo {
     repo.write("../outside/src/lib.rs", "//! Outside.\n");
     repo.write("crates/app/build.rs", "fn main() {}\n");
     repo.write("crates/app/src/lib.rs", "//! App.\n");
-    for member in ["codegen", "core-lib", "helper"] {
+    // `helper` публикуется в названный реестр: непустой список `publish` — это «да».
+    for (member, publish) in [
+        ("codegen", ""),
+        ("core-lib", ""),
+        ("helper", "publish = [\"private\"]\n"),
+    ] {
         repo.write(
             &format!("crates/{member}/Cargo.toml"),
-            &format!("[package]\nname = \"{member}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+            &format!(
+                "[package]\nname = \"{member}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n{publish}"
+            ),
         );
         repo.write(&format!("crates/{member}/src/lib.rs"), "//! Member.\n");
     }
@@ -211,21 +221,24 @@ fn emit_workspace_names_the_kind_of_every_dependency() {
     assert_eq!(run.code, 0, "{}", run.output());
     let expected = format!(
         "{HEADER}app\tcrates/app\tsrc/lib.rs\tlints=none\tbuild=yes\tdeps=codegen:build,core-lib:normal,core-lib:dev,helper:dev\
-         \text=cc:build:registry,gitdep:normal:git,outside:dev:path,rand:dev:registry,serde:normal:registry,serde:dev:registry\n\
-         codegen\tcrates/codegen\tsrc/lib.rs\tlints=none\tbuild=no\tdeps=\text=\n\
-         core-lib\tcrates/core-lib\tsrc/lib.rs\tlints=none\tbuild=no\tdeps=\text=\n\
-         helper\tcrates/helper\tsrc/lib.rs\tlints=none\tbuild=no\tdeps=\text=\n"
+         \text=cc:build:registry,gitdep:normal:git,outside:dev:path,rand:dev:registry,serde:normal:registry,serde:dev:registry\tpublish=yes\n\
+         codegen\tcrates/codegen\tsrc/lib.rs\tlints=none\tbuild=no\tdeps=\text=\tpublish=yes\n\
+         core-lib\tcrates/core-lib\tsrc/lib.rs\tlints=none\tbuild=no\tdeps=\text=\tpublish=yes\n\
+         helper\tcrates/helper\tsrc/lib.rs\tlints=none\tbuild=no\tdeps=\text=\tpublish=yes\n"
     );
     assert_eq!(snapshot(&repo), expected);
     let check = repo.tool(&["emit", "workspace", "--check"]);
     assert_eq!(check.code, 0, "{}", check.output());
 }
 
-/// Сквозная сверка словаря: снимок, который пишет `emit workspace` (классы registry, git и path),
-/// читает скан реестра, и классы те же. Записи `third_party!` на все пять сторонних пакетов и
+/// Сквозная сверка: снимок, который пишет `emit workspace` (классы registry, git и path, признак
+/// публикации), читает скан реестра. Записи `third_party!` на все пять сторонних пакетов и
 /// `component!` на четыре члена — сборка проходит; убрать запись пакета git или пути — отказ с
-/// именем пакета, значит, скан прочёл и эти классы, а не пропустил их. Тест лежит здесь, а не в
-/// dacc-scan: тому нужен настоящий вывод `cargo metadata`, а не рукописный снимок.
+/// именем пакета, значит, скан прочёл и эти пакеты, а не пропустил их. «В продукте» записей скан
+/// вычисляет по `publish=` из настоящих метаданных: normal у публикуемого — `Yes`, build — `Indirect`,
+/// dev — `No`; с `publish = false` у `app` те же записи отказывают. Сам класс источника тест не
+/// сравнивает: он нужен только тому, что по нему судит полноту. Тест лежит здесь, а не в dacc-scan:
+/// тому нужен настоящий вывод `cargo metadata`, а не рукописный снимок.
 #[test]
 fn the_scan_reads_the_source_classes_the_emitter_wrote() {
     let repo = kinds_repo("workspace-snapshot-scan");
@@ -272,19 +285,31 @@ fn the_scan_reads_the_source_classes_the_emitter_wrote() {
             ),
         );
     }
-    let packages = ["cc", "gitdep", "outside", "rand", "serde"];
-    for package in packages {
+    // Пакет, «в продукте» и текст записи: normal у публикуемого `app` — Yes, build — Indirect, dev — No.
+    let packages = [
+        ("cc", "Indirect"),
+        ("gitdep", "Yes"),
+        ("outside", "No"),
+        ("rand", "No"),
+        ("serde", "Yes"),
+    ];
+    let write_record = |package: &str, in_product: &str| {
         repo.write(
             &format!("reg/third_party/tp-{package}.rs"),
             &format!(
                 "dacc_work::third_party!(\"tp-{package}\",\n    title: NonEmptyStr::new(\"x\"),\n    \
-                 package: NonEmptyStr::new(\"{package}\"),\n);\n"
+                 package: NonEmptyStr::new(\"{package}\"),\n    in_product: Rating::{in_product},\n    \
+                 attack_surface: Rating::No,\n    security_function: Rating::No,\n    \
+                 rationale: NonEmptyStr::new(\"y\"),\n);\n"
             ),
         );
+    };
+    for (package, in_product) in packages {
+        write_record(package, in_product);
     }
     let scan = || dacc_scan::emit_registry(&registry, &[], &repo.path("out"));
     scan().expect("полный набор записей принят");
-    for package in ["gitdep", "outside"] {
+    for (package, in_product) in [("gitdep", "Yes"), ("outside", "No")] {
         std::fs::remove_file(registry.join(format!("third_party/tp-{package}.rs")))
             .expect("запись убрана");
         let error = scan()
@@ -295,14 +320,30 @@ fn the_scan_reads_the_source_classes_the_emitter_wrote() {
             "{error}"
         );
         // Запись вернулась: следующий пакет судится сам по себе.
-        repo.write(
-            &format!("reg/third_party/tp-{package}.rs"),
-            &format!(
-                "dacc_work::third_party!(\"tp-{package}\",\n    title: NonEmptyStr::new(\"x\"),\n    \
-                 package: NonEmptyStr::new(\"{package}\"),\n);\n"
-            ),
-        );
+        write_record(package, in_product);
     }
+    // `app` перестаёт публиковаться: ни одна сторонняя зависимость не входит в продукт.
+    let manifest = std::fs::read_to_string(repo.path("crates/app/Cargo.toml")).expect("манифест");
+    repo.write(
+        "crates/app/Cargo.toml",
+        &manifest.replace(
+            "edition = \"2021\"\n",
+            "edition = \"2021\"\npublish = false\n",
+        ),
+    );
+    let again = repo.tool(&["emit", "workspace"]);
+    assert_eq!(again.code, 0, "{}", again.output());
+    std::fs::copy(
+        repo.path("doc/workspace.tsv"),
+        registry.join("workspace.tsv"),
+    )
+    .expect("снимок скопирован");
+    let error = scan()
+        .expect_err("запись, не совпавшая со снимком, отказывает")
+        .to_string();
+    assert!(error.contains("Rating::No"), "{error}");
+    assert!(error.contains("app depends on"), "{error}");
+    assert!(error.contains("not published"), "{error}");
 }
 
 /// Снимок прежнего формата читается как устаревший, а не как нечитаемый: и
@@ -343,6 +384,6 @@ fn an_old_format_snapshot_is_stale_and_names_the_fix() {
     );
 
     assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
-    assert!(snapshot(&repo).contains("deps=beta:normal\text=\n"));
+    assert!(snapshot(&repo).contains("deps=beta:normal\text=\tpublish=no\n"));
     assert_eq!(repo.tool(&["emit", "workspace", "--check"]).code, 0);
 }

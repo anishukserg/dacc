@@ -1,4 +1,4 @@
-//! Поля записей `intake!`, `component!`, `third_party!` и `rule!` для `ls`, `show` и `refs`
+//! Поля записей `intake!`, `component!` и `rule!` для `ls`, `show` и `refs`
 //! (работа w-access-new-records). У этих видов нет статуса документа, а у
 //! компонента и правила нет заголовка, поэтому статус, заголовок и поля
 //! читаются из значений полей записи тем же разбором, что у остальных
@@ -7,6 +7,8 @@
 //! Статус заявки — вариант исхода (`Open`, `BecameWork`, `DecidedBy`,
 //! `Answered`, `Noted`, `Rejected`), компонента — вход в правила (`macro`,
 //! `exempt`), правила — `debt`, когда известный долг не пуст, и `clean`.
+//!
+//! Запись `third_party!` читает [`super::third_party`], как `limitation!` — [`super::limitation`].
 //!
 //! Запись `upgrade!` (работа w-upgrade-action) называет статусом действие
 //! (`Required`, `None`, `Unmarked`), а заголовком — начало subject; полей у неё
@@ -189,7 +191,7 @@ pub(super) fn read(kind: &str, text: &str, tree: &Path, config: &Config) -> Opti
     match kind {
         "intake" => Some(intake(text)),
         "component" => Some(component(text, tree, config)),
-        "third_party" => Some(third_party(text)),
+        "third_party" => Some(super::third_party::reading(text)),
         "rule" => Some(rule(text)),
         "upgrade" => Some(upgrade(text)),
         "limitation" => Some(super::limitation::reading(text)),
@@ -198,13 +200,13 @@ pub(super) fn read(kind: &str, text: &str, tree: &Path, config: &Config) -> Opti
 }
 
 /// Строка или `Null`, когда значения нет.
-fn text_or_null(value: Option<String>) -> Field {
+pub(super) fn text_or_null(value: Option<String>) -> Field {
     value
         .filter(|value| !value.is_empty())
         .map_or(Field::Null, Field::Text)
 }
 
-fn pair(key: &str, field: Field) -> (String, Field) {
+pub(super) fn pair(key: &str, field: Field) -> (String, Field) {
     (key.to_owned(), field)
 }
 
@@ -296,18 +298,6 @@ fn component(text: &str, tree: &Path, config: &Config) -> Reading {
             pair("owner", text_or_null(owner)),
             pair("rules", text_or_null(rules)),
         ]),
-    }
-}
-
-/// Запись `third_party!`: у неё нет жизненного цикла (статус «-»), заголовок — что даёт пакет, а
-/// поле — имя пакета, как в `Cargo.lock`. Поля читает общий разбор записей ([`crate::record`]).
-fn third_party(text: &str) -> Reading {
-    let fields = record_fields(text);
-    let package = field_value(&fields, "package").and_then(string_literal);
-    Reading {
-        status: "-".to_owned(),
-        title: record::title(text),
-        fields: Some(vec![pair("package", text_or_null(package))]),
     }
 }
 

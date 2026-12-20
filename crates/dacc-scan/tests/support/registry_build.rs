@@ -21,6 +21,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+#[path = "snapshot_row.rs"]
+mod snapshot_row;
+
 const ADR: &str = r#"
 use crate::taxonomy::{channel, Subsystem};
 use dacc_core::{nonempty_str, taxon};
@@ -89,7 +92,7 @@ pub const HEADER: &str = "# порождено cargo dacc emit workspace — н�
 /// Строка снимка: имя, каталог от корня рабочего пространства, откуда линты, build-скрипт и
 /// зависимости. Корень цели не нужен ни скану, ни проверке.
 pub fn line(name: &str, dir: &str, lints: &str, build: &str, deps: &str) -> String {
-    format!("{name}\t{dir}\tsrc/lib.rs\tlints={lints}\tbuild={build}\tdeps={deps}\text=\n")
+    snapshot_row::row(name, dir, [lints, build, deps, "", "yes"])
 }
 
 /// Запись `rule!` с мерой и долгом: пары «путь манифеста — мера» с работой `w-x`.

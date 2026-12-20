@@ -21,7 +21,7 @@ use std::{
 use dacc_scan::Status;
 
 const SNAPSHOT: &str = "# порождено cargo dacc emit workspace — не править\n\
-    alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\text=\n";
+    alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\text=\tpublish=yes\n";
 
 /// Каталог реестра с каталогами записей, снимком и заданными записями: путь
 /// от каталога → текст.

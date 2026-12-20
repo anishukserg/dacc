@@ -103,9 +103,9 @@ pub use dacc_work::{
     ComponentOptional, Conformance, ConformanceOptional, DebtDischarge, Discharge, Identity,
     InquiryOutcome, Intake, IntakeKind, IntakeOutcome, KnowledgeRef, Known, Level, Limitation,
     LimitationLifecycle, LimitationOptional, LimitationStatus, LimitationStatusClass, Obligation,
-    ObligationOptional, Rights, Rule, RulesEntry, Slice, SliceOptional, ThirdParty, Thrust,
-    ThrustOptional, Upgrade, UpgradeAction, UpgradeOptional, WorkItem, WorkItemOptional,
-    WorkOrigin, WorkState,
+    ObligationOptional, Rating, Rights, Rule, RulesEntry, Slice, SliceOptional, ThirdParty,
+    ThirdPartyOptional, Thrust, ThrustOptional, Upgrade, UpgradeAction, UpgradeOptional, WorkItem,
+    WorkItemOptional, WorkOrigin, WorkState,
 };
 
 /// Scans the registry in `registry_dir` and writes every generated file into `out_dir`,

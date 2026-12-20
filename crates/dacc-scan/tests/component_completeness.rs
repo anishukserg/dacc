@@ -19,14 +19,13 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-use third_party_fixture::{put, record as third_party, refusal, snapshot};
+use third_party_fixture::{put, record as third_party, refusal, snapshot, snapshot_publishing};
+
+/// Колонки записей сторонних зависимостей: «в продукте» по снимку (работа w-component-columns).
+#[path = "component_completeness/columns.rs"]
+mod columns;
 
 const ACTIVE: &str = "dacc_knowledge::adr!(status: DocStatus::Active,);";
-
-/// Снимок из двух членов: `alpha` и `beta-two`.
-const SNAPSHOT: &str = "# порождено cargo dacc emit workspace — не править\n\
-    alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\text=\n\
-    beta-two\tcrates/beta-two\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=alpha:normal\text=\n";
 
 /// Запись component! для члена; путь члена — через модуль `workspace`.
 fn record(id: &str, ident: &str) -> String {
@@ -83,7 +82,7 @@ fn emit(root: &Path) -> Result<(), dacc_scan::ScanError> {
 fn every_member_with_a_component_record_passes() {
     let root = fixture(
         "complete",
-        Some(SNAPSHOT),
+        Some(&snapshot("", "")),
         &[
             ("c-alpha.rs", record("c-alpha", "alpha")),
             ("c-beta-two.rs", record("c-beta-two", "beta_two")),
@@ -104,7 +103,7 @@ fn every_member_with_a_component_record_passes() {
 fn a_member_without_a_component_record_is_refused() {
     let root = fixture(
         "missing",
-        Some(SNAPSHOT),
+        Some(&snapshot("", "")),
         &[("c-alpha.rs", record("c-alpha", "alpha"))],
     );
     let error = emit(&root).expect_err("член без записи принят").to_string();
@@ -118,7 +117,7 @@ fn a_member_without_a_component_record_is_refused() {
 /// Каталога записей нет вовсе — не хуже пустого каталога: все члены без записей.
 #[test]
 fn a_missing_component_directory_leaves_every_member_uncovered() {
-    let root = fixture("nodir", Some(SNAPSHOT), &[]);
+    let root = fixture("nodir", Some(&snapshot("", "")), &[]);
     fs::remove_dir_all(root.join("component")).expect("каталог удалён");
     let error = emit(&root)
         .expect_err("члены без записей приняты")
@@ -134,7 +133,7 @@ fn a_missing_component_directory_leaves_every_member_uncovered() {
 fn two_component_records_for_one_member_are_refused() {
     let root = fixture(
         "duplicate",
-        Some(SNAPSHOT),
+        Some(&snapshot("", "")),
         &[
             ("c-alpha.rs", record("c-alpha", "alpha")),
             ("c-alpha-again.rs", record("c-alpha-again", "alpha")),
@@ -155,7 +154,7 @@ fn two_component_records_for_one_member_are_refused() {
 #[test]
 fn a_component_record_without_a_member_field_is_refused() {
     let bare = "dacc_work::component!(\"c-alpha\", owner: taxon!(Team, Core),);\n".to_owned();
-    let root = fixture("nomember", Some(SNAPSHOT), &[("c-alpha.rs", bare)]);
+    let root = fixture("nomember", Some(&snapshot("", "")), &[("c-alpha.rs", bare)]);
     let error = emit(&root)
         .expect_err("запись без member принята")
         .to_string();
@@ -169,7 +168,7 @@ fn without_a_snapshot_there_is_no_completeness_check() {
     emit(&root).expect("без снимка полнота не проверяется");
 }
 
-/// Записи компонентов обоих членов `SNAPSHOT`.
+/// Записи компонентов обоих членов снимка `snapshot`: `alpha` и `beta-two`.
 fn components() -> [(&'static str, String); 2] {
     [
         ("c-alpha.rs", record("c-alpha", "alpha")),
@@ -177,12 +176,18 @@ fn components() -> [(&'static str, String); 2] {
     ]
 }
 
-/// Реестр со снимком `ext` (поля `ext=` двух членов) и записями сторонних зависимостей: имя
-/// файла и текст. Корень реестра; записи положены.
-fn third_party_registry(tag: &str, ext: (&str, &str), records: &[(&str, String)]) -> PathBuf {
-    let root = fixture(tag, Some(&snapshot(ext.0, ext.1)), &components());
+/// Реестр со снимком `snapshot` и записями сторонних зависимостей: имя файла и текст. Корень
+/// реестра; записи положены.
+fn registry_with(tag: &str, snapshot: &str, records: &[(&str, String)]) -> PathBuf {
+    let root = fixture(tag, Some(snapshot), &components());
     put(&root, records).expect("записи сторонних зависимостей записаны");
     root
+}
+
+/// Реестр со снимком `ext` (поля `ext=` двух членов, оба публикуемые) и записями сторонних
+/// зависимостей.
+fn third_party_registry(tag: &str, ext: (&str, &str), records: &[(&str, String)]) -> PathBuf {
+    registry_with(tag, &snapshot(ext.0, ext.1), records)
 }
 
 /// Сторонние прямые зависимости любого вида и любого члена покрыты записями: один пакет у двух
@@ -196,9 +201,9 @@ fn every_direct_dependency_with_a_record_passes() {
             "chrono:build:registry,local:normal:path",
         ),
         &[
-            ("tp-chrono.rs", third_party("tp-chrono", "chrono")),
-            ("tp-syn.rs", third_party("tp-syn", "syn")),
-            ("tp-local.rs", third_party("tp-local", "local")),
+            ("tp-chrono.rs", third_party("tp-chrono", "chrono", "Yes")),
+            ("tp-syn.rs", third_party("tp-syn", "syn", "No")),
+            ("tp-local.rs", third_party("tp-local", "local", "Yes")),
         ],
     );
     emit(&root).expect("полный набор записей принят");
@@ -216,7 +221,7 @@ fn a_direct_dependency_without_a_record_is_refused() {
     let root = third_party_registry(
         "tp-missing",
         ("chrono:normal:registry", "syn:dev:registry"),
-        &[("tp-chrono.rs", third_party("tp-chrono", "chrono"))],
+        &[("tp-chrono.rs", third_party("tp-chrono", "chrono", "Yes"))],
     );
     let error = refusal(emit(&root));
     assert!(
@@ -253,11 +258,11 @@ fn without_a_third_party_record_there_is_no_check() {
 /// а не молчаливый выбор одной из них.
 #[test]
 fn a_surplus_record_and_two_records_for_one_package_are_refused() {
-    let chrono = ("tp-chrono.rs", third_party("tp-chrono", "chrono"));
+    let chrono = ("tp-chrono.rs", third_party("tp-chrono", "chrono", "Yes"));
     for (tag, extra, needles) in [
         (
             "tp-extra",
-            ("tp-serde.rs", third_party("tp-serde", "serde")),
+            ("tp-serde.rs", third_party("tp-serde", "serde", "Yes")),
             [
                 "tp-serde names package serde",
                 "no workspace member depends on directly",
@@ -267,7 +272,7 @@ fn a_surplus_record_and_two_records_for_one_package_are_refused() {
             "tp-twice",
             (
                 "tp-chrono-again.rs",
-                third_party("tp-chrono-again", "chrono"),
+                third_party("tp-chrono-again", "chrono", "Yes"),
             ),
             [
                 "package chrono has more than one third_party! record",
@@ -300,7 +305,7 @@ fn a_record_without_a_package_field_is_refused() {
     assert!(error.contains("no `package:` field"), "{error}");
 }
 
-/// Запись есть, а в снимке нет поля `ext=` — прежний формат: отказ с лечением, а не молчаливое
+/// Запись есть, а в снимке нет полей `ext=` и `publish=` — прежний формат: отказ с лечением, а не молчаливое
 /// «зависимостей нет». Текст отказа называет записи, а не каталог.
 #[test]
 fn a_snapshot_without_the_ext_field_is_stale_when_a_record_exists() {
@@ -313,7 +318,7 @@ fn a_snapshot_without_the_ext_field_is_stale_when_a_record_exists() {
     );
     put(
         &root,
-        &[("tp-chrono.rs", third_party("tp-chrono", "chrono"))],
+        &[("tp-chrono.rs", third_party("tp-chrono", "chrono", "Yes"))],
     )
     .expect("запись сторонней зависимости записана");
     let result = emit(&root);
@@ -322,7 +327,10 @@ fn a_snapshot_without_the_ext_field_is_stale_when_a_record_exists() {
         "{result:?}"
     );
     let error = refusal(result);
-    assert!(error.contains("has no `ext=` field"), "{error}");
+    assert!(
+        error.contains("has no `ext=` and `publish=` fields"),
+        "{error}"
+    );
     assert!(error.contains("third_party records"), "{error}");
     assert!(error.contains("cargo dacc emit workspace"), "{error}");
 }

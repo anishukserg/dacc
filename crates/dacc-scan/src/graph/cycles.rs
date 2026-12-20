@@ -180,7 +180,7 @@ mod tests {
                 name,
                 "\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=",
                 deps,
-                "\text=\n",
+                "\text=\tpublish=yes\n",
             ]);
         }
         workspace::parse(&text, "workspace.tsv").expect("a valid snapshot")

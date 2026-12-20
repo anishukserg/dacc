@@ -67,12 +67,12 @@ pub use intake::{
 #[doc(hidden)]
 pub use refusal::{__refusal, Refusal};
 pub use rule::{debt_is_open, rule_discharges_live, DebtDischarge, Known, Rule};
-pub use third_party::ThirdParty;
+pub use third_party::{Rating, ThirdParty};
 
 pub use optional::{
     limitation_status_class, AdmissionProfileOptional, ComponentOptional, ConformanceOptional,
     LimitationOptional, LimitationStatus, LimitationStatusClass, ObligationOptional, SliceOptional,
-    ThrustOptional, UpgradeAction, UpgradeOptional, WorkItemOptional,
+    ThirdPartyOptional, ThrustOptional, UpgradeAction, UpgradeOptional, WorkItemOptional,
 };
 pub use schema::{
     AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome, Level, Limitation,

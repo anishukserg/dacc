@@ -95,3 +95,25 @@ fn a_literal_is_found_only_at_its_start() {
     assert_eq!(skip_literal(&chars, 20), Some(21));
     assert_eq!(skip_literal(&chars, 99), None);
 }
+
+/// Вариант перечисления читается по имени: путь перед типом и пробелы вокруг допустимы, любое
+/// иное значение — не вариант без полей.
+#[test]
+fn a_unit_variant_is_read_by_its_name_after_the_type() {
+    for (value, expected) in [
+        ("Rating::Yes", Some("Yes")),
+        ("  dacc::Rating::Indirect ", Some("Indirect")),
+        ("dacc_work :: Rating :: No\n", Some("No")),
+        ("Rating::Yes(1)", None),
+        ("Rating::Yes.into()", None),
+        ("Rating::", None),
+        ("Rating", None),
+        ("Other::Yes", None),
+        ("::Rating::Yes", None),
+        ("PRESENT", None),
+        ("Rating::Yes::Deeper", None),
+    ] {
+        assert_eq!(unit_variant(value, "Rating"), expected, "{value}");
+    }
+    assert_eq!(after_enum("Rating::Yes(1)", "Rating"), Some("Yes(1)"));
+}

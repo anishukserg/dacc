@@ -1,5 +1,5 @@
-//! Атаки на форму записей ограничений, обновлений, уровней, допусков и
-//! компонентов (ADR-2026-076). Обязательное поле пропущено — отказ E0063 с
+//! Атаки на форму записей ограничений, обновлений, уровней, допусков,
+//! компонентов и сторонних зависимостей (ADR-2026-076). Обязательное поле пропущено — отказ E0063 с
 //! именем поля; неизвестное поле в литерале — отказ E0560, а в секции после `;` — отказ
 //! E0609, оба с именем поля. Контроль рядом: полная запись собирается и без секции, и
 //! с ней. Код ошибки доказывает отказ по этой причине, а имя поля в сообщении —
@@ -146,4 +146,31 @@
 //! ```compile_fail,E0609
 //! dacc_core::declare_taxonomy! { Subsystem => [Core], Team => [Core] }
 //! dacc_work::component!("c-x", member: dacc_core::MemberRef::__from_scan("dacc-core"), subsystem: dacc_core::taxon!(Subsystem, Core), owner: dacc_core::taxon!(Team, Core), rules: dacc_work::RulesEntry::Macro; no_such_field: 1);
+//! ```
+//!
+//! ## `third_party!`
+//!
+//! Контроль:
+//!
+//! ```
+//! { dacc_work::third_party!("tp-x", title: dacc_core::NonEmptyStr::new("t"), package: dacc_core::NonEmptyStr::new("x"), in_product: dacc_work::Rating::Yes, attack_surface: dacc_work::Rating::No, security_function: dacc_work::Rating::Indirect, rationale: dacc_core::NonEmptyStr::new("r")); }
+//! { dacc_work::third_party!("tp-x", title: dacc_core::NonEmptyStr::new("t"), package: dacc_core::NonEmptyStr::new("x"), in_product: dacc_work::Rating::Yes, attack_surface: dacc_work::Rating::No, security_function: dacc_work::Rating::Indirect, rationale: dacc_core::NonEmptyStr::new("r");); }
+//! ```
+//!
+//! Пропущенное обязательное поле `rationale`:
+//!
+//! ```compile_fail,E0063
+//! dacc_work::third_party!("tp-x", title: dacc_core::NonEmptyStr::new("t"), package: dacc_core::NonEmptyStr::new("x"), in_product: dacc_work::Rating::Yes, attack_surface: dacc_work::Rating::No, security_function: dacc_work::Rating::Indirect);
+//! ```
+//!
+//! Неизвестное поле в литерале:
+//!
+//! ```compile_fail,E0560
+//! dacc_work::third_party!("tp-x", title: dacc_core::NonEmptyStr::new("t"), package: dacc_core::NonEmptyStr::new("x"), in_product: dacc_work::Rating::Yes, attack_surface: dacc_work::Rating::No, security_function: dacc_work::Rating::Indirect, rationale: dacc_core::NonEmptyStr::new("r"), no_such_field: 1);
+//! ```
+//!
+//! Неизвестное поле в секции необязательных:
+//!
+//! ```compile_fail,E0609
+//! dacc_work::third_party!("tp-x", title: dacc_core::NonEmptyStr::new("t"), package: dacc_core::NonEmptyStr::new("x"), in_product: dacc_work::Rating::Yes, attack_surface: dacc_work::Rating::No, security_function: dacc_work::Rating::Indirect, rationale: dacc_core::NonEmptyStr::new("r"); no_such_field: 1);
 //! ```

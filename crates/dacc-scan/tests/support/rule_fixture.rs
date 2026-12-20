@@ -20,6 +20,9 @@ use std::path::{Path, PathBuf};
 
 use dacc_scan::rules::scan_rules;
 
+#[path = "snapshot_row.rs"]
+mod snapshot_row;
+
 pub const ACTIVE: &str = "dacc_knowledge::adr!(status: DocStatus::Active,);";
 pub const WORK: &str = "dacc_work::work!(\"w-split-gate\", title: NonEmptyStr::new(\"x\"),);";
 
@@ -30,6 +33,25 @@ dacc_work::rule!("r-no-mod-rs",
     known: &[],
 );
 "#;
+
+/// Снимок рабочего пространства из имён членов: каждый — `crates/<имя>`, линты от пространства,
+/// без build-скрипта, зависимостей и сторонних зависимостей, публикуется (восемь полей, 1.2.0).
+pub fn snapshot(names: &[&str]) -> String {
+    let mut text = String::from("# порождено cargo dacc emit workspace — не править\n");
+    for name in names {
+        text += &snapshot_row::row(
+            name,
+            &format!("crates/{name}"),
+            ["workspace", "no", "", "", "yes"],
+        );
+    }
+    text
+}
+
+/// Кладёт [`snapshot`] в каталог реестра `root`.
+pub fn write_snapshot(root: &Path, names: &[&str]) {
+    fs::write(root.join("workspace.tsv"), snapshot(names)).expect("снимок записан");
+}
 
 /// Реестр с каталогами записей; `rule/` создаётся, только если есть записи.
 pub fn fixture(tag: &str, rules: &[(&str, &str)]) -> PathBuf {

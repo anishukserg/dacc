@@ -185,7 +185,7 @@ fn emit_with(
     let third_parties = plan::scan_checked(
         registry_dir,
         &plan::THIRD_PARTIES,
-        third_party::package_of,
+        third_party::named_by,
         third_party::check_completeness,
     )?;
     let intakes = plan::scan_optional(registry_dir, &plan::INTAKES)?;

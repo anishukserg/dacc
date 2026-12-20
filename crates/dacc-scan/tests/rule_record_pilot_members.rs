@@ -7,16 +7,14 @@
 //!
 //! Множества членов, которые шаблоны выбирают, сверены с прежними списками в тесте
 //! `dacc-rules/tests/members_glob_pilot.rs`.
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use dacc_scan::rules::scan_rules;
 
 #[path = "support/rule_fixture.rs"]
 mod rule_fixture;
-use rule_fixture::fixture;
+use rule_fixture::{fixture, write_snapshot};
 
 const SNAPSHOT: [&str; 21] = [
     "app-ant",
@@ -70,19 +68,6 @@ fn registry(tag: &str, snapshot: &[&str]) -> PathBuf {
     );
     write_snapshot(&root, snapshot);
     root
-}
-
-fn write_snapshot(root: &Path, names: &[&str]) {
-    let mut text = String::from("# порождено cargo dacc emit workspace — не править\n");
-    for name in names {
-        text.extend([
-            name,
-            "\tcrates/",
-            name,
-            "\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\text=\n",
-        ]);
-    }
-    fs::write(root.join("workspace.tsv"), text).expect("снимок записан");
 }
 
 #[test]

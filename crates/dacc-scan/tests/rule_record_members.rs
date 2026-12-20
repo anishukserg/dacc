@@ -11,33 +11,19 @@
 //! Отказ называет файл записи, правило и элемент; без снимка шаблоны так же неизвестны, как имена.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use dacc_scan::rules::scan_rules;
 
 #[path = "support/rule_fixture.rs"]
 mod rule_fixture;
-use rule_fixture::fixture;
+use rule_fixture::{fixture, write_snapshot};
 
 const SIZE: &str = "dacc_rules::Measure::FileLines { limit: 500, test_limit: 500 }";
 const ORIGIN: &str = "origin: crate::adr::adr_direct_plan";
 
 /// Члены снимка: ядро движка, один инструмент и приложение.
 const SNAPSHOT: [&str; 5] = ["engine-core", "engine-wal", "tool-a", "app", "xtask"];
-
-fn write_snapshot(root: &Path, names: &[&str]) {
-    let mut text = String::from("# порождено cargo dacc emit workspace — не править\n");
-    for name in names {
-        text.extend([
-            name,
-            "\tcrates/",
-            name,
-            "\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\text=\n",
-        ]);
-    }
-    fs::write(root.join("workspace.tsv"), text).expect("снимок записан");
-}
 
 /// Запись с `members` из элементов `members`.
 fn record(members: &[&str]) -> String {

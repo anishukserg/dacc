@@ -12,7 +12,7 @@
 //! Формат строки — раздел 8 технического проекта правил о форме дерева:
 //!
 //! ```text
-//! <имя>\t<каталог>\t<корень цели>\tlints=<workspace|own|none>\tbuild=<yes|no>\tdeps=<зависимости через запятую>\text=<сторонние через запятую>
+//! <имя>\t<каталог>\t<корень цели>\tlints=<workspace|own|none>\tbuild=<yes|no>\tdeps=<зависимости через запятую>\text=<сторонние через запятую>\tpublish=<yes|no>
 //! ```
 //!
 //! Зависимость — `<имя>:<вид>`, вид — `normal`, `build` или `dev` (решение 68,
@@ -23,12 +23,15 @@
 //! зависимости любого вида (ADR-2026-082, работа w-component-direct-deps):
 //! `<имя>:<вид>:<источник>`, источник — `registry`, `git` или `path` (путь вне
 //! членов), по полю `source` метаданных; полноту записей `third_party!` судит
-//! скан. Обход зависимостей один на снимок и ярус записей калитки
-//! ([`crate::workspace_deps`]). Формат объясняет и заголовок самого файла.
+//! скан. В `publish=` — публикуется ли член (работа w-component-columns): поле `publish` пакета
+//! в метаданных, `null` и непустой список реестров — `yes`, пустой список (`publish = false`) —
+//! `no`; по нему скан вычисляет «в продукте» записей `third_party!`. Обход зависимостей один на
+//! снимок и ярус записей калитки ([`crate::workspace_deps`]). Формат объясняет и заголовок самого
+//! файла.
 //!
-//! Снимок прежнего формата — зависимости без вида, строка без `ext=`, заголовок
-//! в одну строку — этот модуль не разбирает: свежесть сверяется текстом, и такой снимок просто
-//! устарел, а лечит его `cargo dacc emit workspace`.
+//! Снимок прежнего формата — зависимости без вида, строка без `ext=` или без `publish=`,
+//! заголовок в одну строку — этот модуль не разбирает: свежесть сверяется текстом, и такой
+//! снимок просто устарел, а лечит его `cargo dacc emit workspace`.
 
 use crate::config::Config;
 use crate::json_read::{self, Value};
@@ -49,10 +52,11 @@ pub fn path(tree: &Path, config: &Config) -> PathBuf {
 /// Заголовок снимка: пометка о порождении и описание формата. Строки с `#`
 /// читатели пропускают.
 const HEADER: &str = "# порождено cargo dacc emit workspace — не править\n\
-# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>, ext=<список>\n\
+# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>, ext=<список>, publish=<yes|no>\n\
 # deps= — зависимости от членов этого же пространства через запятую, каждая <имя>:<вид>; вид — normal, build или dev\n\
 # ext= — сторонние прямые зависимости любого вида через запятую, каждая <имя>:<вид>:<источник>; источник — registry, git или path\n\
-# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev\n";
+# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev\n\
+# publish= — публикуется ли член: no при publish = false в Cargo.toml, иначе yes; по нему скан вычисляет, входит ли сторонний пакет в продукт\n";
 
 /// Член рабочего пространства, как он попадает в снимок.
 struct Member {
@@ -65,6 +69,8 @@ struct Member {
     deps: Vec<Entry>,
     /// Сторонние прямые зависимости любого вида (с источником).
     ext: Vec<Entry>,
+    /// Публикуется ли член: `publish` метаданных не пустой список.
+    publish: bool,
 }
 
 /// Зависимость в снимке: имя, вид и, у сторонней, источник. Порядок кортежа — порядок записей.
@@ -116,14 +122,15 @@ fn table(members: &[Member]) -> String {
     let mut out = String::from(HEADER);
     for member in members {
         out.push_str(&format!(
-            "{}\t{}\t{}\tlints={}\tbuild={}\tdeps={}\text={}\n",
+            "{}\t{}\t{}\tlints={}\tbuild={}\tdeps={}\text={}\tpublish={}\n",
             member.name,
             member.dir,
             member.root,
             member.lints,
             if member.build { "yes" } else { "no" },
             deps_field(&member.deps),
-            deps_field(&member.ext)
+            deps_field(&member.ext),
+            if member.publish { "yes" } else { "no" }
         ));
     }
     out
@@ -219,10 +226,21 @@ fn members(metadata: &Value) -> Result<Vec<Member>, String> {
             build: has_build_script(&manifest_text, dir),
             deps,
             ext,
+            publish: publishable(package)?,
         });
     }
     out.sort_by(|a, b| a.dir.cmp(&b.dir).then(a.name.cmp(&b.name)));
     Ok(out)
+}
+
+/// Публикуется ли пакет: `publish` метаданных — `null` (любой реестр) или список реестров, и пустой
+/// список — `publish = false`. Манифесты не читаются: второго источника у признака нет.
+fn publishable(package: &Value) -> Result<bool, String> {
+    match package.get("publish") {
+        None | Some(Value::Null) => Ok(true),
+        Some(Value::Array(registries)) => Ok(!registries.is_empty()),
+        Some(_) => Err("cargo metadata: `publish` is neither null nor an array".to_owned()),
+    }
 }
 
 /// Корневой файл цели от каталога пакета: библиотека, иначе первый бинарь;

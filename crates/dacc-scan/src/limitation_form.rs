@@ -16,7 +16,7 @@
 //! `Resolved` путём не расширяется. Любое иное выражение разбор не называет
 //! (`None`): скан такую запись не утверждает, команды называют её `unreadable`.
 
-use crate::record_text::{field_value, record_fields, string_literal};
+use crate::record_text::{after_enum, field_value, record_fields, string_literal};
 
 /// Одна из трёх литеральных форм значения поля `status`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,28 +71,6 @@ fn after<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
     text.trim_start().strip_prefix(prefix)
 }
 
-/// Остаток значения за идентификатором `name`, перед которым стоит путь из любого
-/// числа сегментов `ident::` (в том числе ни одного): `dacc::NonEmptyStr` и
-/// `NonEmptyStr` — одно и то же имя. Идентификатор — буквы, цифры и `_`; пробел
-/// внутри него, ведущий `::` и чужое имя вместо `name` путь не образуют.
-fn after_path<'a>(text: &'a str, name: &str) -> Option<&'a str> {
-    let mut rest = text;
-    loop {
-        rest = rest.trim_start();
-        let end = rest
-            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .unwrap_or(rest.len());
-        let (segment, tail) = rest.split_at(end);
-        if segment.is_empty() {
-            return None;
-        }
-        if segment == name {
-            return Some(tail);
-        }
-        rest = tail.trim_start().strip_prefix("::")?;
-    }
-}
-
 /// Содержимое строкового литерала `"…"` и ничего рядом: `"…" + x`, `"…".into()`
 /// и сырые строки — нет.
 fn lone_string(text: &str) -> Option<String> {
@@ -117,12 +95,12 @@ fn lone_string(text: &str) -> Option<String> {
 /// переносы между их частями и путь перед `LimitationStatus` и `NonEmptyStr`
 /// допустимы. Всё иное — `None`.
 fn form(value: &str) -> Option<StatusForm> {
-    let variant = after(after_path(value, "LimitationStatus")?, "::")?.trim_start();
+    let variant = after_enum(value, "LimitationStatus")?;
     if let Some(tail) = variant.strip_prefix("Live") {
         return tail.trim().is_empty().then_some(StatusForm::Live);
     }
     if let Some(tail) = variant.strip_prefix("Accepted") {
-        let constructor = after(after_path(sole_argument(tail)?, "NonEmptyStr")?, "::")?;
+        let constructor = after_enum(sole_argument(tail)?, "NonEmptyStr")?;
         let reason = lone_string(sole_argument(after(constructor, "new")?)?)?;
         return Some(StatusForm::Accepted(
             Some(reason).filter(|r| !r.trim().is_empty()),

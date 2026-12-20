@@ -5,7 +5,7 @@
 //! перед `;` и с запятой после секции — и несёт структуру необязательных полей.
 
 use dacc_core::{BlastRadius, MemberRef, NonEmptyStr, RfcRef, SliceRef, ThrustRef};
-use dacc_work::{Discharge, Identity, Level, Rights, RulesEntry, WorkOrigin};
+use dacc_work::{Discharge, Identity, Level, Rating, Rights, RulesEntry, WorkOrigin};
 
 dacc_core::declare_taxonomy! { Subsystem => [Core], Team => [Core] }
 
@@ -91,6 +91,10 @@ forms!(admission, admission, ADMISSION, AdmissionProfileOptional, "a-form",
 forms!(component, component, COMPONENT, ComponentOptional, "c-form",
     [member: MemberRef::__from_scan("dacc-core"), subsystem: dacc_core::taxon!(Subsystem, Core),
      owner: dacc_core::taxon!(Team, Core), rules: RulesEntry::Macro]);
+forms!(third_party, third_party, THIRD_PARTY, ThirdPartyOptional, "tp-form",
+    [title: NonEmptyStr::new("пакет"), package: NonEmptyStr::new("form"), in_product: Rating::Yes,
+     attack_surface: Rating::No, security_function: Rating::Indirect,
+     rationale: NonEmptyStr::new("зачем")]);
 
 /// Поле `action` записи upgrade! (работа w-upgrade-action): секция после `;`
 /// впервые несёт живое поле. Запись без секции — `Unmarked`, с секцией — названное

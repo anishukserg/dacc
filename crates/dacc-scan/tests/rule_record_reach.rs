@@ -2,38 +2,16 @@
 //! `scope` необязательны и пишутся после `known` и `inventory`; скан берёт их литералами,
 //! проверяет тем же разбором, что читает проекцию, и отказывает, когда названный член не входит в
 //! снимок рабочего пространства. Запись без новых полей читается как прежде.
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
-
-use std::fs;
-use std::path::Path;
 
 use dacc_scan::rules::scan_rules;
 
 #[path = "support/rule_fixture.rs"]
 mod rule_fixture;
-use rule_fixture::{assert_refused, fixture, NO_MOD_RS};
+use rule_fixture::{assert_refused, fixture, write_snapshot, NO_MOD_RS};
 
 const SIZE: &str = "dacc_rules::Measure::FileLines { limit: 500, test_limit: 500 }";
 const ORIGIN: &str = "origin: crate::adr::adr_direct_plan";
-
-/// Снимок рабочего пространства из имён членов: шесть полей через табуляцию.
-fn snapshot(names: &[&str]) -> String {
-    let mut text = String::from("# порождено cargo dacc emit workspace — не править\n");
-    for name in names {
-        text.extend([
-            name,
-            "\tcrates/",
-            name,
-            "\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\text=\n",
-        ]);
-    }
-    text
-}
-
-fn write_snapshot(root: &Path, names: &[&str]) {
-    fs::write(root.join("workspace.tsv"), snapshot(names)).expect("снимок записан");
-}
 
 /// Запись с мерой `measure` и необязательными полями `tail` после `known`.
 fn record(measure: &str, tail: &str) -> String {

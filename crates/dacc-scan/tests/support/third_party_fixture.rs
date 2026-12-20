@@ -5,20 +5,43 @@
 
 use std::{error::Error, fs, path::Path};
 
-/// Снимок двух членов: у каждого поле `ext=` задаёт тест.
+#[path = "snapshot_row.rs"]
+mod snapshot_row;
+
+/// Снимок двух членов, оба публикуемые: у каждого поле `ext=` задаёт тест.
 pub(crate) fn snapshot(alpha_ext: &str, beta_ext: &str) -> String {
-    format!(
-        "# порождено cargo dacc emit workspace — не править\n\
-         alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\text={alpha_ext}\n\
-         beta-two\tcrates/beta-two\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=alpha:normal\text={beta_ext}\n"
-    )
+    snapshot_publishing(alpha_ext, "yes", beta_ext, "yes")
 }
 
-/// Запись `third_party!` с пакетом `package`.
-pub(crate) fn record(id: &str, package: &str) -> String {
+/// Снимок двух членов с полями `ext=` и `publish=` (`yes` или `no`) у каждого: единственное
+/// место, где тесты проверки записей пишут строку снимка 1.2.0.
+pub(crate) fn snapshot_publishing(
+    alpha_ext: &str,
+    alpha_publish: &str,
+    beta_ext: &str,
+    beta_publish: &str,
+) -> String {
+    let alpha = snapshot_row::row(
+        "alpha",
+        "crates/alpha",
+        ["workspace", "no", "", alpha_ext, alpha_publish],
+    );
+    let beta = snapshot_row::row(
+        "beta-two",
+        "crates/beta-two",
+        ["workspace", "no", "alpha:normal", beta_ext, beta_publish],
+    );
+    format!("# порождено cargo dacc emit workspace — не править\n{alpha}{beta}")
+}
+
+/// Запись `third_party!` с пакетом `package` и «в продукте» `in_product` (имя варианта `Rating`);
+/// остальные оценки скан не судит.
+pub(crate) fn record(id: &str, package: &str, in_product: &str) -> String {
     format!(
         "dacc_work::third_party!(\"{id}\",\n    title: NonEmptyStr::new(\"Что даёт {package}\"),\n    \
-         package: NonEmptyStr::new(\"{package}\"),\n);\n"
+         package: NonEmptyStr::new(\"{package}\"),\n    in_product: Rating::{in_product},\n    \
+         attack_surface: Rating::No,\n    security_function: Rating::No,\n    \
+         rationale: NonEmptyStr::new(\"Зачем {package}\"),\n);\n"
     )
 }
 

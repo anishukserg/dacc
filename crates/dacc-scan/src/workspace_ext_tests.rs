@@ -1,11 +1,12 @@
-//! Поле `ext=` снимка: сторонние прямые зависимости с видом и источником.
+//! Поля `ext=` и `publish=` снимка: сторонние прямые зависимости с видом и источником и признак
+//! публикации члена.
 
 use super::SourceClass;
 use crate::workspace::{parse, Kind};
 use crate::ScanError;
 
 fn line(ext: &str) -> String {
-    format!("a\ta\ts\tlints=own\tbuild=no\tdeps=b:normal\text={ext}\n")
+    format!("a\ta\ts\tlints=own\tbuild=no\tdeps=b:normal\text={ext}\tpublish=yes\n")
 }
 
 /// Записи читаются тем же разбором, что `deps=`: имя, вид и источник, в порядке снимка.
@@ -57,7 +58,7 @@ fn a_malformed_external_entry_is_refused() {
     }
     // Поле другого ключа на месте `ext=` — отказ, а не молчаливое чтение.
     let error = parse(
-        "a\ta\ts\tlints=own\tbuild=no\tdeps=\textra=\n",
+        "a\ta\ts\tlints=own\tbuild=no\tdeps=\textra=\tpublish=yes\n",
         "workspace.tsv",
     )
     .unwrap_err();
@@ -86,4 +87,38 @@ fn the_source_class_name_and_its_parse_are_inverse() {
     }
     assert_eq!(SourceClass::from_name("sparse"), None);
     assert_eq!(SourceClass::from_name(""), None);
+}
+
+/// `publish=` читается как `yes` и `no`; у строки из шести полей признака нет.
+#[test]
+fn the_publish_field_is_read_as_yes_or_no() {
+    for (value, expected) in [("yes", true), ("no", false)] {
+        let text = format!("a\ta\ts\tlints=own\tbuild=no\tdeps=\text=\tpublish={value}\n");
+        let members = parse(&text, "workspace.tsv").unwrap();
+        assert_eq!(members[0].publish, Some(expected), "{value}");
+    }
+    let old = "a\ta\ts\tlints=own\tbuild=no\tdeps=\n";
+    assert_eq!(parse(old, "workspace.tsv").unwrap()[0].publish, None);
+}
+
+/// Негодное `publish=` — отказ разбора: незнакомое значение, чужой ключ, строка из семи полей.
+#[test]
+fn a_bad_publish_field_is_refused() {
+    for (text, needle) in [
+        (
+            "a\ta\ts\tlints=own\tbuild=no\tdeps=\text=\tpublish=maybe\n",
+            "unknown `publish=` value `maybe`",
+        ),
+        (
+            "a\ta\ts\tlints=own\tbuild=no\tdeps=\text=\tother=yes\n",
+            "expected a `publish=` field",
+        ),
+        (
+            "a\ta\ts\tlints=own\tbuild=no\tdeps=\text=\n",
+            "expected six or eight tab-separated fields, found 7",
+        ),
+    ] {
+        let error = parse(text, "workspace.tsv").unwrap_err();
+        assert!(error.to_string().contains(needle), "{needle}: {error}");
+    }
 }

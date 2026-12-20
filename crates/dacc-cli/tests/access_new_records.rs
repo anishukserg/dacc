@@ -183,8 +183,9 @@ fn show_prints_the_fields_of_a_component() {
 }
 
 /// Запись сторонней зависимости (ADR-2026-082): `ls third_party` перечисляет её,
-/// `show` называет пакет полем, `find` находит по пакету; поля читает общий
-/// разбор записей, комментарий с другим пакетом поле не подменяет.
+/// `show` называет поля — пакет, три оценки (имя варианта `Rating`, путь перед типом допустим) и
+/// обоснование, `find` находит по пакету; поля читает общий разбор записей, комментарий с другим
+/// пакетом поле не подменяет, а значение не той формы называется пустым полем.
 #[test]
 fn the_readers_know_the_third_party_kind() {
     let repo = registry("access-new-third-party");
@@ -192,7 +193,9 @@ fn the_readers_know_the_third_party_kind() {
         "doc/third_party/tp-chrono.rs",
         "// package: NonEmptyStr::new(\"fake\")\nuse dacc_core::NonEmptyStr;\n\n\
          dacc_work::third_party!(\"tp-chrono\",\n    title: NonEmptyStr::new(\"Даты и время\"),\n    \
-         package: NonEmptyStr::new(\"chrono\"),\n);\n",
+         package: NonEmptyStr::new(\"chrono\"),\n    in_product: Rating::Yes,\n    \
+         attack_surface: dacc_work::Rating::Indirect,\n    security_function: SOMETHING,\n    \
+         rationale: NonEmptyStr::new(\"Разбор дат\"),\n);\n",
     );
     assert_has(
         &text(&repo, &["ls", "third_party"]),
@@ -203,11 +206,19 @@ fn the_readers_know_the_third_party_kind() {
         &[
             "third_party tp-chrono [-] Даты и время\n",
             "package: chrono\n",
+            "in_product: Yes\n",
+            "attack_surface: Indirect\n",
+            "rationale: Разбор дат\n",
         ],
     );
     let shown = json(&repo, &["show", "tp-chrono"]);
     assert_eq!(shown.get("kind").text(), "third_party");
-    assert_eq!(shown.get("fields").get("package").text(), "chrono");
+    let fields = shown.get("fields");
+    assert_eq!(fields.get("package").text(), "chrono");
+    assert_eq!(fields.get("in_product").text(), "Yes");
+    assert_eq!(fields.get("attack_surface").text(), "Indirect");
+    assert_eq!(fields.get("rationale").text(), "Разбор дат");
+    assert_eq!(fields.get("security_function"), &Json::Null);
     assert_has(&text(&repo, &["find", "chrono"]), &["tp-chrono"]);
     assert_has(&text(&repo, &["refs", "tp-chrono"]), &["tp-chrono"]);
 }

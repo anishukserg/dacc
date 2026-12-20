@@ -118,6 +118,10 @@ mod third_party_record {
     dacc::third_party!("tp-chrono",
         title: NonEmptyStr::new("даты и время"),
         package: NonEmptyStr::new("chrono"),
+        in_product: dacc::Rating::Yes,
+        attack_surface: dacc::Rating::No,
+        security_function: dacc::Rating::Indirect,
+        rationale: NonEmptyStr::new("разбор дат"),
     );
 
     #[test]
@@ -125,6 +129,10 @@ mod third_party_record {
         let record: &dacc::ThirdParty = &THIRD_PARTY;
         assert_eq!(record.id, "tp-chrono");
         assert_eq!(record.package.as_str(), "chrono");
+        assert_eq!(record.in_product, dacc::Rating::Yes);
+        assert_eq!(record.attack_surface, dacc::Rating::No);
+        assert_eq!(record.security_function, dacc::Rating::Indirect);
+        assert_eq!(record.rationale.as_str(), "разбор дат");
     }
 }
 
@@ -144,7 +152,7 @@ fn facade_core_macros_expand_without_direct_dependencies() {
     dacc::assure!(list.iter().count() == 2);
 }
 
-/// Структуры необязательных полей записей: все тринадцать названы через фасад.
+/// Структуры необязательных полей записей: все четырнадцать названы через фасад.
 /// Запись, собранная литералом структуры, а не макросом, дописывает поле
 /// `optional` с `<Имя>Optional::NONE` (запись upgrade u-1-1-0-record-form), и
 /// проекту, у которого единственная зависимость — фасад, это имя нужно.
@@ -160,12 +168,13 @@ fn facade_names_every_optional_section() {
         format!("{:?}", dacc::ConformanceOptional::NONE),
         format!("{:?}", dacc::AdmissionProfileOptional::NONE),
         format!("{:?}", dacc::ComponentOptional::NONE),
+        format!("{:?}", dacc::ThirdPartyOptional::NONE),
         format!("{:?}", dacc::ArchitectureDecisionOptional::NONE),
         format!("{:?}", dacc::DomainSpecificationOptional::NONE),
         format!("{:?}", dacc::InvariantOptional::NONE),
         format!("{:?}", dacc::ReviewOptional::NONE),
     ];
-    assert_eq!(sections.len(), 13);
+    assert_eq!(sections.len(), 14);
     let literal = dacc::Limitation {
         id: "l-literal",
         title: dacc::NonEmptyStr::new("ограничение"),

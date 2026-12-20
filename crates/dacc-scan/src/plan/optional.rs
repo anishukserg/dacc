@@ -42,13 +42,14 @@ pub(crate) fn scan_optional(
 }
 
 /// Скан необязательного каталога вида и, при наличии снимка рабочего пространства, проверка его
-/// записей: `name_of` читает у записи то, что она называет (член, пакет), `check` сверяет названное
-/// со снимком (`check(члены, названное по записям, файл снимка)`). Нет снимка — сверять не с чем.
-pub(crate) fn scan_checked(
+/// записей: `name_of` читает у записи то, что она называет (член; пакет и оценку), `check` сверяет
+/// названное со снимком (`check(члены, названное по записям, файл снимка)`). Нет снимка — сверять
+/// не с чем.
+pub(crate) fn scan_checked<T>(
     registry_dir: &Path,
     kind: &PlanKind,
-    name_of: impl Fn(&ScannedSlug) -> Result<String, ScanError>,
-    check: impl Fn(&[workspace::Member], &[(&ScannedSlug, String)], &str) -> Result<(), ScanError>,
+    name_of: impl Fn(&ScannedSlug) -> Result<T, ScanError>,
+    check: impl Fn(&[workspace::Member], &[(&ScannedSlug, T)], &str) -> Result<(), ScanError>,
 ) -> Result<Vec<ScannedSlug>, ScanError> {
     let records = scan_optional(registry_dir, kind)?;
     if let Some((file, members)) = workspace::read(registry_dir)? {

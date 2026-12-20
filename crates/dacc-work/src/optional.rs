@@ -245,4 +245,6 @@ dacc_core::optional_fields! {
     AdmissionProfileOptional {}
     /// Необязательные поля компонента.
     ComponentOptional {}
+    /// Необязательные поля сторонней зависимости.
+    ThirdPartyOptional {}
 }

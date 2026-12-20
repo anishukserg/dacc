@@ -41,6 +41,7 @@ mod run_log;
 mod run_report;
 mod status;
 mod summary;
+mod third_party;
 mod tool_info;
 mod upgrade;
 mod upgrade_source;

@@ -203,6 +203,51 @@ pub fn strip_comments(text: &str) -> String {
     out
 }
 
+/// Остаток значения за идентификатором `name`, перед которым стоит путь из любого
+/// числа сегментов `ident::` (в том числе ни одного): `dacc::NonEmptyStr` и
+/// `NonEmptyStr` — одно и то же имя. Идентификатор — буквы, цифры и `_`; пробел
+/// внутри него, ведущий `::` и чужое имя вместо `name` путь не образуют.
+fn after_path<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    let mut rest = text;
+    loop {
+        rest = rest.trim_start();
+        let end = ident_end(rest);
+        let (segment, tail) = rest.split_at(end);
+        if segment.is_empty() {
+            return None;
+        }
+        if segment == name {
+            return Some(tail);
+        }
+        rest = tail.trim_start().strip_prefix("::")?;
+    }
+}
+
+/// Длина идентификатора в начале `text`: буквы, цифры и `_`.
+fn ident_end(text: &str) -> usize {
+    text.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(text.len())
+}
+
+/// Остаток значения за `Enum::`, где `Enum` — `name` с путём из любого числа сегментов
+/// перед ним (`dacc::Rating::Yes` и `Rating::Yes` — одно и то же): то, что названо после
+/// `::`, без ведущих пробелов. Любое иное начало значения — `None`.
+#[must_use]
+pub fn after_enum<'a>(value: &'a str, name: &str) -> Option<&'a str> {
+    let rest = after_path(value, name)?.trim_start().strip_prefix("::")?;
+    Some(rest.trim_start())
+}
+
+/// Вариант без полей в значении `Enum::Variant` (путь перед `Enum` допустим): имя
+/// варианта и ничего за ним. Скобки, второй сегмент, выражение — `None`: значение,
+/// которое разбор не называет, компилятор может видеть иным.
+#[must_use]
+pub fn unit_variant<'a>(value: &'a str, name: &str) -> Option<&'a str> {
+    let rest = after_enum(value, name)?;
+    let (variant, tail) = rest.split_at(ident_end(rest));
+    (!variant.is_empty() && tail.trim().is_empty()).then_some(variant)
+}
+
 /// Значение поля записи.
 #[must_use]
 pub fn field_value<'a>(fields: &'a [(String, String)], key: &str) -> Option<&'a str> {

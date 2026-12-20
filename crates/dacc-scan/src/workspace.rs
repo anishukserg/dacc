@@ -117,6 +117,9 @@ pub(crate) struct Member {
     /// Сторонние прямые зависимости любого вида.
     /// `None` — в снимке нет поля `ext=` (до 1.2.0): зависимости неизвестны.
     pub(crate) ext: Option<Vec<Dep>>,
+    /// Публикуется ли член (поле `publish=`): `publish` пакета в `cargo metadata`, не `[]`.
+    /// `None` — в снимке нет поля `publish=` (до 1.2.0): признак неизвестен.
+    pub(crate) publish: Option<bool>,
 }
 
 impl Member {
@@ -219,13 +222,32 @@ fn ident_of(name: &str) -> Result<String, String> {
     Ok(name.replace('-', "_"))
 }
 
-/// Разбор текста снимка. Строка — семь (или шесть, до 1.2.0) полей через табуляцию: имя, каталог, корень цели и четыре
-/// поля `ключ=значение`: `lints=` (`workspace`, `own`, `none`), `build=` (`yes`, `no`), `deps=`
-/// с зависимостями от членов и их видом (`имя:вид`) и `ext=` со сторонними прямыми зависимостями,
-/// их видом и источником (`имя:вид:источник`); комментарии `#` и пустые строки пропускаются.
-/// Неверная форма, незнакомое значение, два члена с одной константой, зависимость без вида и
-/// негодное `ext=` — отказ. Строка из шести полей (снимок до 1.2.0, без `ext=`) читается: сторонние
-/// зависимости в ней неизвестны, и устаревшим её называет только проверка записей `third_party!`.
+/// Поля `ext=` и `publish=` строки снимка 1.2.0: сторонние зависимости и признак публикации;
+/// негодное поле — причина отказа.
+fn since_1_2(ext: &str, publish: &str) -> Result<(Vec<Dep>, bool), String> {
+    if !ext.starts_with("ext=") {
+        return Err(format!("expected a `ext=` field, found `{ext}`"));
+    }
+    let ext = deps_of(ext, "ext=").map_err(|error| match error {
+        DepsError::Malformed(detail) | DepsError::Legacy(detail) => detail,
+    })?;
+    let publish = match publish.strip_prefix("publish=") {
+        Some("yes") => true,
+        Some("no") => false,
+        Some(other) => return Err(format!("unknown `publish=` value `{other}` (yes or no)")),
+        None => return Err(format!("expected a `publish=` field, found `{publish}`")),
+    };
+    Ok((ext, publish))
+}
+
+/// Разбор текста снимка. Строка — восемь (или шесть, до 1.2.0) полей через табуляцию: имя, каталог,
+/// корень цели и пять полей `ключ=значение`: `lints=` (`workspace`, `own`, `none`), `build=`
+/// (`yes`, `no`), `deps=` с зависимостями от членов и их видом (`имя:вид`), `ext=` со сторонними
+/// прямыми зависимостями, их видом и источником (`имя:вид:источник`) и `publish=` (`yes`, `no`);
+/// комментарии `#` и пустые строки пропускаются. Неверная форма, незнакомое значение, два члена с
+/// одной константой, зависимость без вида и негодное `ext=` — отказ. Строка из шести полей (снимок
+/// до 1.2.0, без `ext=` и `publish=`) читается: сторонние зависимости и публикация в ней
+/// неизвестны, и устаревшим её называет только проверка записей `third_party!`.
 pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
     let mut members: Vec<Member> = Vec::new();
     for (number, line) in text.lines().enumerate() {
@@ -234,15 +256,15 @@ pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
         }
         let at = |detail: String| ScanError::parse(file, format!("line {}: {detail}", number + 1));
         let fields: Vec<&str> = line.split('\t').collect();
-        // Шесть полей — снимок до `ext=`: он читается, а `ext` у члена неизвестен.
-        let ([name, dir, _root, lints, build, deps], ext) = match fields[..] {
-            [name, dir, root, lints, build, deps, ext] => {
-                ([name, dir, root, lints, build, deps], Some(ext))
+        // Шесть полей — снимок до `ext=` и `publish=`: он читается, а оба у члена неизвестны.
+        let ([name, dir, _root, lints, build, deps], later) = match fields[..] {
+            [name, dir, root, lints, build, deps, ext, publish] => {
+                ([name, dir, root, lints, build, deps], Some((ext, publish)))
             }
             [name, dir, root, lints, build, deps] => ([name, dir, root, lints, build, deps], None),
             _ => {
                 return Err(at(format!(
-                    "expected six or seven tab-separated fields, found {}",
+                    "expected six or eight tab-separated fields, found {}",
                     fields.len()
                 )));
             }
@@ -279,17 +301,12 @@ pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
                 return Err(stale(format!("the dependency `{dependency}` has no kind")));
             }
         };
-        let ext = match ext {
-            None => None,
-            Some(field) if !field.starts_with("ext=") => {
-                return Err(at(format!("expected a `ext=` field, found `{field}`")));
+        let (ext, publish) = match later {
+            None => (None, None),
+            Some((ext, publish)) => {
+                let (ext, publish) = since_1_2(ext, publish).map_err(at)?;
+                (Some(ext), Some(publish))
             }
-            Some(field) => match deps_of(field, "ext=") {
-                Ok(ext) => Some(ext),
-                Err(DepsError::Malformed(detail) | DepsError::Legacy(detail)) => {
-                    return Err(at(detail));
-                }
-            },
         };
         let ident = ident_of(name).map_err(at)?;
         if ident == "ALL" {
@@ -313,6 +330,7 @@ pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
             build,
             deps,
             ext,
+            publish,
         });
     }
     Ok(members)
@@ -367,8 +385,8 @@ mod tests {
     use super::*;
 
     const SNAPSHOT: &str = "# порождено cargo dacc emit workspace — не править\n\
-        dacc-cli\tcrates/dacc-cli\tsrc/main.rs\tlints=workspace\tbuild=no\tdeps=dacc-core:normal,dacc-journal:dev\text=\n\
-        dacc-doc\tdoc\tlib.rs\tlints=own\tbuild=yes\tdeps=\text=\n";
+        dacc-cli\tcrates/dacc-cli\tsrc/main.rs\tlints=workspace\tbuild=no\tdeps=dacc-core:normal,dacc-journal:dev\text=\tpublish=yes\n\
+        dacc-doc\tdoc\tlib.rs\tlints=own\tbuild=yes\tdeps=\text=\tpublish=yes\n";
 
     #[test]
     fn members_become_constants_and_a_list() {
@@ -423,7 +441,8 @@ mod tests {
         assert_eq!(members[1].lints, Lints::Own);
         assert!(members[1].build);
         assert_eq!(members[1].deps, Vec::new());
-        let both = "a\ta\ts\tlints=none\tbuild=no\tdeps=b:normal,b:build,b:dev\text=\n";
+        let both =
+            "a\ta\ts\tlints=none\tbuild=no\tdeps=b:normal,b:build,b:dev\text=\tpublish=yes\n";
         let member = &parse(both, "workspace.tsv").unwrap()[0];
         assert_eq!(member.lints, Lints::Absent);
         assert_eq!(
@@ -439,7 +458,8 @@ mod tests {
     /// Манифест члена — путь от корня рабочего пространства: запись известного долга мер графа.
     #[test]
     fn the_manifest_of_a_member_is_a_path_from_the_workspace_root() {
-        let line = |dir: &str| format!("a\t{dir}\ts\tlints=own\tbuild=no\tdeps=\text=\n");
+        let line =
+            |dir: &str| format!("a\t{dir}\ts\tlints=own\tbuild=no\tdeps=\text=\tpublish=yes\n");
         let manifest = |dir: &str| parse(&line(dir), "workspace.tsv").unwrap()[0].manifest();
         assert_eq!(manifest("crates/a"), "crates/a/Cargo.toml");
         assert_eq!(manifest("."), "Cargo.toml");
@@ -452,7 +472,7 @@ mod tests {
     fn a_snapshot_without_dependency_kinds_is_refused_with_the_fix() {
         let old = "# порождено cargo dacc emit workspace — не править\n\
             dacc-cli\tcrates/dacc-cli\tsrc/main.rs\tlints=workspace\tbuild=no\tdeps=dacc-core:normal,dacc-journal\n\
-            dacc-doc\tdoc\tlib.rs\tlints=own\tbuild=yes\tdeps=\text=\n";
+            dacc-doc\tdoc\tlib.rs\tlints=own\tbuild=yes\tdeps=\text=\tpublish=yes\n";
         let error = parse(old, "workspace.tsv").unwrap_err();
         assert!(
             matches!(error, ScanError::StaleSnapshot { .. }),
@@ -468,7 +488,8 @@ mod tests {
             assert!(text.contains(needle), "{needle}: {text}");
         }
         // Одна бескиновая запись в ряду видовых тоже отказ; пустой список по-прежнему верен.
-        let line = |deps: &str| format!("a\ta\ts\tlints=own\tbuild=no\tdeps={deps}\text=\n");
+        let line =
+            |deps: &str| format!("a\ta\ts\tlints=own\tbuild=no\tdeps={deps}\text=\tpublish=yes\n");
         for deps in ["b", "b:normal,c", "c,b:dev"] {
             let error = parse(&line(deps), "workspace.tsv").unwrap_err();
             assert!(matches!(error, ScanError::StaleSnapshot { .. }), "{deps}");
@@ -480,7 +501,7 @@ mod tests {
     #[test]
     fn lints_and_build_values_are_closed() {
         let line = |lints: &str, build: &str| {
-            format!("a\ta\ts\tlints={lints}\tbuild={build}\tdeps=\text=\n")
+            format!("a\ta\ts\tlints={lints}\tbuild={build}\tdeps=\text=\tpublish=yes\n")
         };
         for (lints, build) in [("workspace", "yes"), ("own", "no"), ("none", "no")] {
             assert!(
@@ -504,7 +525,8 @@ mod tests {
 
     #[test]
     fn dependency_kinds_are_normal_build_or_dev() {
-        let line = |deps: &str| format!("a\ta\ts\tlints=own\tbuild=no\tdeps={deps}\text=\n");
+        let line =
+            |deps: &str| format!("a\ta\ts\tlints=own\tbuild=no\tdeps={deps}\text=\tpublish=yes\n");
         for deps in ["", "b:normal", "b:build,c:dev", "b:normal,b:dev"] {
             assert!(parse(&line(deps), "workspace.tsv").is_ok(), "{deps}");
         }
@@ -525,19 +547,19 @@ mod tests {
     #[test]
     fn malformed_snapshots_are_refused() {
         for (text, needle) in [
-            ("a\tb\n", "six or seven tab-separated fields"),
-            ("a\ta\ts\tx=1\tbuild=no\tdeps=\text=\n", "`lints=`"),
+            ("a\tb\n", "six or eight tab-separated fields"),
+            ("a\ta\ts\tx=1\tbuild=no\tdeps=\text=\tpublish=yes\n", "`lints=`"),
             (
-                "a\ta\ts\tlints=own\tbuild=no\tdeps=\text=\n\n9a\ta\ts\tlints=own\tbuild=no\tdeps=\text=\n",
+                "a\ta\ts\tlints=own\tbuild=no\tdeps=\text=\tpublish=yes\n\n9a\ta\ts\tlints=own\tbuild=no\tdeps=\text=\tpublish=yes\n",
                 "usable as a constant",
             ),
             (
-                "a b\ta\ts\tlints=own\tbuild=no\tdeps=\text=\n",
+                "a b\ta\ts\tlints=own\tbuild=no\tdeps=\text=\tpublish=yes\n",
                 "usable as a constant",
             ),
-            ("ALL\ta\ts\tlints=own\tbuild=no\tdeps=\text=\n", "collides"),
+            ("ALL\ta\ts\tlints=own\tbuild=no\tdeps=\text=\tpublish=yes\n", "collides"),
             (
-                "a-b\ta\ts\tlints=own\tbuild=no\tdeps=\text=\na_b\tb\ts\tlints=own\tbuild=no\tdeps=\text=\n",
+                "a-b\ta\ts\tlints=own\tbuild=no\tdeps=\text=\tpublish=yes\na_b\tb\ts\tlints=own\tbuild=no\tdeps=\text=\tpublish=yes\n",
                 "same constant",
             ),
         ] {
