@@ -348,3 +348,122 @@ pub fn locked_version(repo: &TempRepo, name: &str) -> Option<String> {
 pub fn locked_dacc_work(repo: &TempRepo) -> Option<String> {
     locked_version(repo, "dacc-work")
 }
+
+/// Проект до `init` сценариев посадки: пакет с минимальной версией и лицензией, закрепление компилятора, политика
+/// зависимостей DACC и `Cargo.lock`, который cargo написал до реестра.
+pub fn landing_project(name: &str) -> (TempRepo, String) {
+    // Приземление идёт через полный ярус калитки: он зовёт настоящий cargo-nextest.
+    crate::common::tools::require_tool("cargo-nextest");
+    let repo = TempRepo::outside_the_workspace(name);
+    repo.write(
+        "Cargo.toml",
+        "[package]\nname = \"proj\"\nversion = \"0.1.0\"\nedition = \"2021\"\nrust-version = \"1.99.1\"\nlicense = \"Apache-2.0\"\n",
+    );
+    repo.write("src/lib.rs", "/// One.\npub fn one() -> u32 {\n    1\n}\n");
+    repo.write(".gitignore", "/target\n");
+    fs::copy(
+        repo_root().join("rust-toolchain.toml"),
+        repo.path("rust-toolchain.toml"),
+    )
+    .expect("закрепление компилятора");
+    fs::copy(repo_root().join("deny.toml"), repo.path("deny.toml")).expect("политика зависимостей");
+    let path = path_with_tool(&repo);
+    let lock = shell(&repo, "cargo generate-lockfile --offline", &path);
+    assert_eq!(lock.code, 0, "{}", lock.output());
+    // Замена путей объявлена после lock: проект выбрал её, а lock ещё не знает.
+    let manifest = fs::read_to_string(repo.path("Cargo.toml")).expect("манифест");
+    repo.write("Cargo.toml", &format!("{manifest}{}", patch_table()));
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "initial commit"]);
+    (repo, path)
+}
+
+pub fn ok(run: &Run, what: &str) {
+    assert_eq!(run.code, 0, "{what}:\n{}", run.output());
+}
+
+/// Запись формы фасада: профиль допуска человека с правами приземлять.
+pub fn admission(slug: &str, name: &str) -> String {
+    format!(
+        "use dacc::{{Identity, NonEmptyStr, Rights}};\n\n\
+         dacc::admission!(\"{slug}\",\n\
+         \x20   identity: Identity::Human {{\n\
+         \x20       name: NonEmptyStr::new(\"{name}\"),\n\
+         \x20   }},\n\
+         \x20   rights: Rights {{\n\
+         \x20       authorship: true,\n\
+         \x20       landing: true,\n\
+         \x20       irreversible: false,\n\
+         \x20       loosen: false,\n\
+         \x20   }};\n\
+         );\n"
+    )
+}
+
+/// Срез формы фасада, куда помещаются работы: потолок радиуса — Crate.
+pub fn slice(slug: &str, rfc: &str) -> String {
+    format!(
+        "use dacc::{{BlastRadius, NonEmptyStr}};\n\n\
+         dacc::slice!(\"{slug}\",\n\
+         \x20   title: NonEmptyStr::new(\"Slice {slug}\"),\n\
+         \x20   thrust: crate::thrust::t_adopt_dacc,\n\
+         \x20   outcome: NonEmptyStr::new(\"The slice lands its work.\"),\n\
+         \x20   specification: crate::rfc::{rfc},\n\
+         \x20   max_radius: BlastRadius::Crate;\n\
+         );\n"
+    )
+}
+
+/// `cargo dacc work new` работы Toil в срезе `s-routine` с радиусом `radius`.
+pub fn new_work(repo: &TempRepo, path: &str, slug: &str, radius: &str) -> Run {
+    shell(
+        repo,
+        &format!("cargo dacc work new {slug} --slice s-routine --title 'Routine {slug}' --outcome 'The routine edit is done.' --taxon core --radius {radius} --origin toil --justification 'A routine edit.'"),
+        path,
+    )
+}
+
+/// Шаг 1: `init` и его приземление, затем хуки: проект на фасаде, реестр собирается.
+pub fn init_and_hooks(repo: &TempRepo, path: &str) {
+    let init = shell(repo, "cargo dacc init", path);
+    ok(&init, "cargo dacc init");
+    let land = printed(&init, "DACC_EXECUTOR=");
+    ok(&shell(repo, &land, path), &land);
+    // Хуки стоят, как у проекта, который завёл их сразу: коммит записи идёт через калитку.
+    let hooks = printed(&init, "cargo dacc hooks install");
+    ok(&shell(repo, &hooks, path), &hooks);
+    let hooked = shell(
+        repo,
+        "cargo dacc commit -m '[CHORE](core): the hooks of the project' -m 'Dacc-Work: w-adopt-dacc' -- .githooks .gitattributes",
+        path,
+    );
+    ok(&hooked, "commit of the hooks");
+}
+
+/// Шаг 2: работа Toil с радиусом Local садится вместе со срезом и профилями автора и проверяющего.
+pub fn land_routine(repo: &TempRepo, path: &str, rfc: &str) {
+    repo.write("doc/slice/s-routine.rs", &slice("s-routine", rfc));
+    repo.write(
+        "doc/admission/a-author.rs",
+        &admission("a-author", "Author Person"),
+    );
+    repo.write(
+        "doc/admission/a-reviewer.rs",
+        &admission("a-reviewer", "Reviewer Person"),
+    );
+    ok(
+        &new_work(repo, path, "w-routine", "local"),
+        "work new w-routine",
+    );
+    let local = shell(
+        repo,
+        "DACC_EXECUTOR=a-owner cargo dacc work done w-routine -m '[CHORE](core): a routine edit and the profiles' --trailer 'Dacc-Loosen: two profiles are granted' -- doc/slice/s-routine.rs doc/work/w-routine.rs doc/work-new.tsv doc/admission/a-author.rs doc/admission/a-reviewer.rs",
+        path,
+    );
+    ok(&local, "work done w-routine (Local)");
+    assert!(
+        local.verdict().starts_with("COMMIT OK "),
+        "{}",
+        local.output()
+    );
+}

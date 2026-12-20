@@ -1,6 +1,7 @@
 //! Запись событий в журнал под локом и коммит записи (решения 43, 48).
 
 use crate::code;
+use crate::config::Config;
 use crate::lock::Lock;
 use crate::work::{refused, usage, Refusal};
 use crate::{commit, git, layout};
@@ -73,7 +74,7 @@ pub(crate) fn record_and_commit_with_paths(
     let file = repo.root.join(repo.config.journal_file());
     // Событие сверяется со свёрткой под локом: переход поверх нарушения или
     // гонки двух процессов отвергается до записи.
-    let mut all = journal_events(repo);
+    let mut all = tree_events(&repo.root, &repo.config);
     let start = all.len();
     all.extend(dacc_journal::place_appended(&all, events));
     let (_, violations) = fold(&all, &[], &[]);
@@ -91,9 +92,7 @@ pub(crate) fn record_and_commit_with_paths(
     let existed = file.exists();
     let previous = fs::read_to_string(&file).unwrap_or_default();
     let mut text = previous.clone();
-    for event in &all[start..] {
-        text.push_str(&event.to_table());
-    }
+    text.push_str(&tables(&all[start..]));
     if let Err(error) = crate::journal_tx::write_atomic(&file, &text) {
         return Err(usage(
             code::EVENT_NOT_WRITTEN,
@@ -173,11 +172,11 @@ fn skip_reason(repo: &git::Repo, file: &Path, written: &str) -> Option<&'static 
         .then_some("the event of this command is already in HEAD (another commit took it); the file equals HEAD")
 }
 
-/// События журнала рабочего дерева: одна запись и прежний каталог вместе.
-fn journal_events(repo: &git::Repo) -> Vec<Event> {
+/// События журнала дерева в каталоге `root`: одна запись и прежний каталог вместе.
+fn tree_events(root: &Path, config: &Config) -> Vec<Event> {
     let mut events = Vec::new();
-    let file = repo.root.join(repo.config.journal_file());
-    let dir = repo.root.join(repo.config.journal_dir());
+    let file = root.join(config.journal_file());
+    let dir = root.join(config.journal_dir());
     if let Ok((file_events, _)) = dacc_journal::read_file(&file) {
         events.extend(file_events);
     }
@@ -187,6 +186,31 @@ fn journal_events(repo: &git::Repo) -> Vec<Event> {
         }
     }
     events
+}
+
+/// Таблицы `[[events]]` событий для дописи в запись журнала.
+fn tables(events: &[Event]) -> String {
+    events.iter().map(Event::to_table).collect()
+}
+
+/// Накладывает события на запись журнала выгруженного дерева `tree`: полная калитка посадки
+/// судит журнал таким, каким он станет после посадки (работа w-divergence-landing). Накладка
+/// живёт только в каталоге калитки: рабочее дерево, индекс и журнал репозитория она не трогает.
+pub(crate) fn overlay(tree: &Path, config: &Config, events: Vec<Event>) -> Result<(), String> {
+    if events.is_empty() {
+        return Ok(());
+    }
+    let mut all = tree_events(tree, config);
+    let start = all.len();
+    all.extend(dacc_journal::place_appended(&all, events));
+    let file = tree.join(config.journal_file());
+    let mut text = fs::read_to_string(&file).unwrap_or_default();
+    text.push_str(&tables(&all[start..]));
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    }
+    crate::journal_tx::write_atomic(&file, &text)
+        .map_err(|error| format!("{} not written: {error}", file.display()))
 }
 
 /// Дописывает готовые события и коммитит их под локом записи журнала.
@@ -239,6 +263,33 @@ mod tests {
 
     fn read(repo: &git::Repo) -> String {
         fs::read_to_string(repo.root.join("doc/journal.toml")).unwrap()
+    }
+
+    /// Накладка дописывает события к записи журнала дерева, не меняя прежнее, и без событий
+    /// не создаёт файла: дерево без журнала остаётся деревом без журнала.
+    #[test]
+    fn overlay_appends_to_the_journal_of_the_tree_and_never_creates_an_empty_one() {
+        let dir = std::env::temp_dir().join(format!("dacc-overlay-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let config = Config::default();
+        let file = dir.join(config.journal_file());
+        fs::create_dir_all(&dir).unwrap();
+        overlay(&dir, &config, Vec::new()).unwrap();
+        assert!(!file.exists());
+
+        let event = Event::new(
+            dacc_journal::Subject::Work("w-002".to_owned()),
+            dacc_journal::time::now(),
+            dacc_journal::Kind::Started { executor: None },
+        );
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, BASE).unwrap();
+        overlay(&dir, &config, vec![event]).unwrap();
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.starts_with(BASE), "{text}");
+        assert!(text.contains("work = \"w-002\""), "{text}");
+        assert_eq!(tree_events(&dir, &config).len(), 2, "{text}");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// Событие этой команды уже в HEAD (чужой коммит подобрал запись), коммит команды вернул

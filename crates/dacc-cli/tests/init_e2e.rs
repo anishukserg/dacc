@@ -60,10 +60,6 @@ fn new_project(name: &str) -> (TempRepo, String) {
     (repo, path)
 }
 
-fn ok(run: &Run, what: &str) {
-    assert_eq!(run.code, 0, "{what}:\n{}", run.output());
-}
-
 /// Шаги, названные в вердикте калитки после `not run:`.
 fn not_run(verdict: &str) -> String {
     verdict
@@ -71,38 +67,6 @@ fn not_run(verdict: &str) -> String {
         .nth(1)
         .map(|tail| tail.trim_end_matches(')').to_owned())
         .unwrap_or_default()
-}
-
-/// Запись формы фасада: профиль допуска человека с правами.
-fn admission(slug: &str, name: &str) -> String {
-    format!(
-        "use dacc::{{Identity, NonEmptyStr, Rights}};\n\n\
-         dacc::admission!(\"{slug}\",\n\
-         \x20   identity: Identity::Human {{\n\
-         \x20       name: NonEmptyStr::new(\"{name}\"),\n\
-         \x20   }},\n\
-         \x20   rights: Rights {{\n\
-         \x20       authorship: true,\n\
-         \x20       landing: true,\n\
-         \x20       irreversible: false,\n\
-         \x20       loosen: false,\n\
-         \x20   }};\n\
-         );\n"
-    )
-}
-
-/// Срез формы фасада, куда помещается работа.
-fn slice(slug: &str, rfc: &str) -> String {
-    format!(
-        "use dacc::{{BlastRadius, NonEmptyStr}};\n\n\
-         dacc::slice!(\"{slug}\",\n\
-         \x20   title: NonEmptyStr::new(\"Slice {slug}\"),\n\
-         \x20   thrust: crate::thrust::t_adopt_dacc,\n\
-         \x20   outcome: NonEmptyStr::new(\"The slice lands its work.\"),\n\
-         \x20   specification: crate::rfc::{rfc},\n\
-         \x20   max_radius: BlastRadius::Crate;\n\
-         );\n"
-    )
 }
 
 /// Запись проверки формы фасада: читает коммит `sha` работы `work`, проверяющий — профиль; одна

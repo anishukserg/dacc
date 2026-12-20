@@ -44,7 +44,8 @@ use crate::commit::paths::{default_paths, nested_repository};
 use crate::land_independence::{self, Author};
 use crate::work::{refused, usage, work_number, Refusal};
 use crate::work_land::{
-    ensure_landable, full_gate_run, landing_events, proof_flag, resolve_proofs, structured, Passed,
+    ensure_landable, full_gate_run, landing_events, proof_flag, rehearsal, resolve_proofs,
+    structured, Passed,
 };
 use crate::{git, land_rights, proof, regen};
 use candidate::{candidate_for, candidate_tree};
@@ -222,7 +223,9 @@ fn attempt(
         )
     })?;
     resolve_proofs(repo, id, &work, &commit, &mut args.proofs)?;
-    let (verdict, prose) = full_gate_run(repo, &commit).map_err(|problem| {
+    let mut passed = Passed::pending(hash.clone(), SELF_COMMIT, args.proofs);
+    let rehearsed = rehearsal(&work, &number, stage, &passed, &landing);
+    let (verdict, prose) = full_gate_run(repo, &commit, rehearsed).map_err(|problem| {
         refused(
             code::FULL_TIER_FAILED,
             format!("the full gate tier did not pass on the tree of the future commit: {problem}"),
@@ -233,17 +236,8 @@ fn attempt(
         eprintln!("work done: proof not written: {error}");
     }
 
-    let events = landing_events(
-        &number,
-        stage,
-        Passed {
-            tree: hash,
-            verdict: structured(&verdict),
-            commit: SELF_COMMIT,
-            proofs: args.proofs,
-        },
-        &landing,
-    );
+    passed.verdict = structured(&verdict);
+    let events = landing_events(&number, stage, passed, &landing);
     // Срез последней работы: решение о closed принимается под локом по свежей
     // свёртке журнала, с учётом приземления этим коммитом.
     let slice_note = std::cell::RefCell::new(String::new());

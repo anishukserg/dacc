@@ -59,15 +59,18 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
             format!("the tree of commit {} cannot be read", short(&commit)),
         )
     })?;
-    let (gate_verdict, prose) = full_gate_run(&context.repo, &commit).map_err(|problem| {
-        refused(
-            code::FULL_TIER_FAILED,
-            format!(
-                "the full gate tier did not pass on commit {}: {problem}",
-                short(&commit)
-            ),
-        )
-    })?;
+    let mut passed = Passed::pending(tree.clone(), &commit, proofs);
+    let rehearsed = rehearsal(&work, &number, stage, &passed, &landing);
+    let (gate_verdict, prose) =
+        full_gate_run(&context.repo, &commit, rehearsed).map_err(|problem| {
+            refused(
+                code::FULL_TIER_FAILED,
+                format!(
+                    "the full gate tier did not pass on commit {}: {problem}",
+                    short(&commit)
+                ),
+            )
+        })?;
     // Доказательство полного яруса для этого дерева, как у `work done`: коммит
     // приземления меняет только журнал, и его хук проверит только журнал. Без
     // него коммит записей, прошедший ярус записей, оставил бы только
@@ -81,19 +84,9 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
     ) {
         eprintln!("work land: proof not written: {error}");
     }
-    let verdict = structured(&gate_verdict);
+    passed.verdict = structured(&gate_verdict);
     let area = work.area(id)?;
-    let events = landing_events(
-        &number,
-        stage,
-        Passed {
-            tree,
-            verdict,
-            commit: &commit,
-            proofs,
-        },
-        &landing,
-    );
+    let events = landing_events(&number, stage, passed, &landing);
     let message = message(
         &config::fill(&context.repo.config.subject_landed, area, id),
         &format!("{}\nCommit {}.", work.title, short(&commit)),
@@ -114,13 +107,40 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
     Ok(code)
 }
 
+/// События посадки для суда полной калитки (работа w-divergence-landing): те же, что запишет
+/// посадка (одна функция [`landing_events`]), с заглушкой вместо вердикта, которого ещё нет;
+/// окончательные события с настоящим вердиктом строятся после калитки.
+///
+/// Только для работы с происхождением Divergence или Defect: храповик ограничений (ADR-2026-078)
+/// судит запись `Resolved(w)` по состоянию такой работы, и запись, которую снимает сама посадка,
+/// в дереве без неё не сойдётся. Прочие нормы «работа ещё не приземлена» калитка судит по дереву
+/// без посадки, как прежде: Toil выше Local приземлением не проходит
+/// (`toil_radius_settled`, работа w-toil-landed-radius).
+pub(crate) fn rehearsal(
+    work: &Record,
+    number: &str,
+    stage: Stage,
+    passed: &Passed<'_>,
+    landing: &crate::land_rights::Landing,
+) -> Vec<Event> {
+    if !work.defect {
+        return Vec::new();
+    }
+    landing_events(number, stage, passed.clone(), landing)
+}
+
 /// Полный ярус закрытия работы (решение 33): выгружает дерево коммита и
 /// исполняет `gate --full` — ярус коммита плюс MSRV и зависимости. Вердикт
 /// калитки и его проза: приземление сохраняет их как доказательство для хэша
 /// дерева. Вердикт обязательно с `msrv`: ярус коммита работу не приземляет.
+/// Предварительные события посадки `rehearsal` накладываются на журнал
+/// выгруженного дерева: калитка судит журнал, каким он станет после посадки,
+/// и реестр дерева видит работу приземлённой, а её ограничение — снятым. Накладка
+/// живёт только в каталоге калитки.
 pub(crate) fn full_gate_run(
     repo: &git::Repo,
     commit: &str,
+    rehearsal: Vec<Event>,
 ) -> Result<(gate::Verdict, String), String> {
     // Замок выгрузки — от стирания каталога до конца калитки (работа
     // w-gate-export-lock): параллельное приземление в этом каталоге git не
@@ -128,6 +148,7 @@ pub(crate) fn full_gate_run(
     let export = gate::ExportLock::acquire(repo)?;
     let tree = repo.git_dir.join(layout::COMMIT_TREE_DIR).join("land");
     hooks::export_commit(repo, commit, &tree, &export)?;
+    crate::work_journal::overlay(&tree, &repo.config, rehearsal)?;
     let args = gate::land_args(&repo.root, commit, &tree);
     let (code, prose, structured) = gate::run_for_proof(&args, false);
     drop(export);
@@ -263,11 +284,24 @@ pub(crate) fn resolve_proofs(
 
 /// Что прошла работа к приземлению: дерево и вердикт полной калитки, коммит (хэш или `self`) и
 /// доказательства.
+#[derive(Clone)]
 pub(crate) struct Passed<'a> {
     pub(crate) tree: String,
     pub(crate) verdict: GateVerdict,
     pub(crate) commit: &'a str,
     pub(crate) proofs: Vec<Proof>,
+}
+
+impl<'a> Passed<'a> {
+    /// Работа до вердикта калитки: вместо вердикта заглушка, которую свёртка не читает.
+    pub(crate) fn pending(tree: String, commit: &'a str, proofs: Vec<Proof>) -> Self {
+        Passed {
+            tree,
+            verdict: GateVerdict::Prose("rehearsal: the full gate is running".to_owned()),
+            commit,
+            proofs,
+        }
+    }
 }
 
 /// События приземления (решение 42): started пишется здесь же, вместе с gate и
