@@ -25,7 +25,7 @@ pub use radius::{BlastRadius, Severity};
 pub use refs::{
     AdmissionRef, AdrRef, AnchorId, ComponentRef, DebtRef, DebtStatus, GuaranteeRef, IntakeRef,
     InvariantRef, LevelRef, LimitationRef, MemberRef, ObligationRef, ReviewRef, RfcRef, RuleRef,
-    SliceRef, SupersededRef, ThrustRef, UpgradeRef, WorkRef,
+    SliceRef, SupersededRef, ThirdPartyRef, ThrustRef, UpgradeRef, WorkRef,
 };
 pub use taxonomy::{axis, Taxon};
 

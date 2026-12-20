@@ -169,7 +169,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         "<id> [--full] [--format json]",
         false,
         Cost::Registry,
-        "one registry record; an intake, a component and a rule also by their fields; the answer is capped at 8 KB, a long record is cut at a line and says how many lines it dropped, --full lifts the cap",
+        "one registry record; an intake, a component, a third-party dependency and a rule also by their fields; the answer is capped at 8 KB, a long record is cut at a line and says how many lines it dropped, --full lifts the cap",
         access::run_show,
     ),
     command(

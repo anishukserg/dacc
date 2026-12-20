@@ -1,4 +1,4 @@
-//! Поля записей `intake!`, `component!` и `rule!` для `ls`, `show` и `refs`
+//! Поля записей `intake!`, `component!`, `third_party!` и `rule!` для `ls`, `show` и `refs`
 //! (работа w-access-new-records). У этих видов нет статуса документа, а у
 //! компонента и правила нет заголовка, поэтому статус, заголовок и поля
 //! читаются из значений полей записи тем же разбором, что у остальных
@@ -189,6 +189,7 @@ pub(super) fn read(kind: &str, text: &str, tree: &Path, config: &Config) -> Opti
     match kind {
         "intake" => Some(intake(text)),
         "component" => Some(component(text, tree, config)),
+        "third_party" => Some(third_party(text)),
         "rule" => Some(rule(text)),
         "upgrade" => Some(upgrade(text)),
         "limitation" => Some(super::limitation::reading(text)),
@@ -295,6 +296,18 @@ fn component(text: &str, tree: &Path, config: &Config) -> Reading {
             pair("owner", text_or_null(owner)),
             pair("rules", text_or_null(rules)),
         ]),
+    }
+}
+
+/// Запись `third_party!`: у неё нет жизненного цикла (статус «-»), заголовок — что даёт пакет, а
+/// поле — имя пакета, как в `Cargo.lock`. Поля читает общий разбор записей ([`crate::record`]).
+fn third_party(text: &str) -> Reading {
+    let fields = record_fields(text);
+    let package = field_value(&fields, "package").and_then(string_literal);
+    Reading {
+        status: "-".to_owned(),
+        title: record::title(text),
+        fields: Some(vec![pair("package", text_or_null(package))]),
     }
 }
 

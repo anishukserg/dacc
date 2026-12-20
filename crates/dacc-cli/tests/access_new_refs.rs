@@ -147,7 +147,7 @@ fn the_agent_directive_names_the_record_commands_and_the_new_kinds() {
         &[
             "`cargo dacc ls <kind> [--status <status>]`, `show <id>`, `refs <id>` and `find <text>`",
             "Kinds of `ls`: thrust, slice, work, obligation, limitation, upgrade, invariant, \
-             review, guarantee, level, admission, adr, rfc, intake, component, rule.",
+             review, guarantee, level, admission, adr, rfc, intake, component, third_party, rule.",
         ],
     );
     // Первая строка успеха называет, что свежо: `AGENTS.md` идёт первым.

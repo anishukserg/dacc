@@ -25,7 +25,7 @@ fn snapshot(names: &[&str]) -> String {
             name,
             "\tcrates/",
             name,
-            "\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n",
+            "\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\text=\n",
         ]);
     }
     text

@@ -11,9 +11,10 @@ use common::TempRepo;
 /// Заголовок снимка: комментарий о порождении и описание формата, в том числе
 /// вида зависимости.
 const HEADER: &str = "# порождено cargo dacc emit workspace — не править\n\
-# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>\n\
+# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>, ext=<список>\n\
 # deps= — зависимости от членов этого же пространства через запятую, каждая <имя>:<вид>; вид — normal, build или dev\n\
-# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev; сторонние крейты в снимок не входят\n";
+# ext= — сторонние прямые зависимости любого вида через запятую, каждая <имя>:<вид>:<источник>; источник — registry, git или path\n\
+# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev\n";
 
 /// Снимок прежнего формата (до решения 68): одна строка заголовка, зависимости
 /// без вида. Так выглядел вывод генератора для `workspace_repo`.
@@ -56,8 +57,8 @@ fn emit_workspace_writes_the_snapshot_of_the_members() {
     let run = repo.tool(&["emit", "workspace"]);
     assert_eq!(run.code, 0, "{}", run.output());
     let expected = format!(
-        "{HEADER}alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=beta:normal\n\
-         beta\tcrates/beta\tsrc/lib.rs\tlints=own\tbuild=yes\tdeps=\n"
+        "{HEADER}alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=beta:normal\text=\n\
+         beta\tcrates/beta\tsrc/lib.rs\tlints=own\tbuild=yes\tdeps=\text=\n"
     );
     assert_eq!(snapshot(&repo), expected);
 }
@@ -102,9 +103,8 @@ fn emit_workspace_check_refuses_a_stale_snapshot() {
 
     // Обновлённый снимок снова свеж, а потом смена линтов члена его старит.
     assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
-    assert!(
-        snapshot(&repo).contains("gamma\tcrates/gamma\tsrc/main.rs\tlints=none\tbuild=no\tdeps=\n")
-    );
+    assert!(snapshot(&repo)
+        .contains("gamma\tcrates/gamma\tsrc/main.rs\tlints=none\tbuild=no\tdeps=\text=\n"));
     assert_eq!(repo.tool(&["emit", "workspace", "--check"]).code, 0);
     repo.write(
         "crates/alpha/Cargo.toml",
@@ -165,8 +165,8 @@ fn a_missing_snapshot_is_a_skipped_gate_step() {
 
 /// Рабочее пространство с зависимостями всех трёх видов. `app` зависит от
 /// `core-lib` как обычной и как dev-зависимостью (две записи), от `codegen`
-/// при сборке и от `helper` только в тестах; сторонние `serde` и `rand`
-/// объявлены, но в снимок не входят.
+/// при сборке и от `helper` только в тестах. Сторонние прямые: `serde` обычная и
+/// dev, `cc` build, `rand` dev (реестр), `gitdep` (git), `outside` (путь вне членов).
 fn kinds_repo(name: &str) -> TempRepo {
     let repo = TempRepo::new(name);
     repo.write(
@@ -176,10 +176,18 @@ fn kinds_repo(name: &str) -> TempRepo {
     repo.write(
         "crates/app/Cargo.toml",
         "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n\
-         [dependencies]\ncore-lib = { path = \"../core-lib\" }\nserde = \"1\"\n\n\
-         [build-dependencies]\ncodegen = { path = \"../codegen\" }\n\n\
-         [dev-dependencies]\ncore-lib = { path = \"../core-lib\" }\nhelper = { path = \"../helper\" }\nrand = \"0.8\"\n",
+         [dependencies]\ncore-lib = { path = \"../core-lib\" }\nserde = \"1\"\n\
+         gitdep = { git = \"https://example.invalid/gitdep.git\" }\n\n\
+         [build-dependencies]\ncodegen = { path = \"../codegen\" }\ncc = \"1\"\n\n\
+         [dev-dependencies]\ncore-lib = { path = \"../core-lib\" }\nhelper = { path = \"../helper\" }\n\
+         rand = \"0.8\"\nserde = \"1\"\noutside = { path = \"../../../outside\" }\n",
     );
+    // Пакет вне членов: путевая зависимость, которая не член пространства.
+    repo.write(
+        "../outside/Cargo.toml",
+        "[package]\nname = \"outside\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    );
+    repo.write("../outside/src/lib.rs", "//! Outside.\n");
     repo.write("crates/app/build.rs", "fn main() {}\n");
     repo.write("crates/app/src/lib.rs", "//! App.\n");
     for member in ["codegen", "core-lib", "helper"] {
@@ -193,18 +201,20 @@ fn kinds_repo(name: &str) -> TempRepo {
 }
 
 /// Снимок называет вид каждой зависимости: обычная, build и dev; зависимость
-/// двух видов — две записи; порядок — имя, затем normal, build, dev; сторонние
-/// крейты не входят.
+/// двух видов — две записи; порядок — имя, затем normal, build, dev. Сторонние
+/// прямые зависимости любого вида идут в `ext=` с классом источника: реестр,
+/// git и путь вне членов.
 #[test]
 fn emit_workspace_names_the_kind_of_every_dependency() {
     let repo = kinds_repo("workspace-snapshot-dep-kinds");
     let run = repo.tool(&["emit", "workspace"]);
     assert_eq!(run.code, 0, "{}", run.output());
     let expected = format!(
-        "{HEADER}app\tcrates/app\tsrc/lib.rs\tlints=none\tbuild=yes\tdeps=codegen:build,core-lib:normal,core-lib:dev,helper:dev\n\
-         codegen\tcrates/codegen\tsrc/lib.rs\tlints=none\tbuild=no\tdeps=\n\
-         core-lib\tcrates/core-lib\tsrc/lib.rs\tlints=none\tbuild=no\tdeps=\n\
-         helper\tcrates/helper\tsrc/lib.rs\tlints=none\tbuild=no\tdeps=\n"
+        "{HEADER}app\tcrates/app\tsrc/lib.rs\tlints=none\tbuild=yes\tdeps=codegen:build,core-lib:normal,core-lib:dev,helper:dev\
+         \text=cc:build:registry,gitdep:normal:git,outside:dev:path,rand:dev:registry,serde:normal:registry,serde:dev:registry\n\
+         codegen\tcrates/codegen\tsrc/lib.rs\tlints=none\tbuild=no\tdeps=\text=\n\
+         core-lib\tcrates/core-lib\tsrc/lib.rs\tlints=none\tbuild=no\tdeps=\text=\n\
+         helper\tcrates/helper\tsrc/lib.rs\tlints=none\tbuild=no\tdeps=\text=\n"
     );
     assert_eq!(snapshot(&repo), expected);
     let check = repo.tool(&["emit", "workspace", "--check"]);
@@ -249,6 +259,6 @@ fn an_old_format_snapshot_is_stale_and_names_the_fix() {
     );
 
     assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
-    assert!(snapshot(&repo).contains("deps=beta:normal\n"));
+    assert!(snapshot(&repo).contains("deps=beta:normal\text=\n"));
     assert_eq!(repo.tool(&["emit", "workspace", "--check"]).code, 0);
 }

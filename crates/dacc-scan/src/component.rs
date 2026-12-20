@@ -12,37 +12,15 @@
 //! `component` — он пуст: реестры без записей компонентов остаются валидными,
 //! пока у них нет снимка.
 
-use std::{fs, path::Path};
+use std::fs;
 
 use proc_macro2::TokenTree;
 
-use crate::{plan, workspace, ScanError, ScannedSlug};
-
-/// Каталог записей компонентов в каталоге реестра.
-pub(crate) const DIR: &str = "component";
-
-/// Сканирует каталог записей и, при наличии снимка рабочего пространства,
-/// сверяет с ним покрытие.
-pub(crate) fn scan(registry_dir: &Path) -> Result<Vec<ScannedSlug>, ScanError> {
-    let dir = registry_dir.join(DIR);
-    let records = if dir.is_dir() {
-        plan::scan_plan(&dir, &plan::COMPONENTS)?
-    } else {
-        Vec::new()
-    };
-    if let Some((file, members)) = workspace::read(registry_dir)? {
-        let named = records
-            .iter()
-            .map(|record| Ok((record, member_of(record)?)))
-            .collect::<Result<Vec<_>, ScanError>>()?;
-        check_coverage(&members, &named, &file)?;
-    }
-    Ok(records)
-}
+use crate::{workspace, ScanError, ScannedSlug};
 
 /// Член каждой записи — последний сегмент пути в поле `member:`; он совпадает
 /// с константой модуля `workspace` (имя пакета без дефисов).
-fn member_of(record: &ScannedSlug) -> Result<String, ScanError> {
+pub(crate) fn member_of(record: &ScannedSlug) -> Result<String, ScanError> {
     let text =
         fs::read_to_string(&record.file).map_err(|error| ScanError::Io(error.to_string()))?;
     let parsed =
@@ -94,7 +72,7 @@ fn member_field(tokens: proc_macro2::TokenStream) -> Option<String> {
 }
 
 /// Каждый член снимка покрыт ровно одной записью.
-fn check_coverage(
+pub(crate) fn check_coverage(
     members: &[workspace::Member],
     records: &[(&ScannedSlug, String)],
     snapshot: &str,

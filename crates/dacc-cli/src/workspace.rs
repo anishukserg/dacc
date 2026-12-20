@@ -1,6 +1,6 @@
 //! Снимок рабочего пространства (решение 56, работа w-workspace-snapshot):
-//! `doc/workspace.tsv` — члены, наследование линтов, build-скрипт и внутренние
-//! зависимости с их видом. Наблюдение отделено от суда: здесь только
+//! `doc/workspace.tsv` — члены, наследование линтов, build-скрипт, внутренние
+//! зависимости с их видом и сторонние прямые зависимости с видом и источником. Наблюдение отделено от суда: здесь только
 //! наблюдение, а судит компилятор в реестровом крейте, куда скан превращает
 //! снимок в константы.
 //!
@@ -12,24 +12,28 @@
 //! Формат строки — раздел 8 технического проекта правил о форме дерева:
 //!
 //! ```text
-//! <имя>\t<каталог>\t<корень цели>\tlints=<workspace|own|none>\tbuild=<yes|no>\tdeps=<зависимости через запятую>
+//! <имя>\t<каталог>\t<корень цели>\tlints=<workspace|own|none>\tbuild=<yes|no>\tdeps=<зависимости через запятую>\text=<сторонние через запятую>
 //! ```
 //!
 //! Зависимость — `<имя>:<вид>`, вид — `normal`, `build` или `dev` (решение 68,
 //! работа w-snapshot-dep-kinds): граф судится по видам, и зависимость `dev`
 //! не цикл сборки. Зависимость в нескольких видах — по записи на вид; порядок
-//! записей — имя, затем `normal`, `build`, `dev`. В снимок входят только
-//! зависимости от членов этого же рабочего пространства; сторонние крейты не
-//! входят (их имена может добавить отдельная работа, не меняя этих записей).
-//! Формат объясняет и заголовок самого файла.
+//! записей — имя, затем `normal`, `build`, `dev`. В `deps=` входят зависимости
+//! от членов этого же рабочего пространства. В `ext=` — сторонние прямые
+//! зависимости любого вида (ADR-2026-082, работа w-component-direct-deps):
+//! `<имя>:<вид>:<источник>`, источник — `registry`, `git` или `path` (путь вне
+//! членов), по полю `source` метаданных; полноту записей `third_party!` судит
+//! скан. Обход зависимостей один на снимок и ярус записей калитки
+//! ([`crate::workspace_deps`]). Формат объясняет и заголовок самого файла.
 //!
-//! Снимок прежнего формата — зависимости без вида, заголовок в одну строку —
-//! этот модуль не разбирает: свежесть сверяется текстом, и такой снимок просто
+//! Снимок прежнего формата — зависимости без вида, строка без `ext=`, заголовок
+//! в одну строку — этот модуль не разбирает: свежесть сверяется текстом, и такой снимок просто
 //! устарел, а лечит его `cargo dacc emit workspace`.
 
 use crate::config::Config;
 use crate::json_read::{self, Value};
 use crate::layout;
+use crate::workspace_deps::{dependencies, Kind, SourceClass};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -44,47 +48,10 @@ pub fn path(tree: &Path, config: &Config) -> PathBuf {
 /// Заголовок снимка: пометка о порождении и описание формата. Строки с `#`
 /// читатели пропускают.
 const HEADER: &str = "# порождено cargo dacc emit workspace — не править\n\
-# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>\n\
+# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>, ext=<список>\n\
 # deps= — зависимости от членов этого же пространства через запятую, каждая <имя>:<вид>; вид — normal, build или dev\n\
-# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev; сторонние крейты в снимок не входят\n";
-
-/// Вид зависимости в манифесте. Порядок вариантов — порядок записей снимка.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Kind {
-    /// `[dependencies]`.
-    Normal,
-    /// `[build-dependencies]`.
-    Build,
-    /// `[dev-dependencies]`.
-    Dev,
-}
-
-impl Kind {
-    /// Имя вида в снимке.
-    fn name(self) -> &'static str {
-        match self {
-            Kind::Normal => "normal",
-            Kind::Build => "build",
-            Kind::Dev => "dev",
-        }
-    }
-
-    /// Вид зависимости из метаданных: поле `kind` — `null` у обычной, иначе
-    /// `"build"` или `"dev"`. Незнакомый вид — отказ, а не молчаливая подмена.
-    fn of(dependency: &Value) -> Result<Kind, String> {
-        let kind = dependency
-            .get("kind")
-            .ok_or_else(|| "cargo metadata: a dependency has no `kind`".to_owned())?;
-        if kind.is_null() {
-            return Ok(Kind::Normal);
-        }
-        match kind.as_str() {
-            Some("build") => Ok(Kind::Build),
-            Some("dev") => Ok(Kind::Dev),
-            _ => Err("cargo metadata: unknown dependency `kind`".to_owned()),
-        }
-    }
-}
+# ext= — сторонние прямые зависимости любого вида через запятую, каждая <имя>:<вид>:<источник>; источник — registry, git или path\n\
+# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev\n";
 
 /// Член рабочего пространства, как он попадает в снимок.
 struct Member {
@@ -93,8 +60,14 @@ struct Member {
     root: String,
     lints: &'static str,
     build: bool,
-    deps: Vec<(String, Kind)>,
+    /// Зависимости от членов этого же пространства (без источника).
+    deps: Vec<Entry>,
+    /// Сторонние прямые зависимости любого вида (с источником).
+    ext: Vec<Entry>,
 }
+
+/// Зависимость в снимке: имя, вид и, у сторонней, источник. Порядок кортежа — порядок записей.
+type Entry = (String, Kind, Option<SourceClass>);
 
 /// Текст снимка для рабочего пространства в `tree`. Ошибка — причина, по
 /// которой наблюдение не удалось: нет манифеста, cargo отказал, вывод не
@@ -142,23 +115,28 @@ fn table(members: &[Member]) -> String {
     let mut out = String::from(HEADER);
     for member in members {
         out.push_str(&format!(
-            "{}\t{}\t{}\tlints={}\tbuild={}\tdeps={}\n",
+            "{}\t{}\t{}\tlints={}\tbuild={}\tdeps={}\text={}\n",
             member.name,
             member.dir,
             member.root,
             member.lints,
             if member.build { "yes" } else { "no" },
-            deps_field(&member.deps)
+            deps_field(&member.deps),
+            deps_field(&member.ext)
         ));
     }
     out
 }
 
-/// Записи `имя:вид` через запятую; порядок и уникальность — на вызывающем.
-fn deps_field(deps: &[(String, Kind)]) -> String {
+/// Записи `имя:вид` (у сторонней — `имя:вид:источник`) через запятую; порядок и уникальность — на
+/// вызывающем.
+fn deps_field(deps: &[Entry]) -> String {
     let entries: Vec<String> = deps
         .iter()
-        .map(|(name, kind)| format!("{name}:{}", kind.name()))
+        .map(|(name, kind, source)| {
+            let source = source.map_or_else(String::new, |source| format!(":{}", source.name()));
+            format!("{name}:{}{source}", kind.name())
+        })
         .collect();
     entries.join(",")
 }
@@ -216,19 +194,22 @@ fn members(metadata: &Value) -> Result<Vec<Member>, String> {
             .ok_or_else(|| format!("{name}: the manifest has no directory"))?;
         let manifest_text = fs::read_to_string(manifest)
             .map_err(|error| format!("{}: {error}", manifest.display()))?;
-        let mut deps = Vec::new();
-        for dependency in list(package, "dependencies")? {
-            let dep = text(dependency, "name")?;
-            // Путевая зависимость (без источника) от члена того же пространства.
-            let local = dependency.get("source").is_some_and(Value::is_null);
-            if local && names.contains(&dep) {
-                let entry = (dep.to_owned(), Kind::of(dependency)?);
-                if !deps.contains(&entry) {
-                    deps.push(entry);
-                }
+        let (mut deps, mut ext) = (Vec::new(), Vec::new());
+        for dependency in dependencies(package)? {
+            // Путевая зависимость от члена того же пространства; остальные — сторонние.
+            let local = dependency.source == SourceClass::Path && names.contains(&dependency.name);
+            let entry = (
+                dependency.name.to_owned(),
+                dependency.kind,
+                (!local).then_some(dependency.source),
+            );
+            let list = if local { &mut deps } else { &mut ext };
+            if !list.contains(&entry) {
+                list.push(entry);
             }
         }
         deps.sort();
+        ext.sort();
         out.push(Member {
             name: name.to_owned(),
             dir: relative(root, dir)?,
@@ -236,6 +217,7 @@ fn members(metadata: &Value) -> Result<Vec<Member>, String> {
             lints: lints_of(&manifest_text),
             build: has_build_script(&manifest_text, dir),
             deps,
+            ext,
         });
     }
     out.sort_by(|a, b| a.dir.cmp(&b.dir).then(a.name.cmp(&b.name)));
@@ -391,27 +373,22 @@ mod tests {
     }
 
     #[test]
-    fn the_kind_of_a_dependency_comes_from_the_metadata_field() {
-        let kind = |text: &str| Kind::of(&json_read::parse(text).unwrap());
-        assert_eq!(kind(r#"{"name": "a", "kind": null}"#), Ok(Kind::Normal));
-        assert_eq!(kind(r#"{"name": "a", "kind": "build"}"#), Ok(Kind::Build));
-        assert_eq!(kind(r#"{"name": "a", "kind": "dev"}"#), Ok(Kind::Dev));
-        // Незнакомый или отсутствующий вид — отказ, а не молчаливая подмена.
-        kind(r#"{"name": "a", "kind": "peer"}"#).expect_err("незнакомый вид принят");
-        kind(r#"{"name": "a"}"#).expect_err("отсутствующий вид принят");
-    }
-
-    #[test]
     fn entries_are_ordered_by_name_then_normal_build_dev() {
         let mut deps = vec![
-            ("b".to_owned(), Kind::Dev),
-            ("a".to_owned(), Kind::Dev),
-            ("a".to_owned(), Kind::Normal),
-            ("a".to_owned(), Kind::Build),
+            ("b".to_owned(), Kind::Dev, None),
+            ("a".to_owned(), Kind::Dev, None),
+            ("a".to_owned(), Kind::Normal, None),
+            ("a".to_owned(), Kind::Build, None),
         ];
         deps.sort();
         assert_eq!(deps_field(&deps), "a:normal,a:build,a:dev,b:dev");
         assert_eq!(deps_field(&[]), "");
+        // Сторонняя запись несёт источник третьим полем.
+        let ext = [
+            ("syn".to_owned(), Kind::Build, Some(SourceClass::Registry)),
+            ("tool".to_owned(), Kind::Normal, Some(SourceClass::Git)),
+        ];
+        assert_eq!(deps_field(&ext), "syn:build:registry,tool:normal:git");
     }
 
     #[test]

@@ -182,6 +182,36 @@ fn show_prints_the_fields_of_a_component() {
     assert_eq!(fields.get("rules").text(), "exempt (не подключён)");
 }
 
+/// Запись сторонней зависимости (ADR-2026-082): `ls third_party` перечисляет её,
+/// `show` называет пакет полем, `find` находит по пакету; поля читает общий
+/// разбор записей, комментарий с другим пакетом поле не подменяет.
+#[test]
+fn the_readers_know_the_third_party_kind() {
+    let repo = registry("access-new-third-party");
+    repo.write(
+        "doc/third_party/tp-chrono.rs",
+        "// package: NonEmptyStr::new(\"fake\")\nuse dacc_core::NonEmptyStr;\n\n\
+         dacc_work::third_party!(\"tp-chrono\",\n    title: NonEmptyStr::new(\"Даты и время\"),\n    \
+         package: NonEmptyStr::new(\"chrono\"),\n);\n",
+    );
+    assert_has(
+        &text(&repo, &["ls", "third_party"]),
+        &["tp-chrono  -  Даты и время\n"],
+    );
+    assert_has(
+        &text(&repo, &["show", "tp-chrono"]),
+        &[
+            "third_party tp-chrono [-] Даты и время\n",
+            "package: chrono\n",
+        ],
+    );
+    let shown = json(&repo, &["show", "tp-chrono"]);
+    assert_eq!(shown.get("kind").text(), "third_party");
+    assert_eq!(shown.get("fields").get("package").text(), "chrono");
+    assert_has(&text(&repo, &["find", "chrono"]), &["tp-chrono"]);
+    assert_has(&text(&repo, &["refs", "tp-chrono"]), &["tp-chrono"]);
+}
+
 /// Правило: происхождение, мера с параметрами и известный долг по файлам.
 #[test]
 fn show_prints_the_fields_of_a_rule() {

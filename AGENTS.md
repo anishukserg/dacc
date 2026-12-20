@@ -17,7 +17,8 @@ this file is fresh. Do not edit it by hand — the generator is the source.
   kind listed with statuses, a record with its fields, its links in and
   out, a search over records; `--format json` on each. Kinds of `ls`:
   thrust, slice, work, obligation, limitation, upgrade, invariant, review,
-  guarantee, level, admission, adr, rfc, intake, component, rule.
+  guarantee, level, admission, adr, rfc, intake, component, third_party,
+  rule.
 - `cargo dacc work state [<w-slug>]` and `cargo dacc metrics` — work states
   and counters from the journal fold.
 - `show`, `refs`, `find`, `brief`, `where`, `digest` and `run` answer in at

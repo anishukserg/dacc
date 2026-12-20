@@ -12,6 +12,7 @@ use std::{fmt::Write as _, path::Path};
 
 mod intake;
 mod limitation_status;
+mod optional;
 mod record_id;
 #[cfg(test)]
 mod record_id_tests;
@@ -241,7 +242,9 @@ pub const INTAKES: PlanKind = PlanKind {
     plural: "intakes",
 };
 
-pub(crate) use intake::{emit_intake_checks, scan_intakes, DIR as INTAKE_DIR};
+pub(crate) use intake::emit_intake_checks;
+pub use optional::THIRD_PARTIES;
+pub(crate) use optional::{scan_checked, scan_optional};
 pub(crate) use review::emit_review_links;
 
 /// Сканирует каталог реестра одного вида.

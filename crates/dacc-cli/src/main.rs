@@ -142,6 +142,7 @@ mod work_next;
 mod work_range;
 mod work_upgrade;
 mod workspace;
+mod workspace_deps;
 
 use std::ffi::OsString;
 use std::process::ExitCode;

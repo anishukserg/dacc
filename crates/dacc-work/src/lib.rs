@@ -46,6 +46,7 @@ mod rule;
 #[cfg(test)]
 pub mod rule_records;
 mod schema;
+mod third_party;
 
 pub use component::{Component, RulesEntry};
 pub use consistency::{
@@ -66,6 +67,7 @@ pub use intake::{
 #[doc(hidden)]
 pub use refusal::{__refusal, Refusal};
 pub use rule::{debt_is_open, rule_discharges_live, DebtDischarge, Known, Rule};
+pub use third_party::ThirdParty;
 
 pub use optional::{
     limitation_status_class, AdmissionProfileOptional, ComponentOptional, ConformanceOptional,

@@ -335,6 +335,7 @@ pub(super) const KINDS: &[(&str, &str)] = &[
     ("specification", "rfc"),
     ("intake", "intake"),
     ("component", "component"),
+    ("third_party", "third_party"),
     ("rule", "rule"),
 ];
 

@@ -5,6 +5,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::plan;
+
 /// Коммит, из которого собран реестр; вне репозитория git — неизвестен.
 pub(crate) fn commit_constant(dir: &Path) -> String {
     let commit = git_output(dir, &["rev-parse", "HEAD"]).unwrap_or_default();
@@ -70,16 +72,13 @@ pub(crate) fn registry_rerun_paths(registry_dir: &Path, src_dirs: &[&Path]) -> V
     if snapshot.is_file() {
         paths.push(snapshot);
     }
-    // Каталог компонентов необязателен (реестр без снимка обходится без него):
-    // отсутствующий каталог не объявляется по той же причине.
-    let components = registry_dir.join(crate::component::DIR);
-    if components.is_dir() {
-        paths.push(components);
-    }
-    // Каталог входящих необязателен по той же причине, что и компонентов.
-    let intakes = registry_dir.join(crate::plan::INTAKE_DIR);
-    if intakes.is_dir() {
-        paths.push(intakes);
+    // Каталоги компонентов, сторонних зависимостей и входящих необязательны (реестр без снимка
+    // обходится без них): отсутствующий каталог не объявляется по той же причине.
+    for kind in [&plan::COMPONENTS, &plan::THIRD_PARTIES, &plan::INTAKES] {
+        let dir = registry_dir.join(kind.dir());
+        if dir.is_dir() {
+            paths.push(dir);
+        }
     }
     paths.extend(src_dirs.iter().map(|dir| dir.to_path_buf()));
     paths.extend(head_rerun_paths(registry_dir));

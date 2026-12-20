@@ -168,6 +168,12 @@ declare_ref! {
     IntakeRef(&'static str), "\"i-pilot-watchlist\""
 }
 
+declare_ref! {
+    /// Ссылка на запись `third_party!` — стороннюю прямую зависимость
+    /// (ADR-2026-082). Несёт slug из имени файла (`tp-chrono`).
+    ThirdPartyRef(&'static str), "\"tp-chrono\""
+}
+
 /// Равны ли два среза байтов; в `const` `==` для срезов недоступен.
 const fn same_bytes(mut a: &[u8], mut b: &[u8]) -> bool {
     while let ([x, rest_a @ ..], [y, rest_b @ ..]) = (a, b) {
@@ -217,7 +223,8 @@ slug_ref!(
     MemberRef,
     ComponentRef,
     RuleRef,
-    IntakeRef
+    IntakeRef,
+    ThirdPartyRef
 );
 
 impl AnchorId {

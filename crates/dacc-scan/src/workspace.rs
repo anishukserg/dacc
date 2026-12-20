@@ -14,6 +14,7 @@
 
 use std::{fmt::Write as _, fs, path::Path};
 
+use crate::workspace_ext::SourceClass;
 use crate::ScanError;
 
 /// Имя файла снимка в каталоге реестра.
@@ -95,11 +96,14 @@ impl Kind {
     }
 }
 
-/// Зависимость члена от другого члена этого же пространства: запись `имя:вид`.
+/// Зависимость члена: запись `имя:вид` — от другого члена этого же пространства (`deps=`) — или
+/// `имя:вид:источник` — сторонняя прямая (`ext=`, источник назван).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Dep {
     pub(crate) name: String,
     pub(crate) kind: Kind,
+    /// Источник у сторонней зависимости; у зависимости от члена его нет.
+    pub(crate) source: Option<SourceClass>,
 }
 
 /// Член рабочего пространства из строки снимка.
@@ -110,6 +114,9 @@ pub(crate) struct Member {
     pub(crate) lints: Lints,
     pub(crate) build: bool,
     pub(crate) deps: Vec<Dep>,
+    /// Сторонние прямые зависимости любого вида.
+    /// `None` — в снимке нет поля `ext=` (до 1.2.0): зависимости неизвестны.
+    pub(crate) ext: Option<Vec<Dep>>,
 }
 
 impl Member {
@@ -131,23 +138,28 @@ enum DepsError {
     Legacy(String),
 }
 
-/// Поле `deps=`: записи через запятую, каждая `имя:вид`. Вид вне трёх, пустое имя и пустая запись
-/// — негодная запись. Запись прежнего формата — имя без вида — это устаревший снимок, а не
-/// негодный: граф судится по видам, подставить вид нечем, и отказ называет лечение. Негодная
+/// Поле `deps=` или `ext=` (`key` — его ключ): записи через запятую, каждая `имя:вид`, у `ext=` —
+/// `имя:вид:источник`. Вид вне трёх, источник вне трёх, у `ext=` запись без источника, пустое имя и
+/// пустая запись — негодная запись. Запись прежнего формата — имя без вида — это устаревший снимок,
+/// а не негодный: граф судится по видам, подставить вид нечем, и отказ называет лечение. Негодная
 /// запись называется раньше устаревшей.
-fn deps_of(field: &str) -> Result<Vec<Dep>, DepsError> {
-    let list = field.strip_prefix("deps=").unwrap_or(field);
+fn deps_of(field: &str, key: &str) -> Result<Vec<Dep>, DepsError> {
+    let list = field.strip_prefix(key).unwrap_or(field);
     if list.is_empty() {
         return Ok(Vec::new());
     }
+    let sourced = key == "ext=";
     let (mut deps, mut legacy) = (Vec::new(), None);
     for entry in list.split(',') {
         if entry.is_empty() {
-            return Err(DepsError::Malformed(
-                "empty dependency in `deps=`".to_owned(),
-            ));
+            return Err(DepsError::Malformed(format!("empty dependency in `{key}`")));
         }
-        let Some((name, kind)) = entry.split_once(':') else {
+        let Some((name, rest)) = entry.split_once(':') else {
+            if sourced {
+                return Err(DepsError::Malformed(format!(
+                    "dependency `{entry}` of `{key}` has no kind and no source"
+                )));
+            }
             legacy.get_or_insert(entry);
             continue;
         };
@@ -156,14 +168,32 @@ fn deps_of(field: &str) -> Result<Vec<Dep>, DepsError> {
                 "dependency without a name in `{entry}`"
             )));
         }
+        let (kind, source) = match (sourced, rest.split_once(':')) {
+            (true, Some((kind, source))) => (kind, Some(source)),
+            (true, None) => {
+                return Err(DepsError::Malformed(format!(
+                    "dependency `{name}` of `{key}` has no source (registry, git or path)"
+                )));
+            }
+            (false, _) => (rest, None),
+        };
         let Some(kind) = Kind::of(kind) else {
             return Err(DepsError::Malformed(format!(
                 "unknown dependency kind `{kind}` for `{name}` (normal, build or dev)"
             )));
         };
+        let source = match source {
+            Some(text) => Some(SourceClass::of(text).ok_or_else(|| {
+                DepsError::Malformed(format!(
+                    "unknown source `{text}` for `{name}` (registry, git or path)"
+                ))
+            })?),
+            None => None,
+        };
         deps.push(Dep {
             name: name.to_owned(),
             kind,
+            source,
         });
     }
     match legacy {
@@ -189,11 +219,13 @@ fn ident_of(name: &str) -> Result<String, String> {
     Ok(name.replace('-', "_"))
 }
 
-/// Разбор текста снимка. Строка — шесть полей через табуляцию: имя, каталог, корень цели и три
-/// поля `ключ=значение`: `lints=` (`workspace`, `own`, `none`), `build=` (`yes`, `no`) и `deps=`
-/// с зависимостями и их видом (`имя:вид`); комментарии `#` и пустые строки пропускаются. Неверная
-/// форма, незнакомое значение, два члена с одной константой и зависимость без вида (снимок
-/// прежнего формата, лечится `cargo dacc emit workspace`) — отказ.
+/// Разбор текста снимка. Строка — семь (или шесть, до 1.2.0) полей через табуляцию: имя, каталог, корень цели и четыре
+/// поля `ключ=значение`: `lints=` (`workspace`, `own`, `none`), `build=` (`yes`, `no`), `deps=`
+/// с зависимостями от членов и их видом (`имя:вид`) и `ext=` со сторонними прямыми зависимостями,
+/// их видом и источником (`имя:вид:источник`); комментарии `#` и пустые строки пропускаются.
+/// Неверная форма, незнакомое значение, два члена с одной константой, зависимость без вида и
+/// негодное `ext=` — отказ. Строка из шести полей (снимок до 1.2.0, без `ext=`) читается: сторонние
+/// зависимости в ней неизвестны, и устаревшим её называет только проверка записей `third_party!`.
 pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
     let mut members: Vec<Member> = Vec::new();
     for (number, line) in text.lines().enumerate() {
@@ -202,11 +234,18 @@ pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
         }
         let at = |detail: String| ScanError::parse(file, format!("line {}: {detail}", number + 1));
         let fields: Vec<&str> = line.split('\t').collect();
-        let [name, dir, _root, lints, build, deps] = fields[..] else {
-            return Err(at(format!(
-                "expected six tab-separated fields, found {}",
-                fields.len()
-            )));
+        // Шесть полей — снимок до `ext=`: он читается, а `ext` у члена неизвестен.
+        let ([name, dir, _root, lints, build, deps], ext) = match fields[..] {
+            [name, dir, root, lints, build, deps, ext] => {
+                ([name, dir, root, lints, build, deps], Some(ext))
+            }
+            [name, dir, root, lints, build, deps] => ([name, dir, root, lints, build, deps], None),
+            _ => {
+                return Err(at(format!(
+                    "expected six or seven tab-separated fields, found {}",
+                    fields.len()
+                )));
+            }
         };
         for (field, key) in [(lints, "lints="), (build, "build="), (deps, "deps=")] {
             if !field.starts_with(key) {
@@ -226,18 +265,31 @@ pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
                 return Err(at(format!("unknown `build=` value `{other}` (yes or no)")));
             }
         };
-        let deps = match deps_of(deps) {
+        let stale = |detail: String| ScanError::StaleSnapshot {
+            file: file.to_owned(),
+            detail: format!(
+                "line {}: {detail}, the snapshot is of the old format",
+                number + 1
+            ),
+        };
+        let deps = match deps_of(deps, "deps=") {
             Ok(deps) => deps,
             Err(DepsError::Malformed(detail)) => return Err(at(detail)),
             Err(DepsError::Legacy(dependency)) => {
-                return Err(ScanError::StaleSnapshot {
-                    file: file.to_owned(),
-                    detail: format!(
-                        "line {}: the dependency `{dependency}` has no kind, the snapshot is of the old format",
-                        number + 1
-                    ),
-                });
+                return Err(stale(format!("the dependency `{dependency}` has no kind")));
             }
+        };
+        let ext = match ext {
+            None => None,
+            Some(field) if !field.starts_with("ext=") => {
+                return Err(at(format!("expected a `ext=` field, found `{field}`")));
+            }
+            Some(field) => match deps_of(field, "ext=") {
+                Ok(ext) => Some(ext),
+                Err(DepsError::Malformed(detail) | DepsError::Legacy(detail)) => {
+                    return Err(at(detail));
+                }
+            },
         };
         let ident = ident_of(name).map_err(at)?;
         if ident == "ALL" {
@@ -260,6 +312,7 @@ pub(crate) fn parse(text: &str, file: &str) -> Result<Vec<Member>, ScanError> {
             lints,
             build,
             deps,
+            ext,
         });
     }
     Ok(members)
@@ -314,8 +367,8 @@ mod tests {
     use super::*;
 
     const SNAPSHOT: &str = "# порождено cargo dacc emit workspace — не править\n\
-        dacc-cli\tcrates/dacc-cli\tsrc/main.rs\tlints=workspace\tbuild=no\tdeps=dacc-core:normal,dacc-journal:dev\n\
-        dacc-doc\tdoc\tlib.rs\tlints=own\tbuild=yes\tdeps=\n";
+        dacc-cli\tcrates/dacc-cli\tsrc/main.rs\tlints=workspace\tbuild=no\tdeps=dacc-core:normal,dacc-journal:dev\text=\n\
+        dacc-doc\tdoc\tlib.rs\tlints=own\tbuild=yes\tdeps=\text=\n";
 
     #[test]
     fn members_become_constants_and_a_list() {
@@ -356,6 +409,7 @@ mod tests {
         let dep = |name: &str, kind| Dep {
             name: name.to_owned(),
             kind,
+            source: None,
         };
         assert_eq!(members[0].lints, Lints::Workspace);
         assert!(!members[0].build);
@@ -369,7 +423,7 @@ mod tests {
         assert_eq!(members[1].lints, Lints::Own);
         assert!(members[1].build);
         assert_eq!(members[1].deps, Vec::new());
-        let both = "a\ta\ts\tlints=none\tbuild=no\tdeps=b:normal,b:build,b:dev\n";
+        let both = "a\ta\ts\tlints=none\tbuild=no\tdeps=b:normal,b:build,b:dev\text=\n";
         let member = &parse(both, "workspace.tsv").unwrap()[0];
         assert_eq!(member.lints, Lints::Absent);
         assert_eq!(
@@ -385,7 +439,7 @@ mod tests {
     /// Манифест члена — путь от корня рабочего пространства: запись известного долга мер графа.
     #[test]
     fn the_manifest_of_a_member_is_a_path_from_the_workspace_root() {
-        let line = |dir: &str| format!("a\t{dir}\ts\tlints=own\tbuild=no\tdeps=\n");
+        let line = |dir: &str| format!("a\t{dir}\ts\tlints=own\tbuild=no\tdeps=\text=\n");
         let manifest = |dir: &str| parse(&line(dir), "workspace.tsv").unwrap()[0].manifest();
         assert_eq!(manifest("crates/a"), "crates/a/Cargo.toml");
         assert_eq!(manifest("."), "Cargo.toml");
@@ -398,7 +452,7 @@ mod tests {
     fn a_snapshot_without_dependency_kinds_is_refused_with_the_fix() {
         let old = "# порождено cargo dacc emit workspace — не править\n\
             dacc-cli\tcrates/dacc-cli\tsrc/main.rs\tlints=workspace\tbuild=no\tdeps=dacc-core:normal,dacc-journal\n\
-            dacc-doc\tdoc\tlib.rs\tlints=own\tbuild=yes\tdeps=\n";
+            dacc-doc\tdoc\tlib.rs\tlints=own\tbuild=yes\tdeps=\text=\n";
         let error = parse(old, "workspace.tsv").unwrap_err();
         assert!(
             matches!(error, ScanError::StaleSnapshot { .. }),
@@ -414,7 +468,7 @@ mod tests {
             assert!(text.contains(needle), "{needle}: {text}");
         }
         // Одна бескиновая запись в ряду видовых тоже отказ; пустой список по-прежнему верен.
-        let line = |deps: &str| format!("a\ta\ts\tlints=own\tbuild=no\tdeps={deps}\n");
+        let line = |deps: &str| format!("a\ta\ts\tlints=own\tbuild=no\tdeps={deps}\text=\n");
         for deps in ["b", "b:normal,c", "c,b:dev"] {
             let error = parse(&line(deps), "workspace.tsv").unwrap_err();
             assert!(matches!(error, ScanError::StaleSnapshot { .. }), "{deps}");
@@ -425,8 +479,9 @@ mod tests {
     /// Значения `lints=` и `build=` закрыты: незнакомое значение — отказ, а не молчаливое «своё».
     #[test]
     fn lints_and_build_values_are_closed() {
-        let line =
-            |lints: &str, build: &str| format!("a\ta\ts\tlints={lints}\tbuild={build}\tdeps=\n");
+        let line = |lints: &str, build: &str| {
+            format!("a\ta\ts\tlints={lints}\tbuild={build}\tdeps=\text=\n")
+        };
         for (lints, build) in [("workspace", "yes"), ("own", "no"), ("none", "no")] {
             assert!(
                 parse(&line(lints, build), "workspace.tsv").is_ok(),
@@ -449,7 +504,7 @@ mod tests {
 
     #[test]
     fn dependency_kinds_are_normal_build_or_dev() {
-        let line = |deps: &str| format!("a\ta\ts\tlints=own\tbuild=no\tdeps={deps}\n");
+        let line = |deps: &str| format!("a\ta\ts\tlints=own\tbuild=no\tdeps={deps}\text=\n");
         for deps in ["", "b:normal", "b:build,c:dev", "b:normal,b:dev"] {
             assert!(parse(&line(deps), "workspace.tsv").is_ok(), "{deps}");
         }
@@ -470,19 +525,19 @@ mod tests {
     #[test]
     fn malformed_snapshots_are_refused() {
         for (text, needle) in [
-            ("a\tb\n", "six tab-separated fields"),
-            ("a\ta\ts\tx=1\tbuild=no\tdeps=\n", "`lints=`"),
+            ("a\tb\n", "six or seven tab-separated fields"),
+            ("a\ta\ts\tx=1\tbuild=no\tdeps=\text=\n", "`lints=`"),
             (
-                "a\ta\ts\tlints=own\tbuild=no\tdeps=\n\n9a\ta\ts\tlints=own\tbuild=no\tdeps=\n",
+                "a\ta\ts\tlints=own\tbuild=no\tdeps=\text=\n\n9a\ta\ts\tlints=own\tbuild=no\tdeps=\text=\n",
                 "usable as a constant",
             ),
             (
-                "a b\ta\ts\tlints=own\tbuild=no\tdeps=\n",
+                "a b\ta\ts\tlints=own\tbuild=no\tdeps=\text=\n",
                 "usable as a constant",
             ),
-            ("ALL\ta\ts\tlints=own\tbuild=no\tdeps=\n", "collides"),
+            ("ALL\ta\ts\tlints=own\tbuild=no\tdeps=\text=\n", "collides"),
             (
-                "a-b\ta\ts\tlints=own\tbuild=no\tdeps=\na_b\tb\ts\tlints=own\tbuild=no\tdeps=\n",
+                "a-b\ta\ts\tlints=own\tbuild=no\tdeps=\text=\na_b\tb\ts\tlints=own\tbuild=no\tdeps=\text=\n",
                 "same constant",
             ),
         ] {

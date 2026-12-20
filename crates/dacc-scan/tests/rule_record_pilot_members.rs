@@ -79,7 +79,7 @@ fn write_snapshot(root: &Path, names: &[&str]) {
             name,
             "\tcrates/",
             name,
-            "\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n",
+            "\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\text=\n",
         ]);
     }
     fs::write(root.join("workspace.tsv"), text).expect("снимок записан");

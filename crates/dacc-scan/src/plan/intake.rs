@@ -1,24 +1,7 @@
 //! Входящие (решение 65, работа w-intake-record): скан каталога `intake` и
 //! утверждение сверки заявок с работами.
 
-use std::path::Path;
-
-use super::{scan_plan, INTAKES};
-use crate::{ScanError, ScannedSlug};
-
-/// Каталог записей входящих в каталоге реестра.
-pub(crate) const DIR: &str = "intake";
-
-/// Каталог необязателен: реестр без входящих остаётся валидным и порождает
-/// пустой список и пустой модуль ссылок (нужны ссылке `WorkOrigin::Request`).
-pub(crate) fn scan_intakes(registry_dir: &Path) -> Result<Vec<ScannedSlug>, ScanError> {
-    let dir = registry_dir.join(DIR);
-    if dir.is_dir() {
-        scan_plan(&dir, &INTAKES)
-    } else {
-        Ok(Vec::new())
-    }
-}
+use crate::ScannedSlug;
 
 /// Утверждение «исход заявки и происхождение работы сходятся в обе стороны».
 /// Порождается, когда в реестре есть заявки: работа `Request` без заявки не

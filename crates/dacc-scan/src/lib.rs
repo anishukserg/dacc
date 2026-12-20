@@ -67,7 +67,9 @@ mod refs;
 mod rerun;
 pub mod rules;
 mod slug_scan;
+mod third_party;
 mod workspace;
+mod workspace_ext;
 pub use anchors::{emit_anchor_refs, emit_anchors, scan_anchors, AnchorMode, ScannedAnchor};
 pub use derived::emit_derived;
 pub use error::{Position, ScanError};
@@ -173,8 +175,19 @@ fn emit_with(
     let guarantees = plan::scan_plan(&registry_dir.join("guarantee"), &plan::GUARANTEES)?;
     let levels = plan::scan_plan(&registry_dir.join("level"), &plan::LEVELS)?;
     let admissions = plan::scan_plan(&registry_dir.join("admission"), &plan::ADMISSIONS)?;
-    let components = component::scan(registry_dir)?;
-    let intakes = plan::scan_intakes(registry_dir)?;
+    let components = plan::scan_checked(
+        registry_dir,
+        &plan::COMPONENTS,
+        component::member_of,
+        component::check_coverage,
+    )?;
+    let third_parties = plan::scan_checked(
+        registry_dir,
+        &plan::THIRD_PARTIES,
+        third_party::package_of,
+        |members, named, file| third_party::check_completeness(registry_dir, members, named, file),
+    )?;
+    let intakes = plan::scan_optional(registry_dir, &plan::INTAKES)?;
     let mut code = plan::emit_plan(&thrusts, &plan::THRUSTS);
     code.push_str(&plan::emit_plan(&slices, &plan::SLICES));
     code.push_str(&plan::emit_plan(&work, &plan::WORK));
@@ -188,6 +201,7 @@ fn emit_with(
     code.push_str(&plan::emit_plan(&levels, &plan::LEVELS));
     code.push_str(&plan::emit_plan(&admissions, &plan::ADMISSIONS));
     code.push_str(&plan::emit_plan(&components, &plan::COMPONENTS));
+    code.push_str(&plan::emit_plan(&third_parties, &plan::THIRD_PARTIES));
     code.push_str(&plan::emit_plan(&intakes, &plan::INTAKES));
     code.push_str(&plan::emit_work_checks(&work));
     code.push_str(&plan::emit_unsettled_toil_checks(&work));

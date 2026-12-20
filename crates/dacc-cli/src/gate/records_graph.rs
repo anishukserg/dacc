@@ -14,6 +14,7 @@
 //! угадывает, а калитка уходит на обычный ярус.
 
 use crate::json_read::Value;
+use crate::workspace_deps::dependencies;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -32,19 +33,10 @@ pub(super) fn checked_packages(metadata: &Value, registry: &Path) -> Result<Vec<
                 .and_then(Value::as_str)
                 .ok_or_else(|| format!("a package of cargo metadata has no `{key}`"))
         };
-        let dependencies = package
-            .get("dependencies")
-            .and_then(Value::as_array)
-            .ok_or_else(|| "a package of cargo metadata has no `dependencies`".to_owned())?;
-        let mut names = Vec::new();
-        for dependency in dependencies {
-            names.push(
-                dependency
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| "a dependency of cargo metadata has no `name`".to_owned())?,
-            );
-        }
+        let names = dependencies(package)?
+            .into_iter()
+            .map(|dependency| dependency.name)
+            .collect();
         members.push((text("name")?, Path::new(text("manifest_path")?), names));
     }
     let same = |manifest: &Path| {
@@ -84,7 +76,7 @@ mod tests {
             .map(|(name, manifest, dependencies)| {
                 let dependencies: Vec<String> = dependencies
                     .iter()
-                    .map(|dep| format!("{{\"name\":\"{dep}\",\"kind\":null}}"))
+                    .map(|dep| format!("{{\"name\":\"{dep}\",\"kind\":null,\"source\":null}}"))
                     .collect();
                 format!(
                     "{{\"name\":\"{name}\",\"manifest_path\":\"{manifest}\",\"dependencies\":[{}]}}",

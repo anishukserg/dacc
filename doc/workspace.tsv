@@ -1,20 +1,21 @@
 # порождено cargo dacc emit workspace — не править
-# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>
+# поля через табуляцию: имя, каталог, корень цели, lints=<workspace|own|none>, build=<yes|no>, deps=<список>, ext=<список>
 # deps= — зависимости от членов этого же пространства через запятую, каждая <имя>:<вид>; вид — normal, build или dev
-# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev; сторонние крейты в снимок не входят
-dacc	crates/dacc	src/lib.rs	lints=workspace	build=no	deps=dacc-access:normal,dacc-core:normal,dacc-derive:normal,dacc-journal:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:normal,dacc-work:normal
-dacc-access	crates/dacc-access	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-knowledge:normal,dacc-rules-macro:normal,dacc-work:normal
-dacc-cli	crates/dacc-cli	src/main.rs	lints=workspace	build=no	deps=dacc-derive:normal,dacc-journal:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:normal
-dacc-core	crates/dacc-core	src/lib.rs	lints=workspace	build=no	deps=
-dacc-derive	crates/dacc-derive	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-rules-macro:normal
-dacc-journal	crates/dacc-journal	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-rules-macro:normal
-dacc-knowledge	crates/dacc-knowledge	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-rules-macro:normal
-dacc-rules	crates/dacc-rules	src/lib.rs	lints=workspace	build=no	deps=
-dacc-rules-macro	crates/dacc-rules-macro	src/lib.rs	lints=workspace	build=no	deps=dacc-rules:normal
-dacc-scan	crates/dacc-scan	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-journal:normal,dacc-rules:normal,dacc-rules-macro:normal
-dacc-work	crates/dacc-work	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-rules:normal,dacc-rules-macro:normal
-dacc-doc	doc	lib.rs	lints=own	build=yes	deps=dacc-access:normal,dacc-core:normal,dacc-derive:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:build,dacc-work:normal
-demo-doc	examples/demo-doc	lib.rs	lints=own	build=yes	deps=dacc-core:normal,dacc-knowledge:normal,dacc-rules-macro:normal,dacc-scan:build
-demo-product	examples/demo-product	src/lib.rs	lints=workspace	build=no	deps=dacc-derive:normal,dacc-rules-macro:normal
-frozen-facade	examples/frozen-facade	lib.rs	lints=own	build=yes	deps=dacc:normal,dacc:build
-frozen-registry	examples/frozen-registry	lib.rs	lints=own	build=yes	deps=dacc-core:normal,dacc-derive:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:build,dacc-work:normal
+# ext= — сторонние прямые зависимости любого вида через запятую, каждая <имя>:<вид>:<источник>; источник — registry, git или path
+# зависимость, объявленная в нескольких видах, — по записи на вид; порядок: имя, затем normal, build, dev
+dacc	crates/dacc	src/lib.rs	lints=workspace	build=no	deps=dacc-access:normal,dacc-core:normal,dacc-derive:normal,dacc-journal:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:normal,dacc-work:normal	ext=
+dacc-access	crates/dacc-access	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-knowledge:normal,dacc-rules-macro:normal,dacc-work:normal	ext=chrono:dev:registry
+dacc-cli	crates/dacc-cli	src/main.rs	lints=workspace	build=no	deps=dacc-derive:normal,dacc-journal:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:normal	ext=
+dacc-core	crates/dacc-core	src/lib.rs	lints=workspace	build=no	deps=	ext=
+dacc-derive	crates/dacc-derive	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-rules-macro:normal	ext=
+dacc-journal	crates/dacc-journal	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-rules-macro:normal	ext=
+dacc-knowledge	crates/dacc-knowledge	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-rules-macro:normal	ext=chrono:normal:registry
+dacc-rules	crates/dacc-rules	src/lib.rs	lints=workspace	build=no	deps=	ext=
+dacc-rules-macro	crates/dacc-rules-macro	src/lib.rs	lints=workspace	build=no	deps=dacc-rules:normal	ext=
+dacc-scan	crates/dacc-scan	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-journal:normal,dacc-rules:normal,dacc-rules-macro:normal	ext=proc-macro2:normal:registry,quote:normal:registry,syn:normal:registry
+dacc-work	crates/dacc-work	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-rules:normal,dacc-rules-macro:normal	ext=chrono:dev:registry
+dacc-doc	doc	lib.rs	lints=own	build=yes	deps=dacc-access:normal,dacc-core:normal,dacc-derive:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:build,dacc-work:normal	ext=chrono:normal:registry
+demo-doc	examples/demo-doc	lib.rs	lints=own	build=yes	deps=dacc-core:normal,dacc-knowledge:normal,dacc-rules-macro:normal,dacc-scan:build	ext=chrono:normal:registry
+demo-product	examples/demo-product	src/lib.rs	lints=workspace	build=no	deps=dacc-derive:normal,dacc-rules-macro:normal	ext=
+frozen-facade	examples/frozen-facade	lib.rs	lints=own	build=yes	deps=dacc:normal,dacc:build	ext=chrono:normal:registry
+frozen-registry	examples/frozen-registry	lib.rs	lints=own	build=yes	deps=dacc-core:normal,dacc-derive:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:build,dacc-work:normal	ext=chrono:normal:registry

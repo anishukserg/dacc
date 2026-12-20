@@ -89,7 +89,7 @@ pub const HEADER: &str = "# порождено cargo dacc emit workspace — н�
 /// Строка снимка: имя, каталог от корня рабочего пространства, откуда линты, build-скрипт и
 /// зависимости. Корень цели не нужен ни скану, ни проверке.
 pub fn line(name: &str, dir: &str, lints: &str, build: &str, deps: &str) -> String {
-    format!("{name}\t{dir}\tsrc/lib.rs\tlints={lints}\tbuild={build}\tdeps={deps}\n")
+    format!("{name}\t{dir}\tsrc/lib.rs\tlints={lints}\tbuild={build}\tdeps={deps}\text=\n")
 }
 
 /// Запись `rule!` с мерой и долгом: пары «путь манифеста — мера» с работой `w-x`.

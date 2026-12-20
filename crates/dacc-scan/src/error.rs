@@ -67,6 +67,12 @@ pub enum ScanError {
         file: String,
         detail: String,
     },
+    /// Сторонняя прямая зависимость снимка покрыта не ровно одной записью `third_party!`, либо запись
+    /// называет пакет, от которого не зависит ни один член.
+    ThirdParty {
+        file: String,
+        detail: String,
+    },
     /// Снимок рабочего пространства прежнего формата: скан его не читает, потому что граф судится
     /// по виду зависимости, а подставить вид нечем. Снимок порождён, и лечит его команда.
     StaleSnapshot {
@@ -183,6 +189,9 @@ impl ScanError {
                 "restore the generated constructor or update the scan pattern"
             }
             Self::Coverage { .. } => "keep exactly one component! record per workspace member",
+            Self::ThirdParty { .. } => {
+                "keep exactly one third_party! record per direct third-party dependency, and none for a package no member depends on"
+            }
             Self::StaleSnapshot { .. } => {
                 "regenerate the workspace snapshot: run cargo dacc emit workspace"
             }
@@ -234,7 +243,9 @@ impl std::fmt::Display for ScanError {
                 "anti-vacuity: the scan pattern for `{ident}` is dead — its positive control no longer matches — fix: {}",
                 self.fix()
             ),
-            Self::Coverage { file, detail } | Self::StaleSnapshot { file, detail } => {
+            Self::Coverage { file, detail }
+            | Self::ThirdParty { file, detail }
+            | Self::StaleSnapshot { file, detail } => {
                 write!(f, "{file}: {detail} — fix: {}", self.fix())
             }
         }

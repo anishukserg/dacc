@@ -12,17 +12,21 @@
 )]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
+#[path = "support/third_party_fixture.rs"]
+mod third_party_fixture;
+
 use std::{
     fs,
     path::{Path, PathBuf},
 };
+use third_party_fixture::{put, record as third_party, refusal, snapshot};
 
 const ACTIVE: &str = "dacc_knowledge::adr!(status: DocStatus::Active,);";
 
 /// Снимок из двух членов: `alpha` и `beta-two`.
 const SNAPSHOT: &str = "# порождено cargo dacc emit workspace — не править\n\
-    alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n\
-    beta-two\tcrates/beta-two\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=alpha:normal\n";
+    alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\text=\n\
+    beta-two\tcrates/beta-two\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=alpha:normal\text=\n";
 
 /// Запись component! для члена; путь члена — через модуль `workspace`.
 fn record(id: &str, ident: &str) -> String {
@@ -163,4 +167,149 @@ fn a_component_record_without_a_member_field_is_refused() {
 fn without_a_snapshot_there_is_no_completeness_check() {
     let root = fixture("nosnapshot", None, &[]);
     emit(&root).expect("без снимка полнота не проверяется");
+}
+
+/// Записи компонентов обоих членов `SNAPSHOT`.
+fn components() -> [(&'static str, String); 2] {
+    [
+        ("c-alpha.rs", record("c-alpha", "alpha")),
+        ("c-beta-two.rs", record("c-beta-two", "beta_two")),
+    ]
+}
+
+/// Реестр со снимком `ext` (поля `ext=` двух членов) и записями сторонних зависимостей: имя
+/// файла и текст. Корень реестра; записи положены.
+fn third_party_registry(tag: &str, ext: (&str, &str), records: &[(&str, String)]) -> PathBuf {
+    let root = fixture(tag, Some(&snapshot(ext.0, ext.1)), &components());
+    put(&root, records).expect("записи сторонних зависимостей записаны");
+    root
+}
+
+/// Сторонние прямые зависимости любого вида и любого члена покрыты записями: один пакет у двух
+/// членов и в двух видах — одна запись; сборка проходит и порождает модуль `third_party`.
+#[test]
+fn every_direct_dependency_with_a_record_passes() {
+    let root = third_party_registry(
+        "tp-complete",
+        (
+            "chrono:normal:registry,syn:dev:registry",
+            "chrono:build:registry,local:normal:path",
+        ),
+        &[
+            ("tp-chrono.rs", third_party("tp-chrono", "chrono")),
+            ("tp-syn.rs", third_party("tp-syn", "syn")),
+            ("tp-local.rs", third_party("tp-local", "local")),
+        ],
+    );
+    emit(&root).expect("полный набор записей принят");
+    let plan = fs::read_to_string(root.join("out/plan.rs")).expect("plan.rs записан");
+    assert!(plan.contains("ALL_THIRD_PARTIES"), "{plan}");
+    assert!(
+        plan.contains("ThirdPartyRef::__from_scan(\"tp-syn\")"),
+        "{plan}"
+    );
+}
+
+/// Новая прямая зависимость без записи — отказ с именем пакета и члена.
+#[test]
+fn a_direct_dependency_without_a_record_is_refused() {
+    let root = third_party_registry(
+        "tp-missing",
+        ("chrono:normal:registry", "syn:dev:registry"),
+        &[("tp-chrono.rs", third_party("tp-chrono", "chrono"))],
+    );
+    let error = refusal(emit(&root));
+    assert!(
+        error.contains("package syn (a direct dependency of beta-two) has no third_party! record"),
+        "{error}"
+    );
+}
+
+/// Без каталога `third_party` проверки нет (по запросу проекта): зависимость без записи и снимок
+/// из шести полей, как у выпуска 1.1, собираются.
+#[test]
+fn without_a_third_party_directory_there_is_no_check() {
+    let text = snapshot("chrono:normal:registry", "");
+    let with_ext = fixture("tp-nodir", Some(&text), &components());
+    emit(&with_ext).expect("без каталога проверки нет");
+    let old = "# порождено cargo dacc emit workspace — не править\n\
+        alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n";
+    let six = fixture(
+        "tp-nodir-old",
+        Some(old),
+        &[("c-alpha.rs", record("c-alpha", "alpha"))],
+    );
+    emit(&six).expect("снимок из шести полей без каталога собирается");
+}
+
+/// Лишняя запись (пакет, от которого не зависит ни один член) и две записи на один пакет — отказ,
+/// а не молчаливый выбор одной из них.
+#[test]
+fn a_surplus_record_and_two_records_for_one_package_are_refused() {
+    let chrono = ("tp-chrono.rs", third_party("tp-chrono", "chrono"));
+    for (tag, extra, needles) in [
+        (
+            "tp-extra",
+            ("tp-serde.rs", third_party("tp-serde", "serde")),
+            [
+                "tp-serde names package serde",
+                "no workspace member depends on directly",
+            ],
+        ),
+        (
+            "tp-twice",
+            (
+                "tp-chrono-again.rs",
+                third_party("tp-chrono-again", "chrono"),
+            ),
+            [
+                "package chrono has more than one third_party! record",
+                "tp-chrono-again",
+            ],
+        ),
+    ] {
+        let root = third_party_registry(
+            tag,
+            ("chrono:normal:registry", ""),
+            &[chrono.clone(), extra],
+        );
+        let error = refusal(emit(&root));
+        for needle in needles {
+            assert!(error.contains(needle), "{tag}: {error}");
+        }
+    }
+}
+
+/// Запись без поля `package:` не может доказать покрытие.
+#[test]
+fn a_record_without_a_package_field_is_refused() {
+    let bare = "dacc_work::third_party!(\"tp-chrono\", title: NonEmptyStr::new(\"x\"),);\n";
+    let root = third_party_registry(
+        "tp-nopackage",
+        ("chrono:normal:registry", ""),
+        &[("tp-chrono.rs", bare.to_owned())],
+    );
+    let error = refusal(emit(&root));
+    assert!(error.contains("no `package:` field"), "{error}");
+}
+
+/// Каталог есть, а в снимке нет поля `ext=` — прежний формат: отказ с лечением, а не молчаливое
+/// «зависимостей нет».
+#[test]
+fn a_snapshot_without_the_ext_field_is_stale_when_the_directory_exists() {
+    let old = "# порождено cargo dacc emit workspace — не править\n\
+        alpha\tcrates/alpha\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n";
+    let root = fixture(
+        "tp-stale",
+        Some(old),
+        &[("c-alpha.rs", record("c-alpha", "alpha"))],
+    );
+    put(&root, &[]).expect("каталог записей создан");
+    let result = emit(&root);
+    assert!(
+        matches!(result, Err(dacc_scan::ScanError::StaleSnapshot { .. })),
+        "{result:?}"
+    );
+    let error = refusal(result);
+    assert!(error.contains("cargo dacc emit workspace"), "{error}");
 }
