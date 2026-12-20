@@ -269,11 +269,9 @@ pub(crate) fn differing_paths(
 ) -> Option<Vec<String>> {
     let mut differing = changed_paths(repo, reviewed, commit)?;
     differing.retain(|path| !ignored.covers(path));
-    if let Some((record, work)) = ignored.resolution_record() {
-        differing.retain(|path| {
-            *path != record || !resolution::only_resolved_by(repo, reviewed, commit, path, work)
-        });
-    }
+    let mut differing = after_resolution(differing, ignored.resolution_record(), |path, work| {
+        resolution::only_resolved_by(repo, reviewed, commit, path, work)
+    });
     if differing.iter().any(|path| path == layout::CONFIG)
         && floor_only_raised(
             &Config::read_tree(&repo.root, reviewed),
@@ -288,6 +286,24 @@ pub(crate) fn differing_paths(
         differing.retain(|path| path != changelog_emit::FILE);
     }
     Some(differing)
+}
+
+/// Расхождения без записи, которую снимает приземляемая работа Divergence. `resolution` — путь
+/// единственной такой записи и работа ([`Ignored::resolution_record`]); `None` — работа не
+/// Divergence, и прощается ничего. Запись прощается, только если `only_resolved(путь, работа)`
+/// говорит, что она отличается лишь снятием; запись другого ограничения остаётся расхождением.
+fn after_resolution(
+    differing: Vec<String>,
+    resolution: Option<(String, &str)>,
+    only_resolved: impl Fn(&str, &str) -> bool,
+) -> Vec<String> {
+    let Some((record, work)) = resolution else {
+        return differing;
+    };
+    differing
+        .into_iter()
+        .filter(|path| *path != record || !only_resolved(path, work))
+        .collect()
 }
 
 /// `dacc.toml` приземляемого коммита (`landing`) отличается от `dacc.toml`
@@ -457,6 +473,50 @@ mod tests {
             Some("doc/limitation/l-b.rs".to_owned())
         );
         assert_eq!(ignored(None).resolution_record(), None);
+    }
+
+    /// Решение о прощении: Divergence прощает только запись своего ограничения; запись другого
+    /// ограничения со снятием не прощается, а работа без ограничения (Defect) не прощает ничего,
+    /// даже если запись «снята» ею.
+    #[test]
+    fn a_divergence_forgives_only_the_record_of_its_own_limitation() {
+        let differing = || {
+            vec![
+                "doc/limitation/l-a.rs".to_owned(),
+                "doc/limitation/l-b.rs".to_owned(),
+                "src/lib.rs".to_owned(),
+            ]
+        };
+        let record = || Some(("doc/limitation/l-a.rs".to_owned(), "w-x"));
+        let resolved = |_: &str, work: &str| work == "w-x";
+        assert_eq!(
+            after_resolution(differing(), record(), resolved),
+            ["doc/limitation/l-b.rs", "src/lib.rs"]
+        );
+        assert_eq!(
+            after_resolution(differing(), record(), |_, _| false),
+            differing()
+        );
+        assert_eq!(after_resolution(differing(), None, resolved), differing());
+    }
+
+    /// Работа без ограничения в происхождении (Defect) через `Ignored::landing` записи не имеет.
+    #[test]
+    fn a_work_without_a_limitation_in_its_origin_has_no_resolution_record() {
+        let repo = Repo {
+            root: std::path::PathBuf::from("/nonexistent"),
+            git_dir: std::path::PathBuf::from("/nonexistent/.git"),
+            common_dir: std::path::PathBuf::from("/nonexistent/.git"),
+            config: Config::default(),
+        };
+        assert_eq!(
+            Ignored::landing(&repo, "HEAD", "w-x", None).resolution_record(),
+            None
+        );
+        assert_eq!(
+            Ignored::landing(&repo, "HEAD", "w-x", Some("l-a".to_owned())).resolution_record(),
+            Some(("doc/limitation/l-a.rs".to_owned(), "w-x"))
+        );
     }
 
     #[test]
