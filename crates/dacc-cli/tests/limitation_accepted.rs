@@ -10,16 +10,9 @@ mod common;
 mod work_support;
 
 use common::json::{parse, Json};
+use common::records::limitation;
 use common::{Run, TempRepo};
 use work_support::{assert_ok, minimal_crate, planned_repo};
-
-/// Запись ограничения: статус — вариант перечисления в секции после `;`, текст секции — как есть.
-fn limitation(slug: &str, title: &str, section: &str) -> String {
-    format!(
-        "dacc_work::limitation!({slug:?},\n    title: NonEmptyStr::new({title:?}),\n    \
-         violated: NonEmptyStr::new(\"Расхождение\"){section}\n);\n"
-    )
-}
 
 fn accepted(reason: &str) -> String {
     format!(";\n    status: LimitationStatus::Accepted(NonEmptyStr::new({reason:?}))")

@@ -83,10 +83,6 @@ fn dacc_version() -> (u64, u64, u64) {
     )
 }
 
-fn ok(run: &Run, what: &str) {
-    assert_eq!(run.code, 0, "{what}:\n{}", run.output());
-}
-
 /// Строки вывода, начинающиеся с `prefix`.
 fn lines_with<'a>(run: &'a Run, prefix: &str) -> Vec<&'a str> {
     run.stdout

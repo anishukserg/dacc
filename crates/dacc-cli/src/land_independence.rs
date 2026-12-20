@@ -132,7 +132,7 @@ pub(crate) fn check_with(
         Author::Unnamed => AuthorSide::Unknown,
     };
     let (mut rejected, mut unbound) = (Vec::new(), Vec::new());
-    let ignored = review_binding::Ignored::of(repo, &parent);
+    let ignored = review_binding::Ignored::landing(repo, &parent, id);
     for (slug, text) in &reviews {
         let problems = judge(kind, id, text, &admission, &author, &landing);
         if !problems.is_empty() {

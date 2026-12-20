@@ -100,6 +100,8 @@ impl Regeneration {
 /// старше инструмента.
 pub(crate) struct Derived {
     pub(crate) changed: Vec<PathBuf>,
+    /// `regen_command` проекта не удалась (о сбое уже напечатано).
+    pub(crate) command_failed: bool,
     pinned: Option<version::Pinned>,
 }
 
@@ -108,6 +110,7 @@ impl Derived {
     pub(crate) fn none() -> Derived {
         Derived {
             changed: Vec::new(),
+            command_failed: false,
             pinned: None,
         }
     }
@@ -135,11 +138,14 @@ impl Derived {
 pub(crate) fn regenerate_derived(repo: &git::Repo, config: &Config) -> Derived {
     let done = regenerate(repo, config, Directives::IfPresent);
     // О сбое генератора молчим, судит калитка; о команде проекта говорили всегда.
+    let mut command_failed = false;
     for failure in done.failed.iter().filter(|f| f.step == REGEN_COMMAND) {
         eprintln!("{} {}", failure.step, failure.reason);
+        command_failed = true;
     }
     Derived {
         changed: done.changed,
+        command_failed,
         pinned: done.pinned,
     }
 }

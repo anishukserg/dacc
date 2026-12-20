@@ -46,7 +46,10 @@
 //!   ([`blocks_only_differ`]): проза вне блоков остаётся проверенным текстом,
 //!   снятая, сломанная или с иной версией метка — расхождение, а содержимое
 //!   блока — функция записей, которые сравниваются сами. Как и у подъёма пола,
-//!   оба состояния разбираются: файл, чьи метки не разобрать, расхождение.
+//!   оба состояния разбираются: файл, чьи метки не разобрать, расхождение;
+//! - запись ограничения, которую снимает приземляемая работа: живое ограничение стало
+//!   `Resolved(w)`, остальные поля те же ([`resolution`]). Коммит со снятием до посадки хук
+//!   отказывает, и проверка называет коммит содержания.
 //!
 //! Предел. Перебазирование на основу, которая сдвинулась в путях вне перечня
 //! (чужая работа изменила код), даёт расхождение: проверка не читала этого
@@ -73,6 +76,8 @@ use crate::layout;
 use crate::record::{field_value, flat, record_fields, string_literal};
 use crate::review_durable;
 use crate::work::short;
+
+mod resolution;
 
 /// Сколько расходящихся путей называть в тексте отказа.
 const NAMED_PATHS: usize = 6;
@@ -131,6 +136,10 @@ pub(crate) struct Ignored {
     journal_dir: String,
     workspace: String,
     derived: Vec<String>,
+    limitations: String,
+    /// Работа, чьё приземление судится: её запись ограничения со снятием прощается
+    /// ([`resolution`]). У стража `commit` приземления нет, и запись не прощается.
+    landing: Option<String>,
 }
 
 impl Ignored {
@@ -146,6 +155,16 @@ impl Ignored {
             derived: Config::read_tree(&repo.root, parent)
                 .map(|config| config.derived_paths)
                 .unwrap_or_default(),
+            limitations: format!("{}/limitation", config.doc),
+            landing: None,
+        }
+    }
+
+    /// Перечень приземления работы `work`: ещё и её запись ограничения, ставшая снятой.
+    pub(crate) fn landing(repo: &Repo, parent: &str, work: &str) -> Ignored {
+        Ignored {
+            landing: Some(work.to_owned()),
+            ..Ignored::of(repo, parent)
         }
     }
 
@@ -216,7 +235,7 @@ pub(crate) fn judge(repo: &Repo, commit: &str, text: &str, ignored: &Ignored) ->
     }
     let differing: Vec<&String> = differing.iter().collect();
     Err(Gap::Stale(format!(
-        "reads commit {}, and the landed tree differs from it in {} (the review records, the journal, derived files, a raised doctest_floor and the content of upgrade-notes blocks are ignored)",
+        "reads commit {}, and the landed tree differs from it in {} (the review records, the journal, derived files, a raised doctest_floor, the content of upgrade-notes blocks and the limitation record the landed work resolves are ignored)",
         short(&reviewed),
         named_paths(&differing)
     )))
@@ -234,6 +253,12 @@ pub(crate) fn differing_paths(
 ) -> Option<Vec<String>> {
     let mut differing = changed_paths(repo, reviewed, commit)?;
     differing.retain(|path| !ignored.covers(path));
+    if let Some(work) = &ignored.landing {
+        differing.retain(|path| {
+            !(under(path, &ignored.limitations)
+                && resolution::only_resolved_by(repo, reviewed, commit, path, work))
+        });
+    }
     if differing.iter().any(|path| path == layout::CONFIG)
         && floor_only_raised(
             &Config::read_tree(&repo.root, reviewed),
@@ -402,6 +427,8 @@ mod tests {
             journal_dir: "doc/journal".to_owned(),
             workspace: "doc/workspace.tsv".to_owned(),
             derived: vec!["site/src".to_owned(), "gen/schema.json".to_owned()],
+            limitations: "doc/limitation".to_owned(),
+            landing: None,
         };
         for forgiven in [
             "doc/review/v-x.rs",

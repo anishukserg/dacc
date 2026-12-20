@@ -8,16 +8,9 @@ mod common;
 mod work_support;
 
 use common::json::{parse, Json};
+use common::records::limitation;
 use common::{Run, TempRepo};
 use work_support::planned_repo;
-
-/// Запись ограничения: статус — текст секции после `;`, как есть.
-fn limitation(slug: &str, title: &str, section: &str) -> String {
-    format!(
-        "dacc_work::limitation!({slug:?},\n    title: NonEmptyStr::new({title:?}),\n    \
-         violated: NonEmptyStr::new(\"Расхождение\"){section}\n);\n"
-    )
-}
 
 fn run(repo: &TempRepo, args: &[&str]) -> Run {
     let run = repo.tool(args);

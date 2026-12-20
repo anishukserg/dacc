@@ -13,21 +13,30 @@
 //! хуков это возможно, и посадка не должна на него полагаться.
 //!
 //! Посадка работы Divergence со снятием ограничения в том же коммите (дефект, работа
-//! w-divergence-landing): полная калитка `work done` и `work land` судит журнал выгруженного дерева
-//! с наложенными предварительными событиями посадки, поэтому храповик ограничений (ADR-2026-078) видит
-//! работу приземлённой и принимает запись `Resolved(w)`, а хук коммита посадки сворачивает тот же итог.
-//! Обход храповика закрыт: посадка без снятия отказывает до коммита, а обычный коммит с `Resolved`
-//! неприземлённой работы отказывает хуком. Красный на родителе: без накладки калитка отказывает
-//! `ResolvedByUnlandedWork`. Накладка не трогает Toil: её норма судит дерево без посадки.
+//! w-divergence-landing): `work done` судит полной калиткой журнал выгруженного дерева с
+//! наложенными предварительными событиями посадки, поэтому храповик ограничений (ADR-2026-078) видит
+//! работу приземлённой и принимает запись `Resolved(w)`, а хук коммита посадки сворачивает тот же
+//! итог. Путь пользователя один: `work done <w> -- <запись>`. Обхода храповика нет: посадка без
+//! снятия отказывает полной калиткой до коммита, а обычный коммит с `Resolved` неприземлённой
+//! работы отказывает хуком. Красный на родителе: тест падает на первом шаге, где посадка с `Live`
+//! отказывать должна (родитель её сажает, а хук отказывает коммиту), а посадка со снятием
+//! отказывает калиткой `ResolvedByUnlandedWork`. Накладка не трогает Toil: её норма судит дерево
+//! без посадки. Шаг `work land` проверяет механизм на модели проекта без хуков: содержание со
+//! снятием записано в обход хука, и это не путь пользователя. Второй сценарий — работа радиуса
+//! Crate: проверка называет коммит содержания, а запись со снятием появляется только в коммите
+//! посадки; смена статуса этой одной записи проверку не обесценивает, смена заголовка — да
+//! (`review-stale`).
 //!
 //! Чего тест не доказывает: старых посадок. Работа Toil с радиусом Crate, посаженная прежним
 //! инструментом, воспроизведена правкой записи посаженной работы — дерево то же, а прежнего
 //! инструмента в тесте нет.
 
 mod common;
+mod gap_support;
 mod init_support;
 
 use common::TempRepo;
+use gap_support::*;
 use init_support::*;
 
 /// Запись проверки формы фасада: читает коммит `sha` работы `work`, проверяющий — профиль, находок
@@ -228,205 +237,6 @@ fn a_toil_work_above_local_is_judged_until_it_is_landed() {
     land_with_review_refused(&repo, &path, (year, month, day), &journal);
 }
 
-/// Хэш HEAD проекта.
-fn head_of(repo: &TempRepo) -> String {
-    repo.git(&["rev-parse", "HEAD"]).trim().to_owned()
-}
-
-/// Запись ограничения формы фасада; `status` — текст значения, `Live` или `Resolved(…)`.
-fn limitation(slug: &str, status: &str) -> String {
-    format!(
-        "use dacc::{{LimitationStatus, NonEmptyStr}};\n\n\
-         dacc::limitation!(\"{slug}\",\n\
-         \x20   title: NonEmptyStr::new(\"The value is wrong\"),\n\
-         \x20   violated: NonEmptyStr::new(\"The value must be two.\");\n\
-         \x20   status: LimitationStatus::{status}\n\
-         );\n"
-    )
-}
-
-/// Ограничение `l-<name>` и его работа Divergence `w-<name>` в срезе `s-routine`: запись и работа
-/// попадают в историю коммитом через калитку; ограничение живо, работа запланирована.
-fn declare_gap(repo: &TempRepo, path: &str, rfc: &str, name: &str) {
-    repo.write(
-        &format!("doc/limitation/l-{name}.rs"),
-        &limitation(&format!("l-{name}"), "Live"),
-    );
-    let new = shell(
-        repo,
-        &format!("cargo dacc work new w-{name} --slice s-routine --title 'Close {name}' --outcome 'The value of {name} is two.' --taxon core --radius local --origin divergence --rfc {rfc} --limitation l-{name}"),
-        path,
-    );
-    ok(&new, &format!("work new w-{name}"));
-    let commit = shell(
-        repo,
-        &format!("cargo dacc commit -m '[CHORE](core): the gap {name} and its work' -m 'Dacc-Work: w-{name}' -- doc/limitation/l-{name}.rs doc/work/w-{name}.rs doc/work-new.tsv"),
-        path,
-    );
-    ok(&commit, &format!("commit of the gap {name}"));
-}
-
-/// Починка `name`: функция и тест на неё, красный на родителе, где функции нет.
-fn close_gap(repo: &TempRepo, name: &str) {
-    let lib = read(repo, "src/lib.rs");
-    repo.write(
-        "src/lib.rs",
-        &format!("{lib}\n/// The value of {name}.\npub fn {name}() -> u32 {{\n    2\n}}\n"),
-    );
-    repo.write(
-        &format!("tests/{name}.rs"),
-        &format!("#[test]\nfn {name}_is_closed() {{\n    assert_eq!(proj::{name}(), 2);\n}}\n"),
-    );
-}
-
-/// `cargo dacc work done w-<name>` профилем автора с содержанием починки и `paths`.
-fn land_gap(repo: &TempRepo, path: &str, name: &str, paths: &str) -> common::Run {
-    shell(
-        repo,
-        &format!("DACC_EXECUTOR=a-author cargo dacc work done w-{name} -m '[FIX](core): close the gap {name}' --red-before {name}::{name}_is_closed -- src/lib.rs tests/{name}.rs{paths}"),
-        path,
-    )
-}
-
-/// Посадка, которая не снимает ограничение, отказывает полной калиткой до коммита: работа
-/// приземлена в дереве калитки, и живое ограничение с приземлённой работой расходится с журналом.
-/// Отказ ничего не оставляет: коммита нет, журнал прежний.
-fn landing_with_live_refused(repo: &TempRepo, path: &str) {
-    let (head, journal) = (head_of(repo), read(repo, "doc/journal.toml"));
-    let refused = land_gap(repo, path, "gap", "");
-    assert_eq!(refused.code, 1, "{}", refused.output());
-    assert!(
-        refused.verdict().ends_with("[full-tier-failed]"),
-        "{}",
-        refused.output()
-    );
-    assert!(
-        refused
-            .output()
-            .contains("the limitation l-gap is Live, but no work that declares it is in flight"),
-        "{}",
-        refused.output()
-    );
-    assert_eq!(head_of(repo), head, "коммит отказом создан");
-    assert_eq!(
-        read(repo, "doc/journal.toml"),
-        journal,
-        "журнал изменён отказом"
-    );
-    assert!(
-        repo.git(&["status", "--porcelain", "--", "doc/journal.toml"])
-            .is_empty(),
-        "журнал изменён отказом"
-    );
-}
-
-/// Обычный коммит записи `Resolved` неприземлённой работы отказывает: накладка живёт только в
-/// каталоге калитки посадки, храповик коммита её не видит.
-fn plain_commit_of_resolved_refused(repo: &TempRepo, path: &str, name: &str) {
-    let head = head_of(repo);
-    let record = format!("doc/limitation/l-{name}.rs");
-    repo.write(
-        &record,
-        &limitation(
-            &format!("l-{name}"),
-            &format!("Resolved(crate::work::w_{name})"),
-        ),
-    );
-    let refused = shell(
-        repo,
-        &format!("cargo dacc commit -m '[FIX](core): resolve the gap {name}' -m 'Dacc-Work: w-{name}' -- {record}"),
-        path,
-    );
-    assert_ne!(refused.code, 0, "{}", refused.output());
-    assert!(
-        refused.output().contains("COMMIT REFUSED"),
-        "{}",
-        refused.output()
-    );
-    assert!(
-        refused.output().contains(&format!(
-            "the limitation l-{name} is Resolved by a work that has not landed"
-        )),
-        "{}",
-        refused.output()
-    );
-    assert_eq!(head_of(repo), head, "коммит отказом создан");
-}
-
-/// `work done` с записью `Resolved` в том же коммите приземляет работу Divergence.
-fn landing_with_resolved_passes(repo: &TempRepo, path: &str, name: &str) {
-    let record = format!("doc/limitation/l-{name}.rs");
-    let landed = land_gap(repo, path, name, &format!(" {record}"));
-    ok(&landed, &format!("work done w-{name} with Resolved"));
-    assert!(
-        landed.verdict().starts_with("COMMIT OK "),
-        "{}",
-        landed.output()
-    );
-    let files = repo.git(&["show", "--name-only", "--format=", "HEAD"]);
-    for changed in [record.as_str(), "doc/journal.toml", "src/lib.rs"] {
-        assert!(
-            files.lines().any(|line| line == changed),
-            "{changed}: {files}"
-        );
-    }
-    let journal = repo.git(&["show", "HEAD:doc/journal.toml"]);
-    assert!(
-        !journal.contains("rehearsal"),
-        "заглушка попала в журнал: {journal}"
-    );
-    for kind in ["started", "gate", "landed"] {
-        let event = format!("event = \"{kind}\"\nwork = \"w-{name}\"");
-        assert_eq!(journal.matches(&event).count(), 1, "{kind}: {journal}");
-    }
-    let state = shell(repo, &format!("cargo dacc work state w-{name}"), path);
-    assert!(state.stdout.contains("landed"), "{}", state.output());
-    let gate = shell(repo, "cargo dacc gate", path);
-    ok(&gate, "cargo dacc gate after the landing");
-    assert!(gate.verdict().starts_with("GATE OK ("), "{}", gate.output());
-}
-
-/// `work land` коммита, где ограничение уже `Resolved`: коммит содержания записан в обход хука
-/// (хук отказал бы записи до посадки), а посадка называет его и проходит.
-fn work_land_with_resolved_passes(repo: &TempRepo, path: &str, name: &str) {
-    close_gap(repo, name);
-    repo.write(
-        &format!("doc/limitation/l-{name}.rs"),
-        &limitation(
-            &format!("l-{name}"),
-            &format!("Resolved(crate::work::w_{name})"),
-        ),
-    );
-    repo.git(&[
-        "add",
-        "src/lib.rs",
-        &format!("tests/{name}.rs"),
-        &format!("doc/limitation/l-{name}.rs"),
-    ]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "--no-verify",
-        "-m",
-        &format!("the content of {name} and its resolved limitation, without the commit gate"),
-        "-m",
-        &format!("Dacc-Work: w-{name}"),
-    ]);
-    let landed = shell(
-        repo,
-        &format!("DACC_EXECUTOR=a-author cargo dacc work land w-{name} --red-before {name}::{name}_is_closed"),
-        path,
-    );
-    ok(&landed, &format!("work land w-{name}"));
-    let state = shell(repo, &format!("cargo dacc work state w-{name}"), path);
-    assert!(state.stdout.contains("landed"), "{}", state.output());
-    let journal = repo.git(&["show", "HEAD:doc/journal.toml"]);
-    assert!(
-        !journal.contains("rehearsal"),
-        "заглушка попала в журнал: {journal}"
-    );
-}
-
 #[test]
 fn a_divergence_work_lands_with_its_limitation_resolved_in_the_same_commit() {
     let (repo, path) = landing_project("divergence-landing");
@@ -434,11 +244,82 @@ fn a_divergence_work_lands_with_its_limitation_resolved_in_the_same_commit() {
     let rfc = format!("rfc_{year}_001");
     init_and_hooks(&repo, &path);
     land_routine(&repo, &path, &rfc);
-    declare_gap(&repo, &path, &rfc, "gap");
+    declare_gap(&repo, &path, &rfc, "gap", "local");
     close_gap(&repo, "gap");
     landing_with_live_refused(&repo, &path);
     plain_commit_of_resolved_refused(&repo, &path, "gap");
     landing_with_resolved_passes(&repo, &path, "gap");
-    declare_gap(&repo, &path, &rfc, "late");
+    declare_gap(&repo, &path, &rfc, "late", "local");
     work_land_with_resolved_passes(&repo, &path, "late");
+}
+
+/// Посадка работы радиуса Crate со снятием: проверка называет коммит содержания, а запись
+/// ограничения со снятием появляется только в коммите посадки. Отличие этой одной записи в статусе
+/// не обесценивает проверку; любое иное отличие записи — обесценивает (`review-stale`).
+fn crate_radius_landing(repo: &TempRepo, path: &str, rfc: &str, date: (i64, i64, i64)) {
+    declare_gap(repo, path, rfc, "wide", "crate");
+    close_gap(repo, "wide");
+    let content = shell(
+        repo,
+        "cargo dacc commit -m '[FIX](core): the content of wide' -m 'Dacc-Work: w-wide' -- src/lib.rs tests/wide.rs",
+        path,
+    );
+    ok(&content, "commit of the content of wide");
+    let sha = repo.head();
+    repo.write(
+        "doc/review/v-w-wide.rs",
+        &review("w-wide", "a-reviewer", &sha, date),
+    );
+    let reviewed = shell(
+        repo,
+        "cargo dacc commit -m '[DOCS](core): the review of wide' -m 'Dacc-Work: w-wide' -- doc/review/v-w-wide.rs",
+        path,
+    );
+    ok(&reviewed, "commit of the review of wide");
+
+    // Запись, у которой, кроме статуса, меняется заголовок: проверка читала другую запись.
+    let record = "doc/limitation/l-wide.rs";
+    let live = read(repo, record);
+    let (head, journal) = (repo.head(), read(repo, "doc/journal.toml"));
+    let resolved = facade_limitation("l-wide", "Resolved(crate::work::w_wide)");
+    repo.write(
+        record,
+        &resolved.replace("The value is wrong", "The value is very wrong"),
+    );
+    let stale = land_gap(repo, path, "wide", record);
+    assert_eq!(stale.code, 1, "{}", stale.output());
+    assert!(
+        stale.verdict().ends_with("[review-stale]"),
+        "{}",
+        stale.output()
+    );
+    assert_eq!(repo.head(), head, "коммит отказом создан");
+    assert_eq!(
+        read(repo, "doc/journal.toml"),
+        journal,
+        "журнал изменён отказом"
+    );
+
+    // Только статус: проверка остаётся привязанной к коммиту содержания.
+    assert!(live.contains("Live"), "{live}");
+    repo.write(record, &resolved);
+    let landed = land_gap(repo, path, "wide", record);
+    ok(&landed, "work done w-wide, radius Crate, with Resolved");
+    assert!(
+        landed.verdict().starts_with("COMMIT OK "),
+        "{}",
+        landed.output()
+    );
+    let work = shell(repo, "cargo dacc work state w-wide", path);
+    assert!(work.stdout.contains("landed"), "{}", work.output());
+}
+
+#[test]
+fn a_divergence_work_of_radius_crate_lands_with_its_review_of_the_content_commit() {
+    let (repo, path) = landing_project("divergence-landing-crate");
+    let (year, month, day) = today();
+    let rfc = format!("rfc_{year}_001");
+    init_and_hooks(&repo, &path);
+    land_routine(&repo, &path, &rfc);
+    crate_radius_landing(&repo, &path, &rfc, (year, month, day));
 }

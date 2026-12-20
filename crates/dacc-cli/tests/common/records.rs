@@ -17,6 +17,20 @@ fn intake(id: &str, title: &str, kind: &str, outcome: &str, extra: &str) -> Stri
     )
 }
 
+/// Запись ограничения `limitation!` слоя `layer` (`dacc_work` или фасад `dacc`): `section` —
+/// текст после заголовка как есть, например `;\n    status: LimitationStatus::Live`.
+pub fn limitation_in(layer: &str, slug: &str, title: &str, section: &str) -> String {
+    format!(
+        "{layer}::limitation!({slug:?},\n    title: NonEmptyStr::new({title:?}),\n    \
+         violated: NonEmptyStr::new(\"Расхождение\"){section}\n);\n"
+    )
+}
+
+/// Запись ограничения `limitation!` прямой формы реестра.
+pub fn limitation(slug: &str, title: &str, section: &str) -> String {
+    limitation_in("dacc_work", slug, title, section)
+}
+
 /// Запись компонента `component!`.
 fn component(id: &str, member: &str, subsystem: &str, owner: &str, rules: &str) -> String {
     format!(

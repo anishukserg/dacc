@@ -32,31 +32,9 @@ const NOT_RUN: &str =
 /// Проект до `init`: пакет с минимальной версией и лицензией, закрепление компилятора, политика
 /// зависимостей DACC и `Cargo.lock`, который cargo написал до реестра: записи `dacc-work` в нём нет.
 fn new_project(name: &str) -> (TempRepo, String) {
-    // Приземление идёт через полный ярус калитки: он зовёт настоящий cargo-nextest.
-    common::tools::require_tool("cargo-nextest");
-    let repo = TempRepo::outside_the_workspace(name);
-    repo.write(
-        "Cargo.toml",
-        "[package]\nname = \"proj\"\nversion = \"0.1.0\"\nedition = \"2021\"\nrust-version = \"1.99.1\"\nlicense = \"Apache-2.0\"\n",
-    );
-    repo.write("src/lib.rs", "/// One.\npub fn one() -> u32 {\n    1\n}\n");
-    repo.write(".gitignore", "/target\n");
-    fs::copy(
-        repo_root().join("rust-toolchain.toml"),
-        repo.path("rust-toolchain.toml"),
-    )
-    .expect("закрепление компилятора");
-    fs::copy(repo_root().join("deny.toml"), repo.path("deny.toml")).expect("политика зависимостей");
-    let path = path_with_tool(&repo);
-    let lock = shell(&repo, "cargo generate-lockfile --offline", &path);
-    assert_eq!(lock.code, 0, "{}", lock.output());
-    let before = fs::read_to_string(repo.path("Cargo.lock")).expect("Cargo.lock");
-    assert!(!before.contains("dacc-work"), "{before}");
-    // Замена путей объявлена после lock: проект выбрал её, а lock ещё не знает.
-    let manifest = fs::read_to_string(repo.path("Cargo.toml")).expect("манифест");
-    repo.write("Cargo.toml", &format!("{manifest}{}", patch_table()));
-    repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "-m", "initial commit"]);
+    let (repo, path) = landing_project(name);
+    let lock = read(&repo, "Cargo.lock");
+    assert!(!lock.contains("dacc-work"), "{lock}");
     (repo, path)
 }
 

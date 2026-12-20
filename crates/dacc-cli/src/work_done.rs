@@ -190,7 +190,8 @@ fn attempt(
     let number = work_number(id)?;
     let work = context.own_work(id)?;
     let stage = ensure_landable(&context, id, &number, &work)?;
-    let regenerated = regenerate(repo, args.no_regen, pin_noted)?;
+    let defect = work.defect.then_some(id);
+    let regenerated = regenerate(repo, args.no_regen, pin_noted, defect)?;
     let text = with_trailers(&args.text()?, id, trailers)?;
     let mut paths = content_paths(&context, id, &args.paths)?;
     // Путей не названо, а изменённые отслеживаемые файлы — одни служебные: содержимое
@@ -292,6 +293,7 @@ fn regenerate(
     repo: &git::Repo,
     no_regen: bool,
     pin_noted: &mut bool,
+    defect: Option<&str>,
 ) -> Result<Vec<PathBuf>, Refusal> {
     let derived = if no_regen {
         regen::Derived::none()
@@ -305,11 +307,24 @@ fn regenerate(
     };
     let regenerated = derived.changed.clone();
     regen::announce(&regenerated);
+    if let Some(id) = defect.filter(|_| derived.command_failed) {
+        eprintln!("{}", regen_hint(id));
+    }
     // Строка о закреплении — один раз за команду, хотя попытка может повториться.
     if !std::mem::replace(pin_noted, true) {
         derived.announce_pin();
     }
     Ok(regenerated)
+}
+
+/// Подсказка, когда `regen_command` не удалась у работы Divergence или Defect (работа
+/// w-divergence-landing): пока запись ограничения `Resolved(w)`, а работа не приземлена, реестр
+/// дерева не собирается, и команда проекта, которая его читает, падает. Файлы, которые она
+/// порождает (записи `upgrade!`, решения), приземление «одним заходом» не обновит.
+fn regen_hint(id: &str) -> String {
+    format!(
+        "work done: if the registry does not build because a limitation record names {id} as Resolved before it lands, content that regen_command generates from (upgrade records, decisions) cannot go in the same landing: commit that content first with the limitation still Live, then run cargo dacc work done {id} -- <the limitation record>"
+    )
 }
 
 /// Права профиля и ослабление храповика — относительно HEAD, родителя.
@@ -439,6 +454,18 @@ fn trailer_like(line: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Подсказка называет работу и оба шага: содержание с Live, затем посадка с записью.
+    #[test]
+    fn the_regen_hint_names_the_work_and_the_two_steps() {
+        let hint = regen_hint("w-x");
+        assert_eq!(hint.matches("w-x").count(), 2, "{hint}");
+        assert!(
+            hint.contains("first with the limitation still Live"),
+            "{hint}"
+        );
+        assert!(hint.ends_with("-- <the limitation record>"), "{hint}");
+    }
 
     #[test]
     fn trailers_join_the_last_trailer_block_or_start_one() {
