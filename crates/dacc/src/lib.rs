@@ -96,15 +96,15 @@ pub use dacc_scan::{
 };
 pub use dacc_work::{
     accepted_limitation_unclaimed, admission, component, debt_is_open, intake, intakes_reconciled,
-    level, limitation, limitation_lifecycle, limitations_declared, norms_reconciled, obligation,
-    obligations_redeemed, radius_within_slice, rule, rule_discharges_live, slice, thrust,
-    toil_radius_settled, toil_within_local_radius, upgrade, work, AdmissionProfile,
-    AdmissionProfileOptional, Component, ComponentOptional, Conformance, ConformanceOptional,
-    DebtDischarge, Discharge, Identity, InquiryOutcome, Intake, IntakeKind, IntakeOutcome,
-    KnowledgeRef, Known, Level, Limitation, LimitationLifecycle, LimitationOptional,
-    LimitationStatus, Obligation, ObligationOptional, Rights, Rule, RulesEntry, Slice,
-    SliceOptional, Thrust, ThrustOptional, Upgrade, UpgradeAction, UpgradeOptional, WorkItem,
-    WorkItemOptional, WorkOrigin, WorkState,
+    level, limitation, limitation_lifecycle, limitation_status_class, limitations_declared,
+    norms_reconciled, obligation, obligations_redeemed, radius_within_slice, rule,
+    rule_discharges_live, slice, thrust, toil_radius_settled, toil_within_local_radius, upgrade,
+    work, AdmissionProfile, AdmissionProfileOptional, Component, ComponentOptional, Conformance,
+    ConformanceOptional, DebtDischarge, Discharge, Identity, InquiryOutcome, Intake, IntakeKind,
+    IntakeOutcome, KnowledgeRef, Known, Level, Limitation, LimitationLifecycle, LimitationOptional,
+    LimitationStatus, LimitationStatusClass, Obligation, ObligationOptional, Rights, Rule,
+    RulesEntry, Slice, SliceOptional, Thrust, ThrustOptional, Upgrade, UpgradeAction,
+    UpgradeOptional, WorkItem, WorkItemOptional, WorkOrigin, WorkState,
 };
 
 /// Scans the registry in `registry_dir` and writes every generated file into `out_dir`,

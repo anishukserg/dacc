@@ -68,9 +68,9 @@ pub use refusal::{__refusal, Refusal};
 pub use rule::{debt_is_open, rule_discharges_live, DebtDischarge, Known, Rule};
 
 pub use optional::{
-    AdmissionProfileOptional, ComponentOptional, ConformanceOptional, LimitationOptional,
-    LimitationStatus, ObligationOptional, SliceOptional, ThrustOptional, UpgradeAction,
-    UpgradeOptional, WorkItemOptional,
+    limitation_status_class, AdmissionProfileOptional, ComponentOptional, ConformanceOptional,
+    LimitationOptional, LimitationStatus, LimitationStatusClass, ObligationOptional, SliceOptional,
+    ThrustOptional, UpgradeAction, UpgradeOptional, WorkItemOptional,
 };
 pub use schema::{
     AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome, Level, Limitation,

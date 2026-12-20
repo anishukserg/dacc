@@ -57,8 +57,12 @@ mod graph;
 mod inline_links;
 pub mod journal;
 mod layers;
+#[doc(hidden)]
+pub mod limitation_form;
 mod output;
 pub mod plan;
+#[doc(hidden)]
+pub mod record_text;
 mod refs;
 mod rerun;
 pub mod rules;
@@ -191,6 +195,7 @@ fn emit_with(
     code.push_str(&plan::emit_limitation_checks(&limitations));
     code.push_str(&plan::emit_accepted_limitation_checks(&limitations));
     code.push_str(&plan::emit_limitation_lifecycle_checks(&limitations));
+    code.push_str(&plan::emit_limitation_status_checks(&limitations));
     code.push_str(&plan::emit_intake_checks(&intakes));
     code.push_str(&plan::emit_norm_checks(
         !work.is_empty() || !obligations.is_empty(),

@@ -1,171 +1,15 @@
 //! Разбор записей реестра значениями полей — единственное место чтения
-//! записей (работа w-access-split). Комментарии снимаются по лексике, строковые
-//! литералы не трогаются, значение читается сбалансированной группой до запятой
-//! или `;` верхнего уровня: `;` открывает секцию необязательных полей
-//! (ADR-2026-076), её поля читаются как обычные. Форма записи не даёт спрятать
-//! значение в комментарий, перенос строки или мультилайн. Идентификатор пути нормализуется в slug:
-//! `crate::slice::s_access_contract` и файл `s-access-contract.rs` — одна
+//! записей командами (работа w-access-split). Текстовый разбор полей —
+//! комментарии, строки, значения, секция после `;` — живёт в
+//! `dacc_scan::record_text` и один на скан и команды (работа
+//! w-limitation-status-agreement); здесь он подключён, а поверх него — чтение
+//! ссылок, списков, вариантов и заголовка. Идентификатор пути нормализуется в
+//! slug: `crate::slice::s_access_contract` и файл `s-access-contract.rs` — одна
 //! запись.
 
-/// Поля записи: имя и значение в тексте макроса записи.
-pub(crate) fn record_fields(text: &str) -> Vec<(String, String)> {
-    let chars: Vec<char> = strip_comments(text).chars().collect();
-    let mut out = Vec::new();
-    let mut i = 0;
-    let mut depth = 0i32;
-    while i < chars.len() {
-        match chars[i] {
-            '"' => i = skip_string(&chars, i),
-            '(' | '[' | '{' => {
-                depth += 1;
-                i += 1;
-            }
-            ')' | ']' | '}' => {
-                depth -= 1;
-                i += 1;
-            }
-            c if depth == 1 && (c.is_ascii_alphabetic() || c == '_') => {
-                let start = i;
-                while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
-                    i += 1;
-                }
-                let name: String = chars[start..i].iter().collect();
-                let mut j = i;
-                while j < chars.len() && chars[j].is_whitespace() {
-                    j += 1;
-                }
-                if chars.get(j) != Some(&':') {
-                    continue;
-                }
-                i = j + 1;
-                while i < chars.len() && chars[i].is_whitespace() {
-                    i += 1;
-                }
-                let vstart = i;
-                let mut level = 0i32;
-                while i < chars.len() {
-                    match chars[i] {
-                        '"' => i = skip_string(&chars, i),
-                        '(' | '[' | '{' => {
-                            level += 1;
-                            i += 1;
-                        }
-                        ')' | ']' | '}' | ',' | ';' if level == 0 => break,
-                        ')' | ']' | '}' => {
-                            level -= 1;
-                            i += 1;
-                        }
-                        _ => i += 1,
-                    }
-                }
-                let value: String = chars[vstart..i].iter().collect();
-                out.push((name, value.trim().to_owned()));
-            }
-            _ => i += 1,
-        }
-    }
-    out
-}
-
-/// Текст записи без комментариев: снятие идёт по лексике, строковые литералы
-/// не трогаются — значение не спрятать в комментарий.
-pub(crate) fn strip_comments(text: &str) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = String::new();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c == '"' {
-            let end = skip_string(&chars, i);
-            out.extend(&chars[i..end]);
-            i = end;
-        } else if c == '/' && chars.get(i + 1) == Some(&'/') {
-            while i < chars.len() && chars[i] != '\n' {
-                i += 1;
-            }
-        } else if c == '/' && chars.get(i + 1) == Some(&'*') {
-            // Блочные комментарии вкладываются: счёт глубины снимает весь
-            // комментарий, а не до первого `*/` (работа
-            // w-record-parsing-hardening).
-            i += 2;
-            let mut depth = 1;
-            while i < chars.len() && depth > 0 {
-                if chars[i] == '/' && chars.get(i + 1) == Some(&'*') {
-                    depth += 1;
-                    i += 2;
-                } else if chars[i] == '*' && chars.get(i + 1) == Some(&'/') {
-                    depth -= 1;
-                    i += 2;
-                } else {
-                    i += 1;
-                }
-            }
-        } else {
-            out.push(c);
-            i += 1;
-        }
-    }
-    out
-}
-
-/// Индекс за закрывающей кавычкой строкового литерала.
-fn skip_string(chars: &[char], start: usize) -> usize {
-    let mut i = start + 1;
-    while i < chars.len() {
-        if chars[i] == '\\' {
-            i += 2;
-        } else if chars[i] == '"' {
-            return i + 1;
-        } else {
-            i += 1;
-        }
-    }
-    i
-}
-
-/// Значение поля записи.
-pub(crate) fn field_value<'a>(fields: &'a [(String, String)], key: &str) -> Option<&'a str> {
-    fields
-        .iter()
-        .find(|(name, _)| name == key)
-        .map(|(_, value)| value.as_str())
-}
-
-/// Первый строковый литерал значения — заголовок и строки записи.
-/// Escape-последовательности читаются настоящими символами: `\n` — перевод
-/// строки, `\u{…}` — символ по коду (работа w-record-parsing-hardening).
-pub(crate) fn string_literal(value: &str) -> Option<String> {
-    let start = value.find('"')?;
-    let mut out = String::new();
-    let mut chars = value[start + 1..].chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => match chars.next()? {
-                'n' => out.push('\n'),
-                't' => out.push('\t'),
-                'r' => out.push('\r'),
-                '0' => out.push('\0'),
-                'u' => {
-                    if chars.next()? == '{' {
-                        let mut hex = String::new();
-                        for c in chars.by_ref() {
-                            if c == '}' {
-                                break;
-                            }
-                            hex.push(c);
-                        }
-                        let code = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32);
-                        out.push(code?);
-                    }
-                }
-                other => out.push(other),
-            },
-            '"' => return Some(out),
-            c => out.push(c),
-        }
-    }
-    None
-}
+pub(crate) use dacc_scan::record_text::{
+    field_value, record_fields, skip_literal, string_literal, strip_comments,
+};
 
 /// Последний сегмент пути `a::b::c` — идентификатор записи.
 pub(crate) fn last_ident(value: &str) -> Option<String> {
@@ -255,11 +99,11 @@ pub(crate) fn list_items(value: &str) -> Vec<String> {
     let mut items = Vec::new();
     let (mut start, mut depth, mut i) = (0, 0i32, 0);
     while i < chars.len() {
+        if let Some(end) = skip_literal(&chars, i) {
+            i = end;
+            continue;
+        }
         match chars[i] {
-            '"' => {
-                i = skip_string(&chars, i);
-                continue;
-            }
             '(' | '[' | '{' => depth += 1,
             ')' | ']' | '}' => depth -= 1,
             ',' if depth == 0 => {
@@ -350,39 +194,16 @@ mod tests {
         );
     }
 
-    /// Секция необязательных полей (ADR-2026-076): `;` кончает значение
-    /// последнего обязательного поля, а поля секции читаются как обычные;
-    /// пустая секция и запятая перед `;` ничего не меняют.
+    /// Строка поля секции после `;` читается как строка обычного поля (ADR-2026-076); разбор
+    /// полей живёт в `dacc_scan::record_text`, а `field_string` — здесь.
     #[test]
-    fn the_optional_section_after_a_semicolon_is_read_like_the_fields() {
+    fn a_string_field_of_the_optional_section_is_read() {
         let section = "limitation!(\"l-x\",\n    title: NonEmptyStr::new(\"Заголовок\"),\n    violated: NonEmptyStr::new(\"Расхождение\");\n    status: LimitationStatus::Accepted(NonEmptyStr::new(\"Принято\")),\n);";
-        let fields = record_fields(section);
-        assert_eq!(
-            field_value(&fields, "violated"),
-            Some("NonEmptyStr::new(\"Расхождение\")")
-        );
-        assert_eq!(
-            field_value(&fields, "status"),
-            Some("LimitationStatus::Accepted(NonEmptyStr::new(\"Принято\"))")
-        );
         assert_eq!(field_string(section, "status").as_deref(), Some("Принято"));
-        for empty in [
-            "work!(\"w-1\", title: A::new(\"Работа\"), radius: BlastRadius::Local;);",
-            "work!(\"w-1\", title: A::new(\"Работа\"), radius: BlastRadius::Local,;);",
-            "work!(\"w-1\", title: A::new(\"Работа\"), radius: BlastRadius::Local;,);",
-        ] {
-            let fields = record_fields(empty);
-            assert_eq!(
-                field_value(&fields, "radius"),
-                Some("BlastRadius::Local"),
-                "{empty}"
-            );
-            assert_eq!(
-                field_value(&fields, "title"),
-                Some("A::new(\"Работа\")"),
-                "{empty}"
-            );
-        }
+        assert_eq!(
+            field_string(section, "violated").as_deref(),
+            Some("Расхождение")
+        );
     }
 
     /// Ссылка на запись перед `;` читается без знака `;`.
@@ -495,24 +316,6 @@ mod tests {
                 ("adr".to_owned(), "adr_1".to_owned()),
                 ("work".to_owned(), "w_3".to_owned())
             ]
-        );
-    }
-
-    /// Вложенный блочный комментарий снимается целиком: хвост после первого
-    /// `*/` не читается как код (работа w-record-parsing-hardening).
-    #[test]
-    fn nested_comments_are_stripped_whole() {
-        let text = "work!(\"w-001\",\n    /* /* хвост */ title: NonEmptyStr::new(\"Фальшь\"), */\n    title: NonEmptyStr::new(\"Настоящее\"),\n);";
-        assert_eq!(title(text), "Настоящее");
-    }
-
-    /// Escape-последовательности строки читаются символами, а не буквами
-    /// (работа w-record-parsing-hardening).
-    #[test]
-    fn string_literal_reads_escape_sequences() {
-        assert_eq!(
-            string_literal("NonEmptyStr::new(\"a\\nb\\u{410}\"),"),
-            Some("a\nb\u{410}".to_owned())
         );
     }
 

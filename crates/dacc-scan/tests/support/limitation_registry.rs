@@ -16,40 +16,50 @@ const GROUP: &str = "dacc-scan-one-include";
 
 /// Форма реестра: пути слоёв в записях.
 #[derive(Clone, Copy)]
-pub struct Form {
-    pub tag: &'static str,
+pub(crate) struct Form {
+    pub(crate) tag: &'static str,
     /// Крейт макросов записей и типов: `dacc_work` или `dacc`.
-    pub work: &'static str,
+    pub(crate) work: &'static str,
     /// Крейт `NonEmptyStr`, `taxon!` и `BlastRadius`: `dacc_core` или `dacc`.
-    pub core: &'static str,
+    pub(crate) core: &'static str,
 }
 
-pub const DIRECT: Form = Form {
+pub(crate) const DIRECT: Form = Form {
     tag: "direct",
     work: "dacc_work",
     core: "dacc_core",
 };
 
-pub const FACADE: Form = Form {
+pub(crate) const FACADE: Form = Form {
     tag: "facade",
     work: "dacc",
     core: "dacc",
 };
 
-pub const FORMS: [Form; 2] = [DIRECT, FACADE];
+pub(crate) const FORMS: [Form; 2] = [DIRECT, FACADE];
 
 /// Статус записи ограничения.
 #[derive(Clone, Copy)]
-pub enum Status {
+pub(crate) enum Status {
     Live,
     Accepted,
     /// Снято работой с этим slug.
     Resolved(&'static str),
+    /// Тип-тень (работа w-limitation-status-agreement): текст записи называет
+    /// `LimitationStatus::Live`, а `mod LimitationStatus` в файле записи даёт
+    /// компилятору принятое.
+    ShadowedLive,
+    /// Принято, а заголовок — сырая строка с нечётным числом `"`: честная запись, которую лексика
+    /// записи обязана прочитать, не сбив чтение статуса, стоящего после заголовка.
+    AcceptedRawTitle,
+    /// Значение не из трёх литеральных форм: `status: HIDDEN`, где `HIDDEN` — принятое. Класс
+    /// не Live нарочно: ошибочное утверждение нечитаемой записи как Live уронило бы сборку.
+    Hidden,
 }
 
 /// Происхождение работы.
 #[derive(Clone, Copy)]
-pub enum Origin {
+pub(crate) enum Origin {
     /// Divergence, объявляющая ограничение с этим slug.
     Divergence(&'static str),
     Defect,
@@ -58,7 +68,7 @@ pub enum Origin {
 
 /// Состояние работы в журнале: свёртка событий, а не поле записи.
 #[derive(Clone, Copy)]
-pub enum State {
+pub(crate) enum State {
     Planned,
     Started,
     Landed,
@@ -99,10 +109,10 @@ impl State {
 }
 
 /// Запись ограничения реестра.
-pub struct Limitation(pub &'static str, pub Status);
+pub(crate) struct Limitation(pub(crate) &'static str, pub(crate) Status);
 
 /// Запись работы реестра: slug, происхождение и состояние в журнале.
-pub struct Work(pub &'static str, pub Origin, pub State);
+pub(crate) struct Work(pub(crate) &'static str, pub(crate) Origin, pub(crate) State);
 
 impl Form {
     fn fixture(self, case: &str) -> PathBuf {
@@ -116,9 +126,31 @@ impl Form {
 
     fn limitation(self, item: &Limitation) -> String {
         let (work, core) = (self.work, self.core);
+        let mut prelude = String::new();
+        // Заголовок стоит ДО статуса: сырая строка с нечётным числом `"` в нём сдвинула бы чётность
+        // кавычек разбора и испортила бы чтение статуса, если бы лексика не знала сырых строк.
+        let title = if matches!(item.1, Status::AcceptedRawTitle) {
+            "r#\"Кавычка \" в заголовке\"#"
+        } else {
+            "\"Ограничение\""
+        };
         let section = match item.1 {
             Status::Live => String::new(),
-            Status::Accepted => format!(
+            Status::ShadowedLive => {
+                prelude = format!(
+                    "#[allow(non_snake_case, non_upper_case_globals)]\nmod LimitationStatus {{\n    \
+                     pub(super) const Live: {work}::LimitationStatus =\n        \
+                     {work}::LimitationStatus::Accepted({core}::NonEmptyStr::new(\"тень\"));\n}}\n"
+                );
+                ";\n    status: LimitationStatus::Live".to_owned()
+            }
+            Status::Hidden => {
+                prelude = format!(
+                    "const HIDDEN: {work}::LimitationStatus =\n    {work}::LimitationStatus::Accepted({core}::NonEmptyStr::new(\"скрыто\"));\n"
+                );
+                ";\n    status: HIDDEN".to_owned()
+            }
+            Status::Accepted | Status::AcceptedRawTitle => format!(
                 ";\n    status: {work}::LimitationStatus::Accepted({core}::NonEmptyStr::new(\"не чиним\"))"
             ),
             // Статус называет работу путём к её константе, как порождает скан.
@@ -128,7 +160,7 @@ impl Form {
             ),
         };
         format!(
-            "{work}::limitation!({slug:?},\n    title: {core}::NonEmptyStr::new(\"Ограничение\"),\n    \
+            "{prelude}{work}::limitation!({slug:?},\n    title: {core}::NonEmptyStr::new({title}),\n    \
              violated: {core}::NonEmptyStr::new(\"Расхождение\"){section}\n);\n",
             slug = item.0
         )
@@ -160,7 +192,12 @@ impl Form {
 }
 
 /// Реестр формы `form` с ограничениями и работами, и события работ в журнале.
-pub fn registry(form: Form, case: &str, limitations: &[Limitation], works: &[Work]) -> PathBuf {
+pub(crate) fn registry(
+    form: Form,
+    case: &str,
+    limitations: &[Limitation],
+    works: &[Work],
+) -> PathBuf {
     let root = form.fixture(case);
     let registry = root.join("registry");
     for item in limitations {
@@ -184,12 +221,12 @@ pub fn registry(form: Form, case: &str, limitations: &[Limitation], works: &[Wor
     root
 }
 
-pub fn builds(form: Form, root: &Path) {
+pub(crate) fn builds(form: Form, root: &Path) {
     let built = cargo_build(GROUP, root);
     assert!(built.status.success(), "{}: {}", form.tag, stderr(&built));
 }
 
-pub fn refused(form: Form, root: &Path) -> String {
+pub(crate) fn refused(form: Form, root: &Path) -> String {
     let built = cargo_build(GROUP, root);
     assert!(
         !built.status.success(),

@@ -16,7 +16,7 @@ mod facade_registry;
 #[path = "support/registry_build.rs"]
 mod registry_build;
 use facade_registry::facade_fixture;
-use registry_build::{cargo_build, emit, fixture, stderr};
+use registry_build::{cargo_build, emit, fixture, stderr, without_status_class};
 
 /// Группа делит каталог сборки с тестом одного include: зависимости собираются один раз.
 const GROUP: &str = "dacc-scan-one-include";
@@ -284,8 +284,9 @@ fn a_registry_without_limitations_gets_no_limitation_assertion() {
 }
 
 /// Утверждения реестра с ограничениями: прежнее стоит дословно, и на каждое ограничение есть своё,
-/// называющее его slug. Скан не разбирает значение поля, поэтому вывод один и для принятого, и для
-/// обычного ограничения.
+/// называющее его slug. Вывод один и для принятого, и для обычного ограничения, кроме утверждения о
+/// классе статуса, прочитанном из текста (работа w-limitation-status-agreement): оно называет класс
+/// и одно у каждой записи.
 #[test]
 fn the_old_assertion_stays_verbatim_and_each_limitation_gets_its_own() {
     let old = "const _: () = assert!(dacc_work::limitations_declared(ALL_LIMITATIONS, ALL_WORK), \
@@ -305,7 +306,16 @@ fn the_old_assertion_stays_verbatim_and_each_limitation_gets_its_own() {
                 .replace(&root.display().to_string(), "<root>")
         })
         .collect();
-    assert_eq!(outputs[0], outputs[1]);
+    let (live, accepted) = (&outputs[0], &outputs[1]);
+    let class_lines = |plan: &str, class: &str| {
+        plan.lines()
+            .filter(|line| line.contains("limitation_status_class"))
+            .filter(|line| line.contains(&format!("LimitationStatusClass::{class})")))
+            .count()
+    };
+    assert_eq!(class_lines(live, "Live"), 2, "{live}");
+    assert_eq!(class_lines(accepted, "Accepted"), 2, "{accepted}");
+    assert_eq!(without_status_class(live), without_status_class(accepted));
     let plan = &outputs[0];
     assert!(plan.contains(old), "прежнее утверждение дословно");
     assert!(!plan.contains("accepted_limitations_unclaimed"), "{plan}");

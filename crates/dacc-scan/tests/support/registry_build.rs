@@ -195,6 +195,14 @@ pub fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
+/// Порождённый `plan.rs` без утверждений о классе статуса ограничения, прочитанном из текста
+/// (работа w-limitation-status-agreement): от класса зависят только они.
+pub(crate) fn without_status_class(plan: &str) -> String {
+    plan.lines()
+        .filter(|line| !line.contains("limitation_status_class"))
+        .collect()
+}
+
 /// Скан без компиляции: порождённый `plan.rs`, либо ошибка скана.
 pub fn emit(root: &Path) -> Result<String, dacc_scan::ScanError> {
     let out = root.join("out");

@@ -12,7 +12,7 @@ use std::fs;
 mod registry_build;
 use dacc_scan::plan::{emit_limitation_checks, emit_limitation_lifecycle_checks};
 use dacc_scan::{ScannedSlug, Status};
-use registry_build::{emit, fixture};
+use registry_build::{emit, fixture, without_status_class};
 
 const GROUP: &str = "dacc-scan-one-include";
 
@@ -42,7 +42,8 @@ fn entry(slug: &str) -> ScannedSlug {
 }
 
 /// Реестр без ограничений утверждения храповика не получает; с ограничениями — по одному на запись,
-/// называющему её, и вывод не зависит от статуса записи: скан его не читает.
+/// называющему её, и храповик не зависит от статуса записи: от неё зависят только утверждения о классе
+/// статуса, прочитанном из текста (работа w-limitation-status-agreement).
 #[test]
 fn each_limitation_gets_one_lifecycle_check_naming_it() {
     let none = plan_of("ratchet-emit-none", &[]);
@@ -56,7 +57,11 @@ fn each_limitation_gets_one_lifecycle_check_naming_it() {
             ";\n    status: dacc_work::LimitationStatus::Live",
         ],
     );
-    assert_eq!(live, mixed, "скан не читает значение статуса");
+    assert_eq!(
+        without_status_class(&live),
+        without_status_class(&mixed),
+        "храповик не читает значение статуса"
+    );
     assert_eq!(live.matches("limitation_lifecycle(").count(), 2, "{live}");
     for (n, ident) in ["l_0", "l_1"].iter().enumerate() {
         let slug = format!("l-{n}");

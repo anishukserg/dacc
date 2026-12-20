@@ -3,7 +3,9 @@
 //! w-1-1-0-limitation-ratchet).
 
 use super::*;
-use crate::optional::{LimitationOptional, WorkItemOptional};
+use crate::optional::{
+    limitation_status_class, LimitationOptional, LimitationStatusClass, WorkItemOptional,
+};
 use dacc_core::{AdrRef, LimitationRef, NonEmptyStr, RfcRef, SliceRef};
 
 dacc_core::declare_taxonomy! { Subsystem => [Core] }
@@ -411,4 +413,20 @@ fn the_stateless_declaration_check_is_unchanged() {
     let landed = divergence("w-001", "l-x");
     assert!(limitations_declared(&[&live], &[&landed]));
     assert!(!limitations_declared(&[&live], &[]));
+}
+
+/// Класс статуса различает три формы значения, какую бы причину или работу они ни несли:
+/// скан сверяет с ним класс, прочитанный из текста записи.
+#[test]
+fn the_status_class_names_the_form_of_the_value() {
+    let status = |status| limitation_status_class(&limitation("l-x", status));
+    assert_eq!(status(LimitationStatus::Live), LimitationStatusClass::Live);
+    assert_eq!(
+        status(LimitationStatus::Accepted(NonEmptyStr::new("не чиним"))),
+        LimitationStatusClass::Accepted
+    );
+    assert_eq!(
+        status(LimitationStatus::Resolved(WorkRef::__from_scan("w-001"))),
+        LimitationStatusClass::Resolved
+    );
 }

@@ -138,6 +138,7 @@ pub enum UpgradeAction {
     Unmarked,
 }
 
+use crate::schema::Limitation;
 use dacc_core::{NonEmptyStr, WorkRef};
 
 /// Состояние ограничения (ADR-2026-078): живое, принятое с причиной или снятое
@@ -176,6 +177,38 @@ pub enum LimitationStatus {
     /// работа Divergence в работе, запись остаётся `Live`. Сверяет храповик
     /// ([`crate::limitation_lifecycle`]).
     Resolved(WorkRef),
+}
+
+/// Класс статуса ограничения без его значения: то, что различает три формы
+/// [`LimitationStatus`]. Скан читает класс из текста записи и сверяет его с тем,
+/// что видит компилятор ([`limitation_status_class`]); класс, а не значение,
+/// потому что причину и работу скану сравнивать нечем и незачем.
+///
+/// Перечень открыт, как у [`LimitationStatus`]: код вне реестра, сопоставляющий
+/// класс, держит запасную ветвь.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LimitationStatusClass {
+    /// Ограничение живо: [`LimitationStatus::Live`].
+    Live,
+    /// Ограничение принято: [`LimitationStatus::Accepted`].
+    Accepted,
+    /// Ограничение снято работой: [`LimitationStatus::Resolved`].
+    Resolved,
+}
+
+/// Класс статуса записи ограничения, как его видит компилятор. Функция `const`:
+/// скан порождает утверждение на каждое ограничение, что класс, прочитанный из
+/// текста записи, совпадает с этим (работа w-limitation-status-agreement), и
+/// расхождение — тип-тень `LimitationStatus` в файле записи или иное выражение —
+/// ошибка вычисления константы, называющая slug.
+#[must_use]
+pub const fn limitation_status_class(limitation: &Limitation) -> LimitationStatusClass {
+    match limitation.optional.status {
+        LimitationStatus::Live => LimitationStatusClass::Live,
+        LimitationStatus::Accepted(_) => LimitationStatusClass::Accepted,
+        LimitationStatus::Resolved(_) => LimitationStatusClass::Resolved,
+    }
 }
 
 dacc_core::optional_fields! {
