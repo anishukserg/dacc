@@ -28,10 +28,12 @@
 
 mod common;
 mod init_support;
+mod outcome_support;
 
 use common::frozen::REGISTRY;
 use common::{Run, TempRepo};
 use init_support::*;
+use outcome_support::ok;
 use std::collections::BTreeMap;
 use std::fs;
 

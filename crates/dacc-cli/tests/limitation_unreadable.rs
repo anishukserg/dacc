@@ -5,11 +5,12 @@
 //! нечитаемого статуса стоят в отдельном файле.
 
 mod common;
+mod limitation_support;
 mod work_support;
 
 use common::json::{parse, Json};
-use common::records::limitation;
 use common::{Run, TempRepo};
+use limitation_support::limitation_in;
 use work_support::planned_repo;
 
 fn run(repo: &TempRepo, args: &[&str]) -> Run {
@@ -36,12 +37,13 @@ fn with_unreadable(name: &str) -> TempRepo {
     ] {
         repo.write(
             &format!("doc/limitation/{slug}.rs"),
-            &limitation(slug, "Нечитаемое", section),
+            &limitation_in("dacc_work", slug, "Нечитаемое", section),
         );
     }
     repo.write(
         "doc/limitation/l-full.rs",
-        &limitation(
+        &limitation_in(
+            "dacc_work",
             "l-full",
             "Принятое полным путём",
             ";\n    status: dacc::LimitationStatus::Accepted(dacc::NonEmptyStr::new(\"не чиним\"))",

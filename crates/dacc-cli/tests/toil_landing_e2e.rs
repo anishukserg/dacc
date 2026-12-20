@@ -34,10 +34,15 @@
 mod common;
 mod gap_support;
 mod init_support;
+mod landing_support;
+mod limitation_support;
+mod outcome_support;
 
 use common::TempRepo;
 use gap_support::*;
 use init_support::*;
+use landing_support::*;
+use outcome_support::ok;
 
 /// Запись проверки формы фасада: читает коммит `sha` работы `work`, проверяющий — профиль, находок
 /// нет открытых.
@@ -265,7 +270,7 @@ fn crate_radius_landing(repo: &TempRepo, path: &str, rfc: &str, date: (i64, i64,
         path,
     );
     ok(&content, "commit of the content of wide");
-    let sha = repo.head();
+    let sha = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
     repo.write(
         "doc/review/v-w-wide.rs",
         &review("w-wide", "a-reviewer", &sha, date),
@@ -280,7 +285,10 @@ fn crate_radius_landing(repo: &TempRepo, path: &str, rfc: &str, date: (i64, i64,
     // Запись, у которой, кроме статуса, меняется заголовок: проверка читала другую запись.
     let record = "doc/limitation/l-wide.rs";
     let live = read(repo, record);
-    let (head, journal) = (repo.head(), read(repo, "doc/journal.toml"));
+    let (head, journal) = (
+        repo.git(&["rev-parse", "HEAD"]),
+        read(repo, "doc/journal.toml"),
+    );
     let resolved = facade_limitation("l-wide", "Resolved(crate::work::w_wide)");
     repo.write(
         record,
@@ -293,7 +301,11 @@ fn crate_radius_landing(repo: &TempRepo, path: &str, rfc: &str, date: (i64, i64,
         "{}",
         stale.output()
     );
-    assert_eq!(repo.head(), head, "коммит отказом создан");
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]),
+        head,
+        "коммит отказом создан"
+    );
     assert_eq!(
         read(repo, "doc/journal.toml"),
         journal,

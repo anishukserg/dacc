@@ -7,11 +7,12 @@
 //! команды на временном репозитории, а не вызовы функций.
 
 mod common;
+mod limitation_support;
 mod work_support;
 
 use common::json::{parse, Json};
-use common::records::limitation;
 use common::{Run, TempRepo};
+use limitation_support::limitation_in;
 use work_support::{assert_ok, minimal_crate, planned_repo};
 
 fn accepted(reason: &str) -> String {
@@ -48,7 +49,7 @@ fn with_limitations(name: &str) -> TempRepo {
     ] {
         repo.write(
             &format!("doc/limitation/{slug}.rs"),
-            &limitation(slug, title, &section),
+            &limitation_in("dacc_work", slug, title, &section),
         );
     }
     repo
@@ -88,7 +89,7 @@ fn status_without_accepted_limitations_is_the_old_answer() {
     let plain = planned_repo("limitation-status-plain");
     plain.write(
         "doc/limitation/l-open.rs",
-        &limitation("l-open", "Открытое ограничение", ""),
+        &limitation_in("dacc_work", "l-open", "Открытое ограничение", ""),
     );
     let (bare, plain) = (run(&bare, &["status"]), run(&plain, &["status"]));
     assert_eq!(bare.stdout, plain.stdout);
@@ -149,7 +150,12 @@ fn status_counts_every_accepted_record() {
     let repo = with_limitations("limitation-status-two");
     repo.write(
         "doc/limitation/l-also.rs",
-        &limitation("l-also", "Ещё одно", &accepted("и это не чиним")),
+        &limitation_in(
+            "dacc_work",
+            "l-also",
+            "Ещё одно",
+            &accepted("и это не чиним"),
+        ),
     );
     let answer = json(&repo, &["status", "--format", "json"]);
     assert_eq!(answer.get("accepted_limitations").number(), Some(2));
@@ -169,7 +175,7 @@ fn ls_names_the_status_and_shows_the_reason_after_the_title() {
     let repo = with_limitations("limitation-ls");
     repo.write(
         "doc/limitation/l-fixed.rs",
-        &limitation("l-fixed", "Починенное", &resolved("w_001")),
+        &limitation_in("dacc_work", "l-fixed", "Починенное", &resolved("w_001")),
     );
     let out = run(&repo, &["ls", "limitation"]).stdout;
     assert_eq!(
@@ -189,7 +195,7 @@ fn ls_status_selects_the_accepted_ones() {
     let repo = with_limitations("limitation-ls-status");
     repo.write(
         "doc/limitation/l-fixed.rs",
-        &limitation("l-fixed", "Починенное", &resolved("w_001")),
+        &limitation_in("dacc_work", "l-fixed", "Починенное", &resolved("w_001")),
     );
     for wanted in ["accepted", "ACCEPTED"] {
         let out = run(&repo, &["ls", "limitation", "--status", wanted]).stdout;
@@ -214,7 +220,7 @@ fn ls_clips_a_long_reason_like_a_subject() {
     let long = "ж".repeat(500);
     repo.write(
         "doc/limitation/l-long.rs",
-        &limitation("l-long", "Заголовок", &accepted(&long)),
+        &limitation_in("dacc_work", "l-long", "Заголовок", &accepted(&long)),
     );
     let out = run(&repo, &["ls", "limitation"]).stdout;
     assert!(
@@ -285,7 +291,7 @@ fn show_names_the_work_of_a_resolved_limitation() {
     let repo = with_limitations("limitation-show-resolved");
     repo.write(
         "doc/limitation/l-fixed.rs",
-        &limitation("l-fixed", "Починенное", &resolved("w_001")),
+        &limitation_in("dacc_work", "l-fixed", "Починенное", &resolved("w_001")),
     );
     let text = run(&repo, &["show", "l-fixed"]).stdout;
     assert!(
@@ -328,12 +334,12 @@ fn a_status_that_is_not_a_literal_form_is_unreadable() {
         "doc/limitation/l-const.rs",
         &format!(
             "const HIDDEN: LimitationStatus =\n    LimitationStatus::Accepted(NonEmptyStr::new(\"спрятано\"));\n\n{}",
-            limitation("l-const", "Спрятано в const", ";\n    status: HIDDEN")
+            limitation_in("dacc_work", "l-const", "Спрятано в const", ";\n    status: HIDDEN")
         ),
     );
     repo.write(
         "doc/limitation/l-if.rs",
-        &limitation(
+        &limitation_in("dacc_work", 
             "l-if",
             "Спрятано в условии",
             ";\n    status: if true {\n        LimitationStatus::Accepted(NonEmptyStr::new(\"спрятано\"))\n    } else {\n        LimitationStatus::Live\n    }",
@@ -341,11 +347,11 @@ fn a_status_that_is_not_a_literal_form_is_unreadable() {
     );
     repo.write(
         "doc/limitation/l-open.rs",
-        &limitation("l-open", "Открытое ограничение", ""),
+        &limitation_in("dacc_work", "l-open", "Открытое ограничение", ""),
     );
     repo.write(
         "doc/limitation/l-skip.rs",
-        &limitation("l-skip", "Принятое", &accepted("не чиним")),
+        &limitation_in("dacc_work", "l-skip", "Принятое", &accepted("не чиним")),
     );
     let all = run(&repo, &["ls", "limitation"]).stdout;
     assert_eq!(

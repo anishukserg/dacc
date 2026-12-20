@@ -16,9 +16,13 @@
 
 mod common;
 mod init_support;
+mod landing_support;
+mod outcome_support;
 
 use common::{Run, TempRepo};
 use init_support::*;
+use landing_support::*;
+use outcome_support::ok;
 use std::fs;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");

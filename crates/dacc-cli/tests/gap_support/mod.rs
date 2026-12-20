@@ -2,9 +2,65 @@
 //! w-divergence-landing): запись ограничения формы фасада, работа на него, починка и посадки
 //! `work done` с разными записями. Проект — `init_support::landing_project`.
 
-use crate::common::records::limitation_in;
 use crate::common::{Run, TempRepo};
-use crate::init_support::{ok, read, shell};
+use crate::init_support::{printed, read, shell};
+use crate::landing_support::{admission, slice};
+use crate::limitation_support::limitation_in;
+use crate::outcome_support::ok;
+
+/// `cargo dacc work new` работы Toil в срезе `s-routine` с радиусом `radius`.
+pub(crate) fn new_work(repo: &TempRepo, path: &str, slug: &str, radius: &str) -> Run {
+    shell(
+        repo,
+        &format!("cargo dacc work new {slug} --slice s-routine --title 'Routine {slug}' --outcome 'The routine edit is done.' --taxon core --radius {radius} --origin toil --justification 'A routine edit.'"),
+        path,
+    )
+}
+
+/// Шаг 1: `init` и его приземление, затем хуки: проект на фасаде, реестр собирается.
+pub(crate) fn init_and_hooks(repo: &TempRepo, path: &str) {
+    let init = shell(repo, "cargo dacc init", path);
+    ok(&init, "cargo dacc init");
+    let land = printed(&init, "DACC_EXECUTOR=");
+    ok(&shell(repo, &land, path), &land);
+    // Хуки стоят, как у проекта, который завёл их сразу: коммит записи идёт через калитку.
+    let hooks = printed(&init, "cargo dacc hooks install");
+    ok(&shell(repo, &hooks, path), &hooks);
+    let hooked = shell(
+        repo,
+        "cargo dacc commit -m '[CHORE](core): the hooks of the project' -m 'Dacc-Work: w-adopt-dacc' -- .githooks .gitattributes",
+        path,
+    );
+    ok(&hooked, "commit of the hooks");
+}
+
+/// Шаг 2: работа Toil с радиусом Local садится вместе со срезом и профилями автора и проверяющего.
+pub(crate) fn land_routine(repo: &TempRepo, path: &str, rfc: &str) {
+    repo.write("doc/slice/s-routine.rs", &slice("s-routine", rfc));
+    repo.write(
+        "doc/admission/a-author.rs",
+        &admission("a-author", "Author Person"),
+    );
+    repo.write(
+        "doc/admission/a-reviewer.rs",
+        &admission("a-reviewer", "Reviewer Person"),
+    );
+    ok(
+        &new_work(repo, path, "w-routine", "local"),
+        "work new w-routine",
+    );
+    let local = shell(
+        repo,
+        "DACC_EXECUTOR=a-owner cargo dacc work done w-routine -m '[CHORE](core): a routine edit and the profiles' --trailer 'Dacc-Loosen: two profiles are granted' -- doc/slice/s-routine.rs doc/work/w-routine.rs doc/work-new.tsv doc/admission/a-author.rs doc/admission/a-reviewer.rs",
+        path,
+    );
+    ok(&local, "work done w-routine (Local)");
+    assert!(
+        local.verdict().starts_with("COMMIT OK "),
+        "{}",
+        local.output()
+    );
+}
 
 /// Запись ограничения формы фасада; `status` — текст значения, `Live` или `Resolved(…)`.
 pub(crate) fn facade_limitation(slug: &str, status: &str) -> String {
@@ -63,7 +119,10 @@ pub(crate) fn land_gap(repo: &TempRepo, path: &str, name: &str, paths: &str) -> 
 /// приземлена в дереве калитки, и живое ограничение с приземлённой работой расходится с журналом.
 /// Отказ ничего не оставляет: коммита нет, журнал прежний.
 pub(crate) fn landing_with_live_refused(repo: &TempRepo, path: &str) {
-    let (head, journal) = (repo.head(), read(repo, "doc/journal.toml"));
+    let (head, journal) = (
+        repo.git(&["rev-parse", "HEAD"]),
+        read(repo, "doc/journal.toml"),
+    );
     let refused = land_gap(repo, path, "gap", "src/lib.rs tests/gap.rs");
     assert_eq!(refused.code, 1, "{}", refused.output());
     assert!(
@@ -78,7 +137,11 @@ pub(crate) fn landing_with_live_refused(repo: &TempRepo, path: &str) {
         "{}",
         refused.output()
     );
-    assert_eq!(repo.head(), head, "коммит отказом создан");
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]),
+        head,
+        "коммит отказом создан"
+    );
     assert_eq!(
         read(repo, "doc/journal.toml"),
         journal,
@@ -94,7 +157,7 @@ pub(crate) fn landing_with_live_refused(repo: &TempRepo, path: &str) {
 /// Обычный коммит записи `Resolved` неприземлённой работы отказывает: накладка живёт только в
 /// каталоге калитки посадки, храповик коммита её не видит.
 pub(crate) fn plain_commit_of_resolved_refused(repo: &TempRepo, path: &str, name: &str) {
-    let head = repo.head();
+    let head = repo.git(&["rev-parse", "HEAD"]);
     let record = format!("doc/limitation/l-{name}.rs");
     repo.write(
         &record,
@@ -121,7 +184,11 @@ pub(crate) fn plain_commit_of_resolved_refused(repo: &TempRepo, path: &str, name
         "{}",
         refused.output()
     );
-    assert_eq!(repo.head(), head, "коммит отказом создан");
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]),
+        head,
+        "коммит отказом создан"
+    );
 }
 
 /// `work done` с записью `Resolved` в том же коммите приземляет работу Divergence.

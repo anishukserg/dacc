@@ -200,11 +200,6 @@ impl TempRepo {
         path
     }
 
-    /// Хэш HEAD репозитория.
-    pub fn head(&self) -> String {
-        self.git(&["rev-parse", "HEAD"]).trim().to_owned()
-    }
-
     /// git в репозитории; тест падает, если git отказал.
     pub fn git(&self, args: &[&str]) -> String {
         let output = self
