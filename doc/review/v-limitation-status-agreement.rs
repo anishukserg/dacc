@@ -6,7 +6,7 @@ dacc_knowledge::review!("v-limitation-status-agreement",
     angle: NonEmptyStr::new("Круг 1 (поверх ce856f4, незакоммиченное дерево), пункты 1–8: защита без дыр — 12 проб обхода в frozen-registry (тень типа, `use … as`, `#[cfg]`, приманка на глубине 1, `use shadow::*`), отказ со slug; утверждение верно в обеих формах (79 утверждений на 79 файлов doc/limitation); один разбор в dacc-scan, копий в dacc-cli нет (record.rs:10-12, limitation.rs:55-61); команды прежние байт в байт (33 команды на HEAD, 19 на временном реестре); limitation_status_class (crates/dacc-work/src/optional.rs:189-195); тесты, в том числе красный на родителе a_shadow_type_is_refused_with_the_slug; upgrade u-1-2-0-limitation-agreement; размеры, линты, `cargo dacc rules`. Круг 2, пункты 1–5: закрытие находок круга 1; call_scan ведёт себя как прежде — старая и новая цепочка литералов сверены на 52 краевых случаях и 3 000 000 случайных строк (3 000 052 входа, расхождений нет); 2414 команд двух бинарей совпали побайтно (stdout, stderr, код выхода), на отдельном чекауте с сырой строкой и символьным литералом расходятся только статусы, как и должно быть; дубли, исключения, размеры; логи исполнителя через `cargo dacc digest`. Опыты на вакуумность: подмена `let … else { continue }` на `unwrap_or(StatusForm::Live)` в plan/limitation_status.rs:23-28 (P2-1) и отключение ветви сырой строки в record_text.rs:75 (N-1). Закрытие N-1 и N-2 сверено по `git show 4dccc9e`."),
     work: crate::work::w_limitation_status_agreement,
     reviewer: Reviewer::Profile(crate::admission::a_claude_opus),
-    reviewed: Reviewed::Commit(CommitSha::new("4dccc9e146d3dc8548600999b3093f0af2fbe93f")),
+    reviewed: Reviewed::Commit(CommitSha::new("69eff244ba75654731825af2eb97382f3aa4e3f1")),
     findings: &[
         Finding {
             text: NonEmptyStr::new("[P2] Тест an_unreadable_value_is_not_asserted вакуумен (crates/dacc-scan/tests/limitation_status_agreement_build.rs:80-94, crates/dacc-scan/tests/support/limitation_registry.rs:136-140): помощник HIDDEN задавал Live, и ошибочное утверждение нечитаемой записи как Live не роняло сборку. Ветвь «нет файла — утверждения нет» (crates/dacc-scan/src/plan/limitation_status.rs:21) не проверялась ничем."),
@@ -47,6 +47,10 @@ dacc_knowledge::review!("v-limitation-status-agreement",
         Finding {
             text: NonEmptyStr::new("[P3] Соображение круга 1 о посадке: после landed у w-limitation-status-agreement ограничение l-status-read-from-text остаётся Live, а храповик LiveYetAWorkLanded не соберёт реестр, пока запись не станет Resolved."),
             state: FindingState::Resolved { note: NonEmptyStr::new("Полная калитка `work done` идёт по дереву до записи события landed (crates/dacc-cli/src/work_done.rs:218-246), поэтому посадка проходит; ограничение снимается отдельным коммитом сразу после посадки, и этот коммит согласован (Resolved посаженной работой).") },
+        },
+        Finding {
+            text: NonEmptyStr::new("[P3] Привязка ревью к 4dccc9e устарела: посадка отказана хуком (LiveYetAWorkLanded), дефект 1.1.0 — работа Divergence не приземлялась под храповиком; его закрыла работа w-divergence-landing (6884c08..2cf6a6a, своё ревью v-divergence-landing), исход этой работы обещал невозможное снятие отдельным коммитом после посадки."),
+            state: FindingState::Resolved { note: NonEmptyStr::new("Перепривязано дирижёром к 69eff24 узкой сверкой дельты 4dccc9e..69eff24: в файлах этой работы изменены только советы отказов храповика (crates/dacc-scan/src/plan.rs:460-461), абзац DACC.md:202 и порождённые CHANGELOG.md и crates/dacc-cli/upgrade-steps.txt — это правки w-divergence-landing под её ревью; сверка класса статуса, разбор записи и лексика литералов не тронуты. Исход исправлен 69eff24: снятие — в коммите посадки, cargo dacc work done -- запись ограничения.") },
         },
     ],
     authors: nonempty_str!["Claude Opus"],
