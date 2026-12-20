@@ -185,7 +185,7 @@ fn show_prints_the_fields_of_a_component() {
 /// Запись сторонней зависимости (ADR-2026-082): `ls third_party` перечисляет её,
 /// `show` называет поля — пакет, три оценки (имя варианта `Rating`, путь перед типом допустим) и
 /// обоснование, `find` находит по пакету; поля читает общий разбор записей, комментарий с другим
-/// пакетом поле не подменяет, а значение не той формы называется пустым полем.
+/// пакетом поле не подменяет, а значение не той формы называется `unreadable`.
 #[test]
 fn the_readers_know_the_third_party_kind() {
     let repo = registry("access-new-third-party");
@@ -218,9 +218,36 @@ fn the_readers_know_the_third_party_kind() {
     assert_eq!(fields.get("in_product").text(), "Yes");
     assert_eq!(fields.get("attack_surface").text(), "Indirect");
     assert_eq!(fields.get("rationale").text(), "Разбор дат");
-    assert_eq!(fields.get("security_function"), &Json::Null);
+    assert_eq!(fields.get("security_function").text(), "unreadable");
     assert_has(&text(&repo, &["find", "chrono"]), &["tp-chrono"]);
     assert_has(&text(&repo, &["refs", "tp-chrono"]), &["tp-chrono"]);
+}
+
+/// Оценка, записанная голым `Yes` после `use dacc::Rating::*`, собирается, но команда её не
+/// читает: `show` называет её `unreadable` в тексте и в JSON, не опускает строку и не отказывает.
+#[test]
+fn a_third_party_rating_written_bare_is_shown_as_unreadable() {
+    let repo = registry("access-new-third-party-bare");
+    repo.write(
+        "doc/third_party/tp-quote.rs",
+        "use dacc_core::NonEmptyStr;\nuse dacc_work::Rating::*;\n\n\
+         dacc_work::third_party!(\"tp-quote\",\n    title: NonEmptyStr::new(\"Токены\"),\n    \
+         package: NonEmptyStr::new(\"quote\"),\n    in_product: Rating::Yes,\n    \
+         attack_surface: Yes,\n    security_function: Rating::No,\n    \
+         rationale: NonEmptyStr::new(\"Токены узлов\"),\n);\n",
+    );
+    assert_has(
+        &text(&repo, &["show", "tp-quote"]),
+        &[
+            "in_product: Yes\n",
+            "attack_surface: unreadable\n",
+            "security_function: No\n",
+        ],
+    );
+    let shown = json(&repo, &["show", "tp-quote"]);
+    let fields = shown.get("fields");
+    assert_eq!(fields.get("attack_surface").text(), "unreadable");
+    assert_eq!(fields.get("security_function").text(), "No");
 }
 
 /// Правило: происхождение, мера с параметрами и известный долг по файлам.

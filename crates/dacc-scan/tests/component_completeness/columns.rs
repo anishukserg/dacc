@@ -127,6 +127,30 @@ fn the_strongest_dependency_decides_in_product() {
     }
 }
 
+/// При равной силе отказ называет первого по снимку: у обоих членов `No` (dev у публикуемого,
+/// normal у непубликуемого), и расхождение с записью называет того, кто стоит в снимке раньше.
+#[test]
+fn equal_strength_names_the_first_member_of_the_snapshot() {
+    for (tag, snapshot, named, other) in [
+        (
+            "tp-columns-tie-alpha",
+            snapshot_publishing("serde:dev:registry", "yes", "serde:normal:registry", "no"),
+            "alpha depends on serde as dev, published",
+            "beta-two",
+        ),
+        (
+            "tp-columns-tie-beta",
+            snapshot_publishing("serde:normal:registry", "no", "serde:dev:registry", "yes"),
+            "alpha depends on serde as normal, not published",
+            "beta-two",
+        ),
+    ] {
+        let error = refusal(emit(&with_one_record(tag, &snapshot, "serde", "Yes")));
+        assert!(error.contains(named), "{tag}: {error}");
+        assert!(!error.contains(other), "{tag}: {error}");
+    }
+}
+
 /// Запись без `in_product:` и со значением не той формы не может доказать «в продукте».
 #[test]
 fn an_unreadable_or_absent_in_product_is_refused() {
