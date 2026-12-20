@@ -97,6 +97,23 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   the steps each name a knob (`extra step `a` added`, `… tier raised (land → commit)`,
   `… timeout lowered (60 s → 30 s)`, `… version pin set (tool 1)`, `extra steps reordered`).
   An edit that leaves the steps as they were (key order, comments, spaces) is free.
+  `step_<name>_baseline` (a file of the tree, one path from the root) turns the step into a
+  baseline step (work `w-gate-baseline`): the step prints lines `key<TAB>description` to
+  stdout (stderr is not read; a blank line is skipped), and when the step itself passed, the
+  gate compares the keys with the lines of the baseline file. A key that is not in the
+  baseline refuses the step and is named with its description; a key that is in the baseline
+  but not in the output refuses only a full run (`gate --full`, a landing): the same commit
+  deletes it, and a commit tier of the hook or a nightly run does not judge it. The
+  description is only printed, a changed description is not a new line. A line without a
+  TAB, a repeated key in the baseline and a missing baseline file refuse with the place
+  (`output line N`, `path:N`, `baseline file not found: path`); an empty file is an empty
+  baseline. A long list names three keys and shows twenty lines, the rest is counted
+  (`… and K more`). The gate never writes the baseline: the stdout of the step is kept in
+  `extra-<name>.out`, its stderr in `extra-<name>.log`. The baseline only shrinks: a line added
+  to the file of a baseline named in the settings of the parent is a loosening
+  (`quality baseline grew: <path>`; deletions and reordering are free), a baseline key removed
+  or changed is a loosening (`extra step `a` baseline removed (<path>)`, `… changed (<old> →
+  <new>)`), a key entered on a step without one is a tightening and free.
 - **Test tiers** (decision 84): `commit_test_profile = "fast"` in `dacc.toml` names a profile of
   nextest (letters, digits, `_` and `-`, not starting with `-`), and the commit tier of the gate
   runs the tests of that profile: `cargo nextest run … --profile fast`, with every other pinned

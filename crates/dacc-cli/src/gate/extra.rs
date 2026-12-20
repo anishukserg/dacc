@@ -6,10 +6,12 @@
 //! Шаг запускается в проверяемом дереве, без оболочки, с тайм-аутом (по
 //! истечении убивается вся его группа процессов) и журналом
 //! `extra-<имя>.log` рядом с журналами калитки. Закреплённая версия
-//! инструмента сверяется до всех шагов яруса: отказ не ждёт долгого шага.
+//! инструмента сверяется до всех шагов яруса: отказ не ждёт долгого шага. Шаг с
+//! базой (`step_<имя>_baseline`) после успеха отдаёт свой stdout сверке
+//! (`baseline`); журнал `extra-<имя>.out` — его stdout, `extra-<имя>.log` — stderr.
 
 use super::runner::{build_env, read_lossy, tree_command};
-use super::timed::{run_timed, Ended};
+use super::timed::{run_timed, run_timed_split, Ended};
 use super::{fail, start_fail, Fail, Gate};
 use crate::config::ExtraStep;
 use std::path::Path;
@@ -89,7 +91,15 @@ impl Gate {
         command.args(args);
         let log = self.target.join(format!("extra-{}.log", step.name));
         let started = Instant::now();
-        let ended = run_timed(&mut command, &log, step.timeout)?;
+        // Шаг с базой: stdout — строки базы, отдельно от журнала, где одни сообщения stderr.
+        let stdout = step
+            .baseline
+            .as_ref()
+            .map(|_| self.target.join(format!("extra-{}.out", step.name)));
+        let ended = match &stdout {
+            Some(stdout) => run_timed_split(&mut command, &log, stdout, step.timeout)?,
+            None => run_timed(&mut command, &log, step.timeout)?,
+        };
         let (line, passed) = match ended {
             Ended::Exited(status) if status.success() => (
                 format!(
@@ -117,11 +127,17 @@ impl Gate {
                 false,
             ),
         };
-        println!("{}", render(&line, &read_lossy(&log), &log));
-        if passed {
-            Ok(())
-        } else {
-            Err(fail(line))
+        let mut text = read_lossy(&log);
+        if let (Some(stdout), false) = (&stdout, passed) {
+            text.push_str(&read_lossy(stdout));
+        }
+        println!("{}", render(&line, &text, &log));
+        if !passed {
+            return Err(fail(line));
+        }
+        match &stdout {
+            Some(stdout) => self.baseline_step(step, &read_lossy(stdout), &log),
+            None => Ok(()),
         }
     }
 }

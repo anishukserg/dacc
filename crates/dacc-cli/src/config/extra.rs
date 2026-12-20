@@ -4,17 +4,21 @@
 //! Файл — плоское подмножество TOML без таблиц, ключ не повторяется, поэтому
 //! шаги записываются семейством плоских ключей: список имён `extra_steps` и
 //! `step_<имя>_command`, `step_<имя>_tier`, `step_<имя>_timeout`,
-//! `step_<имя>_version`. Имя входит в ключ (буквы a-z, цифры и `_`, с буквы);
+//! `step_<имя>_version`, `step_<имя>_baseline`. Имя входит в ключ (буквы a-z, цифры и `_`, с буквы);
 //! разбор отказывает на шаге без команды или яруса, ключе шага вне списка,
 //! неизвестном ярусе и тайм-ауте, который не число.
+//!
+//! База `step_<имя>_baseline` — путь файла дерева со строками `ключ<TAB>описание`, с которыми
+//! калитка сверяет stdout шага (`gate/baseline.rs`); путь — как в `quality_baselines`, один и
+//! файлом: сверка без файла нечего читать.
 //!
 //! Тайм-аут `step_<имя>_timeout` (и убитая калитка) достаёт только группу
 //! процессов шага: процесс, ушедший из неё (`setsid`, своя группа), остаётся.
 
-use super::values::command;
+use super::values::{command, protected_paths};
 
 /// Суффиксы ключей шага; имя шага — всё, что между `step_` и суффиксом.
-const SUFFIXES: [&str; 4] = ["_command", "_tier", "_timeout", "_version"];
+const SUFFIXES: [&str; 5] = ["_command", "_tier", "_timeout", "_version", "_baseline"];
 
 /// Ярус добавочного шага. Порядок — от короткого яруса к длинному: понижение
 /// яруса (шаг идёт реже) — ослабление.
@@ -39,8 +43,8 @@ impl StepTier {
     }
 }
 
-/// Добавочный шаг: имя, команда без оболочки, ярус, тайм-аут и закреплённая
-/// версия инструмента.
+/// Добавочный шаг: имя, команда без оболочки, ярус, тайм-аут, закреплённая
+/// версия инструмента и файл базы.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExtraStep {
     /// Имя шага: часть ключей и имя журнала `extra-<имя>.log`.
@@ -54,6 +58,9 @@ pub struct ExtraStep {
     /// Строка, с которой должен начинаться вывод `--version` инструмента шага;
     /// `None` — версия не закреплена.
     pub version: Option<String>,
+    /// Путь файла базы от корня дерева: строки `ключ<TAB>описание`, с которыми
+    /// калитка сверяет stdout шага; `None` — вывод шага не сверяется.
+    pub baseline: Option<String>,
 }
 
 impl ExtraStep {
@@ -155,13 +162,28 @@ fn step(name: &str, keys: &[(String, String)]) -> Result<ExtraStep, String> {
         None => None,
     };
     let version = value("_version").map(|(_, word)| word.to_owned());
+    let baseline = value("_baseline")
+        .map(|(key, word)| baseline_path(&key, word))
+        .transpose()?;
     Ok(ExtraStep {
         name: name.to_owned(),
         command,
         tier,
         timeout,
         version,
+        baseline,
     })
+}
+
+/// Путь базы: один файл дерева, разбор — как у `quality_baselines`.
+fn baseline_path(key: &str, word: &str) -> Result<String, String> {
+    let example = "tools/baseline.txt";
+    match protected_paths(key, word, example)?.as_slice() {
+        [path] if !path.ends_with('/') => Ok(path.clone()),
+        _ => Err(format!(
+            "key `{key}` takes one file path from the repository root, not `{word}`; a valid entry is `{example}`"
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -180,6 +202,7 @@ mod tests {
             "step_cov_tier = \"nightly\"\n",
             "step_cov_timeout = \"7200\"\n",
             "step_cov_version = \"cargo-llvm-cov 0.6\"\n",
+            "step_cov_baseline = \"tools/cov-baseline.txt\"\n",
             "step_mutants2_command = \"sh check.sh\"\n",
             "step_mutants2_tier = \"commit\"\n",
         ))
@@ -193,7 +216,15 @@ mod tests {
         assert_eq!(cov.timeout, Some(7200));
         assert_eq!(cov.version.as_deref(), Some("cargo-llvm-cov 0.6"));
         assert_eq!(other.tier, super::StepTier::Commit);
-        assert_eq!((other.timeout, other.version.as_deref()), (None, None));
+        assert_eq!(cov.baseline.as_deref(), Some("tools/cov-baseline.txt"));
+        assert_eq!(
+            (
+                other.timeout,
+                other.version.as_deref(),
+                other.baseline.as_deref()
+            ),
+            (None, None, None)
+        );
         assert!(Config::default().extra_steps.is_empty());
     }
 
@@ -256,6 +287,22 @@ mod tests {
                 format!("extra_steps = \"a\"\n{ok}step_a_version = \" \"\n"),
                 "key `step_a_version` has an empty value",
             ),
+            (
+                format!("extra_steps = \"a\"\n{ok}step_a_baseline = \"a.txt b.txt\"\n"),
+                "key `step_a_baseline` takes one file path",
+            ),
+            (
+                format!("extra_steps = \"a\"\n{ok}step_a_baseline = \"tools/\"\n"),
+                "key `step_a_baseline` takes one file path",
+            ),
+            (
+                format!("extra_steps = \"a\"\n{ok}step_a_baseline = \"../a.txt\"\n"),
+                "key `step_a_baseline` takes a path inside the repository",
+            ),
+            (
+                format!("extra_steps = \"a\"\n{ok}step_a_baseline = \"./a.txt\"\n"),
+                "key `step_a_baseline` takes a path from the repository root",
+            ),
         ] {
             let problem = parse(&text).expect_err(&text);
             assert!(problem.contains(expected), "{text}: {problem}");
@@ -282,6 +329,7 @@ mod tests {
             tier,
             timeout: None,
             version: None,
+            baseline: None,
         };
         // (ярус шага, commit-прогон, land-прогон, nightly-прогон)
         for (tier, commit, land, nightly) in [

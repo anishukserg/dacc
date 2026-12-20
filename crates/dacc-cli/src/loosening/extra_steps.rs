@@ -5,7 +5,9 @@
 //! Шаг добавлен или убран, команда изменена, ярус или тайм-аут любой сменён (в том числе новый
 //! или снятый предел), закреплённая версия введена, изменена или снята, порядок шагов в списке
 //! другой — каждое названо отдельной ручкой. Правка, не меняющая настройку (пробелы, порядок
-//! ключей, комментарии `dacc.toml`), свободна.
+//! ключей, комментарии `dacc.toml`), свободна. База шага (`step_<имя>_baseline`): снятая или
+//! другая — ручка, введённая у шага без базы — ужесточение; рост самого файла базы судит
+//! [`super::quality`].
 
 use crate::config::{Config, ExtraStep};
 
@@ -88,6 +90,17 @@ fn step_knobs(was: &ExtraStep, now: &ExtraStep, out: &mut Vec<String>) {
         }
         _ => {}
     }
+    // База: снятая или другая — сверка молча отключена или идёт против другого файла;
+    // введённая у шага без базы — ужесточение, ручки нет.
+    match (&was.baseline, &now.baseline) {
+        (Some(path), None) => out.push(format!("extra step `{name}` baseline removed ({path})")),
+        (Some(before), Some(after)) if after != before => {
+            out.push(format!(
+                "extra step `{name}` baseline changed ({before} → {after})"
+            ));
+        }
+        _ => {}
+    }
 }
 
 #[cfg(test)]
@@ -102,6 +115,7 @@ mod tests {
             tier: StepTier::Land,
             timeout: Some(60),
             version: Some("tool 1".to_owned()),
+            baseline: Some("base.txt".to_owned()),
         }
     }
 
@@ -190,6 +204,22 @@ mod tests {
             knobs(&with(vec![limited]), &with(vec![step("a")])),
             ["extra step `a` timeout set (none → 60 s)"]
         );
+    }
+
+    #[test]
+    fn a_removed_or_changed_baseline_loosens_and_a_new_one_does_not() {
+        assert_eq!(
+            edit(|step| step.baseline = None),
+            ["extra step `a` baseline removed (base.txt)"]
+        );
+        assert_eq!(
+            edit(|step| step.baseline = Some("other.txt".to_owned())),
+            ["extra step `a` baseline changed (base.txt → other.txt)"]
+        );
+        assert!(edit(|step| step.baseline = Some("base.txt".to_owned())).is_empty());
+        let mut bare = step("a");
+        bare.baseline = None;
+        assert!(knobs(&with(vec![bare]), &with(vec![step("a")])).is_empty());
     }
 
     #[test]

@@ -56,10 +56,36 @@ pub(super) fn run_timed(
     log: &Path,
     timeout: Option<u64>,
 ) -> Result<Ended, Fail> {
-    let not_opened =
-        |error: std::io::Error| start_fail(format!("log {} not opened: {error}", log.display()));
-    let out = File::create(log).map_err(not_opened)?;
-    let err = out.try_clone().map_err(not_opened)?;
+    let out = create(log)?;
+    let err = out.try_clone().map_err(|error| not_opened(log, &error))?;
+    run_to(command, out, err, timeout)
+}
+
+/// То же, но stdout уходит в `stdout_log`, а в `log` — только stderr: шаг, чей stdout
+/// разбирается построчно, не смешивает его с сообщениями об ошибках.
+pub(super) fn run_timed_split(
+    command: &mut Command,
+    log: &Path,
+    stdout_log: &Path,
+    timeout: Option<u64>,
+) -> Result<Ended, Fail> {
+    run_to(command, create(stdout_log)?, create(log)?, timeout)
+}
+
+fn create(log: &Path) -> Result<File, Fail> {
+    File::create(log).map_err(|error| not_opened(log, &error))
+}
+
+fn not_opened(log: &Path, error: &std::io::Error) -> Fail {
+    start_fail(format!("log {} not opened: {error}", log.display()))
+}
+
+fn run_to(
+    command: &mut Command,
+    out: File,
+    err: File,
+    timeout: Option<u64>,
+) -> Result<Ended, Fail> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(out)

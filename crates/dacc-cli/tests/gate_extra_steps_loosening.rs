@@ -225,3 +225,73 @@ fn an_edit_that_leaves_the_steps_as_they_were_is_free() {
     let run = repo.tool(&["commit", "--no-regen", "-F", &message, "--", "dacc.toml"]);
     assert_eq!(run.code, 0, "{}", run.output());
 }
+
+/// Шаг с базой `base.txt`: ключ базы — часть остатка настроек шага.
+const WITH_BASE: Step = Some(("true", "land", "step_a_baseline = \"base.txt\"\n"));
+
+/// Снятая база и база другим путём — ручки; введённая у шага без базы — ужесточение, ручки нет.
+#[test]
+fn a_removed_or_changed_baseline_key_is_a_loosening_and_a_new_one_is_not() {
+    loosens(
+        "extra-base-removed",
+        WITH_BASE,
+        Some(("true", "land", "")),
+        "extra step `a` baseline removed (base.txt)",
+    );
+    let other = Some(("true", "land", "step_a_baseline = \"other.txt\"\n"));
+    loosens(
+        "extra-base-changed",
+        WITH_BASE,
+        other,
+        "extra step `a` baseline changed (base.txt → other.txt)",
+    );
+    let run = change(
+        "extra-base-set",
+        Some(("true", "land", "")),
+        WITH_BASE,
+        None,
+    );
+    assert_eq!(run.code, 0, "{}", run.output());
+}
+
+/// Коммит файла базы `base.txt` с текстом `after` поверх базового коммита, где файл — `before`.
+fn edit_baseline(name: &str, before: &str, after: &str, trailer: Option<&str>) -> Run {
+    let repo = base(name, WITH_BASE);
+    repo.write("base.txt", before);
+    repo.git(&["add", "base.txt"]);
+    repo.git(&[
+        "commit",
+        "-q",
+        "-m",
+        "[CHORE](cli): база шага",
+        "-m",
+        "Dacc-Work: w-dec\nDacc-Loosen: исходная база",
+    ]);
+    repo.write("base.txt", after);
+    let extra = trailer.map(|t| format!("{t}\n")).unwrap_or_default();
+    let file = repo.outside(
+        "message.txt",
+        &format!("[FEAT](cli): база шага\n\nDacc-Work: w-dec\n{extra}"),
+    );
+    let message = file.display().to_string();
+    repo.tool(&["commit", "--no-regen", "-F", &message, "--", "base.txt"])
+}
+
+/// Рост файла базы шага — ручка (как у `quality_baselines`), удаление строк — нет.
+#[test]
+fn a_grown_step_baseline_is_a_loosening_and_a_shrunk_one_is_not() {
+    let run = edit_baseline("extra-file-grew", "a\tx\n", "a\tx\nb\ty\n", None);
+    assert_eq!(run.code, 4, "{}", run.output());
+    let out = run.output();
+    assert!(out.contains("loosening-unstated"), "{out}");
+    assert!(out.contains("quality baseline grew: base.txt"), "{out}");
+    let run = edit_baseline(
+        "extra-file-grew-stated",
+        "a\tx\n",
+        "a\tx\nb\ty\n",
+        Some("Dacc-Loosen: долг принят осознанно"),
+    );
+    assert_eq!(run.code, 0, "{}", run.output());
+    let run = edit_baseline("extra-file-shrunk", "a\tx\nb\ty\n", "b\ty\n", None);
+    assert_eq!(run.code, 0, "{}", run.output());
+}

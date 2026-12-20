@@ -105,6 +105,27 @@ fn a_trailing_slash_names_a_directory_from_the_root() {
     assert!(!protects("ci/run.sh", &name));
 }
 
+/// База добавочного шага защищена по её пути от корня: ровно этот путь, не одноимённый файл глубже.
+#[test]
+fn a_step_baseline_is_protected_by_its_path_from_the_root() {
+    let step = crate::config::ExtraStep {
+        name: "s".to_owned(),
+        command: vec!["true".to_owned()],
+        tier: crate::config::extra::StepTier::Commit,
+        timeout: None,
+        version: None,
+        baseline: Some("tools/base.txt".to_owned()),
+    };
+    let with = Config {
+        extra_steps: vec![step],
+        ..Config::default()
+    };
+    assert!(protects("tools/base.txt", &with));
+    assert!(is_step_baseline("tools/base.txt", &with));
+    assert!(!protects("a/tools/base.txt", &with));
+    assert!(!protects("tools/base.txt", &Config::default()));
+}
+
 /// Не манифест судится по всему тексту, отсутствие файла отличается от пустого файла.
 #[test]
 fn a_plain_file_is_judged_by_its_whole_text() {

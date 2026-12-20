@@ -18,6 +18,8 @@
 //! - файлы баз `quality_baselines`: правка, у которой после неё нет ни одной строки сверх прежних
 //!   (мультимножество строк без пустых), — одни удаления и перестановка, свободна; добавленная
 //!   строка или лишний повтор — ручка;
+//! - файлы баз добавочных шагов `step_<имя>_baseline` по настройке родителя: тот же закон — только
+//!   удаления строк;
 //! - новый манифест пакета (в родителе файла нет, в коде есть `[package]`) без таблицы линтов — ручка
 //!   `lints table missing`: пакет не наследует линты рабочего пространства; виртуальный корень не
 //!   пакет, правка существующего манифеста вне таблиц линтов свободна;
@@ -82,10 +84,21 @@ fn is_baseline(path: &str, config: &Config) -> bool {
         .any(|element| listed(element, path))
 }
 
+/// База добавочного шага `step_<имя>_baseline` в настройке `config`: тот же путь от корня.
+fn is_step_baseline(path: &str, config: &Config) -> bool {
+    config
+        .extra_steps
+        .iter()
+        .any(|step| step.baseline.as_deref() == Some(path))
+}
+
 /// Путь, правка которого может быть ручкой этого модуля: слияние, которое его трогает, судится против
 /// опорного дерева (`reference::Scope::All`).
 pub(super) fn protects(path: &str, config: &Config) -> bool {
-    is_manifest(path) || is_file(path, config) || is_baseline(path, config)
+    is_manifest(path)
+        || is_file(path, config)
+        || is_baseline(path, config)
+        || is_step_baseline(path, config)
 }
 
 /// Ручки правок защищённых файлов в `changed` и сужения ключей между `old` и `new`.
@@ -105,7 +118,8 @@ pub(super) fn knobs(sides: &Sides, old: &Config, new: &Config, changed: &[String
     }
     for path in changed {
         let (before, after) = (sides.before(path), sides.after(path));
-        if is_baseline(path, old) || is_baseline(path, new) {
+        // Базу шага судит настройка родителя: база, введённая вместе с ключом, — ужесточение.
+        if is_baseline(path, old) || is_baseline(path, new) || is_step_baseline(path, old) {
             if !only_deletions(
                 before.as_deref().unwrap_or_default(),
                 after.as_deref().unwrap_or_default(),

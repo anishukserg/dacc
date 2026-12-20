@@ -53,6 +53,17 @@
   environment of the gate, a killed gate takes the process group of its step with it, and
   quotes in a step command are refused.
 
+- A baseline step (decision 82, work `w-gate-baseline`): the key `step_<name>_baseline` names
+  a file of the tree with lines `key<TAB>description`, and the gate compares the stdout of the
+  extra step with it by key once the step itself passed. A new key refuses the step; a key
+  gone from the output refuses only a full run (`gate --full`, a landing) and is deleted by
+  the same commit; the hook tier and a nightly run refuse new keys only. A line without a
+  TAB, a repeated key in the baseline and a missing file refuse with the place. The gate does
+  not write the baseline and the baseline only shrinks: a line added to the file (by the
+  settings of the parent) and a removed or changed key `step_<name>_baseline` are
+  loosenings (`Dacc-Loosen`); deleting lines and entering the key are free. The step keeps
+  stdout in `extra-<name>.out` and stderr in `extra-<name>.log`.
+
 - Lints of the portfolio standard: the workspace carries `[workspace.lints.clippy]` and
   `clippy.toml`, the real `#[allow(` attributes are `#[expect(…, reason = …)]`, and the places that
   were over the thresholds at the introduction carry root `#![expect(…)]` attributes with
