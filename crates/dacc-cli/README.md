@@ -108,10 +108,16 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   TAB, a repeated key in the baseline and a missing baseline file refuse with the place
   (`output line N`, `path:N`, `baseline file not found: path`); an empty file is an empty
   baseline. A long list names three keys and shows twenty lines, the rest is counted
-  (`… and K more`). The gate never writes the baseline: the stdout of the step is kept in
-  `extra-<name>.out`, its stderr in `extra-<name>.log`. The baseline only shrinks: a line added
+  (`and K more`). The answer of the gate on a baseline step opens with its verdict, the
+  `extra step <name>: ok in N s` line only after the comparison passed, and a refusal with its
+  list stays within the 8 KB of any step answer. The gate reads the stdout of the step from its
+  own descriptor, so a step that deletes `extra-<name>.out` or the build directory hides
+  nothing, and an unreadable stdout is a refusal, not an empty output. The gate never writes
+  the baseline: the stdout of the step is kept in `extra-<name>.out`, its stderr in
+  `extra-<name>.log`. The baseline only shrinks: a line added
   to the file of a baseline named in the settings of the parent is a loosening
-  (`quality baseline grew: <path>`; deletions and reordering are free), a baseline key removed
+  (`quality baseline grew: <path>`; deletions and reordering are free; the growth is judged by
+  whole lines, so a changed description under the same key is a knob too), a baseline key removed
   or changed is a loosening (`extra step `a` baseline removed (<path>)`, `… changed (<old> →
   <new>)`), a key entered on a step without one is a tightening and free.
 - **Test tiers** (decision 84): `commit_test_profile = "fast"` in `dacc.toml` names a profile of

@@ -295,3 +295,27 @@ fn a_grown_step_baseline_is_a_loosening_and_a_shrunk_one_is_not() {
     let run = edit_baseline("extra-file-shrunk", "a\tx\nb\ty\n", "b\ty\n", None);
     assert_eq!(run.code, 0, "{}", run.output());
 }
+
+/// Один коммит вводит ключ базы и сам файл с непустыми строками: базу судит настройка родителя,
+/// где ключа ещё нет, поэтому рост файла в этом коммите — не ручка.
+#[test]
+fn a_baseline_introduced_with_its_file_in_one_commit_is_not_a_loosening() {
+    let repo = base("extra-base-with-file", Some(("true", "land", "")));
+    repo.write("dacc.toml", &toml(WITH_BASE));
+    repo.write("base.txt", "a\tx\nb\ty\n");
+    let file = repo.outside(
+        "message.txt",
+        "[FEAT](cli): шаг с базой\n\nDacc-Work: w-dec\n",
+    );
+    let message = file.display().to_string();
+    let run = repo.tool(&[
+        "commit",
+        "--no-regen",
+        "-F",
+        &message,
+        "--",
+        "dacc.toml",
+        "base.txt",
+    ]);
+    assert_eq!(run.code, 0, "{}", run.output());
+}

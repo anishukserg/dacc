@@ -14,12 +14,12 @@
 //! обход членов рабочего пространства) встанет на место первого без перестройки сверки.
 //! Шаг сначала проходит сам (код 0); базу сверяет только прошедший шаг.
 
-use super::{fail, Fail, Gate};
+use super::Gate;
 use crate::config::ExtraStep;
+use crate::render::head_and_count;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
-use std::path::Path;
 
 /// Ключей в строке отказа; остальные — числом.
 const KEYS_NAMED: usize = 3;
@@ -63,13 +63,21 @@ fn parse(text: &str, place: impl Fn(usize) -> String) -> Result<Vec<Line>, Strin
     Ok(lines)
 }
 
-/// Первые `cap` элементов через `sep`; остальные — «… and K more».
-fn head_and_count(items: &[String], cap: usize, sep: &str) -> String {
-    let mut text = items[..items.len().min(cap)].join(sep);
-    if items.len() > cap {
-        text.push_str(&format!("{sep}… and {} more", items.len() - cap));
+/// Отказ сверки: строка вердикта и подробности (перечень строк). Печатает один
+/// `extra_step`, через общий `render` с пределом ответа.
+pub(super) struct BaselineRefusal {
+    pub(super) line: String,
+    pub(super) detail: String,
+}
+
+impl BaselineRefusal {
+    /// Отказ без перечня.
+    fn bare(line: String) -> BaselineRefusal {
+        BaselineRefusal {
+            line,
+            detail: String::new(),
+        }
     }
-    text
 }
 
 /// Ключи и строки печати: `ключ<TAB>описание` по строке.
@@ -81,17 +89,17 @@ fn rows(lines: &[&Line]) -> Vec<String> {
 }
 
 impl Gate {
-    /// Сверка stdout шага с его базой; вызывается после успешного шага. Ответ калитки с перечнем
-    /// — на стандартный вывод, как у шага, `log` — журнал шага в его подвале.
+    /// Сверка stdout шага с его базой; вызывается после успешного шага. Ничего не печатает:
+    /// отказ несёт вердикт и подробности.
     pub(super) fn baseline_step(
         &self,
         step: &ExtraStep,
         stdout: &str,
-        log: &Path,
-    ) -> Result<(), Fail> {
-        let lines = stdout_lines(stdout)
-            .map_err(|problem| fail(format!("extra step {}: baseline: {problem}", step.name)))?;
-        self.check_baseline(step, &lines, log)
+    ) -> Result<(), BaselineRefusal> {
+        let lines = stdout_lines(stdout).map_err(|problem| {
+            BaselineRefusal::bare(format!("extra step {}: baseline: {problem}", step.name))
+        })?;
+        self.check_baseline(step, &lines)
     }
 
     /// Сверка готовых строк с базой шага (`step.baseline`); без базы — сверять нечего.
@@ -99,13 +107,14 @@ impl Gate {
         &self,
         step: &ExtraStep,
         lines: &[Line],
-        log: &Path,
-    ) -> Result<(), Fail> {
+    ) -> Result<(), BaselineRefusal> {
         let Some(path) = &step.baseline else {
             return Ok(());
         };
         let name = &step.name;
-        let base = self.read_baseline(name, path)?;
+        let base = self
+            .read_baseline(name, path)
+            .map_err(BaselineRefusal::bare)?;
         let known: HashSet<&str> = base.iter().map(|(key, _)| key.as_str()).collect();
         let seen: HashSet<&str> = lines.iter().map(|(key, _)| key.as_str()).collect();
         let new: Vec<&Line> = lines
@@ -149,25 +158,26 @@ impl Gate {
                 head_and_count(&rows(lines), SHOWN, "\n")
             ));
         }
-        let line = format!("extra step {name}: baseline: {}", parts.join("; "));
-        println!("{line}\n{}full output: {}", detail, log.display());
-        Err(fail(line))
+        Err(BaselineRefusal {
+            line: format!("extra step {name}: baseline: {}", parts.join("; ")),
+            detail,
+        })
     }
 
     /// Строки базы из дерева; файла нет, строка неразборчива или ключ повторён — отказ с местом.
-    fn read_baseline(&self, name: &str, path: &str) -> Result<Vec<Line>, Fail> {
+    fn read_baseline(&self, name: &str, path: &str) -> Result<Vec<Line>, String> {
         let text = match fs::read_to_string(self.tree.join(path)) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => {
-                return Err(fail(format!(
+                return Err(format!(
                     "extra step {name}: baseline file not found: {path}"
-                )));
+                ));
             }
             Err(error) => {
-                return Err(fail(format!("extra step {name}: baseline {path}: {error}")));
+                return Err(format!("extra step {name}: baseline {path}: {error}"));
             }
         };
-        let refuse = |problem: String| fail(format!("extra step {name}: baseline {problem}"));
+        let refuse = |problem: String| format!("extra step {name}: baseline {problem}");
         let lines = parse(&text, |number| format!("{path}:{number}")).map_err(refuse)?;
         let mut first: HashMap<&str, usize> = HashMap::new();
         for (index, (key, _)) in lines.iter().enumerate() {
@@ -205,12 +215,5 @@ mod tests {
         assert!(stdout_lines("\tx\n")
             .expect_err("нет ключа")
             .starts_with("output line 1 is not"));
-    }
-
-    #[test]
-    fn a_long_list_names_the_first_items_and_counts_the_rest() {
-        let items: Vec<String> = (1..=5).map(|n| n.to_string()).collect();
-        assert_eq!(head_and_count(&items, 3, ", "), "1, 2, 3, … and 2 more");
-        assert_eq!(head_and_count(&items[..3], 3, ", "), "1, 2, 3");
     }
 }

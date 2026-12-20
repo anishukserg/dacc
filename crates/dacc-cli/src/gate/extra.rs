@@ -91,14 +91,14 @@ impl Gate {
         command.args(args);
         let log = self.target.join(format!("extra-{}.log", step.name));
         let started = Instant::now();
-        // Шаг с базой: stdout — строки базы, отдельно от журнала, где одни сообщения stderr.
-        let stdout = step
-            .baseline
-            .as_ref()
-            .map(|_| self.target.join(format!("extra-{}.out", step.name)));
-        let ended = match &stdout {
-            Some(stdout) => run_timed_split(&mut command, &log, stdout, step.timeout)?,
-            None => run_timed(&mut command, &log, step.timeout)?,
+        // Шаг с базой: stdout — строки базы, отдельно от журнала, где одни сообщения stderr;
+        // калитка читает его из своего дескриптора, не из файла по имени.
+        let (ended, stdout) = if step.baseline.is_some() {
+            let out = self.target.join(format!("extra-{}.out", step.name));
+            let (ended, stdout) = run_timed_split(&mut command, &log, &out, step.timeout)?;
+            (ended, Some(stdout))
+        } else {
+            (run_timed(&mut command, &log, step.timeout)?, None)
         };
         let (line, passed) = match ended {
             Ended::Exited(status) if status.success() => (
@@ -129,16 +129,19 @@ impl Gate {
         };
         let mut text = read_lossy(&log);
         if let (Some(stdout), false) = (&stdout, passed) {
-            text.push_str(&read_lossy(stdout));
+            text.push_str(stdout);
         }
-        println!("{}", render(&line, &text, &log));
         if !passed {
+            println!("{}", render(&line, &text, &log));
             return Err(fail(line));
         }
-        match &stdout {
-            Some(stdout) => self.baseline_step(step, &read_lossy(stdout), &log),
-            None => Ok(()),
+        // Строка `ok` — после сверки: отказ базы открывает ответ по шагу.
+        if let Some(refusal) = stdout.and_then(|stdout| self.baseline_step(step, &stdout).err()) {
+            println!("{}", render(&refusal.line, &refusal.detail, &log));
+            return Err(fail(refusal.line));
         }
+        println!("{}", render(&line, &text, &log));
+        Ok(())
     }
 }
 

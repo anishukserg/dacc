@@ -15,7 +15,8 @@
 //! остаётся.
 
 use super::{start_fail, Fail};
-use std::fs::File;
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -62,14 +63,31 @@ pub(super) fn run_timed(
 }
 
 /// То же, но stdout уходит в `stdout_log`, а в `log` — только stderr: шаг, чей stdout
-/// разбирается построчно, не смешивает его с сообщениями об ошибках.
+/// разбирается построчно, не смешивает его с сообщениями об ошибках. Stdout возвращается
+/// прочитанным из собственного дескриптора калитки: шаг, удаливший или подменивший файл
+/// `stdout_log`, вывода не прячет, а непрочитанный вывод — отказ, не пустая строка.
 pub(super) fn run_timed_split(
     command: &mut Command,
     log: &Path,
     stdout_log: &Path,
     timeout: Option<u64>,
-) -> Result<Ended, Fail> {
-    run_to(command, create(stdout_log)?, create(log)?, timeout)
+) -> Result<(Ended, String), Fail> {
+    let mut ours = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(stdout_log)
+        .map_err(|error| not_opened(stdout_log, &error))?;
+    let theirs = ours
+        .try_clone()
+        .map_err(|error| not_opened(stdout_log, &error))?;
+    let ended = run_to(command, theirs, create(log)?, timeout)?;
+    let mut bytes = Vec::new();
+    ours.seek(SeekFrom::Start(0))
+        .and_then(|_| ours.read_to_end(&mut bytes))
+        .map_err(|error| start_fail(format!("log {} not read: {error}", stdout_log.display())))?;
+    Ok((ended, String::from_utf8_lossy(&bytes).into_owned()))
 }
 
 fn create(log: &Path) -> Result<File, Fail> {

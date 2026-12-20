@@ -62,7 +62,11 @@
   not write the baseline and the baseline only shrinks: a line added to the file (by the
   settings of the parent) and a removed or changed key `step_<name>_baseline` are
   loosenings (`Dacc-Loosen`); deleting lines and entering the key are free. The step keeps
-  stdout in `extra-<name>.out` and stderr in `extra-<name>.log`.
+  stdout in `extra-<name>.out` and stderr in `extra-<name>.log`; the gate reads that stdout
+  from its own descriptor, so a step that deletes the file or the build directory hides
+  nothing and an unreadable stdout refuses. The answer on a baseline step opens with the
+  refusal of the baseline (the `ok` line comes only after the comparison) and stays within
+  the 8 KB limit of a step answer.
 
 - Lints of the portfolio standard: the workspace carries `[workspace.lints.clippy]` and
   `clippy.toml`, the real `#[allow(` attributes are `#[expect(…, reason = …)]`, and the places that

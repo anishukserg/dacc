@@ -10,12 +10,14 @@ const BASE: &str = "tools/base.txt";
 /// Сценарий: шаг яруса commit печатает `stdout` (формат `printf`) и выходит с `code`, у него база
 /// `base` (`None` — файла базы нет).
 fn scenario(name: &str, stdout: &str, code: i32, base: Option<&str>) -> TempRepo {
+    let body = format!("printf '{stdout}'\nprintf 'warning: not a line\\n' >&2\nexit {code}");
+    scripted(name, &body, base)
+}
+
+/// То же со своим телом скрипта шага.
+fn scripted(name: &str, body: &str, base: Option<&str>) -> TempRepo {
     let repo = project(name, "");
-    let tool = script(
-        &repo,
-        "tool.sh",
-        &format!("printf '{stdout}'\nprintf 'warning: not a line\\n' >&2\nexit {code}"),
-    );
+    let tool = script(&repo, "tool.sh", body);
     let rest = format!("step_t_baseline = \"{BASE}\"\n");
     repo.write(
         "dacc.toml",
@@ -123,12 +125,12 @@ fn a_long_list_names_a_few_keys_and_counts_the_rest() {
     assert_eq!(run.code, 1, "{}", run.output());
     let out = run.output();
     assert!(
-        out.contains("25 not in tools/base.txt: k00, k01, k02, … and 22 more"),
+        out.contains("25 not in tools/base.txt: k00, k01, k02, and 22 more"),
         "{out}"
     );
     assert!(out.contains("k19\td19"), "{out}");
     assert!(!out.contains("k20\td20"), "{out}");
-    assert!(out.contains("… and 5 more"), "{out}");
+    assert!(out.contains("and 5 more"), "{out}");
 }
 
 #[test]
@@ -188,4 +190,65 @@ fn a_failed_step_keeps_its_own_refusal_and_the_baseline_is_not_read() {
     let out = run.output();
     assert!(out.contains("extra step t: failed (code 3)"), "{out}");
     assert!(!out.contains("baseline"), "{out}");
+}
+
+/// Шаг, у которого пропал каталог сборки или файл его stdout, вывода не прячет: калитка читает
+/// stdout из своего дескриптора, а не пустую строку по имени файла.
+fn deleted_output_is_still_read(name: &str, delete: &str, args: &[&str]) {
+    let body = format!("printf 'new\\tx\\n'\n{delete}");
+    let repo = scripted(name, &body, Some(""));
+    let run = gate(&repo, args);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.output().contains("1 not in tools/base.txt: new"),
+        "{}",
+        run.output()
+    );
+}
+
+#[test]
+fn a_step_that_removes_the_target_directory_still_hands_over_its_lines() {
+    deleted_output_is_still_read(
+        "base-rm-target",
+        "rm -rf \"$CARGO_TARGET_DIR\"",
+        &["--full"],
+    );
+}
+
+#[test]
+fn a_step_that_removes_its_stdout_file_still_hands_over_its_lines() {
+    deleted_output_is_still_read(
+        "base-rm-out",
+        "rm -f \"$CARGO_TARGET_DIR/extra-t.out\"",
+        &[],
+    );
+}
+
+/// Отказ базы открывает ответ по шагу и укладывается в предел ответа калитки (8 КБ), как и любой
+/// другой вывод шага: длинные описания не раздувают его, строки `ok` перед отказом нет.
+#[test]
+fn a_baseline_refusal_opens_the_step_answer_within_the_limit() {
+    let long = "d".repeat(1000);
+    let lines = (0..25)
+        .map(|n| format!("k{n:02}\\t{long}\\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    let repo = scenario("base-limit", &lines, 0, Some(""));
+    let run = gate(&repo, &[]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    let out = run.output();
+    let start = out.find("extra step t: ").expect("ответ по шагу");
+    assert!(
+        out[start..].starts_with(
+            "extra step t: baseline: 25 not in tools/base.txt: k00, k01, k02, and 22 more"
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("extra step t: ok"), "{out}");
+    let end = out[start..].find("full output:").expect("подвал") + start;
+    assert!(
+        end - start <= 8 * 1024,
+        "ответ по шагу {} байт",
+        end - start
+    );
 }

@@ -71,9 +71,25 @@ pub(crate) fn fix_line(code: &str, reason: &str) -> Option<String> {
     hint::fix(code, reason).map(|fix| format!("fix: {fix}"))
 }
 
+/// Первые `cap` элементов через `sep`; остальные — «and K more».
+pub(crate) fn head_and_count(items: &[String], cap: usize, sep: &str) -> String {
+    let mut text = items[..items.len().min(cap)].join(sep);
+    if items.len() > cap {
+        text.push_str(&format!("{sep}and {} more", items.len() - cap));
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_list_names_the_first_items_and_counts_the_rest() {
+        let items: Vec<String> = (1..=5).map(|n| n.to_string()).collect();
+        assert_eq!(head_and_count(&items, 3, ", "), "1, 2, 3, and 2 more");
+        assert_eq!(head_and_count(&items[..3], 3, ", "), "1, 2, 3");
+    }
 
     /// Порядок вывода: причина, журнал, исправление, вердикт последней строкой.
     #[test]
