@@ -154,13 +154,22 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `step_<name>_adapter = "rustqual-cycles"` (work `w-gate-cycles`) reads the output of the
   script `tools/gate/cycles` (the model of such a script: POSIX sh, `set -eu`, no new tools):
   for each member of `doc/workspace.tsv` it runs `rustqual --json --no-fail --config /dev/null
-  <directory of the member>` (the root crate `.` is read as `src`) and prints one
+  <directory of the root of the member>` (the directory of the root file in the third
+  column of the snapshot: `src/lib.rs` is `<member>/src`, `lib.rs` is `<member>`) and prints one
   document `{"member":"<name>","report":<the output>}` per member, with the exit code of
   rustqual when it is not 0; `--version` answers `rustqual --version`, which the gate compares
   with `step_<name>_version = "rustqual 1.8.3"`. rustqual finds `rustqual.toml` in the
   directory and in every directory above it; `--config /dev/null` switches that off, so a file
-  outside the tree cannot turn the coupling analysis off. The lines are the modules in cycles:
-  `<member>::<module>` with the description `cycle of N: a, b, c, and K more`. The step needs
+  outside the tree cannot turn the coupling analysis off; the refusal on a report without
+  `coupling` now guards against an edit of the script and a report with no coupling analysis
+  (a broken `.rs` file). The lines are the modules in cycles: `<member>::<module>` with the
+  description `cycle of N: a, b, c, and K more`; a cycle is read from the edges
+  `use crate::<module>…` at the top level of a file, as rustqual 1.8.3 builds them: a link by a
+  path (`crate::x::f()`), `use super::x` or a `use` inside a function or an inline `mod {}` gives
+  no edge, and the step does not see such a cycle (limitation `l-cycles-use-edges`, accepted).
+  The path `doc/workspace.tsv` of the snapshot is set in the script by this project; a project
+  with another `doc` directory edits the path in its script, or the adapter refuses on the set
+  of members. The step needs
   `rustqual 1.8.3` installed where the gate runs. The adapter refuses on: no documents; a
   document that is broken or empty, or text after them; a report without `coupling` or with
   `cycles` of another form; the set of `member` that differs from the snapshot or a repeated

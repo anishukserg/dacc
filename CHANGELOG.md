@@ -104,17 +104,25 @@
   cargo-dupes`) is the loosening above.
   A third adapter, `rustqual-cycles` (decision 82, work `w-gate-cycles`), reads the output of
   the script `tools/gate/cycles`, which runs `rustqual --json --no-fail --config /dev/null` on
-  each member of the workspace snapshot `doc/workspace.tsv` (not from the root: from there
-  rustqual would blend the crates into one module graph) and prints one document
+  each member of the workspace snapshot `doc/workspace.tsv`, on the directory of the root file
+  of the member (the third column: `src/lib.rs` is `<member>/src`, `lib.rs` is `<member>`), not
+  from the root of the tree: from there rustqual would blend the crates into one module graph;
+  it prints one document
   `{"member":"<name>","report":<the output of rustqual>}` per member. The line is
   `<member>::<module>` for each module of each cycle (`coupling.cycles` of the report) with the
-  description `cycle of N: a, b, c, and K more` (the cycle sorted); a module that enters a
-  cycle is a new line (a refusal), one that leaves it shortens the baseline (a refusal of a full
+  description `cycle of N: a, b, c, and K more` (the cycle sorted). A cycle here is a cycle of
+  the edges `use crate::<module>…` at the top level of a file, as rustqual 1.8.3 builds them: a
+  link by a path (`crate::x::f()`), `use super::x`, and a `use` inside a function or an inline
+  `mod {}` give no edge, so the step does not see such a cycle (limitation
+  `l-cycles-use-edges`, accepted; edges by paths need their own parsing of `crate::` and
+  `super::` paths, a work after 1.2). A module that enters a cycle is a new line (a refusal), one that leaves it shortens the baseline (a refusal of a full
   run, as for any baseline step). The adapter refuses on: no document; a document that is not
   JSON, is empty (rustqual printed nothing) or text after the documents; a `member` that is not
   a string or a `report` that is not an object; a report without `coupling` or with `cycles`
-  that is not an array of arrays of names (this is how `[coupling] enabled = false` and a broken
-  `rustqual.toml` are caught: rustqual then says nothing and exits 0); the set of members that
+  that is not an array of arrays of names (with `--config /dev/null` rustqual reads no
+  `rustqual.toml`, so the refusal guards against an edit of the script and against a report
+  without the coupling analysis, a broken `.rs` file: rustqual then says nothing about coupling
+  and exits 0); the set of members that
   differs from the snapshot (a member missing, one outside the snapshot, a repeated one); and a
   stderr line that begins with `Warning:` once trimmed, as with `cargo-dupes`. `--config
   /dev/null` keeps a `rustqual.toml` of a directory above the tree from acting. The step needs

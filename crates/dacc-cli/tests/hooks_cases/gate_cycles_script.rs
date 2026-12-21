@@ -31,15 +31,19 @@ case " $* " in
 esac
 "#;
 
-const SNAPSHOT: &str =
-    "# header line\n\nalpha\tcrates/alpha\tsrc/lib.rs\tlints=own\nbeta\tcrates/beta\nroot\t.\n";
+/// Снимок: корень в `src/` (alpha), корень в каталоге члена (beta), корневой крейт дерева (root).
+const SNAPSHOT: &str = "# header line\n\nalpha\tcrates/alpha\tsrc/lib.rs\tlints=own\nbeta\tcrates/beta\tlib.rs\nroot\t.\tsrc/main.rs\n";
 
-fn case(name: &str) -> TempRepo {
+fn case_with(name: &str, snapshot: &str) -> TempRepo {
     let repo = TempRepo::new(name);
     repo.executable("tools/gate/cycles", SCRIPT);
     repo.executable("bin/rustqual", FAKE_RUSTQUAL);
-    repo.write("doc/workspace.tsv", SNAPSHOT);
+    repo.write("doc/workspace.tsv", snapshot);
     repo
+}
+
+fn case(name: &str) -> TempRepo {
+    case_with(name, SNAPSHOT)
 }
 
 /// Итог запуска: код, stdout, stderr.
@@ -79,12 +83,13 @@ fn every_member_gets_a_document_with_the_report_of_its_directory() {
         .map(|member| format!("{{\"member\":\"{member}\",\"report\":{report}}}\n"))
         .concat();
     assert_eq!(ran.stdout, expected);
-    // Комментарий и пустая строка снимка пропущены; корневой крейт идёт своим `src`, а не `.`;
+    // Комментарий и пустая строка снимка пропущены; каталог анализа — каталог корня цели: `src/lib.rs`
+    // даёт `<член>/src`, `lib.rs` — `<член>`, корневой крейт — `src`, а не `./src` и не `.`;
     // `--config /dev/null` отключает `rustqual.toml` в предках, иначе в отчёте нет `coupling`.
     let flags = "--json --no-fail --config /dev/null";
     assert_eq!(
         argv(&repo),
-        format!("{flags} crates/alpha\n{flags} crates/beta\n{flags} src\n")
+        format!("{flags} crates/alpha/src\n{flags} crates/beta\n{flags} src\n")
     );
 }
 
@@ -100,13 +105,14 @@ fn a_failing_rustqual_stops_the_script_with_its_code() {
         ran.stdout
     );
     assert!(!ran.stdout.contains("\"root\""), "{}", ran.stdout);
-    assert!(!argv(&repo).contains("src"), "{}", argv(&repo));
+    let argv = argv(&repo);
+    assert!(!argv.lines().any(|line| line.ends_with(" src")), "{argv}");
 }
 
 #[test]
 fn an_empty_rustqual_output_makes_a_broken_document_not_an_empty_report() {
     let repo = case("cycles-script-empty");
-    let ran = run(&repo, &[], &[("FAKE_EMPTY_DIR", "crates/alpha")]).expect("скрипт запущен");
+    let ran = run(&repo, &[], &[("FAKE_EMPTY_DIR", "crates/alpha/src")]).expect("скрипт запущен");
     assert_eq!(ran.code, Some(0), "{}", ran.stderr);
     assert!(
         ran.stdout
@@ -123,4 +129,17 @@ fn the_version_flag_is_the_version_of_rustqual() {
     assert_eq!(ran.code, Some(0), "{}", ran.stderr);
     assert_eq!(ran.stdout, "rustqual 1.8.3\n");
     assert_eq!(argv(&repo), "", "версия не запускает анализ");
+}
+
+#[test]
+fn a_member_without_the_root_column_refuses_the_script() {
+    let repo = case_with(
+        "cycles-script-no-root",
+        "alpha\tcrates/alpha\tsrc/lib.rs\nbeta\tcrates/beta\ngamma\tcrates/gamma\tsrc/lib.rs\n",
+    );
+    let ran = run(&repo, &[], &[]).expect("скрипт запущен");
+    assert_ne!(ran.code, Some(0), "{}", ran.stdout);
+    assert!(ran.stderr.contains("beta"), "{}", ran.stderr);
+    assert!(!ran.stdout.contains("gamma"), "{}", ran.stdout);
+    assert!(!argv(&repo).contains("crates/beta"), "{}", argv(&repo));
 }
