@@ -3,7 +3,7 @@
 //! (from, to], по версиям и затем по порядку записей, а не только точное
 //! совпадение from и to.
 
-mod common;
+use crate::common;
 
 use common::TempRepo;
 

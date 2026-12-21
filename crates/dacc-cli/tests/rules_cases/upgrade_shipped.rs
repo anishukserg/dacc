@@ -15,7 +15,7 @@
 )]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
-mod common;
+use crate::common;
 
 use common::upgrade::{at, mixed, outcome_of, stdout};
 use common::{tool_at, TempRepo};

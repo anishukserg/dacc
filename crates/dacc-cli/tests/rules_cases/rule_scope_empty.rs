@@ -4,7 +4,7 @@
 //! `rule-scope-empty`, а `status` называет то же нарушение в перечне правил.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
+use crate::common;
 
 use common::{Run, TempRepo};
 

@@ -4,7 +4,7 @@
 //! сверку отдельным шагом.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
+use crate::common;
 
 use common::TempRepo;
 

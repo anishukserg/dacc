@@ -12,8 +12,8 @@
 //! Чего тест не доказывает: что записи образца собирает компилятор (это делает калитка) и что
 //! команды записи, а не чтения, принимают образец.
 
-mod common;
-mod frozen_tools_support;
+use crate::common;
+use crate::frozen_tools_support;
 
 use common::frozen::FACADE;
 use common::TempRepo;

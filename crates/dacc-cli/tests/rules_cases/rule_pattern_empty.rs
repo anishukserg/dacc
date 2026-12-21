@@ -9,7 +9,7 @@
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
 
-mod common;
+use crate::common;
 
 use common::{Run, TempRepo};
 

@@ -3,7 +3,7 @@
 //! обязательных или ни у одной (`how_shown`), а потолок читающих команд держится вместе
 //! с конвертом исхода.
 
-mod common;
+use crate::common;
 
 use common::json::Json;
 use common::upgrade::{crowd, data_of, mixed, outcome_of, LIMIT};

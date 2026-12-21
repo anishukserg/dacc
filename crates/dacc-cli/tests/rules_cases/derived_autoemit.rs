@@ -6,10 +6,10 @@
 //! единственный отказ. Калитка остаётся строгим судьёй: `--no-regen` возвращает
 //! прежний отказ с исправлением.
 
-mod common;
-mod done_support;
-mod regen_support;
-mod work_support;
+use crate::common;
+use crate::done_support;
+use crate::regen_support;
+use crate::work_support;
 
 use common::TempRepo;
 use regen_support::*;

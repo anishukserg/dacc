@@ -9,8 +9,8 @@
 //! калитка) и что команды записи, а не чтения, принимают образец.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
-mod frozen_tools_support;
+use crate::common;
+use crate::frozen_tools_support;
 
 use common::frozen::REGISTRY;
 use common::TempRepo;

@@ -3,7 +3,7 @@
 //! кодом `config-key`, а не `repo-not-discovered`, и строка `fix:` ведёт к
 //! правке файла, а не «внутрь репозитория git».
 
-mod common;
+use crate::common;
 
 use common::TempRepo;
 

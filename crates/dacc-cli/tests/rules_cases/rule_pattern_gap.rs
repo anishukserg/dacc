@@ -3,8 +3,8 @@
 //! файлы членов — проглатывание результата через цепочку, — а негодный разрыв останавливает
 //! порождение с названием файла, параметра и причины.
 
-mod common;
-mod rule_pattern_support;
+use crate::common;
+use crate::rule_pattern_support;
 
 use common::{Run, TempRepo};
 

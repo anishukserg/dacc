@@ -6,7 +6,7 @@
 //! записи проекта, поэтому `upgrade` читает их с флагом `--registry`: без него команда
 //! отвечает записями DACC, поставляемыми с инструментом (`upgrade_shipped`).
 
-mod common;
+use crate::common;
 
 use common::upgrade::{at, crowd, mixed, repo_with, stdout, LIMIT};
 

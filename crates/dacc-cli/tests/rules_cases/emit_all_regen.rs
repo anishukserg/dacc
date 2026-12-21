@@ -7,8 +7,8 @@
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
-mod regen_support;
+use crate::common;
+use crate::regen_support;
 
 use common::json::parse;
 use common::TempRepo;

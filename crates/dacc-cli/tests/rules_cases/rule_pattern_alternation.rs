@@ -3,8 +3,8 @@
 //! `rules` судят по ней файлы членов, а шаблон, негодный по решению 70, останавливает порождение и
 //! калитку с названием файла, строки и причины.
 
-mod common;
-mod rule_pattern_support;
+use crate::common;
+use crate::rule_pattern_support;
 
 use common::{Run, TempRepo};
 

@@ -11,8 +11,8 @@
 #![expect(clippy::panic, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
-mod common;
-mod regen_support;
+use crate::common;
+use crate::regen_support;
 
 use common::TempRepo;
 use regen_support::{assert_in_head, base, commit, plan};

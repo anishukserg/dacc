@@ -4,7 +4,7 @@
 //! исполняет ту же сверку отдельным шагом `rules projections`.
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
+use crate::common;
 
 use common::TempRepo;
 
