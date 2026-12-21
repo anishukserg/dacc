@@ -260,7 +260,10 @@ const METADATA: &str = r#"{"packages": [
 {"id": "direct 1.0.0", "name": "direct", "source": "registry+https://github.com/rust-lang/crates.io-index",
  "dependencies": [{"name": "deep", "kind": null, "source": "registry+https://github.com/rust-lang/crates.io-index"}]},
 {"id": "deep 1.0.0", "name": "deep", "source": "registry+https://github.com/rust-lang/crates.io-index", "dependencies": []}
-], "workspace_members": ["m 0.1.0"]}"#;
+], "workspace_members": ["m 0.1.0"], "resolve": {}}"#;
+
+/// Строка базы для `deep` из реестра.
+const KNOWN: &str = "deep:registry\ttransitive\n";
 
 /// Шаг с адаптером `cargo-metadata` печатает JSON: новая транзитивная зависимость — отказ с её
 /// именем, прямая и член в строки не попадают, база с ней проходит.
@@ -276,10 +279,10 @@ fn the_cargo_metadata_adapter_refuses_a_new_transitive_dependency_by_name() {
         out.contains("baseline: 1 not in tools/base.txt: deep"),
         "{out}"
     );
-    assert!(out.contains("deep\tregistry"), "{out}");
-    assert!(!out.contains("direct\tregistry"), "{out}");
+    assert!(out.contains("deep:registry\ttransitive"), "{out}");
+    assert!(!out.contains("direct:registry"), "{out}");
 
-    repo.write(BASE, "deep\tregistry\n");
+    repo.write(BASE, KNOWN);
     let (partial, full) = both(&repo);
     assert_eq!(partial.code, 0, "{}", partial.output());
     assert_eq!(full.code, 0, "{}", full.output());
@@ -292,5 +295,67 @@ fn the_cargo_metadata_adapter_refuses_a_new_transitive_dependency_by_name() {
         run.output().contains("output line 1 is not"),
         "{}",
         run.output()
+    );
+}
+
+/// Нечитаемый вывод шага с адаптером — отказ и на ярусе коммита, без `--full`: пустой список
+/// строк дал бы там молчаливое прохождение, а исчезнувшие строки видит только полный прогон.
+#[test]
+fn the_cargo_metadata_adapter_refuses_an_unreadable_output_in_the_commit_tier() {
+    let keys = "step_t_adapter = \"cargo-metadata\"\n";
+    let repo = scripted("base-adapter-bad", "echo 'not json'\n", Some(KNOWN), keys);
+    let run = gate(&repo, &[]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.output().contains("extra step t: baseline: "),
+        "{}",
+        run.output()
+    );
+    assert!(
+        !run.output().contains("extra step t: ok"),
+        "{}",
+        run.output()
+    );
+
+    // Вывод `cargo metadata --no-deps` (`"resolve": null`) — тоже отказ, а не пустой список.
+    let no_deps = METADATA.replace(r#""resolve": {}"#, r#""resolve": null"#);
+    let body = format!("cat <<'JSON'\n{no_deps}\nJSON\n");
+    let repo = scripted("base-adapter-no-deps", &body, Some(KNOWN), keys);
+    let run = gate(&repo, &[]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.output()
+            .contains("extra step t: baseline: cargo metadata: no dependency graph"),
+        "{}",
+        run.output()
+    );
+}
+
+/// Источник часть ключа: тот же пакет из другого источника (`[patch]` на git) — новая строка
+/// в обоих прогонах, а прежняя исчезла — отказ при `--full`.
+#[test]
+fn a_changed_source_of_a_known_transitive_package_is_a_new_line() {
+    let from_git = METADATA.replace(
+        r#"{"id": "deep 1.0.0", "name": "deep", "source": "registry+https://github.com/rust-lang/crates.io-index""#,
+        r#"{"id": "deep 1.0.0", "name": "deep", "source": "git+https://example.org/d#1""#,
+    );
+    let body = format!("cat <<'JSON'\n{from_git}\nJSON\n");
+    let keys = "step_t_adapter = \"cargo-metadata\"\n";
+    let repo = scripted("base-adapter-source", &body, Some(KNOWN), keys);
+    let (partial, full) = both(&repo);
+    assert_eq!(partial.code, 1, "{}", partial.output());
+    assert!(
+        partial
+            .output()
+            .contains("1 not in tools/base.txt: deep:git"),
+        "{}",
+        partial.output()
+    );
+    assert_eq!(full.code, 1, "{}", full.output());
+    assert!(
+        full.output()
+            .contains("1 gone from the output, still in tools/base.txt: deep:registry"),
+        "{}",
+        full.output()
     );
 }

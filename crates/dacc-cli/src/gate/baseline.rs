@@ -3,7 +3,8 @@
 //! калитка сверяет с ним строки, которые шаг печатает в stdout.
 //!
 //! Сверка идёт по ключу (до первого TAB); описание только для печати: тот же ключ с другим
-//! описанием — не новая строка. Новый ключ — отказ шага всегда. Исчезнувший ключ (есть в базе,
+//! описанием — не новая строка. Адаптер `cargo-metadata` кладёт в ключ и источник
+//! (`имя:источник`), поэтому смена источника известного пакета — новый ключ. Новый ключ — отказ шага всегда. Исчезнувший ключ (есть в базе,
 //! нет в выводе) — отказ только при полном прогоне (`gate --full`, посадка): такую строку
 //! удаляет тот же коммит. Ярусы commit и records в хуке и ночной прогон частичные: у них нет
 //! коммита, чьё изменение базы они бы судили. Калитка базу не пишет: рост файла базы — ручка
@@ -22,7 +23,7 @@ use crate::json_read::{self, Value};
 use crate::render::head_and_count;
 use crate::workspace::{list, text};
 use crate::workspace_deps::{dependencies, source_class};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 
@@ -46,13 +47,21 @@ pub(super) fn stdout_lines(stdout: &str) -> Result<Vec<Line>, String> {
 }
 
 /// Источник строк — адаптер `cargo-metadata`: stdout `cargo metadata --format-version 1` (граф
-/// зависимостей, не `--no-deps`) даёт строки `имя<TAB>источник` транзитивных сторонних
-/// зависимостей, отсортированные по имени. Сторонний пакет — не член рабочего пространства;
-/// транзитивный — не прямая зависимость ни одного члена (любого вида). Источник — класс
-/// `registry`, `git` или `path`; версии в строке нет, поэтому пакеты одного имени свёрнуты в
-/// первый. Разбор метаданных — общий (`workspace_deps`), второго запуска cargo нет.
+/// зависимостей: без `--no-deps` поле `resolve` равно `null`, и это отказ) даёт строки
+/// `имя:источник<TAB>transitive` транзитивных сторонних зависимостей, отсортированные по ключу.
+/// Сторонний пакет — не член рабочего пространства; транзитивный — не прямая зависимость ни
+/// одного члена (любого вида). Источник — класс `registry`, `git` или `path`, и он часть ключа:
+/// смена источника известного пакета — новая строка, а прежняя исчезает; пакеты одного имени с
+/// разными источниками — две строки, с одним (две версии) — одна. Разбор метаданных — общий
+/// (`workspace_deps`), второго запуска cargo нет.
 fn metadata_lines(stdout: &str) -> Result<Vec<Line>, String> {
     let metadata = json_read::parse(stdout)?;
+    if metadata.get("resolve").is_none_or(Value::is_null) {
+        return Err(
+            "cargo metadata: no dependency graph (`resolve` is null): run without `--no-deps`"
+                .to_owned(),
+        );
+    }
     let members: HashSet<&str> = list(&metadata, "workspace_members")?
         .iter()
         .map(|id| {
@@ -68,17 +77,17 @@ fn metadata_lines(stdout: &str) -> Result<Vec<Line>, String> {
             outside.push(package);
         }
     }
-    let mut lines = BTreeMap::new();
+    let mut keys = BTreeSet::new();
     for package in outside {
         let name = text(package, "name")?;
         if !direct.contains(name) {
-            let source = source_class(package)?.name();
-            lines
-                .entry(name.to_owned())
-                .or_insert_with(|| source.to_owned());
+            keys.insert(format!("{name}:{}", source_class(package)?.name()));
         }
     }
-    Ok(lines.into_iter().collect())
+    Ok(keys
+        .into_iter()
+        .map(|key| (key, "transitive".to_owned()))
+        .collect())
 }
 
 /// Строки `ключ<TAB>описание` текста; `place(номер)` называет место строки в ошибке.
@@ -262,12 +271,14 @@ mod tests {
             .starts_with("output line 1 is not"));
     }
 
-    /// Фикстура метаданных: член `m` зависит от `direct` (реестр) и `lib` (путь); `direct` — от
-    /// `deep` (реестр, одна версия из двух) и `git-dep` (git); `lib` — член; `zeta` и `alpha` —
-    /// чужие транзитивные.
-    fn metadata(extra: &str) -> String {
-        let dep = |name: &str, source: &str| {
-            format!(r#"{{"name": "{name}", "kind": null, "source": {source}}}"#)
+    /// Фикстура метаданных: член `m` зависит от `direct` (реестр), `lib` (путь), `devtool`
+    /// (dev, реестр) и `buildtool` (build, реестр); `direct` — от `deep` (реестр, одна версия из
+    /// двух) и `git-dep` (git); `devtool` — от `devdeep`, `buildtool` — от `builddeep`; `lib` —
+    /// член; `zeta` и `alpha` — чужие транзитивные. `extra` — дополнительные пакеты, `resolve` —
+    /// текст поля `resolve` (у `--no-deps` оно `null`).
+    fn metadata_with(extra: &str, resolve: &str) -> String {
+        let dep = |name: &str, kind: &str, source: &str| {
+            format!(r#"{{"name": "{name}", "kind": {kind}, "source": {source}}}"#)
         };
         let registry = r#""registry+https://github.com/rust-lang/crates.io-index""#;
         let git = r#""git+https://example.org/g?branch=main#abc""#;
@@ -278,54 +289,102 @@ mod tests {
                 deps.join(",")
             )
         };
+        let normal = |name: &str, source: &str| dep(name, "null", source);
         let packages = [
             package(
                 "m 0.1.0",
                 "null",
-                &[dep("direct", registry), dep("lib", "null")],
+                &[
+                    normal("direct", registry),
+                    normal("lib", "null"),
+                    dep("devtool", r#""dev""#, registry),
+                    dep("buildtool", r#""build""#, registry),
+                ],
             ),
-            package("lib 0.1.0", "null", &[dep("direct", registry)]),
+            package("lib 0.1.0", "null", &[normal("direct", registry)]),
             package(
                 "direct 1.0.0",
                 registry,
                 &[
-                    dep("zeta", registry),
-                    dep("git-dep", git),
-                    dep("alpha", registry),
+                    normal("zeta", registry),
+                    normal("git-dep", git),
+                    normal("alpha", registry),
                 ],
             ),
+            package("devtool 1.0.0", registry, &[normal("devdeep", registry)]),
+            package(
+                "buildtool 1.0.0",
+                registry,
+                &[normal("builddeep", registry)],
+            ),
+            package("devdeep 1.0.0", registry, &[]),
+            package("builddeep 1.0.0", registry, &[]),
             package("zeta 1.0.0", registry, &[]),
             package("zeta 2.0.0", registry, &[]),
             package("git-dep 0.3.0", git, &[]),
             package("alpha 0.1.0", registry, &[]),
         ];
         format!(
-            r#"{{"packages": [{}{extra}], "workspace_members": ["m 0.1.0", "lib 0.1.0"]}}"#,
+            r#"{{"packages": [{}{extra}], "workspace_members": ["m 0.1.0", "lib 0.1.0"], "resolve": {resolve}}}"#,
             packages.join(",")
         )
     }
 
+    fn metadata(extra: &str) -> String {
+        metadata_with(extra, "{}")
+    }
+
+    fn transitive(key: &str) -> Line {
+        line(key, "transitive")
+    }
+
     #[test]
-    fn the_adapter_lists_transitive_third_party_packages_sorted_with_their_source() {
+    fn the_adapter_lists_transitive_third_party_packages_sorted_by_name_and_source() {
         let lines = metadata_lines(&metadata("")).expect("разобрано");
-        // `direct` — прямая зависимость члена, `m` и `lib` — члены: ни одного нет в строках;
-        // две версии `zeta` свёрнуты в одну строку.
+        // `direct`, `devtool` и `buildtool` — прямые зависимости члена (обычная, dev, build),
+        // `m` и `lib` — члены: ни одного нет в строках, а их транзитивные есть; две версии
+        // `zeta` из одного источника — одна строка.
         assert_eq!(
             lines,
             [
-                line("alpha", "registry"),
-                line("git-dep", "git"),
-                line("zeta", "registry")
+                transitive("alpha:registry"),
+                transitive("builddeep:registry"),
+                transitive("devdeep:registry"),
+                transitive("git-dep:git"),
+                transitive("zeta:registry")
             ]
         );
+    }
+
+    #[test]
+    fn one_name_from_two_sources_is_two_lines_and_a_changed_source_is_a_new_key() {
+        let zeta = r#", {"id": "zeta 3.0.0", "name": "zeta", "source": "git+https://example.org/z#1", "dependencies": []}"#;
+        let lines = metadata_lines(&metadata(zeta)).expect("разобрано");
+        assert!(lines.contains(&transitive("zeta:registry")), "{lines:?}");
+        assert!(lines.contains(&transitive("zeta:git")), "{lines:?}");
+        assert_eq!(lines.len(), 6, "{lines:?}");
     }
 
     #[test]
     fn a_package_outside_the_workspace_by_path_is_a_path_line_and_a_direct_one_is_cut() {
         let outside = r#", {"id": "p 0.1.0", "name": "p", "source": null, "dependencies": []}"#;
         let lines = metadata_lines(&metadata(outside)).expect("разобрано");
-        assert!(lines.contains(&line("p", "path")), "{lines:?}");
-        assert!(!lines.iter().any(|(name, _)| name == "direct"), "{lines:?}");
+        assert!(lines.contains(&transitive("p:path")), "{lines:?}");
+        assert!(
+            !lines.iter().any(|(key, _)| key.starts_with("direct:")),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn metadata_without_the_dependency_graph_is_refused() {
+        // `cargo metadata --no-deps` печатает `"resolve": null`; без поля — тоже не граф.
+        let refused = metadata_lines(&metadata_with("", "null")).expect_err("resolve null");
+        assert!(refused.contains("no dependency graph"), "{refused}");
+        let absent = r#"{"packages": [], "workspace_members": []}"#;
+        assert!(metadata_lines(absent)
+            .expect_err("нет resolve")
+            .contains("no dependency graph"));
     }
 
     #[test]
@@ -333,8 +392,8 @@ mod tests {
         for text in [
             "not json",
             "{}",
-            r#"{"packages": [], "workspace_members": [1]}"#,
-            r#"{"packages": [{"id": "a", "name": "a", "source": "ftp+x", "dependencies": []}], "workspace_members": []}"#,
+            r#"{"packages": [], "workspace_members": [1], "resolve": {}}"#,
+            r#"{"packages": [{"id": "a", "name": "a", "source": "ftp+x", "dependencies": []}], "workspace_members": [], "resolve": {}}"#,
         ] {
             metadata_lines(text).expect_err(text);
         }

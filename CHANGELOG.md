@@ -71,12 +71,16 @@
 - A built-in adapter of a baseline step (decision 82, work `w-transitive-deps-baseline`): the
   key `step_<name>_adapter = "cargo-metadata"` reads the stdout of the step as the JSON of
   `cargo metadata --format-version 1 --locked --offline` and turns it into the lines of the
-  baseline, `name<TAB>source`, one for each transitive third-party dependency: a package that is
-  not a member of the workspace and not a direct dependency (of any kind) of a member. The source
-  is `registry`, `git` or `path`; there is no version in the line, so a new name refuses the
-  step and a new version of a known name does not. The lines are sorted by name; the comparison
-  with the baseline file is the one of the baseline step. The key needs `step_<name>_baseline`,
-  an unknown value and metadata that cannot be read refuse. A removed or changed adapter is a
+  baseline, `name:source<TAB>transitive` (`autocfg:registry<TAB>transitive`), one for each
+  transitive third-party dependency: a package that is not a member of the workspace and not
+  a direct dependency (of any kind) of a member. The source is `registry`, `git` or `path` and
+  is a part of the key: a changed source of a known package is a new line (a refusal) and the
+  old one is gone (a refusal of a full run), two sources of one name are two lines, two
+  versions of one source are one line; a new version of a known name does not refuse. The
+  lines are sorted by key; the comparison with the baseline file is the one of the baseline
+  step. The key needs `step_<name>_baseline`; an unknown value, metadata that cannot be read
+  and metadata without the dependency graph (`cargo metadata --no-deps`: `resolve` is `null`)
+  refuse. A removed or changed adapter is a
   loosening (`extra step `a` adapter removed (cargo-metadata)`, `… adapter changed (<old> →
   <new>)`: an adapter that prints nothing would take the check off in the commit tier);
   entering the key is free.

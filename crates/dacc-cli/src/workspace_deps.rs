@@ -49,12 +49,12 @@ impl Kind {
     }
 }
 
-/// Класс источника зависимости из поля `source` метаданных: `null` — путь, `registry+…` и
-/// `sparse+…` — реестр, `git+…` — git. Незнакомый — отказ. Само перечисление — `dacc_scan`.
-pub(crate) fn source_class(dependency: &Value) -> Result<SourceClass, String> {
-    let source = dependency
+/// Класс источника записи метаданных (зависимости или пакета) из поля `source`: `null` — путь,
+/// `registry+…` и `sparse+…` — реестр, `git+…` — git. Незнакомый — отказ. Перечисление — `dacc_scan`.
+pub(crate) fn source_class(entry: &Value) -> Result<SourceClass, String> {
+    let source = entry
         .get("source")
-        .ok_or_else(|| "cargo metadata: a dependency has no `source`".to_owned())?;
+        .ok_or_else(|| "cargo metadata: an entry has no `source`".to_owned())?;
     if source.is_null() {
         return Ok(SourceClass::Path);
     }
@@ -64,7 +64,7 @@ pub(crate) fn source_class(dependency: &Value) -> Result<SourceClass, String> {
     } else if text.starts_with("git+") {
         Ok(SourceClass::Git)
     } else {
-        Err("cargo metadata: unknown dependency `source`".to_owned())
+        Err("cargo metadata: unknown `source` of an entry".to_owned())
     }
 }
 

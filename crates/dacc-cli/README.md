@@ -123,9 +123,12 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `step_<name>_adapter = "cargo-metadata"` (work `w-transitive-deps-baseline`; needs
   `step_<name>_baseline`, another value is refused) reads the stdout of the step as the JSON
   of `cargo metadata --format-version 1 --locked --offline` and builds the lines of the
-  baseline from it: `name<TAB>source` (`registry`, `git` or `path`) for every package that is
-  not a member of the workspace and not a direct dependency of a member (any kind), sorted
-  by name, one line for a name; metadata that cannot be read refuses the step. The
+  baseline from it: `name:source<TAB>transitive` (source is `registry`, `git` or `path`) for
+  every package that is not a member of the workspace and not a direct dependency of a member
+  (any kind), sorted by key. The source is a part of the key: a changed source of a known
+  package is a new line, two sources of one name are two lines, two versions of one source
+  are one line. Metadata that cannot be read, or without the dependency graph (`--no-deps`:
+  `resolve` is `null`), refuses the step. The
   comparison with the baseline file is the one above. A removed or changed adapter is a
   loosening (`extra step `a` adapter removed (cargo-metadata)`, `… adapter changed (<old> →
   <new>)`), the key entered on a step is free.
