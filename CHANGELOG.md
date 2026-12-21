@@ -68,6 +68,19 @@
   refusal of the baseline (the `ok` line comes only after the comparison) and stays within
   the 8 KB limit of a step answer.
 
+- A built-in adapter of a baseline step (decision 82, work `w-transitive-deps-baseline`): the
+  key `step_<name>_adapter = "cargo-metadata"` reads the stdout of the step as the JSON of
+  `cargo metadata --format-version 1 --locked --offline` and turns it into the lines of the
+  baseline, `name<TAB>source`, one for each transitive third-party dependency: a package that is
+  not a member of the workspace and not a direct dependency (of any kind) of a member. The source
+  is `registry`, `git` or `path`; there is no version in the line, so a new name refuses the
+  step and a new version of a known name does not. The lines are sorted by name; the comparison
+  with the baseline file is the one of the baseline step. The key needs `step_<name>_baseline`,
+  an unknown value and metadata that cannot be read refuse. A removed or changed adapter is a
+  loosening (`extra step `a` adapter removed (cargo-metadata)`, `… adapter changed (<old> →
+  <new>)`: an adapter that prints nothing would take the check off in the commit tier);
+  entering the key is free.
+
 - Lints of the portfolio standard: the workspace carries `[workspace.lints.clippy]` and
   `clippy.toml`, the real `#[allow(` attributes are `#[expect(…, reason = …)]`, and the places that
   were over the thresholds at the introduction carry root `#![expect(…)]` attributes with

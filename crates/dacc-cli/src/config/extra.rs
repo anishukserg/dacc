@@ -4,7 +4,7 @@
 //! Файл — плоское подмножество TOML без таблиц, ключ не повторяется, поэтому
 //! шаги записываются семейством плоских ключей: список имён `extra_steps` и
 //! `step_<имя>_command`, `step_<имя>_tier`, `step_<имя>_timeout`,
-//! `step_<имя>_version`, `step_<имя>_baseline`. Имя входит в ключ (буквы a-z, цифры и `_`, с буквы);
+//! `step_<имя>_version`, `step_<имя>_baseline`, `step_<имя>_adapter`. Имя входит в ключ (буквы a-z, цифры и `_`, с буквы);
 //! разбор отказывает на шаге без команды или яруса, ключе шага вне списка,
 //! неизвестном ярусе и тайм-ауте, который не число.
 //!
@@ -12,13 +12,24 @@
 //! калитка сверяет stdout шага (`gate/baseline.rs`); путь — как в `quality_baselines`, один и
 //! файлом: сверка без файла нечего читать.
 //!
+//! Адаптер `step_<имя>_adapter = "cargo-metadata"` (работа w-transitive-deps-baseline) строит
+//! строки базы из stdout шага `cargo metadata --format-version 1`, а не читает его построчно;
+//! он требует `step_<имя>_baseline`, потому что stdout читается только у шага с базой.
+//!
 //! Тайм-аут `step_<имя>_timeout` (и убитая калитка) достаёт только группу
 //! процессов шага: процесс, ушедший из неё (`setsid`, своя группа), остаётся.
 
 use super::values::{command, protected_paths};
 
 /// Суффиксы ключей шага; имя шага — всё, что между `step_` и суффиксом.
-const SUFFIXES: [&str; 5] = ["_command", "_tier", "_timeout", "_version", "_baseline"];
+const SUFFIXES: [&str; 6] = [
+    "_command",
+    "_tier",
+    "_timeout",
+    "_version",
+    "_baseline",
+    "_adapter",
+];
 
 /// Ярус добавочного шага. Порядок — от короткого яруса к длинному: понижение
 /// яруса (шаг идёт реже) — ослабление.
@@ -43,8 +54,32 @@ impl StepTier {
     }
 }
 
+/// Встроенный адаптер вывода шага с базой: переводит stdout шага в строки базы вместо
+/// построчного чтения `ключ<TAB>описание`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Adapter {
+    /// stdout `cargo metadata --format-version 1`: транзитивные сторонние зависимости.
+    CargoMetadata,
+}
+
+impl Adapter {
+    /// Слово адаптера в `dacc.toml`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Adapter::CargoMetadata => "cargo-metadata",
+        }
+    }
+
+    /// Адаптер по слову ключа; `None` — слово незнакомо.
+    fn from_word(word: &str) -> Option<Adapter> {
+        [Adapter::CargoMetadata]
+            .into_iter()
+            .find(|adapter| adapter.word() == word)
+    }
+}
+
 /// Добавочный шаг: имя, команда без оболочки, ярус, тайм-аут, закреплённая
-/// версия инструмента и файл базы.
+/// версия инструмента, файл базы и адаптер её строк.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExtraStep {
     /// Имя шага: часть ключей и имя журнала `extra-<имя>.log`.
@@ -61,6 +96,8 @@ pub struct ExtraStep {
     /// Путь файла базы от корня дерева: строки `ключ<TAB>описание`, с которыми
     /// калитка сверяет stdout шага; `None` — вывод шага не сверяется.
     pub baseline: Option<String>,
+    /// Адаптер строк базы; `None` — stdout читается построчно. Только у шага с базой.
+    pub adapter: Option<Adapter>,
 }
 
 impl ExtraStep {
@@ -165,6 +202,21 @@ fn step(name: &str, keys: &[(String, String)]) -> Result<ExtraStep, String> {
     let baseline = value("_baseline")
         .map(|(key, word)| baseline_path(&key, word))
         .transpose()?;
+    let adapter = value("_adapter")
+        .map(|(key, word)| {
+            if baseline.is_none() {
+                return Err(format!(
+                    "key `{key}` needs `step_{name}_baseline`: the output of a step is read only when it has a baseline"
+                ));
+            }
+            Adapter::from_word(word).ok_or_else(|| {
+                format!(
+                    "key `{key}` takes `{}`, not `{word}`",
+                    Adapter::CargoMetadata.word()
+                )
+            })
+        })
+        .transpose()?;
     Ok(ExtraStep {
         name: name.to_owned(),
         command,
@@ -172,6 +224,7 @@ fn step(name: &str, keys: &[(String, String)]) -> Result<ExtraStep, String> {
         timeout,
         version,
         baseline,
+        adapter,
     })
 }
 
@@ -203,6 +256,7 @@ mod tests {
             "step_cov_timeout = \"7200\"\n",
             "step_cov_version = \"cargo-llvm-cov 0.6\"\n",
             "step_cov_baseline = \"tools/cov-baseline.txt\"\n",
+            "step_cov_adapter = \"cargo-metadata\"\n",
             "step_mutants2_command = \"sh check.sh\"\n",
             "step_mutants2_tier = \"commit\"\n",
         ))
@@ -217,13 +271,15 @@ mod tests {
         assert_eq!(cov.version.as_deref(), Some("cargo-llvm-cov 0.6"));
         assert_eq!(other.tier, super::StepTier::Commit);
         assert_eq!(cov.baseline.as_deref(), Some("tools/cov-baseline.txt"));
+        assert_eq!(cov.adapter, Some(super::Adapter::CargoMetadata));
         assert_eq!(
             (
                 other.timeout,
                 other.version.as_deref(),
-                other.baseline.as_deref()
+                other.baseline.as_deref(),
+                other.adapter
             ),
-            (None, None, None)
+            (None, None, None, None)
         );
         assert!(Config::default().extra_steps.is_empty());
     }
@@ -300,6 +356,16 @@ mod tests {
                 "key `step_a_baseline` takes a path inside the repository",
             ),
             (
+                format!(
+                    "extra_steps = \"a\"\n{ok}step_a_baseline = \"a.txt\"\nstep_a_adapter = \"json\"\n"
+                ),
+                "key `step_a_adapter` takes `cargo-metadata`, not `json`",
+            ),
+            (
+                format!("extra_steps = \"a\"\n{ok}step_a_adapter = \"cargo-metadata\"\n"),
+                "key `step_a_adapter` needs `step_a_baseline`",
+            ),
+            (
                 format!("extra_steps = \"a\"\n{ok}step_a_baseline = \"./a.txt\"\n"),
                 "key `step_a_baseline` takes a path from the repository root",
             ),
@@ -330,6 +396,7 @@ mod tests {
             timeout: None,
             version: None,
             baseline: None,
+            adapter: None,
         };
         // (ярус шага, commit-прогон, land-прогон, nightly-прогон)
         for (tier, commit, land, nightly) in [

@@ -51,7 +51,7 @@ impl Kind {
 
 /// Класс источника зависимости из поля `source` метаданных: `null` — путь, `registry+…` и
 /// `sparse+…` — реестр, `git+…` — git. Незнакомый — отказ. Само перечисление — `dacc_scan`.
-fn source_class(dependency: &Value) -> Result<SourceClass, String> {
+pub(crate) fn source_class(dependency: &Value) -> Result<SourceClass, String> {
     let source = dependency
         .get("source")
         .ok_or_else(|| "cargo metadata: a dependency has no `source`".to_owned())?;

@@ -449,6 +449,11 @@ fn project_steps_name_wrappers_that_exist_and_run() {
     {
         let command = line.split('"').nth(1).expect("команда в кавычках");
         let program = command.split_whitespace().next().expect("программа");
+        // Шаги проекта без обёртки (`transitive`: `cargo metadata`, работа
+        // w-transitive-deps-baseline) обёрткой не обязаны быть.
+        if !program.starts_with("tools/nightly/") {
+            continue;
+        }
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
             .join(program);

@@ -120,6 +120,15 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   whole lines, so a changed description under the same key is a knob too), a baseline key removed
   or changed is a loosening (`extra step `a` baseline removed (<path>)`, `… changed (<old> →
   <new>)`), a key entered on a step without one is a tightening and free.
+  `step_<name>_adapter = "cargo-metadata"` (work `w-transitive-deps-baseline`; needs
+  `step_<name>_baseline`, another value is refused) reads the stdout of the step as the JSON
+  of `cargo metadata --format-version 1 --locked --offline` and builds the lines of the
+  baseline from it: `name<TAB>source` (`registry`, `git` or `path`) for every package that is
+  not a member of the workspace and not a direct dependency of a member (any kind), sorted
+  by name, one line for a name; metadata that cannot be read refuses the step. The
+  comparison with the baseline file is the one above. A removed or changed adapter is a
+  loosening (`extra step `a` adapter removed (cargo-metadata)`, `… adapter changed (<old> →
+  <new>)`), the key entered on a step is free.
 - **Test tiers** (decision 84): `commit_test_profile = "fast"` in `dacc.toml` names a profile of
   nextest (letters, digits, `_` and `-`, not starting with `-`), and the commit tier of the gate
   runs the tests of that profile: `cargo nextest run … --profile fast`, with every other pinned

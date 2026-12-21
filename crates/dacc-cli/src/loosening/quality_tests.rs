@@ -115,6 +115,7 @@ fn a_step_baseline_is_protected_by_its_path_from_the_root() {
         timeout: None,
         version: None,
         baseline: Some("tools/base.txt".to_owned()),
+        adapter: None,
     };
     let with = Config {
         extra_steps: vec![step],

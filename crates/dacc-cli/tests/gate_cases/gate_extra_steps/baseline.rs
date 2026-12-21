@@ -11,14 +11,14 @@ const BASE: &str = "tools/base.txt";
 /// `base` (`None` — файла базы нет).
 fn scenario(name: &str, stdout: &str, code: i32, base: Option<&str>) -> TempRepo {
     let body = format!("printf '{stdout}'\nprintf 'warning: not a line\\n' >&2\nexit {code}");
-    scripted(name, &body, base)
+    scripted(name, &body, base, "")
 }
 
-/// То же со своим телом скрипта шага.
-fn scripted(name: &str, body: &str, base: Option<&str>) -> TempRepo {
+/// То же со своим телом скрипта шага и добавочными ключами шага `t` (например `step_t_adapter`).
+fn scripted(name: &str, body: &str, base: Option<&str>, keys: &str) -> TempRepo {
     let repo = project(name, "");
     let tool = script(&repo, "tool.sh", body);
-    let rest = format!("step_t_baseline = \"{BASE}\"\n");
+    let rest = format!("step_t_baseline = \"{BASE}\"\n{keys}");
     repo.write(
         "dacc.toml",
         &format!(
@@ -196,7 +196,7 @@ fn a_failed_step_keeps_its_own_refusal_and_the_baseline_is_not_read() {
 /// stdout из своего дескриптора, а не пустую строку по имени файла.
 fn deleted_output_is_still_read(name: &str, delete: &str, args: &[&str]) {
     let body = format!("printf 'new\\tx\\n'\n{delete}");
-    let repo = scripted(name, &body, Some(""));
+    let repo = scripted(name, &body, Some(""), "");
     let run = gate(&repo, args);
     assert_eq!(run.code, 1, "{}", run.output());
     assert!(
@@ -250,5 +250,47 @@ fn a_baseline_refusal_opens_the_step_answer_within_the_limit() {
         end - start <= 8 * 1024,
         "ответ по шагу {} байт",
         end - start
+    );
+}
+
+/// Метаданные: член `m` зависит от `direct`, тот — от `deep`; `direct` прямая, `deep` транзитивная.
+const METADATA: &str = r#"{"packages": [
+{"id": "m 0.1.0", "name": "m", "source": null, "dependencies": [
+  {"name": "direct", "kind": null, "source": "registry+https://github.com/rust-lang/crates.io-index"}]},
+{"id": "direct 1.0.0", "name": "direct", "source": "registry+https://github.com/rust-lang/crates.io-index",
+ "dependencies": [{"name": "deep", "kind": null, "source": "registry+https://github.com/rust-lang/crates.io-index"}]},
+{"id": "deep 1.0.0", "name": "deep", "source": "registry+https://github.com/rust-lang/crates.io-index", "dependencies": []}
+], "workspace_members": ["m 0.1.0"]}"#;
+
+/// Шаг с адаптером `cargo-metadata` печатает JSON: новая транзитивная зависимость — отказ с её
+/// именем, прямая и член в строки не попадают, база с ней проходит.
+#[test]
+fn the_cargo_metadata_adapter_refuses_a_new_transitive_dependency_by_name() {
+    let body = format!("cat <<'JSON'\n{METADATA}\nJSON\n");
+    let keys = "step_t_adapter = \"cargo-metadata\"\n";
+    let repo = scripted("base-adapter", &body, Some(""), keys);
+    let run = gate(&repo, &[]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    let out = run.output();
+    assert!(
+        out.contains("baseline: 1 not in tools/base.txt: deep"),
+        "{out}"
+    );
+    assert!(out.contains("deep\tregistry"), "{out}");
+    assert!(!out.contains("direct\tregistry"), "{out}");
+
+    repo.write(BASE, "deep\tregistry\n");
+    let (partial, full) = both(&repo);
+    assert_eq!(partial.code, 0, "{}", partial.output());
+    assert_eq!(full.code, 0, "{}", full.output());
+
+    // Без адаптера тот же вывод — не строки `ключ<TAB>описание`: отказ.
+    let plain = scripted("base-no-adapter", &body, Some(""), "");
+    let run = gate(&plain, &[]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.output().contains("output line 1 is not"),
+        "{}",
+        run.output()
     );
 }

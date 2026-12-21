@@ -10,14 +10,19 @@
 //! ослабления (`loosening::quality`), удаление строк свободно.
 //!
 //! Источник строк и сверка разделены: [`stdout_lines`] делает строки из stdout шага, а
-//! [`Gate::check_baseline`] принимает готовые строки, поэтому другой источник (разбор JSON,
-//! обход членов рабочего пространства) встанет на место первого без перестройки сверки.
+//! [`Gate::check_baseline`] принимает готовые строки, поэтому другой источник встаёт на место
+//! первого без перестройки сверки: адаптер `step_<имя>_adapter` (`metadata_lines`, работа
+//! w-transitive-deps-baseline) разбирает JSON `cargo metadata` в строки транзитивных зависимостей.
 //! Шаг сначала проходит сам (код 0); базу сверяет только прошедший шаг.
 
 use super::Gate;
+use crate::config::extra::Adapter;
 use crate::config::ExtraStep;
+use crate::json_read::{self, Value};
 use crate::render::head_and_count;
-use std::collections::{HashMap, HashSet};
+use crate::workspace::{list, text};
+use crate::workspace_deps::{dependencies, source_class};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 
@@ -38,6 +43,42 @@ pub(super) fn stdout_lines(stdout: &str) -> Result<Vec<Line>, String> {
     let mut lines = parse(stdout, |number| format!("output line {number}"))?;
     lines.retain(|(key, _)| seen.insert(key.clone()));
     Ok(lines)
+}
+
+/// Источник строк — адаптер `cargo-metadata`: stdout `cargo metadata --format-version 1` (граф
+/// зависимостей, не `--no-deps`) даёт строки `имя<TAB>источник` транзитивных сторонних
+/// зависимостей, отсортированные по имени. Сторонний пакет — не член рабочего пространства;
+/// транзитивный — не прямая зависимость ни одного члена (любого вида). Источник — класс
+/// `registry`, `git` или `path`; версии в строке нет, поэтому пакеты одного имени свёрнуты в
+/// первый. Разбор метаданных — общий (`workspace_deps`), второго запуска cargo нет.
+fn metadata_lines(stdout: &str) -> Result<Vec<Line>, String> {
+    let metadata = json_read::parse(stdout)?;
+    let members: HashSet<&str> = list(&metadata, "workspace_members")?
+        .iter()
+        .map(|id| {
+            id.as_str()
+                .ok_or_else(|| "cargo metadata: a workspace member id is not a string".to_owned())
+        })
+        .collect::<Result<_, _>>()?;
+    let (mut direct, mut outside) = (HashSet::new(), Vec::<&Value>::new());
+    for package in list(&metadata, "packages")? {
+        if members.contains(text(package, "id")?) {
+            direct.extend(dependencies(package)?.into_iter().map(|dep| dep.name));
+        } else {
+            outside.push(package);
+        }
+    }
+    let mut lines = BTreeMap::new();
+    for package in outside {
+        let name = text(package, "name")?;
+        if !direct.contains(name) {
+            let source = source_class(package)?.name();
+            lines
+                .entry(name.to_owned())
+                .or_insert_with(|| source.to_owned());
+        }
+    }
+    Ok(lines.into_iter().collect())
 }
 
 /// Строки `ключ<TAB>описание` текста; `place(номер)` называет место строки в ошибке.
@@ -96,7 +137,11 @@ impl Gate {
         step: &ExtraStep,
         stdout: &str,
     ) -> Result<(), BaselineRefusal> {
-        let lines = stdout_lines(stdout).map_err(|problem| {
+        let lines = match step.adapter {
+            None => stdout_lines(stdout),
+            Some(Adapter::CargoMetadata) => metadata_lines(stdout),
+        }
+        .map_err(|problem| {
             BaselineRefusal::bare(format!("extra step {}: baseline: {problem}", step.name))
         })?;
         self.check_baseline(step, &lines)
@@ -215,5 +260,83 @@ mod tests {
         assert!(stdout_lines("\tx\n")
             .expect_err("нет ключа")
             .starts_with("output line 1 is not"));
+    }
+
+    /// Фикстура метаданных: член `m` зависит от `direct` (реестр) и `lib` (путь); `direct` — от
+    /// `deep` (реестр, одна версия из двух) и `git-dep` (git); `lib` — член; `zeta` и `alpha` —
+    /// чужие транзитивные.
+    fn metadata(extra: &str) -> String {
+        let dep = |name: &str, source: &str| {
+            format!(r#"{{"name": "{name}", "kind": null, "source": {source}}}"#)
+        };
+        let registry = r#""registry+https://github.com/rust-lang/crates.io-index""#;
+        let git = r#""git+https://example.org/g?branch=main#abc""#;
+        let package = |id: &str, source: &str, deps: &[String]| {
+            let name = id.split(' ').next().expect("имя");
+            format!(
+                r#"{{"id": "{id}", "name": "{name}", "source": {source}, "dependencies": [{}]}}"#,
+                deps.join(",")
+            )
+        };
+        let packages = [
+            package(
+                "m 0.1.0",
+                "null",
+                &[dep("direct", registry), dep("lib", "null")],
+            ),
+            package("lib 0.1.0", "null", &[dep("direct", registry)]),
+            package(
+                "direct 1.0.0",
+                registry,
+                &[
+                    dep("zeta", registry),
+                    dep("git-dep", git),
+                    dep("alpha", registry),
+                ],
+            ),
+            package("zeta 1.0.0", registry, &[]),
+            package("zeta 2.0.0", registry, &[]),
+            package("git-dep 0.3.0", git, &[]),
+            package("alpha 0.1.0", registry, &[]),
+        ];
+        format!(
+            r#"{{"packages": [{}{extra}], "workspace_members": ["m 0.1.0", "lib 0.1.0"]}}"#,
+            packages.join(",")
+        )
+    }
+
+    #[test]
+    fn the_adapter_lists_transitive_third_party_packages_sorted_with_their_source() {
+        let lines = metadata_lines(&metadata("")).expect("разобрано");
+        // `direct` — прямая зависимость члена, `m` и `lib` — члены: ни одного нет в строках;
+        // две версии `zeta` свёрнуты в одну строку.
+        assert_eq!(
+            lines,
+            [
+                line("alpha", "registry"),
+                line("git-dep", "git"),
+                line("zeta", "registry")
+            ]
+        );
+    }
+
+    #[test]
+    fn a_package_outside_the_workspace_by_path_is_a_path_line_and_a_direct_one_is_cut() {
+        let outside = r#", {"id": "p 0.1.0", "name": "p", "source": null, "dependencies": []}"#;
+        let lines = metadata_lines(&metadata(outside)).expect("разобрано");
+        assert!(lines.contains(&line("p", "path")), "{lines:?}");
+        assert!(!lines.iter().any(|(name, _)| name == "direct"), "{lines:?}");
+    }
+
+    #[test]
+    fn broken_metadata_is_refused_not_read_as_empty() {
+        for text in [
+            "not json",
+            "{}",
+            r#"{"packages": [], "workspace_members": [1]}"#,
+            r#"{"packages": [{"id": "a", "name": "a", "source": "ftp+x", "dependencies": []}], "workspace_members": []}"#,
+        ] {
+            metadata_lines(text).expect_err(text);
+        }
     }
 }

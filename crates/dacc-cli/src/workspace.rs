@@ -150,14 +150,14 @@ fn deps_field(deps: &[Entry]) -> String {
     entries.join(",")
 }
 
-fn text<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
+pub(crate) fn text<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
     value
         .get(key)
         .and_then(Value::as_str)
         .ok_or_else(|| format!("cargo metadata: no string `{key}`"))
 }
 
-fn list<'a>(value: &'a Value, key: &str) -> Result<&'a [Value], String> {
+pub(crate) fn list<'a>(value: &'a Value, key: &str) -> Result<&'a [Value], String> {
     value
         .get(key)
         .and_then(Value::as_array)

@@ -7,7 +7,8 @@
 //! другой — каждое названо отдельной ручкой. Правка, не меняющая настройку (пробелы, порядок
 //! ключей, комментарии `dacc.toml`), свободна. База шага (`step_<имя>_baseline`): снятая или
 //! другая — ручка, введённая у шага без базы — ужесточение; рост самого файла базы судит
-//! [`super::quality`].
+//! [`super::quality`]. Адаптер (`step_<имя>_adapter`, работа w-transitive-deps-baseline): снятый
+//! или другой — ручка, введённый — ужесточение.
 
 use crate::config::{Config, ExtraStep};
 
@@ -101,12 +102,31 @@ fn step_knobs(was: &ExtraStep, now: &ExtraStep, out: &mut Vec<String>) {
         }
         _ => {}
     }
+    // Адаптер: снятый или другой — вывод шага разбирается иначе или читается построчно. Адаптер с
+    // пустым выводом молча снимает проверку в ярусе коммита (исчезнувшая строка судится только
+    // при полном прогоне), так что смена — ослабление; введённый — ужесточение, ручки нет.
+    match (was.adapter, now.adapter) {
+        (Some(adapter), None) => {
+            out.push(format!(
+                "extra step `{name}` adapter removed ({})",
+                adapter.word()
+            ));
+        }
+        (Some(before), Some(after)) if after != before => {
+            out.push(format!(
+                "extra step `{name}` adapter changed ({} → {})",
+                before.word(),
+                after.word()
+            ));
+        }
+        _ => {}
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::extra::StepTier;
+    use crate::config::extra::{Adapter, StepTier};
 
     fn step(name: &str) -> ExtraStep {
         ExtraStep {
@@ -116,6 +136,7 @@ mod tests {
             timeout: Some(60),
             version: Some("tool 1".to_owned()),
             baseline: Some("base.txt".to_owned()),
+            adapter: Some(Adapter::CargoMetadata),
         }
     }
 
@@ -219,6 +240,18 @@ mod tests {
         assert!(edit(|step| step.baseline = Some("base.txt".to_owned())).is_empty());
         let mut bare = step("a");
         bare.baseline = None;
+        assert!(knobs(&with(vec![bare]), &with(vec![step("a")])).is_empty());
+    }
+
+    #[test]
+    fn a_removed_adapter_loosens_and_a_new_one_does_not() {
+        assert_eq!(
+            edit(|step| step.adapter = None),
+            ["extra step `a` adapter removed (cargo-metadata)"]
+        );
+        assert!(edit(|step| step.adapter = Some(Adapter::CargoMetadata)).is_empty());
+        let mut bare = step("a");
+        bare.adapter = None;
         assert!(knobs(&with(vec![bare]), &with(vec![step("a")])).is_empty());
     }
 
