@@ -5,8 +5,8 @@
     reason = "LINT-DEBT: 2 места на 2026-12-15"
 )]
 
-use crate::access_commands::registry_repo;
 use crate::common;
+use crate::registry_support::registry_repo;
 
 use common::TempRepo;
 

@@ -8,7 +8,7 @@
 use crate::common;
 use crate::work_support;
 
-use common::json::{parse, Json};
+use common::json::{parse_or_show, Json};
 use common::{Run, TempRepo};
 use work_support::*;
 
@@ -17,11 +17,16 @@ const OUTCOME_KEYS: [&str; 10] = [
     "schema", "command", "ok", "verdict", "code", "reason", "fix", "next", "changed", "data",
 ];
 
+/// Разбор текста вывода команды; при сбое разбора тест печатает и весь вывод команды.
+fn parsed(run: &Run, text: &str) -> Json {
+    parse_or_show(text, &run.output())
+}
+
 /// Последняя строка вывода — объект `dacc-outcome` с верной формой; `verdict`
 /// и `ok` согласованы, `code` и `reason` пусты ровно у успеха.
 fn outcome(run: &Run, command: &str, verdict: &str) -> Json {
     let last = run.stdout.lines().last().unwrap_or("");
-    let json = parse(last);
+    let json = parsed(run, last);
     assert_eq!(json.keys(), OUTCOME_KEYS, "{last}");
     assert_eq!(json.get("schema").text(), "dacc-outcome", "{last}");
     assert_eq!(json.get("command").text(), command, "{last}");
@@ -201,7 +206,7 @@ fn access_refusals_gain_fix_and_next() {
     let repo = planned_repo("outcome-access-refusal");
     let run = repo.tool(&["show", "w-999", "--format", "json"]);
     assert_eq!(run.code, 1, "{}", run.output());
-    let json = parse(run.stdout.lines().last().unwrap_or(""));
+    let json = parsed(&run, run.stdout.lines().last().unwrap_or(""));
     assert_eq!(json.get("schema").text(), "dacc-error");
     assert!(json.get("legitimate").flag());
     assert_eq!(json.get("code").text(), "record-not-found");
@@ -218,7 +223,7 @@ const DISPATCHED: [&str; 32] = [
 ];
 
 fn listed_by_help(run: &Run) -> Vec<(String, Json)> {
-    let help = parse(run.stdout.trim());
+    let help = parsed(run, run.stdout.trim());
     help.get("commands")
         .list()
         .iter()
@@ -252,6 +257,10 @@ fn help_lists_every_dispatched_command_from_the_same_table() {
         assert!(DISPATCHED.contains(name), "help lists unknown {name}");
     }
     for (name, entry) in &commands {
+        assert!(
+            matches!(entry.get("mutates"), Json::Bool(_)),
+            "{name} mutates: {entry:?}"
+        );
         for field in ["usage", "cost", "purpose", "answer"] {
             assert!(!entry.get(field).text().is_empty(), "{name} {field}");
         }

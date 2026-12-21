@@ -1,4 +1,6 @@
-//! Группа `read_cases`: команды чтения — `access`, `digest`, `run`, `status`, метрики и контракт вывода.
+//! Группа `read_cases`: читающие команды слоя доступа (`map`, `where`, `emit`, `ls`, `show`, `refs`, `find`, `brief`),
+//! `digest`, `run`, `status` и `metrics`, контракт ответа и исхода `--format json`, инвариант исследования
+//! без кода и алиас `cargo dacc` дерева.
 
 #[path = "../common/mod.rs"]
 mod common;
@@ -27,6 +29,7 @@ mod json_outcome;
 mod metrics_window;
 mod output_contract;
 mod refs_governed;
+mod registry_support;
 mod run_budget;
 mod run_command;
 mod run_fake;

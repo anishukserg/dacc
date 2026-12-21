@@ -121,6 +121,19 @@ pub fn parse(text: &str) -> Json {
     value
 }
 
+/// Разбор с контекстом: сбой разбора роняет сценарий причиной, разбираемым
+/// текстом и `context` (например, всем выводом команды).
+pub fn parse_or_show(text: &str, context: &str) -> Json {
+    std::panic::catch_unwind(|| parse(text)).unwrap_or_else(|payload| {
+        let problem = payload
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| payload.downcast_ref::<&str>().copied())
+            .unwrap_or("?");
+        panic!("не JSON ({problem}): {text:?}\n{context}")
+    })
+}
+
 struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
@@ -234,6 +247,9 @@ impl Reader<'_> {
                         }
                         other => out.push(other),
                     }
+                }
+                control if control < 0x20 => {
+                    panic!("сырой управляющий символ {control:#04x} в строке JSON")
                 }
                 other => out.push(other),
             }
