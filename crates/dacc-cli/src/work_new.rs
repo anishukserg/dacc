@@ -4,6 +4,7 @@
 
 use crate::code::{self, Code};
 use crate::format::Format;
+use crate::record::ident_of as ident;
 use crate::work_new_checks as checks;
 use crate::work_new_flags::{Named, OriginArgs};
 use crate::work_new_form::{self, rust_string, Form};
@@ -399,11 +400,6 @@ fn resolve_taxon(repo: &crate::git::Repo, value: &str) -> Result<String, crate::
                 ),
             )
         })
-}
-
-/// Rust-идентификатор из slug: дефисы заменяются подчёркиваниями.
-fn ident(slug: &str) -> String {
-    slug.replace('-', "_")
 }
 
 #[cfg(test)]

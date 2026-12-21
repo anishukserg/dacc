@@ -2,10 +2,6 @@
 //! временный проект на Rust, снимок его файлов и запуск команды без сети.
 
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
-#![expect(
-    clippy::arithmetic_side_effects,
-    reason = "LINT-DEBT: 8 мест на 2026-12-15"
-)]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 15 мест на 2026-12-15")]
 #![expect(
     clippy::format_push_string,
@@ -218,21 +214,9 @@ pub fn today() -> (i64, i64, i64) {
         .duration_since(std::time::UNIX_EPOCH)
         .expect("часы")
         .as_secs();
-    civil(i64::try_from(seconds / 86_400).expect("дни помещаются в i64"))
-}
-
-/// Дата по числу дней от 1970-01-01 (алгоритм Хиннанта).
-fn civil(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let year = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    (year + i64::from(month <= 2), month, day)
+    dacc_journal::time::civil_from_days(
+        i64::try_from(seconds / 86_400).expect("дни помещаются в i64"),
+    )
 }
 
 /// Пути ответа `init` в машинном виде: созданные, изменённые и команда приземления.

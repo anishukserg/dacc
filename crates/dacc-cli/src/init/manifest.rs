@@ -50,11 +50,11 @@ impl Line<'_> {
     }
 }
 
-/// Длина кода строки в байтах: до первого `#` вне строковых литералов.
-fn code_len(line: &str) -> usize {
+/// Позиция первого символа `stop` вне строковых литералов (`"…"` с экранированием и `'…'`).
+fn unquoted(text: &str, stop: char) -> Option<usize> {
     let mut quote: Option<char> = None;
     let mut escaped = false;
-    for (at, c) in line.char_indices() {
+    for (at, c) in text.char_indices() {
         match quote {
             Some(open) => {
                 if escaped {
@@ -67,12 +67,17 @@ fn code_len(line: &str) -> usize {
             }
             None => match c {
                 '"' | '\'' => quote = Some(c),
-                '#' => return at,
+                _ if c == stop => return Some(at),
                 _ => {}
             },
         }
     }
-    line.len()
+    None
+}
+
+/// Длина кода строки в байтах: до первого `#` вне строковых литералов.
+fn code_len(line: &str) -> usize {
+    unquoted(line, '#').unwrap_or(line.len())
 }
 
 /// Открывающий тройной ограничитель многострочной строки в коде строки, если значение на ней не
@@ -322,27 +327,7 @@ fn edit_members(
 
 /// Позиция `]`, закрывающей список, в тексте после `[`; вне строковых литералов.
 fn closing(inside: &str) -> Option<usize> {
-    let mut quote: Option<char> = None;
-    let mut escaped = false;
-    for (at, c) in inside.char_indices() {
-        match quote {
-            Some(open) => {
-                if escaped {
-                    escaped = false;
-                } else if c == '\\' && open == '"' {
-                    escaped = true;
-                } else if c == open {
-                    quote = None;
-                }
-            }
-            None => match c {
-                '"' | '\'' => quote = Some(c),
-                ']' => return Some(at),
-                _ => {}
-            },
-        }
-    }
-    None
+    unquoted(inside, ']')
 }
 
 /// Список в одну строку: член ставится перед закрывающей скобкой.

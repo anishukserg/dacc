@@ -6,16 +6,11 @@ use super::{subsystem_of, Check, Project};
 use crate::access::records;
 use crate::gate::intake;
 use crate::independence::{Identity, Reviewer};
-use crate::record::{field_slug, field_value, record_fields};
+use crate::record::{field_slug, field_value, ident_of as ident, record_fields};
 use dacc_journal::Kind;
 
 fn unmet(reason: impl Into<String>) -> Check {
     Check::Unmet(reason.into())
-}
-
-/// Имя члена как идентификатор: `dacc-access` и `dacc_access` — один член.
-fn ident(name: &str) -> String {
-    name.replace('-', "_")
 }
 
 /// Члены рабочего пространства по снимку; нет снимка — пояснение.

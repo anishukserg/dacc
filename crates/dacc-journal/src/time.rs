@@ -76,8 +76,9 @@ pub fn format_unix(seconds: u64) -> String {
     )
 }
 
-/// Дни от 1970-01-01 — григорианская дата (алгоритм Говарда Хиннанта).
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
+/// Дни от 1970-01-01 — григорианская дата: год, месяц, день (алгоритм Говарда Хиннанта).
+#[must_use]
+pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);
     let day_of_era = shifted.rem_euclid(146_097);

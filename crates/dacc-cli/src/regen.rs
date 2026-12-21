@@ -40,6 +40,7 @@
 //! — та же [`regenerate`] без отказа.
 
 use crate::config::Config;
+use crate::gate::freshness::PROJECTIONS;
 use crate::{changelog_emit, format, git, hint, layout, outcome, rules_emit, version, workspace};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -57,7 +58,6 @@ pub(crate) const REGEN_COMMAND: &str = "regen_command";
 /// Шаги генераторов DACC под теми же именами, что у шагов калитки.
 const DIRECTIVES: &str = "directives";
 const WORKSPACE: &str = "workspace";
-const PROJECTIONS: &str = "rules projections";
 const CHANGELOG: &str = "changelog";
 
 /// Что делать с `AGENTS.md`, которого проект не завёл: `commit` и `work done`

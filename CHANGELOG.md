@@ -104,8 +104,11 @@
 - Copies of working code are gone (work `w-gate-dupes`, decision D-010); the CLI answers are the
   same byte for byte, and the public API only grows: `dacc_scan::Kind` (the kind of a
   dependency: `Normal`, `Build`, `Dev`; `name`, `from_name`; `dacc-cli` read it from a copy of its
-  own), `dacc_rules::is_package_name` and `dacc_journal::{ENTRY_PREFIX, entry_number}` (the
-  position `journal.toml#N` of an event and its number).
+  own), `dacc_rules::is_package_name`, `dacc_journal::{ENTRY_PREFIX, entry_number}` (the
+  position `journal.toml#N` of an event and its number) and `dacc_journal::time::civil_from_days`
+  (a date from the days since 1970-01-01). `dacc-cli` now names `dacc-core` among its own
+  dependencies (it was already in the graph through `dacc-journal`), for the calendar of
+  `dacc_core::date`.
 
 - Lints of the portfolio standard: the workspace carries `[workspace.lints.clippy]` and
   `clippy.toml`, the real `#[allow(` attributes are `#[expect(…, reason = …)]`, and the places that

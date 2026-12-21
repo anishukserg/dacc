@@ -9,6 +9,7 @@
 //! права читаются из его дерева один раз. Работа первая получает радиус Local: независимой проверки
 //! у одного владельца ещё нет.
 
+use crate::record::ident_of as ident;
 use crate::work_new_form::rust_string;
 
 /// Идентификаторы первых записей: черновик решения и спецификации — по году выпуска.
@@ -54,10 +55,6 @@ impl Inputs<'_> {
     fn author(&self) -> String {
         rust_string(self.author)
     }
-}
-
-fn ident(slug: &str) -> String {
-    slug.replace('-', "_")
 }
 
 /// Манифест крейта реестра: единственная зависимость от DACC — фасад, и `chrono` для `date!`.

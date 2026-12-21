@@ -64,6 +64,12 @@ pub(crate) fn last_ident(value: &str) -> Option<String> {
     (!ident.is_empty()).then(|| ident.to_owned())
 }
 
+/// Rust-идентификатор из slug: дефисы заменяются подчёркиваниями (обратное к [`slug_of`] по
+/// последнему сегменту пути).
+pub(crate) fn ident_of(slug: &str) -> String {
+    slug.replace('-', "_")
+}
+
 /// Последний сегмент пути в виде slug: подчёркивания — дефисы. Ссылка
 /// `crate::slice::s_access_contract` и файл `s-access-contract.rs` называют
 /// одну запись (работа w-access-split).

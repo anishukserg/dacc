@@ -6,7 +6,7 @@
 # publish= — публикуется ли член: no при publish = false в Cargo.toml, иначе yes; по нему скан вычисляет, входит ли сторонний пакет в продукт
 dacc	crates/dacc	src/lib.rs	lints=workspace	build=no	deps=dacc-access:normal,dacc-core:normal,dacc-derive:normal,dacc-journal:normal,dacc-knowledge:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:normal,dacc-work:normal	ext=	publish=yes
 dacc-access	crates/dacc-access	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-knowledge:normal,dacc-rules-macro:normal,dacc-work:normal	ext=chrono:dev:registry	publish=yes
-dacc-cli	crates/dacc-cli	src/main.rs	lints=workspace	build=no	deps=dacc-derive:normal,dacc-journal:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:normal	ext=	publish=yes
+dacc-cli	crates/dacc-cli	src/main.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-derive:normal,dacc-journal:normal,dacc-rules:normal,dacc-rules-macro:normal,dacc-scan:normal	ext=	publish=yes
 dacc-core	crates/dacc-core	src/lib.rs	lints=workspace	build=no	deps=	ext=	publish=yes
 dacc-derive	crates/dacc-derive	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-rules-macro:normal	ext=	publish=yes
 dacc-journal	crates/dacc-journal	src/lib.rs	lints=workspace	build=no	deps=dacc-core:normal,dacc-rules-macro:normal	ext=	publish=yes

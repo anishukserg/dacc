@@ -75,7 +75,7 @@ pub(crate) fn workspace_fresh(tree: &Path, config: &Config) -> Result<Freshness,
 }
 
 /// Имя шага проекций правил в перечне невыполненных и в тексте отказа.
-const PROJECTIONS: &str = "rules projections";
+pub(crate) const PROJECTIONS: &str = "rules projections";
 
 /// Шаг 6: проекции правил о форме дерева — `dacc.rules` в корне и `dacc.allow` в каждом члене —
 /// совпадают со свежим порождением `emit rules`. Нет ни `dacc.rules`, ни записей правил — у шага
