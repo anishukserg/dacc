@@ -150,18 +150,27 @@ fn deps_field(deps: &[Entry]) -> String {
     entries.join(",")
 }
 
-pub(crate) fn text<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
+/// Поле `key` значения, прочитанное `read`; нет или другого вида (`kind`) — отказ с именем
+/// инструмента `tool`, вида и поля.
+pub(crate) fn required<'a, T>(
+    tool: &str,
+    value: &'a Value,
+    key: &str,
+    kind: &str,
+    read: impl Fn(&'a Value) -> Option<T>,
+) -> Result<T, String> {
     value
         .get(key)
-        .and_then(Value::as_str)
-        .ok_or_else(|| format!("cargo metadata: no string `{key}`"))
+        .and_then(read)
+        .ok_or_else(|| format!("{tool}: no {kind} `{key}`"))
+}
+
+pub(crate) fn text<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
+    required("cargo metadata", value, key, "string", Value::as_str)
 }
 
 pub(crate) fn list<'a>(value: &'a Value, key: &str) -> Result<&'a [Value], String> {
-    value
-        .get(key)
-        .and_then(Value::as_array)
-        .ok_or_else(|| format!("cargo metadata: no array `{key}`"))
+    required("cargo metadata", value, key, "array", Value::as_array)
 }
 
 /// Путь `path` от `base` со знаком `/`; `.` для самого `base`.

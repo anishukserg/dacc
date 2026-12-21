@@ -447,6 +447,10 @@ mod tests {
     fn only_an_unsigned_integer_reads_as_a_count() {
         let read = |text: &str| parse(text).expect("разбор").as_usize();
         assert_eq!(read("18"), Some(18));
+        assert_eq!(read(&usize::MAX.to_string()), Some(usize::MAX));
+        // Больше `usize::MAX` — не счётчик, а не обрезанное число.
+        let above = format!("{}0", usize::MAX);
+        assert_eq!(read(&above), None, "{above}");
         for other in ["-1", "1.5", "1e2", "\"1\"", "null", "[1]"] {
             assert_eq!(read(other), None, "{other}");
         }

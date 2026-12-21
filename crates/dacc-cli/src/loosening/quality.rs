@@ -6,7 +6,7 @@
 //! Что защищено:
 //!
 //! - файлы умолчания в любом каталоге дерева: `clippy.toml`, `.clippy.toml`, `deny.toml`,
-//!   `rustqual.toml`, а также `.cargo/config.toml` и `.cargo/config` (старое имя) — эти два по двум
+//!   `rustqual.toml`, `dupes.toml`, `.dupes-ignore.toml` (файлы `cargo-dupes`: они снимают его проверку), а также `.cargo/config.toml` и `.cargo/config` (старое имя) — эти два по двум
 //!   последним компонентам пути, то есть при любом каталоге над `.cargo`;
 //! - файлы ключа `quality_files` в `dacc.toml`, он дополняет умолчание: элемент без `/` — имя файла
 //!   в любом каталоге, с `/` внутри — путь от корня репозитория: сам путь и всё под ним, с `/` в конце — каталог от корня
@@ -34,7 +34,14 @@ use crate::workspace::{code_part, header};
 use std::collections::HashMap;
 
 /// Файлы правил качества, защищённые без настройки.
-const DEFAULT_FILES: [&str; 4] = ["clippy.toml", ".clippy.toml", "deny.toml", "rustqual.toml"];
+const DEFAULT_FILES: [&str; 6] = [
+    "clippy.toml",
+    ".clippy.toml",
+    "deny.toml",
+    "rustqual.toml",
+    "dupes.toml",
+    ".dupes-ignore.toml",
+];
 
 /// Файлы настройки cargo, защищённые без настройки при любом каталоге над `.cargo`: совпадение по двум
 /// последним компонентам пути, новое и старое имя.

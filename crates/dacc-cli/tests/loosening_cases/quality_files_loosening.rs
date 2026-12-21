@@ -1,7 +1,8 @@
 //! Файлы правил качества как ручки ослабления (ADR-2026-082 «Первое», «Четвёртое», работа
 //! w-rules-protection): любая правка `clippy.toml`, `.clippy.toml`, `deny.toml`, `rustqual.toml`,
-//! `.cargo/config.toml` и `.cargo/config` в любом каталоге, файлов ключа `quality_files`, строк кода таблиц линтов любого
-//! `Cargo.toml` и добавленная строка базы из `quality_baselines` требуют трейлер `Dacc-Loosen`;
+//! `dupes.toml`, `.dupes-ignore.toml`, `.cargo/config.toml` и `.cargo/config` в любом каталоге,
+//! файлов ключа `quality_files`, строк кода таблиц линтов любого `Cargo.toml` и добавленная строка
+//! базы из `quality_baselines` требуют трейлер `Dacc-Loosen`;
 //! правка только комментариев манифеста, `[workspace.dependencies]`, удаления строк базы и
 //! добавление элемента ключа свободны, сужение ключа — ручка.
 
@@ -79,10 +80,13 @@ fn an_edit_of_a_default_quality_file_is_a_loosening() {
         ".clippy.toml",
         "deny.toml",
         "rustqual.toml",
+        "dupes.toml",
+        ".dupes-ignore.toml",
         ".cargo/config.toml",
         ".cargo/config",
         "doc/clippy.toml",
         "examples/sub/deny.toml",
+        "crates/a/.dupes-ignore.toml",
     ] {
         let name = format!("qf-{}", path.replace('/', "-"));
         loosens(
@@ -105,6 +109,16 @@ fn a_new_file_and_a_comment_in_a_quality_file_are_loosenings() {
         &[("clippy.toml", "a = 1\n")],
         "quality file changed: clippy.toml",
     );
+    // Файлы cargo-dupes снимают его проверку: штатная `cargo dupes ignore` создаёт `.dupes-ignore.toml`.
+    for path in ["dupes.toml", ".dupes-ignore.toml"] {
+        loosens(
+            &format!("qf-new-{}", path.trim_start_matches('.')),
+            "",
+            &[],
+            &[(path, "a = 1\n")],
+            &format!("quality file changed: {path}"),
+        );
+    }
     loosens(
         "qf-comment",
         "",

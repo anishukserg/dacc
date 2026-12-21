@@ -136,13 +136,21 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `cargo dupes -p . --format json --min-lines 5` (two or three JSON documents in a row) and
   the stderr of the step: the gate passes the journal of the step, which holds stderr only,
   and does not run the step twice. The lines are the subgroups of the exact groups: members of
-  one fingerprint whose bodies, read from the tree (`line_start..=line_end`, comments and the
-  signature cut, whitespace removed), are equal and have at least five non-empty lines; a
-  line is `<fingerprint>|<file>|<name>` (a closure is named `closure`) with the description
-  `group of N: file:lines, …`. A stderr line with `Failed to parse`, output that is not the
+  one fingerprint whose bodies, read from the tree (`line_start..=line_end`, comments removed;
+  the body is the text between the first `{` and the last `}` of the member, so the signature
+  and a tail such as `;` or `)` after the `}` of a closure are cut; whitespace is then removed),
+  are equal and have at least five non-empty lines; a
+  line is `<fingerprint>|<file>|<name>` (a closure is named `closure`, so closures of one
+  fingerprint in one file are one key: a new copy beside a known one in the same file is not
+  seen) with the description
+  `group of N: file:lines, …`. A stderr line that begins with `Warning:` (so `cargo-dupes`
+  reports a file it did not read or parse), output that is not the
   documents, text after them, or a count `exact_duplicate_groups` that differs from the
   length of the groups refuses the step. The step needs `cargo-dupes 0.2.1` installed where
-  the gate runs (pin it with `step_<name>_version = "cargo-dupes 0.2.1"`).
+  the gate runs (pin it with `step_<name>_version = "cargo-dupes 0.2.1"`). The files
+  `dupes.toml` and `.dupes-ignore.toml` (the latter is written by `cargo dupes ignore`) switch
+  the check off, so an edit of either, in any directory, is a protected file knob (see
+  Rules protection).
 - **Test tiers** (decision 84): `commit_test_profile = "fast"` in `dacc.toml` names a profile of
   nextest (letters, digits, `_` and `-`, not starting with `-`), and the commit tier of the gate
   runs the tests of that profile: `cargo nextest run … --profile fast`, with every other pinned
@@ -265,7 +273,8 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   gate and the landing, which judge the same pairs of states) refuses it as `loosening-unstated`
   without a `Dacc-Loosen: <reason>` trailer, and `work land` refuses it with `loosen-denied`
   to a profile without the loosen right. Protected: `clippy.toml`, `.clippy.toml`,
-  `deny.toml` and `rustqual.toml` in any directory, `.cargo/config.toml` and the old name
+  `deny.toml`, `rustqual.toml`, `dupes.toml` and `.dupes-ignore.toml` (the files of `cargo-dupes`: they
+  switch its check off) in any directory, `.cargo/config.toml` and the old name
   `.cargo/config` under any directory (the last two path components), every file named in the
   key `quality_files` of `dacc.toml` (it adds to that list; an element without a `/` is a
   file name in any directory, an element with a `/` is a path from the root: the path itself

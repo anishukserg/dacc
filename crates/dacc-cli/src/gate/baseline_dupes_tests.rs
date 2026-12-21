@@ -83,17 +83,32 @@ fn two_and_three_documents_give_the_same_lines() {
 }
 
 #[test]
-fn a_failed_to_parse_line_in_stderr_refuses_with_that_line() {
-    let tree = Tree::new("failed-parse");
+fn a_warning_line_in_stderr_refuses_with_that_line() {
+    let tree = Tree::new("warning");
     let stdout = output(&[]);
-    let stderr = "note: fine\nWarning: Failed to parse fx/src/lib.rs: cannot parse\n";
-    let refused = dupes_lines(&stdout, stderr, &tree.dir).expect_err("файл не прочитан");
-    assert!(
-        refused.contains("Warning: Failed to parse fx/src/lib.rs"),
-        "{refused}"
-    );
+    for (stderr, shown) in [
+        (
+            "note: fine\nWarning: Failed to parse fx/src/lib.rs: cannot parse\n",
+            "Warning: Failed to parse fx/src/lib.rs: cannot parse",
+        ),
+        (
+            "Warning: Failed to read ./src/latin.rs: stream did not contain valid UTF-8\n",
+            "Warning: Failed to read ./src/latin.rs: stream did not contain valid UTF-8",
+        ),
+        ("  \tWarning: anything else\n", "Warning: anything else"),
+    ] {
+        let refused = dupes_lines(&stdout, stderr, &tree.dir).expect_err(stderr);
+        assert!(
+            refused.ends_with(&format!(": {shown}")),
+            "{stderr}: {refused}"
+        );
+    }
     assert_eq!(
-        dupes_lines(&stdout, "note: fine\n", &tree.dir),
+        dupes_lines(
+            &stdout,
+            "note: fine\nthe Warning: is not first\n",
+            &tree.dir
+        ),
         Ok(Vec::new())
     );
 }
@@ -130,7 +145,7 @@ fn a_malformed_output_is_refused() {
         (format!("{counts} [{{}}]"), "`exact_duplicate_groups` is 0"),
         (
             r#"{"exact_duplicate_groups": 1} [{}]"#.to_owned(),
-            "no usable `fingerprint`",
+            "no string `fingerprint`",
         ),
     ] {
         let refused = tree.lines(&stdout).expect_err(&stdout);
@@ -218,6 +233,33 @@ fn a_body_of_four_filled_lines_stays_out_and_five_goes_in() {
         .lines(&output(&[group("fp", &[first, second])]))
         .expect("пять строк");
     assert_eq!(lines.len(), 2);
+}
+
+/// У замыкания за `}` блока стоит хвост (`;`, `)`): он не идёт в счёт, и граница 4/5 та же, что у функций.
+#[test]
+fn a_closure_tail_after_the_last_brace_is_not_counted() {
+    let tree = Tree::new("closure-tail");
+    let closure = |tail: &str, filled: usize| {
+        let body = "    let x = 1;\n".repeat(filled);
+        format!("call(|| {{\n{body}}}{tail}\n")
+    };
+    for tail in [";", ")", "?;", ") {"] {
+        for (filled, subgroup) in [(4, false), (5, true)] {
+            let text = closure(tail, filled);
+            let members = [
+                tree.member("a.rs", "closure at ./a.rs:1", &text),
+                tree.member("b.rs", "closure at ./b.rs:1", &text),
+            ];
+            let lines = tree
+                .lines(&output(&[group("fp", &members)]))
+                .expect("разобрано");
+            assert_eq!(
+                lines.len(),
+                if subgroup { 2 } else { 0 },
+                "{tail:?} {filled}"
+            );
+        }
+    }
 }
 
 #[test]

@@ -6,13 +6,14 @@
 //! точные группы и, не всегда, близкие группы (массив; его адаптер не читает). Читает их один
 //! разбор, [`json_read::parse_prefix`]. Всё прочее — отказ: меньше двух документов, текст после
 //! них, первый не объект со счётчиком, второй не массив, длина второго не равна счётчику.
-//! Строка stderr с `Failed to parse` — тоже отказ: непрочитанный файл дал бы «ноль дублей» из
-//! слепоты.
+//! Строка stderr, что после обрезки пробелов начинается с `Warning:`, — тоже отказ: так cargo-dupes
+//! сообщает о файле, который не прочёл (`Failed to read`) или не разобрал (`Failed to parse`), и
+//! непрочитанный файл дал бы «ноль дублей» из слепоты.
 //!
 //! Точность cargo-dupes структурная (литералы и имена нормируются), а база судит по тексту. Тело
 //! члена группы читается из дерева калитки: строки `line_start..=line_end` файла `file`,
-//! комментарии сняты `strip_comments`, текст до первой `{` (сигнатура) отброшен, замыкающая `}`
-//! члена снята. Длина тела — число непустых строк этого остатка: короче [`MIN_BODY_LINES`] —
+//! комментарии сняты `strip_comments`, текст до первой `{` (сигнатура) отброшен, а всё от
+//! последней `}` члена — её и хвоста вроде `;`, `)`, `?;` у замыкания — тоже. Длина тела — число непустых строк этого остатка: короче [`MIN_BODY_LINES`] —
 //! член в базу не идёт (на границе: 4 непустых строки — не идёт, 5 — идёт). Тело для сравнения —
 //! остаток без единого пробельного знака. Подгруппа — члены одного fingerprint с равным телом,
 //! не меньше двух; член с иным телом строки не даёт.
@@ -26,6 +27,7 @@ use super::baseline::Line;
 use crate::json_read::{self, Value};
 use crate::record::strip_comments;
 use crate::render::head_and_count;
+use crate::workspace;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -33,8 +35,11 @@ use std::path::Path;
 /// Не короче скольких непустых строк тела член идёт в базу.
 const MIN_BODY_LINES: usize = 5;
 
-/// Признак отказа cargo-dupes прочитать файл в stderr.
-const FAILED_TO_PARSE: &str = "Failed to parse";
+/// Начало строки stderr, которой cargo-dupes сообщает о непрочитанном файле.
+const WARNING: &str = "Warning:";
+
+/// Имя инструмента в отказах разбора его вывода.
+const TOOL: &str = "cargo dupes output";
 
 /// Мест в описании подгруппы; остальные — числом.
 const PLACES_SHOWN: usize = 4;
@@ -49,17 +54,21 @@ struct Sibling {
 
 /// Строки базы из вывода шага `cargo dupes` (`stdout`), его stderr и дерева калитки.
 pub(super) fn dupes_lines(stdout: &str, stderr: &str, tree: &Path) -> Result<Vec<Line>, String> {
-    if let Some(line) = stderr.lines().find(|line| line.contains(FAILED_TO_PARSE)) {
+    if let Some(line) = stderr
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with(WARNING))
+    {
         return Err(format!(
-            "cargo dupes did not read a file, its duplicates are unknown: {}",
-            line.trim()
+            "cargo dupes did not read a file, its duplicates are unknown: {line}"
         ));
     }
     let mut keys = BTreeMap::new();
     for group in exact_groups(stdout)? {
-        let fingerprint = required(&group, "fingerprint", Value::as_str)?;
+        let fingerprint =
+            workspace::required(TOOL, &group, "fingerprint", "string", Value::as_str)?;
         let mut by_body: BTreeMap<String, Vec<Sibling>> = BTreeMap::new();
-        for member in required(&group, "members", Value::as_array)? {
+        for member in workspace::required(TOOL, &group, "members", "array", Value::as_array)? {
             let member = member_of(member)?;
             if let Some(body) = body_of(tree, &member)? {
                 by_body.entry(body).or_default().push(member);
@@ -86,9 +95,16 @@ pub(super) fn dupes_lines(stdout: &str, stderr: &str, tree: &Path) -> Result<Vec
 
 /// Второй документ вывода — точные группы; документы проверены по форме и счётчику.
 fn exact_groups(stdout: &str) -> Result<Vec<Value>, String> {
-    let refuse = |problem: &str| format!("cargo dupes output: {problem}");
+    let refuse = |problem: &str| format!("{TOOL}: {problem}");
     let (counts, rest) = json_read::parse_prefix(stdout).map_err(|error| refuse(&error))?;
-    let announced = required(&counts, "exact_duplicate_groups", Value::as_usize).map_err(|_| {
+    let announced = workspace::required(
+        TOOL,
+        &counts,
+        "exact_duplicate_groups",
+        "count",
+        Value::as_usize,
+    )
+    .map_err(|_| {
         refuse("the first document is not an object with a count `exact_duplicate_groups`")
     })?;
     if rest.is_empty() {
@@ -114,8 +130,8 @@ fn exact_groups(stdout: &str) -> Result<Vec<Value>, String> {
 }
 
 fn member_of(member: &Value) -> Result<Sibling, String> {
-    let file = required(member, "file", Value::as_str)?;
-    let name = required(member, "name", Value::as_str)?;
+    let file = workspace::required(TOOL, member, "file", "string", Value::as_str)?;
+    let name = workspace::required(TOOL, member, "name", "string", Value::as_str)?;
     Ok(Sibling {
         file: file.strip_prefix("./").unwrap_or(file).to_owned(),
         name: if name.starts_with("closure at ") {
@@ -123,8 +139,8 @@ fn member_of(member: &Value) -> Result<Sibling, String> {
         } else {
             name.to_owned()
         },
-        start: required(member, "line_start", Value::as_usize)?,
-        end: required(member, "line_end", Value::as_usize)?,
+        start: workspace::required(TOOL, member, "line_start", "count", Value::as_usize)?,
+        end: workspace::required(TOOL, member, "line_end", "count", Value::as_usize)?,
     })
 }
 
@@ -149,22 +165,9 @@ fn body_of(tree: &Path, member: &Sibling) -> Result<Option<String>, String> {
     let Some((_, rest)) = clean.split_once('{') else {
         return Ok(None);
     };
-    let rest = rest.trim_end();
-    let body = rest.strip_suffix('}').unwrap_or(rest);
+    let body = rest.rfind('}').map_or(rest, |end| &rest[..end]);
     let filled = body.lines().filter(|line| !line.trim().is_empty()).count();
     Ok((filled >= MIN_BODY_LINES).then(|| body.split_whitespace().collect()))
-}
-
-/// Поле значения, прочитанное `read`; нет или другого вида — отказ с именем поля.
-fn required<'a, T>(
-    value: &'a Value,
-    key: &str,
-    read: impl Fn(&'a Value) -> Option<T>,
-) -> Result<T, String> {
-    value
-        .get(key)
-        .and_then(read)
-        .ok_or_else(|| format!("cargo dupes output: no usable `{key}`"))
 }
 
 #[cfg(test)]

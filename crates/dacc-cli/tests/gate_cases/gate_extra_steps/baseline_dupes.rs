@@ -42,14 +42,15 @@ const KNOWN: &str = "fp1|fx/a.rs|f\tgroup of 2\nfp1|fx/b.rs|f\tgroup of 2\n";
 #[test]
 fn the_cargo_dupes_adapter_refuses_a_new_subgroup_by_key() {
     let repo = scenario("dupes-new", &output("f"), "", BODY, "");
-    let run = gate(&repo, &[]);
-    assert_eq!(run.code, 1, "{}", run.output());
-    let out = run.output();
-    assert!(out.contains("baseline: 2 not in tools/base.txt: "), "{out}");
-    assert!(
-        out.contains("fp1|fx/a.rs|f\tgroup of 2: fx/a.rs:1-7, fx/b.rs:1-7"),
-        "{out}"
-    );
+    for run in [gate(&repo, &[]), gate(&repo, &["--full"])] {
+        assert_eq!(run.code, 1, "{}", run.output());
+        let out = run.output();
+        assert!(out.contains("baseline: 2 not in tools/base.txt: "), "{out}");
+        assert!(
+            out.contains("fp1|fx/a.rs|f\tgroup of 2: fx/a.rs:1-7, fx/b.rs:1-7"),
+            "{out}"
+        );
+    }
 
     repo.write(BASE, KNOWN);
     for run in [gate(&repo, &[]), gate(&repo, &["--full"])] {
