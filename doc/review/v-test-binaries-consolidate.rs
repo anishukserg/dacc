@@ -1,0 +1,26 @@
+use dacc_core::{nonempty_str, NonEmptyStr};
+use dacc_knowledge::{CommitSha, Finding, FindingState, Reviewed, Reviewer};
+
+dacc_knowledge::review!("v-test-binaries-consolidate",
+    title: NonEmptyStr::new("Один круг по 12 коммитам 036918e..7acc838: тесты не потеряны (1905), red_before разрешаются, фильтры nextest не задеты, три находки P3 закрыты"),
+    angle: NonEmptyStr::new("Круг по 036918e..7acc838 (12 коммитов): ГОДНО С ЗАМЕЧАНИЯМИ, P1 и P2 нет, три P3. Пункты проверки. (1) Тесты: свой `cargo nextest list -p dacc-cli --message-format oneline` на HEAD дал 1905, полные имена `<старый бинарь>::<путь>` до и `<путь>` в группе после совпали строка в строку; дифф переименований без main.rs: кроме `mod` на `use crate::…` изменились только `super::nightly_support` в nightly_coverage, `include_str!` в push_end_to_end, `#[path]` в lock_race, `loosening::` на `loosening_base::` в merge_attributes и merge_loosening и несколько тегов временных каталогов. (2) red_before: механизм прочитан в crates/dacc-cli/src/test_target.rs (`kind_of` :142-187, `modules` :128-140, `accepts` :255-268, разрешение при приземлении red_range.rs:242); модель `accepts` на 98 уникальных red_before из doc/journal.toml: 70 имён dacc-cli разрешаются ровно в один тест, как до работы, 28 не совпадают ни с одним тестом dacc-cli ни до, ни после. (3) nextest: `git diff 036918e HEAD -- .config/nextest.toml` пуст, фильтры `binary_id(=…)` точные, 16 файлов верхнего уровня на месте, имя группы ни с одним фильтром не совпадает; `test_binaries` (nightly_support/mod.rs:238) считает и каталоги с main.rs; тесты `nightly_wrappers::nextest_profile*` и `mutants_run_*` — PASS. (4) Корневые атрибуты и LINT-DEBT (шаблон ROOT_ATTR, lint_debt.rs:31): 613/588 до и 609/584 на 7acc838 (сняты четыре `#![expect]` json_outcome), `#![…]` в main.rs групп нет. (5) Теги временных каталогов: статический скан по каждой группе с модулями поддержки, реальных повторов между файлами группы нет, глобального состояния процесса в группах нет (оно в env_isolation, оставленном отдельно). (6) Сведение обвязки: (а) 245081e константы loosening_base сверены скриптом с копиями десяти файлов; (б) 06d8d8f тела planned_repo совпадают с `hooked_repo`, порядок `set_executor` на базовый коммит не влияет; (в) eebcd27 копии WITH_CALL, проверка RULES OK и rule_pattern_* сведены, `same_projection` и `committed` зовут один `emit`; (г) 7acc838 json_outcome на common::json — см. P3-2. (7) Замеры: команды до и после одинаковы, мутант version.rs:73:12 в обоих — CaughtMutant. (8) Логи binaries-commit1..12: у каждого GATE OK и COMMIT OK. Не проверялось: полный `cargo test` по группам, перезапуск find-dup-defs, `cargo dupes` и clippy, перемер времени, настоящий `test_target::resolve` на дереве. Круг после правок: 8879421 (P3-2, P3-3) и коммит исхода 3e8eefe (P3-1) сверены дирижёром — дифф, проверки, GATE OK."),
+    work: crate::work::w_test_binaries_consolidate,
+    reviewer: Reviewer::Profile(crate::admission::a_claude_opus),
+    reviewed: Reviewed::Commit(CommitSha::new("3e8eefe1afbd555faa02862d9920840fefa4fed8")),
+    findings: &[
+        Finding {
+            text: NonEmptyStr::new("[P3] Исход работы обещал больше сданного: doc/work/w-test-binaries-consolidate.rs:11 говорил о сведении обвязки по семействам разбора find-dup-defs (очистка окружения cargo, фикстура dacc-scan), а коммиты работы трогают только crates/dacc-cli/tests; досье выводит эти семейства из объёма (dossier-binaries-layout.md:15 и :152)."),
+            state: FindingState::Resolved { note: NonEmptyStr::new("Закрыта 3e8eefe: исход называет сведённое в dacc-cli (база ослаблений, базы репозиториев work_support, хук commit-msg, rule_pattern_*, RULES OK, WITH_CALL, разбор JSON) и оставляет копии вне dacc-cli базе дублей w-gate-dupes. Проверено дирижёром.") },
+        },
+        Finding {
+            text: NonEmptyStr::new("[P3] json_outcome на common::json потерял часть строгости: crates/dacc-cli/tests/read_cases/json_outcome.rs:261 и crates/dacc-cli/tests/common/json.rs:88-90, :238 принимали поле `mutates`, которое не JSON-bool (прежний `flag()` падал), сырой управляющий символ в строке и теряли вывод команды в сообщении о сбое; сообщение 7acc838 «Проверяемое не менялось» неточно."),
+            state: FindingState::Resolved { note: NonEmptyStr::new("Закрыта 8879421: правка строгости в common/json.rs и read_cases/json_outcome.rs. Проверено дирижёром: дифф, проверки, GATE OK.") },
+        },
+        Finding {
+            text: NonEmptyStr::new("[P3] Мелкие неточности: `//!` групп в crates/dacc-cli/tests/hooks_cases/main.rs:1 (нет команды `commit`) и read_cases/main.rs:1 (названа несуществующая команда `access`); read_cases/access_contract.rs:8 берёт `registry_repo` у соседнего файла `access_commands`; для замеров «после» не записаны условия (обёртка clippy-driver); отчёт dupes «после» не сохранён."),
+            state: FindingState::Resolved { note: NonEmptyStr::new("Закрыта 8879421: тексты групп поправлены, `registry_repo` вынесен в read_cases/registry_support.rs, замер повторён с записанными условиями (сборка с нуля 33.2 s против 32.4 s), отчёт dupes «после» сохранён. Проверено дирижёром: дифф, проверки, GATE OK.") },
+        },
+    ],
+    authors: nonempty_str!["Claude Opus"],
+    decided_at: dacc_core::date!(2026, 12, 21),
+);
