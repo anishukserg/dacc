@@ -265,7 +265,7 @@ pub(crate) fn parse(id: &str, text: &str) -> Result<Declared, String> {
 }
 
 /// Объявления дерева по возрастанию имени файла; нет каталога — пусто.
-pub(crate) fn read_all(tree: &Path, config: &Config) -> Result<Vec<Declared>, String> {
+pub(crate) fn read_declared(tree: &Path, config: &Config) -> Result<Vec<Declared>, String> {
     read_dir_parsed(tree, config, "level", parse)
 }
 

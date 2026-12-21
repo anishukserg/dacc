@@ -18,7 +18,7 @@ impl Gate {
     /// строкой перечня; отказ называет подсистему, уровень и первое из них.
     #[dacc_derive::governed_by("adr-2026-065")]
     pub(super) fn levels(&mut self) -> Result<(), Fail> {
-        let declared = level::read_all(&self.tree, &self.config)
+        let declared = level::read_declared(&self.tree, &self.config)
             .map_err(|problem| fail(format!("levels: {problem}")))?;
         if declared.is_empty() {
             println!("levels: no level records in the tree — step not run");
