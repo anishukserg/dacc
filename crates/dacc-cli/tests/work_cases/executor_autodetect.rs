@@ -6,13 +6,11 @@
 #![expect(clippy::doc_markdown, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use crate::common;
+use crate::work_support::LIB_BEFORE;
 
 use common::{Run, TempRepo};
 
 /// Библиотека до починки: значение единица.
-const LIB_BEFORE: &str =
-    "//! Probe crate for the full gate.\n\n/// Значение.\npub fn value() -> u32 {\n    1\n}\n";
-
 /// Библиотека после починки: значение двойка.
 const LIB_AFTER: &str =
     "//! Probe crate for the full gate.\n\n/// Значение.\npub fn value() -> u32 {\n    2\n}\n";
@@ -46,11 +44,7 @@ fn defect_repo(name: &str) -> TempRepo {
         "dacc_work::admission!(\"a-limited\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"человек\") },\n    rights: Rights { authorship: true, landing: false, irreversible: false },\n);\n",
     );
     repo.write("doc/journal/README.md", "журнал\n");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
+    repo.install_commit_msg_hook();
     for (path, text) in common::minimal_crate_files() {
         repo.write(path, text);
     }

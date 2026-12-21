@@ -38,11 +38,7 @@ fn base(name: &str, step: Step) -> TempRepo {
     // Дерево закрепляет dacc-work 1.0.0: инструмент той же версии (ADR-2026-076).
     repo.set_tool_version("1.0.0");
     repo.write("dacc.toml", &toml(step));
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
+    repo.install_commit_msg_hook();
     repo.git(&["add", "-A"]);
     repo.git(&[
         "commit",

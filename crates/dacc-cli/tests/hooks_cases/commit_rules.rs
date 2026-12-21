@@ -24,11 +24,7 @@ fn planned_repo(name: &str) -> TempRepo {
     repo.write("doc/work/w-001.rs", "work\n");
     repo.write("old/file.txt", "old\n");
     repo.write("unrelated.txt", "unrelated\n");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
+    repo.install_commit_msg_hook();
     repo.git(&["add", "-A"]);
     repo.git(&[
         "commit",
@@ -301,11 +297,7 @@ fn first_commit_in_an_empty_repository_is_made_by_the_tool() {
         "dacc_core::declare_taxonomy! {\n    Subsystem => [Knowledge, Cli],\n}\n",
     );
     repo.write("doc/work/w-001.rs", "work\n");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
+    repo.install_commit_msg_hook();
     let run = commit(&repo, OK, &[], &["doc/taxonomy.rs", "doc/work/w-001.rs"]);
     assert_eq!(run.code, 0, "{}", run.output());
     assert!(!repo.git(&["rev-parse", "HEAD"]).is_empty());

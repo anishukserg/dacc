@@ -7,6 +7,7 @@
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use crate::common;
+use crate::work_support::{hooked_repo, AGENT};
 
 use common::TempRepo;
 use std::path::{Path, PathBuf};
@@ -14,53 +15,11 @@ use std::path::{Path, PathBuf};
 /// Репозиторий с работами w-001 и w-002 открытого среза, минимальным крейтом
 /// для полного яруса и пропускной способностью проверки `capacity`.
 fn planned_repo(name: &str, capacity: usize) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write(
-        "doc/taxonomy.rs",
-        "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli, Work],\n}\n",
-    );
-    repo.write(
-        "doc/slice/s-001.rs",
-        "dacc_work::slice!(1,\n    title: NonEmptyStr::new(\"Первый срез\"),\n    specification: crate::rfc::rfc_001,\n);\n",
-    );
-    for (id, title) in [("w-001", "Первая работа"), ("w-002", "Вторая работа")]
-    {
-        repo.write(
-            &format!("doc/work/{id}.rs"),
-            &format!(
-                "dacc_work::work!(1,\n    title: NonEmptyStr::new(\"{title}\"),\n    slice: crate::slice::s-001,\n    taxon: taxon!(Subsystem, Cli),\n);\n"
-            ),
-        );
-    }
-    repo.write("doc/journal/README.md", "журнал\n");
-    repo.write(
-        "doc/admission/a-agent.rs",
-        "dacc_work::admission!(\"a-agent\",\n    identity: Identity::Agent { name: NonEmptyStr::new(\"тест\"), model: NonEmptyStr::new(\"модель\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
-    );
-    for (path, text) in common::minimal_crate_files() {
-        repo.write(path, text);
-    }
     // Настройка калитки крейта-пробы сохраняется, ёмкость дописывается.
-    repo.write(
-        "dacc.toml",
-        &format!("doctest_floor = \"0\"\nverification_capacity = \"{capacity}\"\n"),
-    );
-    repo.set_executor("a-agent");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): база",
-        "-m",
-        "Dacc-Work: w-001",
-    ]);
-    repo
+    let toml = format!("doctest_floor = \"0\"\nverification_capacity = \"{capacity}\"\n");
+    let mut files = common::minimal_crate_files().to_vec();
+    files.push(("dacc.toml", &toml));
+    hooked_repo(name, AGENT, &files)
 }
 
 /// Связанная рабочая копия рядом с деревом репозитория.

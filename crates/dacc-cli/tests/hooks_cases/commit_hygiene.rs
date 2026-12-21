@@ -5,56 +5,13 @@
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 use crate::common;
+use crate::work_support::{hooked_repo, MAINTAINER};
 
 use common::{Run, TempRepo};
 
 /// Код возврата `commit`, когда по путям нечего коммитить: отличается от 1 —
 /// кода отказа команд work и slice, поэтому вызывающий их не путает.
 const NOTHING_TO_COMMIT_EXIT: i32 = 5;
-
-/// Репозиторий с таксономией, работами w-001 и w-002, срезом, профилем
-/// допуска и хуком commit-msg.
-fn planned_repo(name: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write(
-        "doc/taxonomy.rs",
-        "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli, Work],\n}\n",
-    );
-    repo.write(
-        "doc/slice/s-001.rs",
-        "dacc_work::slice!(1,\n    title: NonEmptyStr::new(\"Первый срез\"),\n    specification: crate::rfc::rfc_001,\n);\n",
-    );
-    for (id, title) in [("w-001", "Первая работа"), ("w-002", "Вторая работа")]
-    {
-        repo.write(
-            &format!("doc/work/{id}.rs"),
-            &format!(
-                "dacc_work::work!(1,\n    title: NonEmptyStr::new(\"{title}\"),\n    slice: crate::slice::s-001,\n    taxon: taxon!(Subsystem, Cli),\n);\n"
-            ),
-        );
-    }
-    repo.write(
-        "doc/admission/a-maintainer.rs",
-        "dacc_work::admission!(\"a-maintainer\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"сопровождающий\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
-    );
-    repo.write("doc/journal/README.md", "журнал\n");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): база",
-        "-m",
-        "Dacc-Work: w-001",
-    ]);
-    repo.set_executor("a-maintainer");
-    repo
-}
 
 /// `commit -F <сообщение> -- <пути>`.
 fn commit(repo: &TempRepo, message: &str, paths: &[&str]) -> Run {
@@ -69,7 +26,7 @@ fn commit(repo: &TempRepo, message: &str, paths: &[&str]) -> Run {
 /// комментарий, а не сохранить его настоящей темой коммита.
 #[test]
 fn comment_line_never_becomes_the_subject() {
-    let repo = planned_repo("hygiene-comment");
+    let repo = hooked_repo("hygiene-comment", MAINTAINER, &[]);
     repo.write("new.txt", "new\n");
     let run = commit(
         &repo,
@@ -90,7 +47,7 @@ fn comment_line_never_becomes_the_subject() {
 /// флага: `--trailer` и `--format` не глотаются разборщиком как флаги.
 #[test]
 fn flag_value_is_taken_verbatim() {
-    let repo = planned_repo("hygiene-verbatim");
+    let repo = hooked_repo("hygiene-verbatim", MAINTAINER, &[]);
     for (id, reason) in [("w-001", "--trailer"), ("w-002", "--format")] {
         let run = repo.tool(&["work", "drop", id, "--reason", reason]);
         assert_eq!(run.code, 0, "{reason}: {}", run.output());
@@ -110,7 +67,7 @@ fn flag_value_is_taken_verbatim() {
 /// отказом самой команды.
 #[test]
 fn nothing_to_commit_has_its_own_exit_code() {
-    let repo = planned_repo("hygiene-nothing");
+    let repo = hooked_repo("hygiene-nothing", MAINTAINER, &[]);
     let message = "[FEAT](cli): ничего\n\nDacc-Work: w-001\n";
     let run = commit(&repo, message, &["doc"]);
     assert_eq!(run.code, NOTHING_TO_COMMIT_EXIT, "{}", run.output());

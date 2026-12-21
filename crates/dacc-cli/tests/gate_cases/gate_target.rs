@@ -11,14 +11,12 @@
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
 use crate::common;
+use crate::work_support::two_defects_repo;
 
 use common::TempRepo;
 use std::fs::{self, File};
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
-
-const LIB_BEFORE: &str =
-    "//! Probe crate for the full gate.\n\n/// Значение.\npub fn value() -> u32 {\n    1\n}\n";
 
 const LIB: &str =
     "//! Probe crate for the full gate.\n\n/// Значение.\npub fn value() -> u32 {\n    2\n}\n";
@@ -28,48 +26,6 @@ const TEST_OLD: &str = "#[test]\nfn value_is_two() {\n    assert_eq!(probe::valu
 
 /// Тот же тест нового дерева ждёт три: на честной сборке он падает.
 const TEST_NEW: &str = "#[test]\nfn value_is_two() {\n    assert_eq!(probe::value(), 3);\n}\n";
-
-fn defect(id: &str) -> String {
-    format!(
-        "dacc_work::work!(\"{id}\",\n    title: NonEmptyStr::new(\"Починка {id}\"),\n    slice: crate::slice::s-001,\n    origin: WorkOrigin::Divergence {{ specification: crate::rfc::rfc_001, limitation: crate::limitation::l_001 }},\n    taxon: taxon!(Subsystem, Cli),\n    radius: BlastRadius::Local,\n    outcome: NonEmptyStr::new(\"Исход.\"),\n);\n"
-    )
-}
-
-/// Репозиторий с крейтом `probe` и двумя работами-дефектами.
-fn probe_repo(name: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write(
-        "doc/taxonomy.rs",
-        "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli, Work],\n}\n",
-    );
-    repo.write(
-        "doc/slice/s-001.rs",
-        "dacc_work::slice!(1,\n    title: NonEmptyStr::new(\"Первый срез\"),\n    specification: crate::rfc::rfc_001,\n);\n",
-    );
-    repo.write(
-        "doc/work/w-001.rs",
-        "dacc_work::work!(1,\n    title: NonEmptyStr::new(\"Первая работа\"),\n    slice: crate::slice::s-001,\n    taxon: taxon!(Subsystem, Cli),\n);\n",
-    );
-    repo.write("doc/work/w-003.rs", &defect("w-003"));
-    repo.write("doc/work/w-004.rs", &defect("w-004"));
-    repo.write(
-        "doc/admission/a-maintainer.rs",
-        "dacc_work::admission!(\"a-maintainer\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"сопровождающий\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
-    );
-    repo.write("doc/journal/README.md", "журнал\n");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
-    for (path, text) in common::minimal_crate_files() {
-        repo.write(path, text);
-    }
-    repo.write("src/lib.rs", LIB_BEFORE);
-    repo.commit_work("[CHORE](cli): база", "w-001");
-    repo.set_executor("a-maintainer");
-    repo
-}
 
 /// Копия отслеживаемых файлов репозитория в `to`, где у каждого файла время
 /// изменения старше любой сборки: так cargo не видит правок, и свежесть
@@ -94,7 +50,7 @@ fn copy_with_old_mtimes(repo: &TempRepo, to: &Path) {
 /// отражать новое дерево: тест падает. Каталог сборки приземления отдельный.
 #[test]
 fn the_gate_verdict_comes_from_the_tree_being_checked() {
-    let repo = probe_repo("gate-target-isolation");
+    let repo = two_defects_repo("gate-target-isolation");
 
     repo.write("tests/value.rs", TEST_OLD);
     repo.write("src/lib.rs", LIB);

@@ -167,11 +167,7 @@ fn loosening_base(name: &str) -> TempRepo {
     repo.write("doc/taxonomy.rs", TAXONOMY);
     repo.write("doc/work/w-dec.rs", WORK);
     repo.write("doc/intake/i-ask.rs", &intake("i-ask", 15, OPEN));
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
+    repo.install_commit_msg_hook();
     repo.git(&["add", "-A"]);
     repo.git(&[
         "commit",

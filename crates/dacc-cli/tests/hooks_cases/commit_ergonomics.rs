@@ -25,11 +25,7 @@ fn planned_repo(name: &str) -> TempRepo {
     repo.write("doc/journal/README.md", "журнал\n");
     repo.write("tracked.txt", "one\n");
     repo.write("gone.txt", "bye\n");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
+    repo.install_commit_msg_hook();
     repo.git(&["add", "-A"]);
     repo.git(&[
         "commit",

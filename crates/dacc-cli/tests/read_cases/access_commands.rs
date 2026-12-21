@@ -6,7 +6,7 @@ use crate::common;
 use common::TempRepo;
 
 /// Реестр с направлением, срезом и работой — минимальный предмет карты.
-fn registry_repo(name: &str) -> TempRepo {
+pub(crate) fn registry_repo(name: &str) -> TempRepo {
     let repo = TempRepo::new(name);
     repo.write(
         "doc/taxonomy.rs",

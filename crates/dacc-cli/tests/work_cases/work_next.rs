@@ -3,58 +3,13 @@
 //! держит лимит незавершённой работы из настройки verification_capacity.
 #![expect(clippy::doc_markdown, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
-use crate::common;
-
-use common::TempRepo;
-
-/// Репозиторий с таксономией, срезом s-001 и работами w-001 и w-002 в нём.
-fn planned_repo(name: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write(
-        "doc/taxonomy.rs",
-        "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli, Work],\n}\n",
-    );
-    repo.write(
-        "doc/slice/s-001.rs",
-        "dacc_work::slice!(1,\n    title: NonEmptyStr::new(\"Первый срез\"),\n    specification: crate::rfc::rfc_001,\n);\n",
-    );
-    for (id, title) in [("w-001", "Первая работа"), ("w-002", "Вторая работа")]
-    {
-        repo.write(
-            &format!("doc/work/{id}.rs"),
-            &format!(
-                "dacc_work::work!(1,\n    title: NonEmptyStr::new(\"{title}\"),\n    slice: crate::slice::s-001,\n    taxon: taxon!(Subsystem, Cli),\n);\n"
-            ),
-        );
-    }
-    repo.write("doc/journal/README.md", "журнал\n");
-    repo.write(
-        "doc/admission/a-agent.rs",
-        "dacc_work::admission!(\"a-agent\",\n    identity: Identity::Agent { name: NonEmptyStr::new(\"тест\"), model: NonEmptyStr::new(\"модель\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
-    );
-    repo.set_executor("a-agent");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): база",
-        "-m",
-        "Dacc-Work: w-001",
-    ]);
-    repo
-}
+use crate::work_support::{hooked_repo, AGENT};
 
 /// Допуск берёт следующую запланированную работу открытого среза и пишет
 /// событие started в журнал одной записи.
 #[test]
 fn next_takes_the_next_planned_work_and_writes_started() {
-    let repo = planned_repo("next-takes");
+    let repo = hooked_repo("next-takes", AGENT, &[]);
 
     let run = repo.tool(&["work", "next"]);
     assert_eq!(run.code, 0, "{}", run.output());
@@ -72,7 +27,7 @@ fn next_takes_the_next_planned_work_and_writes_started() {
 /// называет занятую работу: вторая задача не берётся, пока первая в полёте.
 #[test]
 fn the_wip_limit_refuses_the_second_task_and_names_the_work_in_flight() {
-    let repo = planned_repo("next-wip");
+    let repo = hooked_repo("next-wip", AGENT, &[]);
 
     assert_eq!(repo.tool(&["work", "next"]).code, 0);
     let second = repo.tool(&["work", "next"]);
@@ -97,7 +52,7 @@ fn the_wip_limit_refuses_the_second_task_and_names_the_work_in_flight() {
 /// nothing-to-take.
 #[test]
 fn the_verification_capacity_setting_opens_the_admission_and_emptiness_is_refused() {
-    let repo = planned_repo("next-setting");
+    let repo = hooked_repo("next-setting", AGENT, &[]);
     repo.write("dacc.toml", "verification_capacity = \"2\"\n");
 
     assert_eq!(repo.tool(&["work", "next"]).code, 0);
@@ -120,7 +75,7 @@ fn the_verification_capacity_setting_opens_the_admission_and_emptiness_is_refuse
 /// Машинный контракт: ответ допуска — json с работой и занятостью лимита.
 #[test]
 fn next_answers_json_with_the_taken_work() {
-    let repo = planned_repo("next-json");
+    let repo = hooked_repo("next-json", AGENT, &[]);
 
     let run = repo.tool(&["work", "next", "--format", "json"]);
     assert_eq!(run.code, 0, "{}", run.output());
@@ -143,7 +98,7 @@ fn next_answers_json_with_the_taken_work() {
 /// кодом причины nothing-to-take, а не пустым успехом.
 #[test]
 fn no_admissible_work_is_refused_by_code() {
-    let repo = planned_repo("next-empty");
+    let repo = hooked_repo("next-empty", AGENT, &[]);
     repo.tool(&["work", "drop", "w-001", "--reason", "не нужна"]);
     repo.tool(&["work", "drop", "w-002", "--reason", "не нужна"]);
     let run = repo.tool(&["work", "next"]);
@@ -155,7 +110,7 @@ fn no_admissible_work_is_refused_by_code() {
 /// текст WORK REFUSED (работа w-machine-refusals).
 #[test]
 fn work_refusals_answer_json() {
-    let repo = planned_repo("next-refusal-json");
+    let repo = hooked_repo("next-refusal-json", AGENT, &[]);
     repo.tool(&["work", "drop", "w-001", "--reason", "не нужна"]);
     repo.tool(&["work", "drop", "w-002", "--reason", "не нужна"]);
 
@@ -186,7 +141,7 @@ fn work_refusals_answer_json() {
 /// испорченная запись не ставит всю очередь (работа w-machine-refusals).
 #[test]
 fn admission_skips_a_record_without_taxon() {
-    let repo = planned_repo("next-broken-record");
+    let repo = hooked_repo("next-broken-record", AGENT, &[]);
     repo.write(
         "doc/work/w-001.rs",
         "dacc_work::work!(1,\n    title: NonEmptyStr::new(\"Первая работа\"),\n    slice: crate::slice::s-001,\n);\n",
@@ -210,7 +165,7 @@ fn admission_skips_a_record_without_taxon() {
 /// и в слое доступа (работа w-machine-refusals).
 #[test]
 fn xml_is_refused_outside_map_and_where() {
-    let repo = planned_repo("next-xml");
+    let repo = hooked_repo("next-xml", AGENT, &[]);
     for args in [
         vec!["work", "next", "--format", "xml"],
         vec!["work", "state", "--format", "xml"],

@@ -28,11 +28,7 @@ fn repo_with_works(name: &str) -> TempRepo {
     repo.write("doc/work/w-dec.rs", DECISION);
     repo.write("Cargo.lock", &lock("1.0.0"));
     repo.set_tool_version("1.0.0");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
+    repo.install_commit_msg_hook();
     repo.git(&["add", "-A"]);
     repo.git(&[
         "commit",

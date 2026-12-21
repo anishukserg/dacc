@@ -189,11 +189,7 @@ fn a_hook_refusal_surfaces_the_hook_code() {
     // Дерево закрепляет dacc-work 1.0.0: инструмент той же версии (ADR-2026-076).
     repo.set_tool_version("1.0.0");
     repo.write("dacc.toml", "doctest_floor = \"47\"\n");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
+    repo.install_commit_msg_hook();
     repo.commit_work("[CHORE](cli): база", "w-dec");
     repo.write("dacc.toml", "doctest_floor = \"40\"\n");
     let run = commit(

@@ -9,7 +9,7 @@
 #![expect(elided_lifetimes_in_paths, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 
-use crate::common::{self, Run, TempRepo};
+use crate::common::{Run, TempRepo};
 
 pub const TAXONOMY: &str = "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli],\n}\n";
 pub const WORK: &str = "dacc_work::work!(\"w-dec\",\n    title: NonEmptyStr::new(\"Решение\"),\n    origin: WorkOrigin::Decision { adr: crate::adr::a_x },\n);\n";
@@ -54,19 +54,10 @@ pub fn tree(name: &str, files: &[(&str, &str)]) -> TempRepo {
     repo
 }
 
-/// Хук commit-msg в `hooks/`, подключённый как `core.hooksPath`.
-pub fn install_hook(repo: &TempRepo) {
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
-}
-
-/// Базовый коммит работы `w-dec` над деревом `tree(name, files)`, хук commit-msg его судит.
+/// Базовый коммит работы `w-dec` над деревом `tree(name, files)` с хуком commit-msg, хук commit-msg его судит.
 pub fn started(name: &str, files: &[(&str, &str)]) -> TempRepo {
     let repo = tree(name, files);
-    install_hook(&repo);
+    repo.install_commit_msg_hook();
     repo.commit_work("[CHORE](cli): база", "w-dec");
     repo
 }

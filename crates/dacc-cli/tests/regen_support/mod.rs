@@ -124,11 +124,7 @@ pub fn rules_repo_with(name: &str, known: &[&str], hooked: bool) -> TempRepo {
         "dacc_work::work!(\"w-split-gate\", title: NonEmptyStr::new(\"x\"),);",
     );
     if hooked {
-        repo.executable(
-            "hooks/commit-msg",
-            &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-        );
-        repo.git(&["config", "core.hooksPath", "hooks"]);
+        repo.install_commit_msg_hook();
     }
     repo.write("doc/rule/r-file-size.rs", &rule_record(500, known));
     repo.write("tracked.txt", "one\n");

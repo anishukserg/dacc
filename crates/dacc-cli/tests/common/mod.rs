@@ -193,6 +193,15 @@ impl TempRepo {
         fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("права не выставлены");
     }
 
+    /// Хук commit-msg в `hooks/`, подключённый как `core.hooksPath`: коммит судит инструмент.
+    pub fn install_commit_msg_hook(&self) {
+        self.executable(
+            "hooks/commit-msg",
+            &format!("#!/bin/sh\nexec '{BIN}' hook commit-msg \"$1\"\n"),
+        );
+        self.git(&["config", "core.hooksPath", "hooks"]);
+    }
+
     /// Файл вне рабочего дерева — например, сообщение коммита.
     pub fn outside(&self, name: &str, text: &str) -> PathBuf {
         let path = self.case.join(name);

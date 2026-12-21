@@ -3,9 +3,7 @@
 //! вариант и перестановка трейлера не требуют. Оба пути держат правило: команда commit (хук
 //! commit-msg по индексу) и `msg-check --range` по истории. В проекции знак кода `\|` пишется `\\|`.
 
-use crate::loosening_base::{
-    commit, install_hook, loosens, tightens, tree, Change, ALLOW_PATH, FLOOR, HEADER,
-};
+use crate::loosening_base::{commit, loosens, tightens, tree, Change, ALLOW_PATH, FLOOR, HEADER};
 
 /// Проекция правил с одним правилом `MarkerNear`, окно 0; `pattern` — текст значения в проекции.
 fn marker_rules(pattern: &str) -> String {
@@ -124,7 +122,7 @@ fn an_old_projection_that_does_not_parse_is_never_stricter_so_its_rewrite_needs_
         "-m",
         "Dacc-Work: w-dec",
     ]);
-    install_hook(&repo);
+    repo.install_commit_msg_hook();
     repo.write("dacc.rules", &rules("a \\\\|\\\\| b"));
 
     let refused = commit(&repo, None, &["dacc.rules"]);

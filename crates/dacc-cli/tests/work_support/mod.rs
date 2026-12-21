@@ -7,6 +7,95 @@
 
 use crate::common::{self, Run, TempRepo};
 
+/// Профиль допуска агента: запись `doc/admission/a-agent.rs` и её id.
+pub const AGENT: (&str, &str) = (
+    "a-agent",
+    "dacc_work::admission!(\"a-agent\",\n    identity: Identity::Agent { name: NonEmptyStr::new(\"тест\"), model: NonEmptyStr::new(\"модель\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
+);
+
+/// Профиль допуска сопровождающего: запись `doc/admission/a-maintainer.rs` и её id.
+pub const MAINTAINER: (&str, &str) = (
+    "a-maintainer",
+    "dacc_work::admission!(\"a-maintainer\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"сопровождающий\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
+);
+
+/// Исходный текст крейта-пробы «до»: значение 1.
+pub const LIB_BEFORE: &str =
+    "//! Probe crate for the full gate.\n\n/// Значение.\npub fn value() -> u32 {\n    1\n}\n";
+
+/// Таксономия Cli и Work и срез s-001.
+pub fn plan_base(repo: &TempRepo) {
+    repo.write(
+        "doc/taxonomy.rs",
+        "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli, Work],\n}\n",
+    );
+    repo.write(
+        "doc/slice/s-001.rs",
+        "dacc_work::slice!(1,\n    title: NonEmptyStr::new(\"Первый срез\"),\n    specification: crate::rfc::rfc_001,\n);\n",
+    );
+}
+
+/// Работа `id` в срезе s-001.
+pub fn plan_work(repo: &TempRepo, id: &str, title: &str) {
+    repo.write(
+        &format!("doc/work/{id}.rs"),
+        &format!(
+            "dacc_work::work!(1,\n    title: NonEmptyStr::new(\"{title}\"),\n    slice: crate::slice::s-001,\n    taxon: taxon!(Subsystem, Cli),\n);\n"
+        ),
+    );
+}
+
+/// Работы w-001 и w-002 в срезе s-001.
+pub fn plan_works(repo: &TempRepo) {
+    plan_work(repo, "w-001", "Первая работа");
+    plan_work(repo, "w-002", "Вторая работа");
+}
+
+/// Работа-дефект с происхождением Divergence.
+pub fn defect(id: &str) -> String {
+    format!(
+        "dacc_work::work!(\"{id}\",\n    title: NonEmptyStr::new(\"Починка {id}\"),\n    slice: crate::slice::s-001,\n    origin: WorkOrigin::Divergence {{ specification: crate::rfc::rfc_001, limitation: crate::limitation::l_001 }},\n    taxon: taxon!(Subsystem, Cli),\n    radius: BlastRadius::Local,\n    outcome: NonEmptyStr::new(\"Исход.\"),\n);\n"
+    )
+}
+
+/// Репозиторий с таксономией, срезом, работами w-001 и w-002, каталогом журнала, профилем допуска
+/// `profile` (он же исполнитель), файлами `files` (путь, текст) и хуком commit-msg; база
+/// коммитится с трейлером w-001.
+pub fn hooked_repo(name: &str, profile: (&str, &str), files: &[(&str, &str)]) -> TempRepo {
+    let (id, record) = profile;
+    let repo = TempRepo::new(name);
+    plan_base(&repo);
+    plan_works(&repo);
+    repo.write("doc/journal/README.md", "журнал\n");
+    repo.write(&format!("doc/admission/{id}.rs"), record);
+    for (path, text) in files {
+        repo.write(path, text);
+    }
+    repo.set_executor(id);
+    repo.install_commit_msg_hook();
+    repo.commit_work("[CHORE](cli): база", "w-001");
+    repo
+}
+
+/// Репозиторий с крейтом `probe`, срезом, работой w-001 и двумя работами-дефектами w-003 и w-004.
+pub fn two_defects_repo(name: &str) -> TempRepo {
+    let repo = TempRepo::new(name);
+    plan_base(&repo);
+    plan_work(&repo, "w-001", "Первая работа");
+    repo.write("doc/work/w-003.rs", &defect("w-003"));
+    repo.write("doc/work/w-004.rs", &defect("w-004"));
+    repo.write("doc/admission/a-maintainer.rs", MAINTAINER.1);
+    repo.write("doc/journal/README.md", "журнал\n");
+    repo.install_commit_msg_hook();
+    for (path, text) in common::minimal_crate_files() {
+        repo.write(path, text);
+    }
+    repo.write("src/lib.rs", LIB_BEFORE);
+    repo.commit_work("[CHORE](cli): база", "w-001");
+    repo.set_executor("a-maintainer");
+    repo
+}
+
 /// Репозиторий с таксономией, срезом s-001, работами w-001 и w-002 в нём,
 /// каталогом журнала и хуком commit-msg.
 pub fn planned_repo(name: &str) -> TempRepo {
@@ -16,31 +105,13 @@ pub fn planned_repo(name: &str) -> TempRepo {
 /// То же в подкаталоге `parent` каталога сценария: корень дерева длиннее.
 pub fn planned_repo_inside(name: &str, parent: &str) -> TempRepo {
     let repo = TempRepo::inside(name, parent);
-    repo.write(
-        "doc/taxonomy.rs",
-        "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli, Work],\n}\n",
-    );
-    repo.write(
-        "doc/slice/s-001.rs",
-        "dacc_work::slice!(1,\n    title: NonEmptyStr::new(\"Первый срез\"),\n    specification: crate::rfc::rfc_001,\n);\n",
-    );
+    plan_base(&repo);
+    plan_works(&repo);
     repo.write(
         "doc/invariant/i-001.rs",
         "dacc_knowledge::invariant!(\"i-001\",\n    specification: crate::rfc::rfc_001,\n    status: InvariantStatus::Enforced(Enforced::Unrepresentable),\n    statement: NonEmptyStr::new(\"инвариант держится\"),\n    rationale: \"обоснование\",\n    enforced_by: &[crate::anchor::plan_ir],\n    tests: &[crate::anchor::plan_ir],\n);\n",
     );
-    for (id, title) in [("w-001", "Первая работа"), ("w-002", "Вторая работа")]
-    {
-        repo.write(
-            &format!("doc/work/{id}.rs"),
-            &format!(
-                "dacc_work::work!(1,\n    title: NonEmptyStr::new(\"{title}\"),\n    slice: crate::slice::s-001,\n    taxon: taxon!(Subsystem, Cli),\n);\n"
-            ),
-        );
-    }
-    repo.write(
-        "doc/admission/a-maintainer.rs",
-        "dacc_work::admission!(\"a-maintainer\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"сопровождающий\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
-    );
+    repo.write("doc/admission/a-maintainer.rs", MAINTAINER.1);
     repo.write("doc/journal/README.md", "журнал\n");
     // Файл правил качества крейта лежит в корневом коммите: его правка в коммите работы — ослабление
     // (работа w-rules-protection), а корневой коммит ничего не ослабляет.
@@ -49,20 +120,8 @@ pub fn planned_repo_inside(name: &str, parent: &str) -> TempRepo {
             repo.write(path, text);
         }
     }
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): база",
-        "-m",
-        "Dacc-Work: w-001",
-    ]);
+    repo.install_commit_msg_hook();
+    repo.commit_work("[CHORE](cli): база", "w-001");
     // Приземление сверяется с правом landing профиля: сценарии приземляют
     // работы под профилем с полным набором прав (работа w-landing-right-enforced).
     repo.set_executor("a-maintainer");

@@ -6,6 +6,7 @@
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use crate::common;
+use crate::work_support::{hooked_repo, AGENT};
 
 use common::TempRepo;
 use std::fs;
@@ -25,50 +26,6 @@ fn dirty() -> String {
     format!("{BASE}{PHANTOM}")
 }
 
-/// Репозиторий с таксономией, срезом, двумя работами и закоммиченным журналом.
-fn planned_repo(name: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write(
-        "doc/taxonomy.rs",
-        "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli, Work],\n}\n",
-    );
-    repo.write(
-        "doc/slice/s-001.rs",
-        "dacc_work::slice!(1,\n    title: NonEmptyStr::new(\"Первый срез\"),\n    specification: crate::rfc::rfc_001,\n);\n",
-    );
-    for (id, title) in [("w-001", "Первая работа"), ("w-002", "Вторая работа")]
-    {
-        repo.write(
-            &format!("doc/work/{id}.rs"),
-            &format!(
-                "dacc_work::work!(1,\n    title: NonEmptyStr::new(\"{title}\"),\n    slice: crate::slice::s-001,\n    taxon: taxon!(Subsystem, Cli),\n);\n"
-            ),
-        );
-    }
-    repo.write("doc/journal/README.md", "журнал\n");
-    repo.write(JOURNAL, BASE);
-    repo.write(
-        "doc/admission/a-agent.rs",
-        "dacc_work::admission!(\"a-agent\",\n    identity: Identity::Agent { name: NonEmptyStr::new(\"тест\"), model: NonEmptyStr::new(\"модель\") },\n    rights: Rights { authorship: true, landing: true, irreversible: true },\n);\n",
-    );
-    repo.set_executor("a-agent");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): база",
-        "-m",
-        "Dacc-Work: w-001",
-    ]);
-    repo
-}
-
 /// Имена файлов каталога `doc` с временным суффиксом записи журнала.
 fn leftovers(repo: &TempRepo) -> Vec<String> {
     fs::read_dir(repo.path("doc"))
@@ -84,7 +41,7 @@ fn leftovers(repo: &TempRepo) -> Vec<String> {
 /// файл, ни историю.
 #[test]
 fn next_refuses_an_uncommitted_journal_and_says_how_to_recover() {
-    let repo = planned_repo("dirty-next");
+    let repo = hooked_repo("dirty-next", AGENT, &[(JOURNAL, BASE)]);
     repo.write(JOURNAL, &dirty());
     let head = repo.git(&["rev-parse", "HEAD"]);
 
@@ -104,7 +61,7 @@ fn next_refuses_an_uncommitted_journal_and_says_how_to_recover() {
 /// Приземление отказывает так же: грязный журнал не принимается за правду.
 #[test]
 fn land_refuses_an_uncommitted_journal() {
-    let repo = planned_repo("dirty-land");
+    let repo = hooked_repo("dirty-land", AGENT, &[(JOURNAL, BASE)]);
     repo.write(JOURNAL, &dirty());
 
     let run = repo.tool(&["work", "land", "w-001"]);
@@ -115,7 +72,7 @@ fn land_refuses_an_uncommitted_journal() {
 /// Журнал, ещё не попавший в HEAD, тоже грязный.
 #[test]
 fn a_journal_missing_from_head_is_dirty() {
-    let repo = planned_repo("dirty-untracked");
+    let repo = hooked_repo("dirty-untracked", AGENT, &[(JOURNAL, BASE)]);
     repo.git(&["rm", "-q", "--cached", JOURNAL]);
     repo.git(&[
         "commit",
@@ -136,7 +93,7 @@ fn a_journal_missing_from_head_is_dirty() {
 /// stdout остаётся пригодным для машинного разбора.
 #[test]
 fn state_warns_about_a_dirty_journal_but_still_answers() {
-    let repo = planned_repo("dirty-state");
+    let repo = hooked_repo("dirty-state", AGENT, &[(JOURNAL, BASE)]);
     repo.write(JOURNAL, &dirty());
 
     let run = repo.tool(&["work", "state", "w-001"]);
@@ -150,7 +107,7 @@ fn state_warns_about_a_dirty_journal_but_still_answers() {
 /// оставляет временных файлов.
 #[test]
 fn recovery_by_checkout_lets_next_proceed_without_temp_files() {
-    let repo = planned_repo("dirty-recover");
+    let repo = hooked_repo("dirty-recover", AGENT, &[(JOURNAL, BASE)]);
     repo.write(JOURNAL, &dirty());
     assert_eq!(repo.tool(&["work", "next"]).code, 1);
 
@@ -165,7 +122,7 @@ fn recovery_by_checkout_lets_next_proceed_without_temp_files() {
 /// рабочее дерево после отказа чисто, и следующий запуск не видит грязи.
 #[test]
 fn a_failed_commit_rolls_back_without_temp_files() {
-    let repo = planned_repo("dirty-rollback");
+    let repo = hooked_repo("dirty-rollback", AGENT, &[(JOURNAL, BASE)]);
     repo.executable("hooks/pre-commit", "#!/bin/sh\nexit 1\n");
 
     let run = repo.tool(&["work", "next"]);

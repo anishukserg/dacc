@@ -52,11 +52,7 @@ fn repo(name: &str) -> TempRepo {
         &profile("a-nolanding", false).replace("landing: true", "landing: false"),
     );
     repo.write("doc/journal/README.md", "журнал\n");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
+    repo.install_commit_msg_hook();
     for (path, text) in common::minimal_crate_files() {
         repo.write(path, text);
     }

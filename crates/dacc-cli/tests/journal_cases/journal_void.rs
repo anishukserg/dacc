@@ -52,11 +52,7 @@ fn repo_with(name: &str, journal: &str) -> TempRepo {
     );
     repo.write("doc/journal/README.md", "журнал\n");
     repo.write(JOURNAL, journal);
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
+    repo.install_commit_msg_hook();
     repo.commit_work("[CHORE](cli): база", "w-001");
     repo.set_executor("a-full");
     repo

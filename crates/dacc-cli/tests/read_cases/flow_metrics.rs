@@ -173,11 +173,7 @@ fn seed_tree(repo: &TempRepo) {
         "verification_capacity = \"2\"\ndebt_capacity = \"5\"\n",
     );
     repo.set_executor("a-agent");
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
+    repo.install_commit_msg_hook();
 }
 
 /// Коммиты c0–c7 с датами; последний — `work next` w-003.
