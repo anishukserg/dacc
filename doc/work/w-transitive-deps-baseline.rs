@@ -3,7 +3,7 @@ use dacc_core::{taxon, BlastRadius, NonEmptyStr};
 use dacc_work::WorkOrigin;
 
 dacc_work::work!("w-transitive-deps-baseline",
-    title: NonEmptyStr::new("Транзитивные зависимости: адаптер имя<TAB>источник из cargo metadata на шаг базы"),
+    title: NonEmptyStr::new("Транзитивные зависимости: адаптер имя:источник из cargo metadata на шаг базы"),
     slice: crate::slice::s_1_2_0_components,
     origin: WorkOrigin::Decision(crate::adr::adr_2026_082),
     taxon: taxon!(Subsystem, Scan),
