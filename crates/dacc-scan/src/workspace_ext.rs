@@ -38,6 +38,49 @@ impl SourceClass {
     }
 }
 
+/// Вид зависимости в манифесте (решение 68): обычная, build и dev. Порядок вариантов — порядок
+/// записей снимка. Определён здесь один раз: снимок пишет `cargo dacc emit workspace`
+/// (крейт dacc-cli, по полю `kind` метаданных cargo), читает скан, и оба берут это перечисление.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum Kind {
+    /// `[dependencies]`.
+    Normal,
+    /// `[build-dependencies]`.
+    Build,
+    /// `[dev-dependencies]`.
+    Dev,
+}
+
+impl Kind {
+    /// Имя вида в снимке и в сообщении.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Normal => "normal",
+            Kind::Build => "build",
+            Kind::Dev => "dev",
+        }
+    }
+
+    /// Вид по имени из снимка (обратное к [`Kind::name`]); незнакомое имя — `None`.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Kind> {
+        [Kind::Normal, Kind::Build, Kind::Dev]
+            .into_iter()
+            .find(|kind| kind.name() == name)
+    }
+
+    /// Вариант `dacc_work::DepKind` в порождённом коде.
+    pub(crate) fn variant(self) -> &'static str {
+        match self {
+            Kind::Normal => "Normal",
+            Kind::Build => "Build",
+            Kind::Dev => "Dev",
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "workspace_ext_tests.rs"]
 mod tests;

@@ -14,7 +14,7 @@
 
 use std::{fmt::Write as _, fs, path::Path};
 
-use crate::workspace_ext::SourceClass;
+use crate::workspace_ext::{Kind, SourceClass};
 use crate::ScanError;
 
 /// Имя файла снимка в каталоге реестра.
@@ -54,44 +54,6 @@ impl Lints {
             Lints::Workspace => "workspace",
             Lints::Own => "own",
             Lints::Absent => "none",
-        }
-    }
-}
-
-/// Вид зависимости (решение 68): обычная, build и dev.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
-    Normal,
-    Build,
-    Dev,
-}
-
-impl Kind {
-    /// Вид по записи снимка; незнакомый — `None`.
-    fn of(name: &str) -> Option<Kind> {
-        match name {
-            "normal" => Some(Kind::Normal),
-            "build" => Some(Kind::Build),
-            "dev" => Some(Kind::Dev),
-            _ => None,
-        }
-    }
-
-    /// Вариант `dacc_work::DepKind` в порождённом коде.
-    pub(crate) fn variant(self) -> &'static str {
-        match self {
-            Kind::Normal => "Normal",
-            Kind::Build => "Build",
-            Kind::Dev => "Dev",
-        }
-    }
-
-    /// Имя вида в снимке, как его видит человек в сообщении.
-    pub(crate) fn shown(self) -> &'static str {
-        match self {
-            Kind::Normal => "normal",
-            Kind::Build => "build",
-            Kind::Dev => "dev",
         }
     }
 }
@@ -180,7 +142,7 @@ fn deps_of(field: &str, key: &str) -> Result<Vec<Dep>, DepsError> {
             }
             (false, _) => (rest, None),
         };
-        let Some(kind) = Kind::of(kind) else {
+        let Some(kind) = Kind::from_name(kind) else {
             return Err(DepsError::Malformed(format!(
                 "unknown dependency kind `{kind}` for `{name}` (normal, build or dev)"
             )));
@@ -209,12 +171,7 @@ fn deps_of(field: &str, key: &str) -> Result<Vec<Dep>, DepsError> {
 /// — буквы, цифры, `-` и `_`, не с цифры — даёт допустимый идентификатор;
 /// ключевые слова cargo отвергает сам.
 fn ident_of(name: &str) -> Result<String, String> {
-    let valid = !name.is_empty()
-        && !name.starts_with(|c: char| c.is_ascii_digit())
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    if !valid {
+    if !dacc_rules::is_package_name(name) {
         return Err(format!(
             "`{name}` is not a package name usable as a constant"
         ));

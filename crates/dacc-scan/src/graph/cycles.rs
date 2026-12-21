@@ -17,12 +17,13 @@ use std::fmt::Write as _;
 use dacc_core::anchor_rules::slug_ident;
 
 use crate::rules::ScannedRule;
-use crate::workspace::{Kind, Member};
+use crate::workspace::Member;
+use crate::Kind;
 use crate::ScanError;
 
 /// Ребро входит в граф правила: перечень видов пуст (все) или называет вид ребра.
 fn counts(kinds: &[String], kind: Kind) -> bool {
-    kinds.is_empty() || kinds.iter().any(|named| named == kind.shown())
+    kinds.is_empty() || kinds.iter().any(|named| named == kind.name())
 }
 
 /// Состояние члена при обходе в глубину.

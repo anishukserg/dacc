@@ -77,8 +77,8 @@ fn presence<'a>(members: &'a [workspace::Member], package: &str) -> Option<Prese
                 .map(move |dep| {
                     let published = member.publish == Some(true);
                     let (strength, variant) = match (published, dep.kind) {
-                        (true, workspace::Kind::Normal) => (2, "Yes"),
-                        (true, workspace::Kind::Build) => (1, "Indirect"),
+                        (true, crate::Kind::Normal) => (2, "Yes"),
+                        (true, crate::Kind::Build) => (1, "Indirect"),
                         _ => (0, "No"),
                     };
                     (
@@ -86,7 +86,7 @@ fn presence<'a>(members: &'a [workspace::Member], package: &str) -> Option<Prese
                         Presence {
                             variant,
                             member: member.name.as_str(),
-                            kind: dep.kind.shown(),
+                            kind: dep.kind.name(),
                             published,
                         },
                     )

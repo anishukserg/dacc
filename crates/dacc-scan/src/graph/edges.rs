@@ -55,7 +55,7 @@ pub(super) fn checks(
                 "// The edge {from} -> {to} is not banned by {id} in any kind the snapshot gives it — the compiler evaluates it."
             );
         }
-        let (variant, kind) = (dep.kind.variant(), dep.kind.shown());
+        let (variant, kind) = (dep.kind.variant(), dep.kind.name());
         let message = format!(
             "dacc: the rule {id} bans the {kind} dependency {from} -> {to}: {reason} — remove the dependency from {manifest}, or narrow or remove the rule"
         );

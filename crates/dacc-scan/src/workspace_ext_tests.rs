@@ -2,7 +2,8 @@
 //! публикации члена.
 
 use super::SourceClass;
-use crate::workspace::{parse, Kind};
+use crate::workspace::parse;
+use crate::Kind;
 use crate::ScanError;
 
 fn line(ext: &str) -> String {
@@ -87,6 +88,16 @@ fn the_source_class_name_and_its_parse_are_inverse() {
     }
     assert_eq!(SourceClass::from_name("sparse"), None);
     assert_eq!(SourceClass::from_name(""), None);
+}
+
+/// Имя вида и разбор имени обратны друг другу; незнакомое имя вида не даёт.
+#[test]
+fn the_kind_name_and_its_parse_are_inverse() {
+    for kind in [Kind::Normal, Kind::Build, Kind::Dev] {
+        assert_eq!(Kind::from_name(kind.name()), Some(kind));
+    }
+    assert_eq!(Kind::from_name("Normal"), None);
+    assert_eq!(Kind::from_name(""), None);
 }
 
 /// `publish=` читается как `yes` и `no`; у строки из шести полей признака нет.

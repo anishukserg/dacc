@@ -9,14 +9,14 @@ fn the_kind_of_a_dependency_comes_from_the_metadata_field() {
         (r#"{"name": "a", "kind": "dev"}"#, Kind::Dev),
     ] {
         assert_eq!(
-            Kind::of(&json_read::parse(text).unwrap()),
+            kind_of(&json_read::parse(text).unwrap()),
             Ok(kind),
             "{text}"
         );
     }
     // Незнакомый или отсутствующий вид — отказ, а не молчаливая подмена.
     for text in [r#"{"name": "a", "kind": "peer"}"#, r#"{"name": "a"}"#] {
-        Kind::of(&json_read::parse(text).unwrap()).expect_err(text);
+        kind_of(&json_read::parse(text).unwrap()).expect_err(text);
     }
 }
 

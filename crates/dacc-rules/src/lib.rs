@@ -255,6 +255,7 @@ mod variant_tests;
 mod walk;
 
 pub use check::{check_crate, check_member, Verdict};
+pub use edges::is_package_name;
 pub use loosen::Loosening;
 pub use measure::{Measure, MeasureBuf, MeasureOf, Owned, Static, Storage};
 pub use members::{members_fault, MembersFault};

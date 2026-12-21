@@ -80,7 +80,7 @@ pub use refs::{emit_refs, emit_spec_refs};
 pub use slug_scan::{
     parse_decision, parse_slug_entry, scan_decisions, scan_specs, ScannedSlug, Status,
 };
-pub use workspace_ext::SourceClass;
+pub use workspace_ext::{Kind, SourceClass};
 // Сканирование каталога по имени макроса нужно разбору плана.
 pub(crate) use slug_scan::{scan_slug_dir, Presence};
 

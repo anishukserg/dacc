@@ -36,8 +36,8 @@
 use crate::config::Config;
 use crate::json_read::{self, Value};
 use crate::layout;
-use crate::workspace_deps::{dependencies, Kind};
-use dacc_scan::SourceClass;
+use crate::workspace_deps::dependencies;
+use dacc_scan::{Kind, SourceClass};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 

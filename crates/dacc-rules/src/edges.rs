@@ -28,7 +28,8 @@ const KINDS: [&str; 3] = ["normal", "build", "dev"];
 
 /// Допустимое имя пакета cargo: буквы, цифры, `-` и `_`, не с цифры. Те же правила, что у имени
 /// члена в снимке.
-pub(crate) fn is_package_name(name: &str) -> bool {
+#[must_use]
+pub fn is_package_name(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with(|c: char| c.is_ascii_digit())
         && name

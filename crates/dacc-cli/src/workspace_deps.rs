@@ -7,45 +7,23 @@
 //! Вид зависимости и класс её источника читаются из полей метаданных. Чего
 //! метаданные не дали прочесть — отказ с причиной, а не молчаливая подмена.
 
-use dacc_scan::SourceClass;
+use dacc_scan::{Kind, SourceClass};
 
 use crate::json_read::Value;
 
-/// Вид зависимости в манифесте. Порядок вариантов — порядок записей снимка.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Kind {
-    /// `[dependencies]`.
-    Normal,
-    /// `[build-dependencies]`.
-    Build,
-    /// `[dev-dependencies]`.
-    Dev,
-}
-
-impl Kind {
-    /// Имя вида в снимке.
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Kind::Normal => "normal",
-            Kind::Build => "build",
-            Kind::Dev => "dev",
-        }
+/// Вид зависимости из метаданных: поле `kind` — `null` у обычной, иначе `"build"` или `"dev"`.
+/// Незнакомый вид — отказ, а не молчаливая подмена. Перечисление — `dacc_scan`.
+pub(crate) fn kind_of(dependency: &Value) -> Result<Kind, String> {
+    let kind = dependency
+        .get("kind")
+        .ok_or_else(|| "cargo metadata: a dependency has no `kind`".to_owned())?;
+    if kind.is_null() {
+        return Ok(Kind::Normal);
     }
-
-    /// Вид зависимости из метаданных: поле `kind` — `null` у обычной, иначе
-    /// `"build"` или `"dev"`. Незнакомый вид — отказ, а не молчаливая подмена.
-    pub(crate) fn of(dependency: &Value) -> Result<Kind, String> {
-        let kind = dependency
-            .get("kind")
-            .ok_or_else(|| "cargo metadata: a dependency has no `kind`".to_owned())?;
-        if kind.is_null() {
-            return Ok(Kind::Normal);
-        }
-        match kind.as_str() {
-            Some("build") => Ok(Kind::Build),
-            Some("dev") => Ok(Kind::Dev),
-            _ => Err("cargo metadata: unknown dependency `kind`".to_owned()),
-        }
+    match kind.as_str() {
+        Some("build") => Ok(Kind::Build),
+        Some("dev") => Ok(Kind::Dev),
+        _ => Err("cargo metadata: unknown dependency `kind`".to_owned()),
     }
 }
 
@@ -90,7 +68,7 @@ pub(crate) fn dependencies(package: &Value) -> Result<Vec<Dependency<'_>>, Strin
                     .get("name")
                     .and_then(Value::as_str)
                     .ok_or_else(|| "cargo metadata: a dependency has no `name`".to_owned())?,
-                kind: Kind::of(dependency)?,
+                kind: kind_of(dependency)?,
                 source: source_class(dependency)?,
             })
         })

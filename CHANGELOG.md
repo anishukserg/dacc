@@ -101,6 +101,11 @@
   `step_<name>_version`) where the gate runs. A changed adapter (`cargo-metadata →
   cargo-dupes`) is the loosening above.
 
+- Copies of working code are gone (work `w-gate-dupes`, decision D-010); the CLI answers are the
+  same byte for byte, and the public API only grows: `dacc_scan::Kind` (the kind of a
+  dependency: `Normal`, `Build`, `Dev`; `name`, `from_name`; `dacc-cli` read it from a copy of its
+  own) and `dacc_rules::is_package_name`.
+
 - Lints of the portfolio standard: the workspace carries `[workspace.lints.clippy]` and
   `clippy.toml`, the real `#[allow(` attributes are `#[expect(…, reason = …)]`, and the places that
   were over the thresholds at the introduction carry root `#![expect(…)]` attributes with
