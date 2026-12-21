@@ -4,14 +4,14 @@
 //! проходит. PATH ребёнка — только системные каталоги: ни cargo, ни инструмента.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
-mod common;
-mod push_support;
+use crate::common;
+use crate::push_support;
 
 use common::TempRepo;
 use push_support::commit;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const HOOK: &str = include_str!("../../../.githooks/pre-push");
+const HOOK: &str = include_str!("../../../../.githooks/pre-push");
 
 fn bare_tip(repo: &TempRepo, bare: &str) -> String {
     repo.git(&["--git-dir", bare, "rev-parse", "refs/heads/master"])

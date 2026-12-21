@@ -5,8 +5,8 @@
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
 
-mod common;
-mod push_support;
+use crate::common;
+use crate::push_support;
 
 use common::{Run, TempRepo};
 use std::fs;

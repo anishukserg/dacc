@@ -1,7 +1,7 @@
 //! Обёртка `tools/nightly/coverage`: итоги, счёт упавших под инструментированием,
 //! чужие профили, поток вывода и временные файлы.
 
-use crate::nightly_support::{last_line, Case, COVERAGE};
+use super::nightly_support::{last_line, Case, COVERAGE};
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::os::unix::process::CommandExt;

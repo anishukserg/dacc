@@ -4,13 +4,9 @@
 //! вердиктом не уносит из суда своих предков.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
-mod done_support;
-mod forged_support;
-mod independence_support;
-mod push_support;
-mod recheck_support;
-mod work_support;
+use crate::common;
+use crate::forged_support;
+use crate::push_support;
 
 use common::TempRepo;
 use forged_support::forged_landing;

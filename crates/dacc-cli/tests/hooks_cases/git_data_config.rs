@@ -5,11 +5,10 @@
 //! подписи исполняет заглушка из `gpg.program`.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 
-mod common;
-mod done_support;
-mod independence_support;
-mod recheck_support;
-mod work_support;
+use crate::common;
+use crate::done_support;
+use crate::independence_support;
+use crate::recheck_support;
 
 use common::TempRepo;
 use done_support::*;

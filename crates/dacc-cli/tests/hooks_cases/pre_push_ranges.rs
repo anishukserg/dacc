@@ -4,8 +4,8 @@
 //! пишет настоящий `push-check`, хук идёт в обоих видах — sh и `hook pre-push`.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
-mod push_support;
+use crate::common;
+use crate::push_support;
 
 use common::TempRepo;
 use push_support::{both, both_input, commit, install_hook, ZERO};

@@ -20,7 +20,7 @@
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
 
 #[expect(dead_code, reason = "модуль подключён целиком, тесту нужна часть")]
-#[path = "../src/lock.rs"]
+#[path = "../../src/lock.rs"]
 mod lock;
 
 use lock::Lock;

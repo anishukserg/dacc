@@ -4,8 +4,8 @@
 //! порядок. Кейс w-cfg-test-stmt: ревью шло по снимку, контент коммитился с
 //! трейлером той же работы, и приземление упёрлось в `review-not-durable`.
 
-mod common;
-mod work_support;
+use crate::common;
+use crate::work_support;
 
 use common::{Run, TempRepo};
 use work_support::*;

@@ -2,7 +2,7 @@
 //! дерева, где лежит свой инструмент, — печатается хуком pre-commit как
 //! GATE FAIL с шагом и кодом, а не как GATE OK.
 
-mod common;
+use crate::common;
 
 use common::TempRepo;
 use std::fs;
