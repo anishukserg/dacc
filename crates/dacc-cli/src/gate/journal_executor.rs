@@ -14,7 +14,7 @@
 
 use super::Gate;
 use crate::git;
-use dacc_journal::{Event, Evidence, Kind};
+use dacc_journal::{entry_number, Event, Evidence, Kind};
 use std::collections::BTreeSet;
 use std::fs;
 
@@ -24,7 +24,7 @@ impl Gate {
         let known = self.base_entries();
         let fresh: Vec<&Event> = events
             .iter()
-            .filter(|event| entry_number(event).is_some_and(|number| number >= known))
+            .filter(|event| entry_number(&event.file).is_some_and(|number| number >= known))
             .collect();
         if fresh.iter().all(|event| !names_executor(&event.kind)) {
             return Vec::new();
@@ -116,11 +116,6 @@ fn slugs(names: impl IntoIterator<Item = String>) -> BTreeSet<String> {
         .into_iter()
         .filter_map(|name| name.strip_suffix(".rs").map(str::to_owned))
         .collect()
-}
-
-/// Номер записи `journal.toml#N`; у файла прежнего формата номера нет.
-pub(super) fn entry_number(event: &Event) -> Option<usize> {
-    event.file.strip_prefix("journal.toml#")?.parse().ok()
 }
 
 /// Вид события несёт исполнителя: started, gate и landed.
@@ -215,8 +210,8 @@ mod tests {
             at,
             Kind::Started { executor: None },
         );
-        assert_eq!(entry_number(&event), None);
+        assert_eq!(entry_number(&event.file), None);
         event.file = "journal.toml#12".to_owned();
-        assert_eq!(entry_number(&event), Some(12));
+        assert_eq!(entry_number(&event.file), Some(12));
     }
 }

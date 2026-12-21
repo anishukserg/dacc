@@ -33,9 +33,6 @@ use std::path::Path;
 
 const VOID_USAGE: &str = "journal void <journal.toml#N>… --reason <text> [--work <w-slug>]";
 
-/// Префикс позиции записи журнала.
-const ENTRY_PREFIX: &str = "journal.toml#";
-
 /// `cargo dacc journal void …`.
 pub fn run(args: &[OsString]) -> u8 {
     finish(words(args).and_then(|(words, trailers)| {
@@ -81,7 +78,7 @@ pub fn run(args: &[OsString]) -> u8 {
 
 /// `journal.toml#<N>` с номером записи — числом.
 fn is_position(text: &str) -> bool {
-    text.strip_prefix(ENTRY_PREFIX)
+    text.strip_prefix(dacc_journal::ENTRY_PREFIX)
         .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
 }
 

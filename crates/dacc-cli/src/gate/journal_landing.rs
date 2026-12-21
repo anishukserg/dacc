@@ -84,14 +84,13 @@
 //! коммит хука pre-commit в диапазон не входит и судится всегда, как в проверке
 //! ослабления.
 
-use super::journal_executor::entry_number;
 use super::Gate;
 use crate::code::{self, Code};
 use crate::config::Config;
 use crate::git::{self, Repo};
 use crate::land_independence::{self, Author, Binding};
 use crate::land_rights;
-use dacc_journal::{Event, Evidence, Journal, Kind, SELF_COMMIT};
+use dacc_journal::{entry_number, Event, Evidence, Journal, Kind, SELF_COMMIT};
 use std::collections::HashSet;
 use std::path::Path;
 use std::process::Stdio;
@@ -156,11 +155,11 @@ impl Gate {
         // в журнале есть приземление такого файла.
         let legacy = landed
             .iter()
-            .any(|event| entry_number(event).is_none())
+            .any(|event| entry_number(&event.file).is_none())
             .then(|| self.base_legacy_files());
         landed
             .into_iter()
-            .filter(|event| match entry_number(event) {
+            .filter(|event| match entry_number(&event.file) {
                 Some(number) => number >= known,
                 None => legacy
                     .as_ref()

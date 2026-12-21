@@ -10,7 +10,7 @@
 //! повтор, и слияние не должно выдавать это за поломку.
 
 use crate::event::{Event, Kind};
-use crate::fold::{entry_index, Violation};
+use crate::fold::{entry_number, Violation};
 use std::collections::BTreeSet;
 
 /// События без отменённых и без самих `void`, и нарушения плохих отмен.
@@ -45,7 +45,7 @@ pub(crate) fn resolve<'a>(ordered: &[&'a Event]) -> (Vec<&'a Event>, Vec<Violati
 
 /// Индекс отменяемого события или причина, по которой отмена нарушена.
 fn target(ordered: &[&Event], at: usize, voids: &str) -> Result<usize, String> {
-    if entry_index(voids).is_none() {
+    if entry_number(voids).is_none() {
         return Err(format!(
             "void names `{voids}`, which is not a journal.toml#<N> position"
         ));

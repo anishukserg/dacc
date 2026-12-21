@@ -27,7 +27,9 @@ pub mod time;
 mod void;
 
 pub use event::{Event, Evidence, GateVerdict, Kind, Proof, Subject, SELF_COMMIT};
-pub use fold::{fold, fold_sequence, place_appended, Journal, Stage, Violation};
+pub use fold::{
+    entry_number, fold, fold_sequence, place_appended, Journal, Stage, Violation, ENTRY_PREFIX,
+};
 
 use std::fs;
 use std::io;
@@ -123,7 +125,7 @@ pub fn read_file(path: &Path) -> io::Result<(Vec<Event>, Vec<Violation>)> {
         match Event::from_entry(&record, index) {
             Ok(event) => events.push(event),
             Err(reason) => violations.push(Violation {
-                file: format!("journal.toml#{index}"),
+                file: format!("{ENTRY_PREFIX}{index}"),
                 reason,
             }),
         }

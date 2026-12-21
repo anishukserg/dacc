@@ -147,7 +147,7 @@ pub fn fold_sequence(
 pub fn place_appended(existing: &[Event], new: Vec<Event>) -> Vec<Event> {
     let mut next = existing
         .iter()
-        .filter_map(|event| entry_index(&event.file))
+        .filter_map(|event| entry_number(&event.file))
         .max()
         .map_or(0, |last| last.saturating_add(1));
     new.into_iter()
@@ -159,9 +159,12 @@ pub fn place_appended(existing: &[Event], new: Vec<Event>) -> Vec<Event> {
         .collect()
 }
 
-const ENTRY_PREFIX: &str = "journal.toml#";
+/// Начало позиции записи в `journal.toml`: `journal.toml#N`.
+pub const ENTRY_PREFIX: &str = "journal.toml#";
 
-pub(crate) fn entry_index(file: &str) -> Option<usize> {
+/// Номер записи из пути файла события (`journal.toml#N`); у файла прежнего формата номера нет.
+#[must_use]
+pub fn entry_number(file: &str) -> Option<usize> {
     file.strip_prefix(ENTRY_PREFIX)?.parse().ok()
 }
 
@@ -180,7 +183,7 @@ enum Position<'a> {
 }
 
 fn position(event: &Event) -> Position<'_> {
-    entry_index(&event.file).map_or_else(
+    entry_number(&event.file).map_or_else(
         || Position::Legacy(&event.at, rank(&event.kind), &event.file),
         Position::Entry,
     )
@@ -505,5 +508,18 @@ mod tests {
         );
         let (old, _) = fold(&[work(1, started(None))], &[], &[]);
         assert!(old.started_by.is_empty());
+    }
+
+    /// Номер записи читается из позиции, которую пишет `place_appended`; путь прежнего формата и
+    /// негодный номер номера не дают.
+    #[test]
+    fn the_entry_number_is_read_back_from_a_placed_position() {
+        let started = Kind::Started { executor: None };
+        let placed = place_appended(&[], vec![work(1, started)]);
+        assert_eq!(placed[0].file, format!("{ENTRY_PREFIX}0"));
+        assert_eq!(entry_number(&placed[0].file), Some(0));
+        assert_eq!(entry_number("journal.toml#12"), Some(12));
+        assert_eq!(entry_number("journal/e.toml"), None);
+        assert_eq!(entry_number("journal.toml#x"), None);
     }
 }

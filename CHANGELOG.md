@@ -104,7 +104,8 @@
 - Copies of working code are gone (work `w-gate-dupes`, decision D-010); the CLI answers are the
   same byte for byte, and the public API only grows: `dacc_scan::Kind` (the kind of a
   dependency: `Normal`, `Build`, `Dev`; `name`, `from_name`; `dacc-cli` read it from a copy of its
-  own) and `dacc_rules::is_package_name`.
+  own), `dacc_rules::is_package_name` and `dacc_journal::{ENTRY_PREFIX, entry_number}` (the
+  position `journal.toml#N` of an event and its number).
 
 - Lints of the portfolio standard: the workspace carries `[workspace.lints.clippy]` and
   `clippy.toml`, the real `#[allow(` attributes are `#[expect(…, reason = …)]`, and the places that

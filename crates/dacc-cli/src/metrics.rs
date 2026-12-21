@@ -87,7 +87,7 @@ fn metrics(since: Option<&str>) -> Result<u8, Refusal> {
     // прежний файл к коммиту не привязан и в ограниченное окно не входит.
     let places = history::journal_places(root, &context.repo.config.journal_file());
     let commit_of = |event: &dacc_journal::Event| {
-        let place = cycle::entry(event).and_then(|at| places.get(at));
+        let place = dacc_journal::entry_number(&event.file).and_then(|at| places.get(at));
         place.map(|place| place.commit.as_str())
     };
     let landings = landings_by_executor(

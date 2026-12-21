@@ -10,12 +10,11 @@
 //! Новое событие — запись `journal.toml` с номером, которого в опоре нет;
 //! события прежнего каталога без номера проверяются все.
 
-use super::journal_executor::entry_number;
 use super::Gate;
 use crate::access::bootstrap;
 use crate::config::Config;
 use crate::git;
-use dacc_journal::{Event, Kind, SELF_COMMIT};
+use dacc_journal::{entry_number, Event, Kind, SELF_COMMIT};
 
 impl Gate {
     /// Проблемы пометки `bootstrap` среди новых событий проверяемого дерева.
@@ -24,7 +23,7 @@ impl Gate {
         let marked: Vec<&Event> = events
             .iter()
             .filter(|event| event.bootstrap)
-            .filter(|event| entry_number(event).is_none_or(|number| number >= known))
+            .filter(|event| entry_number(&event.file).is_none_or(|number| number >= known))
             .collect();
         let mut problems = Vec::new();
         for event in marked {

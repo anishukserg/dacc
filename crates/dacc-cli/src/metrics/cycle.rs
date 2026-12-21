@@ -9,7 +9,7 @@
 //! внёсшего запись, даёт [`super::history::journal_places`]; здесь — разбор
 //! самих событий и сведение в выборку.
 
-use dacc_journal::{Event, Kind, Subject};
+use dacc_journal::{entry_number, Event, Kind, Subject};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Работа, чьи события `started` и `landed` стоят в `journal.toml`: позиции
@@ -32,11 +32,6 @@ pub(crate) struct Inputs {
     pub(crate) spans: usize,
 }
 
-/// Номер записи `journal.toml#N`; прежний файл события номера не имеет.
-pub(super) fn entry(event: &Event) -> Option<usize> {
-    event.file.strip_prefix("journal.toml#")?.parse().ok()
-}
-
 /// События без отменённых и без самих `void`, в порядке позиции: прежние
 /// файлы первыми (в порядке, в каком даны), затем записи по номеру.
 fn live(events: &[Event]) -> Vec<&Event> {
@@ -56,7 +51,7 @@ fn live(events: &[Event]) -> Vec<&Event> {
         .filter(|event| !matches!(event.kind, Kind::Void { .. }))
         .filter(|event| !voided.contains(event.file.as_str()))
         .collect();
-    kept.sort_by_key(|event| entry(event).map_or((0, 0), |at| (1, at)));
+    kept.sort_by_key(|event| entry_number(&event.file).map_or((0, 0), |at| (1, at)));
     kept
 }
 
@@ -67,7 +62,7 @@ pub(super) fn spans(events: &[Event]) -> Vec<Span> {
     let mut started: BTreeMap<&str, usize> = BTreeMap::new();
     let mut out = Vec::new();
     for event in live(events) {
-        let (Subject::Work(work), Some(at)) = (&event.subject, entry(event)) else {
+        let (Subject::Work(work), Some(at)) = (&event.subject, entry_number(&event.file)) else {
             continue;
         };
         match &event.kind {
@@ -100,7 +95,7 @@ pub(super) fn landings(events: &[Event]) -> BTreeMap<String, usize> {
     let mut at = BTreeMap::new();
     for event in live(events) {
         if let (Subject::Work(work), Kind::Landed { .. }, Some(position)) =
-            (&event.subject, &event.kind, entry(event))
+            (&event.subject, &event.kind, entry_number(&event.file))
         {
             at.entry(work.clone()).or_insert(position);
         }
@@ -146,7 +141,7 @@ mod tests {
             "2026-10-10T10:00:00Z".to_owned(),
             kind,
         );
-        event.file = format!("journal.toml#{index}");
+        event.file = format!("{}{index}", dacc_journal::ENTRY_PREFIX);
         event
     }
 

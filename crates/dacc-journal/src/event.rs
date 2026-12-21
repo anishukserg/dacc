@@ -236,7 +236,7 @@ impl Event {
     pub fn from_entry(record: &Record, index: usize) -> Result<Event, String> {
         let (subject, at, kind, bootstrap) = parse_fields(record)?;
         Ok(Event {
-            file: format!("journal.toml#{index}"),
+            file: format!("{}{index}", crate::ENTRY_PREFIX),
             subject,
             at,
             kind,
