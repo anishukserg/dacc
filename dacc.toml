@@ -58,7 +58,7 @@ commit_test_profile = "fast"
 # собирают проект с нуля (756 с); ночью мутант, убитый только ими, считается пропущенным,
 # e2e идут на посадке в полной калитке. Расчёт шарда — в crates/dacc-cli/README.md.
 # Сборки мутантов идут не в каталог сборки калитки: обёртка снимает CARGO_TARGET_DIR.
-extra_steps = "cov mutants transitive"
+extra_steps = "cov mutants transitive dupes dupes_report"
 step_cov_command = "tools/nightly/coverage"
 step_cov_tier = "nightly"
 step_cov_timeout = "1620"
@@ -76,10 +76,26 @@ step_transitive_command = "cargo metadata --format-version 1 --locked --offline"
 step_transitive_tier = "commit"
 step_transitive_baseline = "tools/baseline/transitive.txt"
 step_transitive_adapter = "cargo-metadata"
+# dupes — дубли кода (работа w-gate-dupes): шаг печатает вывод cargo dupes, адаптер cargo-dupes берёт
+# точные группы и оставляет подгруппы с равным текстом тела (не короче 5 строк, без комментариев,
+# пробелов и сигнатуры); ключ строки базы tools/baseline/dupes.txt — fingerprint, файл и имя.
+# Новая подгруппа — отказ шага; исчезнувшую удаляет из базы тот же коммит (`gate --full`).
+# Нужен установленный cargo-dupes 0.2.1. dupes_report — прочие группы в журнал, ночью, без базы.
+step_dupes_command = "cargo dupes -p . --format json --min-lines 5"
+step_dupes_tier = "commit"
+step_dupes_timeout = "60"
+step_dupes_version = "cargo-dupes 0.2.1"
+step_dupes_baseline = "tools/baseline/dupes.txt"
+step_dupes_adapter = "cargo-dupes"
+step_dupes_report_command = "cargo dupes -p . --min-lines 5 report"
+step_dupes_report_tier = "nightly"
+step_dupes_report_timeout = "120"
+step_dupes_report_version = "cargo-dupes 0.2.1"
 
 # Файлы правил качества сверх умолчания (clippy.toml, .clippy.toml, deny.toml, rustqual.toml,
-# .cargo/config.toml в любом каталоге и строки линтов каждого Cargo.toml защищены без записи): любая
-# правка названного — ослабление (решение 82, «Первое» и «Четвёртое»; работа w-rules-protection),
-# с трейлером Dacc-Loosen и правом loosen. Профили nextest (решение 84), обёртки ночных шагов и
-# перечень границы имён (решение 81). Ключи шагов выше защищены так же.
+# dupes.toml, .dupes-ignore.toml, .cargo/config.toml в любом каталоге и строки линтов каждого
+# Cargo.toml защищены без записи): любая правка названного — ослабление (решение 82, «Первое» и
+# «Четвёртое»; работа w-rules-protection), с трейлером Dacc-Loosen и правом loosen. Профили nextest
+# (решение 84), обёртки ночных шагов и перечень границы имён (решение 81). Ключи шагов выше защищены
+# так же.
 quality_files = ".config/nextest.toml tools/nightly/coverage tools/nightly/mutants doc/names-boundary.txt"
