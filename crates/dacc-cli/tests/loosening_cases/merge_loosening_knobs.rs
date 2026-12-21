@@ -8,12 +8,10 @@
 //! долга, правила, долг.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
+use crate::common;
 
-#[path = "support/merge.rs"]
-mod merge;
+use crate::merge::*;
 use common::TempRepo;
-use merge::*;
 
 const TAXONOMY: &str = "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli],\n}\n";
 const WORK: &str = "dacc_work::work!(\"w-dec\",\n    title: NonEmptyStr::new(\"Решение\"),\n    origin: WorkOrigin::Decision { adr: crate::adr::a_x },\n);\n";

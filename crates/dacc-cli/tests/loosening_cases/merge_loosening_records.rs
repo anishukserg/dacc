@@ -7,14 +7,10 @@
 //! слияние, починившее настройку, которую не прочесть, требует причины.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
-mod common;
+use crate::common;
 
-#[path = "support/loosening.rs"]
-mod loosening;
-#[path = "support/merge.rs"]
-mod merge;
-use loosening::{base, HEADER};
-use merge::*;
+use crate::loosening_base::{base, HEADER};
+use crate::merge::*;
 
 const INTAKE: &str = "doc/intake/i-ask.rs";
 

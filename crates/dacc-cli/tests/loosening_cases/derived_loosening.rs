@@ -3,8 +3,8 @@
 //! без `--no-regen` — и хук commit-msg по индексу требует `Dacc-Loosen`;
 //! ужесточение проходит без трейлера.
 
-mod common;
-mod regen_support;
+use crate::common;
+use crate::regen_support;
 
 use common::{Run, TempRepo};
 use regen_support::*;

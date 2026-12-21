@@ -5,7 +5,7 @@
 //! правка только комментариев манифеста, `[workspace.dependencies]`, удаления строк базы и
 //! добавление элемента ключа свободны, сужение ключа — ручка.
 
-mod common;
+use crate::common;
 
 use common::{tier, Run, TempRepo};
 

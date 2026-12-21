@@ -4,11 +4,7 @@
 //! запись известного долга корня. Тот же атрибут в другой раскладке пробелов — не смена. Оба
 //! пути держат правило: команда commit (хук commit-msg по индексу) и `msg-check --range`.
 
-mod common;
-
-#[path = "support/loosening.rs"]
-mod loosening;
-use loosening::{loosens, tightens, Change, ALLOW_PATH, HEADER};
+use crate::loosening_base::{loosens, tightens, Change, ALLOW_PATH, HEADER};
 
 const UNWRAP: &str = "#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]";
 
@@ -121,7 +117,7 @@ fn a_change_between_an_attribute_rule_and_a_forbidden_rule_is_a_loosening() {
         "{HEADER}r-env\tforbidden-pattern\tpattern=unwrap,scope=src/**,production_only=true\n"
     );
     loosens(
-        "kind-to-forbidden",
+        "required-kind-to-forbidden",
         &attr,
         &Change::Rules(&forbidden),
         "dacc.rules measure changed",

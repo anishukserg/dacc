@@ -13,15 +13,11 @@
 //! `merge_attributes_grants`.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
-mod common;
+use crate::common;
 
-#[path = "support/loosening.rs"]
-mod loosening;
-#[path = "support/merge.rs"]
-mod merge;
+use crate::loosening_base::{self, allow, base, ALLOW_PATH, HEADER};
+use crate::merge::*;
 use common::{Run, TempRepo};
-use loosening::{allow, base, ALLOW_PATH, HEADER};
-use merge::*;
 
 const KNOB: &str = "dacc.allow entry added: crates/a/dacc.allow r-env src/query/a.rs (2)";
 const UNION: &str = "crates/*/dacc.allow merge=union\n";
@@ -91,12 +87,12 @@ fn a_union_attribute_of_the_tree_does_not_hide_a_widening_merge() {
 fn the_hook_judges_a_union_merge_being_made() {
     let (repo, _, main) = diverged("ma-hook", |repo| repo.write(".gitattributes", UNION));
     merged_cleanly(&repo, &main);
-    let refused = repo.git_code(&["commit", "-q", "-m", &loosening::message(None)]);
+    let refused = repo.git_code(&["commit", "-q", "-m", &loosening_base::message(None)]);
     assert_ne!(
         refused, 0,
         "хук принял слияние, которое вернуло строку долга"
     );
-    repo.git(&["commit", "-q", "-m", &loosening::message(Some(REASON))]);
+    repo.git(&["commit", "-q", "-m", &loosening_base::message(Some(REASON))]);
     let parents = repo.git(&["rev-list", "--parents", "-n", "1", "HEAD"]);
     assert_eq!(parents.split_whitespace().count(), 3, "{parents}");
 }
@@ -111,7 +107,7 @@ fn git_merge_with_a_union_attribute_is_refused_by_the_hook() {
         "-q",
         "--no-ff",
         "-m",
-        &loosening::message(None),
+        &loosening_base::message(None),
         &main,
     ]);
     assert_ne!(code, 0, "хук принял слияние без причины");

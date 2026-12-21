@@ -5,11 +5,7 @@
 //! пустой список вместо названных строже и трейлера не требуют. Оба пути держат правило: команда
 //! commit (хук commit-msg по индексу) и `msg-check --range`.
 
-mod common;
-
-#[path = "support/loosening.rs"]
-mod loosening;
-use loosening::{loosens, tightens, Change, HEADER};
+use crate::loosening_base::{loosens, tightens, Change, HEADER};
 
 const SIZE: &str = "r-size\tfile-lines\tlimit=500,test_limit=500";
 

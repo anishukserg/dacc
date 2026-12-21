@@ -4,11 +4,7 @@
 //! добавить правило ничего не разрешают; убрать правило — прежняя ручка. Оба пути держат правило:
 //! команда commit (хук commit-msg по индексу) и `msg-check --range`.
 
-mod common;
-
-#[path = "support/loosening.rs"]
-mod loosening;
-use loosening::{loosens, tightens, Change, HEADER};
+use crate::loosening_base::{loosens, tightens, Change, HEADER};
 
 /// Проекция правил с одним правилом `BuildScripts`. Идентификатор тот же `r-env`, что в основе: на
 /// него ссылается список долга, который строит `base`.

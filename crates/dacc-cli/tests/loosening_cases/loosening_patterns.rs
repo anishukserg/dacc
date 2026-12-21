@@ -5,11 +5,7 @@
 //! пути держат правило: команда commit (хук commit-msg по индексу) и `msg-check --range` по
 //! истории.
 
-mod common;
-
-#[path = "support/loosening.rs"]
-mod loosening;
-use loosening::{allow, base, commit, loosens, tightens, Change, ALLOW_PATH, HEADER};
+use crate::loosening_base::{allow, base, commit, loosens, tightens, Change, ALLOW_PATH, HEADER};
 
 /// Проекция правил с одним правилом `ForbiddenPattern`.
 fn rules(pattern: &str, scope: &str, production_only: bool) -> String {

@@ -3,7 +3,7 @@
 //! коммита гоняет меньше тестов) и требуют трейлер `Dacc-Loosen`; снятие ключа возвращает
 //! все тесты и свободно.
 
-mod common;
+use crate::common;
 
 use common::{Run, TempRepo};
 

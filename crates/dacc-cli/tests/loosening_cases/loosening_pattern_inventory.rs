@@ -6,11 +6,7 @@
 //! Обратные шаги ужесточают и трейлера не требуют. Оба пути держат правило: команда commit (хук
 //! commit-msg по индексу) и `msg-check --range`.
 
-mod common;
-
-#[path = "support/loosening.rs"]
-mod loosening;
-use loosening::{loosens, tightens, Change, ALLOW_PATH, HEADER};
+use crate::loosening_base::{loosens, tightens, Change, ALLOW_PATH, HEADER};
 
 /// Проекция правил с одним правилом `PatternInventory`. Идентификатор тот же `r-env`, что в
 /// основе: на него ссылается список закреплений, который строит `base`.
@@ -175,7 +171,7 @@ fn a_change_between_an_inventory_rule_and_a_forbidden_rule_is_a_loosening() {
         "{HEADER}r-env\tforbidden-pattern\tpattern=unsafe {{,scope={SCOPE},production_only=true\n"
     );
     loosens(
-        "kind-to-forbidden",
+        "inventory-kind-to-forbidden",
         &exact(),
         &Change::Rules(&forbidden),
         "dacc.rules measure changed",

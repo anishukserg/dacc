@@ -8,11 +8,7 @@
 //! `ForbiddenPattern`, `MarkerNear`, `PatternInventory`. Оба пути держат правило: команда commit
 //! (хук commit-msg по индексу) и `msg-check --range` по истории.
 
-mod common;
-
-#[path = "support/loosening.rs"]
-mod loosening;
-use loosening::{base, commit, loosens, tightens, Change, HEADER};
+use crate::loosening_base::{base, commit, loosens, tightens, Change, HEADER};
 
 /// Проекция правил с одним правилом меры; идентификатор тот же `r-env`, что в основе: на него
 /// ссылается список долга, который строит `base`.

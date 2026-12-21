@@ -3,12 +3,12 @@
 //! вариант и перестановка трейлера не требуют. Оба пути держат правило: команда commit (хук
 //! commit-msg по индексу) и `msg-check --range` по истории. В проекции знак кода `\|` пишется `\\|`.
 
-mod common;
+use crate::common;
 
-#[path = "support/loosening.rs"]
-mod loosening;
+use crate::loosening_base::{
+    commit, loosens, tightens, Change, ALLOW_PATH, HEADER, LOCK, TAXONOMY, WORK,
+};
 use common::TempRepo;
-use loosening::{commit, loosens, tightens, Change, ALLOW_PATH, HEADER, LOCK, TAXONOMY, WORK};
 
 /// Проекция правил с одним правилом `MarkerNear`, окно 0; `pattern` — текст значения в проекции.
 fn marker_rules(pattern: &str) -> String {

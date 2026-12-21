@@ -14,14 +14,8 @@
 )]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 9 мест на 2026-12-15")]
 
-mod common;
-
-#[path = "support/loosening.rs"]
-mod loosening;
-#[path = "support/merge.rs"]
-mod merge;
-use loosening::{allow, base, ALLOW_PATH, HEADER};
-use merge::*;
+use crate::loosening_base::{self, allow, base, ALLOW_PATH, HEADER};
+use crate::merge::*;
 
 fn rules(limit: usize) -> String {
     format!("{HEADER}r-file-size\tfile-lines\tlimit={limit},test_limit=500\n")
@@ -296,8 +290,8 @@ fn the_commit_msg_hook_judges_a_merge_being_made() {
     repo.write("main.txt", "основная\n");
     commit(&repo, "[CHORE](cli): основная", "");
     repo.git(&["merge", "-q", "--no-ff", "--no-commit", "side"]);
-    let plain = repo.outside("merge-plain.txt", &loosening::message(None));
-    let stated = repo.outside("merge-stated.txt", &loosening::message(Some(REASON)));
+    let plain = repo.outside("merge-plain.txt", &loosening_base::message(None));
+    let stated = repo.outside("merge-stated.txt", &loosening_base::message(Some(REASON)));
     let hook = |file: &std::path::Path| {
         repo.tool(&["hook", "commit-msg", file.to_str().expect("путь в UTF-8")])
     };
@@ -325,9 +319,9 @@ fn the_commit_msg_hook_judges_a_merge_being_made() {
     assert_eq!(run.code, 0, "{}", run.output());
 
     // Настоящий `git commit`: `MERGE_HEAD` лежит, пока хук работает, и хук отказывает так же.
-    let refused = repo.git_code(&["commit", "-q", "-m", &loosening::message(None)]);
+    let refused = repo.git_code(&["commit", "-q", "-m", &loosening_base::message(None)]);
     assert_ne!(refused, 0, "хук принял слияние с правкой без причины");
-    repo.git(&["commit", "-q", "-m", &loosening::message(Some(REASON))]);
+    repo.git(&["commit", "-q", "-m", &loosening_base::message(Some(REASON))]);
     let parents = repo.git(&["rev-list", "--parents", "-n", "1", "HEAD"]);
     assert_eq!(parents.split_whitespace().count(), 3, "{parents}");
 }
@@ -349,7 +343,7 @@ fn a_clean_merge_made_by_git_merge_passes_the_hook() {
         "-q",
         "--no-ff",
         "-m",
-        &loosening::message(None),
+        &loosening_base::message(None),
         "side",
     ]);
     let parents = repo.git(&["rev-list", "--parents", "-n", "1", "HEAD"]);

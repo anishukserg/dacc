@@ -4,11 +4,7 @@
 //! элемент может совпасть с элементом прежнего. Тот же разрыв в другой записи ничего не стоит. Оба пути
 //! держат правило: команда commit (хук commit-msg по индексу) и `msg-check --range` по истории.
 
-mod common;
-
-#[path = "support/loosening.rs"]
-mod loosening;
-use loosening::{loosens, tightens, Change, HEADER};
+use crate::loosening_base::{loosens, tightens, Change, HEADER};
 
 /// Проекция правил с одним правилом `ForbiddenPattern`; `pattern` — текст значения в проекции.
 fn rules(pattern: &str) -> String {
