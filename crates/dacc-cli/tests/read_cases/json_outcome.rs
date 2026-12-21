@@ -3,197 +3,14 @@
 //! вывода — один объект `dacc-outcome` с вердиктом, кодом, причиной,
 //! исправлением, следующим шагом и изменёнными файлами. Таблица команд одна на
 //! человеческую справку и на `help --format json`.
-#![expect(
-    clippy::arithmetic_side_effects,
-    reason = "LINT-DEBT: 11 мест на 2026-12-15"
-)]
 #![expect(clippy::assert_is_empty, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 3 места на 2026-12-15")]
-#![expect(clippy::indexing_slicing, reason = "LINT-DEBT: 3 места на 2026-12-15")]
-#![expect(clippy::panic, reason = "LINT-DEBT: 8 мест на 2026-12-15")]
 
 use crate::common;
 use crate::work_support;
 
+use common::json::{parse, Json};
 use common::{Run, TempRepo};
 use work_support::*;
-use Json::{Bool, List, Null, Object, Text};
-
-/// Разобранное значение JSON: ровно столько, сколько нужно проверке контракта.
-#[derive(Debug, Clone, PartialEq)]
-enum Json {
-    Null,
-    Bool(bool),
-    Text(String),
-    List(Vec<Json>),
-    /// Поля в порядке записи: порядок полей — часть контракта.
-    Object(Vec<(String, Json)>),
-}
-
-impl Json {
-    fn get(&self, key: &str) -> &Json {
-        match self {
-            Object(fields) => fields.iter().find(|(name, _)| name == key).map_or_else(
-                || panic!("no field {key:?} in {self:?}"),
-                |(_, value)| value,
-            ),
-            Null | Bool(_) | Text(_) | List(_) => panic!("{self:?} is not an object"),
-        }
-    }
-
-    fn keys(&self) -> Vec<&str> {
-        match self {
-            Object(fields) => fields.iter().map(|(name, _)| name.as_str()).collect(),
-            Null | Bool(_) | Text(_) | List(_) => panic!("{self:?} is not an object"),
-        }
-    }
-
-    fn text(&self) -> &str {
-        match self {
-            Text(text) => text,
-            Null | Bool(_) | List(_) | Object(_) => panic!("{self:?} is not a string"),
-        }
-    }
-
-    fn list(&self) -> &[Json] {
-        match self {
-            List(items) => items,
-            Null | Bool(_) | Text(_) | Object(_) => panic!("{self:?} is not an array"),
-        }
-    }
-
-    fn flag(&self) -> bool {
-        match self {
-            Bool(value) => *value,
-            Null | Text(_) | List(_) | Object(_) => panic!("{self:?} is not a boolean"),
-        }
-    }
-
-    fn is_null(&self) -> bool {
-        *self == Null
-    }
-}
-
-/// Разбор одного значения JSON; хвост после значения — ошибка.
-fn parse(text: &str) -> Result<Json, String> {
-    let mut reader = Reader {
-        text: text.as_bytes(),
-        at: 0,
-    };
-    let value = reader.value()?;
-    match reader.peek() {
-        None => Ok(value),
-        Some(_) => Err(format!("trailing text at {}", reader.at)),
-    }
-}
-
-struct Reader<'a> {
-    text: &'a [u8],
-    at: usize,
-}
-
-impl Reader<'_> {
-    fn peek(&mut self) -> Option<u8> {
-        while self.text.get(self.at).is_some_and(u8::is_ascii_whitespace) {
-            self.at += 1;
-        }
-        self.text.get(self.at).copied()
-    }
-
-    fn eat(&mut self, expected: u8) -> Result<(), String> {
-        if self.peek() != Some(expected) {
-            return Err(format!("expected {} at {}", char::from(expected), self.at));
-        }
-        self.at += 1;
-        Ok(())
-    }
-
-    /// Закрывающий знак контейнера, если он следующий.
-    fn end(&mut self, close: u8) -> bool {
-        let found = self.peek() == Some(close);
-        self.at += usize::from(found);
-        found
-    }
-
-    fn value(&mut self) -> Result<Json, String> {
-        match self.peek() {
-            Some(b'{') => {
-                self.at += 1;
-                let mut fields = Vec::new();
-                while !self.end(b'}') {
-                    if !fields.is_empty() {
-                        self.eat(b',')?;
-                    }
-                    let name = self.string()?;
-                    self.eat(b':')?;
-                    fields.push((name, self.value()?));
-                }
-                Ok(Object(fields))
-            }
-            Some(b'[') => {
-                self.at += 1;
-                let mut items = Vec::new();
-                while !self.end(b']') {
-                    if !items.is_empty() {
-                        self.eat(b',')?;
-                    }
-                    items.push(self.value()?);
-                }
-                Ok(List(items))
-            }
-            Some(b'"') => self.string().map(Text),
-            _ => Ok(self.scalar()),
-        }
-    }
-
-    fn scalar(&mut self) -> Json {
-        let rest = &self.text[self.at..];
-        for (word, value) in [("true", Bool(true)), ("false", Bool(false)), ("null", Null)] {
-            if rest.starts_with(word.as_bytes()) {
-                self.at += word.len();
-                return value;
-            }
-        }
-        let len = rest
-            .iter()
-            .take_while(|c| c.is_ascii_digit() || b"+-.eE".contains(c))
-            .count();
-        self.at += len;
-        // Числа справки читаются как текст: проверке контракта их значение не нужно.
-        Text(String::from_utf8_lossy(&rest[..len]).into_owned())
-    }
-
-    fn string(&mut self) -> Result<String, String> {
-        self.eat(b'"')?;
-        let mut out = Vec::new();
-        loop {
-            let c = *self.text.get(self.at).ok_or("unterminated string")?;
-            self.at += 1;
-            match c {
-                b'"' => return String::from_utf8(out).map_err(|e| e.to_string()),
-                b'\\' => {
-                    let escaped = *self.text.get(self.at).ok_or("unterminated escape")?;
-                    self.at += 1;
-                    match escaped {
-                        b'n' => out.push(b'\n'),
-                        b't' => out.push(b'\t'),
-                        b'r' => out.push(b'\r'),
-                        b'u' => {
-                            let hex = String::from_utf8_lossy(&self.text[self.at..self.at + 4]);
-                            let code = u32::from_str_radix(&hex, 16).map_err(|e| e.to_string())?;
-                            self.at += 4;
-                            let ch = char::from_u32(code).ok_or("bad \\u escape")?;
-                            out.extend(ch.to_string().bytes());
-                        }
-                        other => out.push(other),
-                    }
-                }
-                c if c < 0x20 => return Err("raw control character".to_owned()),
-                c => out.push(c),
-            }
-        }
-    }
-}
 
 /// Порядок полей исхода — часть контракта.
 const OUTCOME_KEYS: [&str; 10] = [
@@ -204,16 +21,12 @@ const OUTCOME_KEYS: [&str; 10] = [
 /// и `ok` согласованы, `code` и `reason` пусты ровно у успеха.
 fn outcome(run: &Run, command: &str, verdict: &str) -> Json {
     let last = run.stdout.lines().last().unwrap_or("");
-    let json = parse(last).unwrap_or_else(|problem| {
-        panic!(
-            "the last line is not JSON ({problem}): {last:?}\n{}",
-            run.output()
-        )
-    });
+    let json = parse(last);
     assert_eq!(json.keys(), OUTCOME_KEYS, "{last}");
     assert_eq!(json.get("schema").text(), "dacc-outcome", "{last}");
     assert_eq!(json.get("command").text(), command, "{last}");
     assert_eq!(json.get("verdict").text(), verdict, "{last}");
+    assert!(matches!(json.get("ok"), Json::Bool(_)), "{last}");
     assert_eq!(json.get("ok").flag(), verdict == "OK", "{last}");
     assert_eq!(json.get("code").is_null(), verdict == "OK", "{last}");
     assert_eq!(json.get("reason").is_null(), verdict == "OK", "{last}");
@@ -388,7 +201,7 @@ fn access_refusals_gain_fix_and_next() {
     let repo = planned_repo("outcome-access-refusal");
     let run = repo.tool(&["show", "w-999", "--format", "json"]);
     assert_eq!(run.code, 1, "{}", run.output());
-    let json = parse(run.stdout.lines().last().unwrap_or("")).expect("JSON");
+    let json = parse(run.stdout.lines().last().unwrap_or(""));
     assert_eq!(json.get("schema").text(), "dacc-error");
     assert!(json.get("legitimate").flag());
     assert_eq!(json.get("code").text(), "record-not-found");
@@ -405,7 +218,7 @@ const DISPATCHED: [&str; 32] = [
 ];
 
 fn listed_by_help(run: &Run) -> Vec<(String, Json)> {
-    let help = parse(run.stdout.trim()).unwrap_or_else(|p| panic!("{p}\n{}", run.output()));
+    let help = parse(run.stdout.trim());
     help.get("commands")
         .list()
         .iter()

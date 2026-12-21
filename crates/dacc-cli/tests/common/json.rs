@@ -12,7 +12,7 @@
 #![expect(unreachable_pub, reason = "LINT-DEBT: 9 мест на 2026-12-15")]
 
 /// Разобранное значение JSON: ровно столько, сколько нужно сценариям.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Json {
     Null,
     Bool(bool),
@@ -77,6 +77,11 @@ impl Json {
                 panic!("{other:?} не массив")
             }
         }
+    }
+
+    /// Значение `null`.
+    pub fn is_null(&self) -> bool {
+        *self == Json::Null
     }
 
     /// Булев флаг: `true` только у `Bool(true)`.

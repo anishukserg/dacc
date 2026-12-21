@@ -16,7 +16,6 @@ use crate::common;
 use crate::frozen_tools_support;
 
 use common::frozen::FACADE;
-use common::TempRepo;
 use frozen_tools_support::Case;
 
 /// Что `ls <вид>` обязан перечислить: идентификаторы записей образца.
@@ -79,10 +78,6 @@ const FACADE_CASE: Case = Case {
     place_contains: &["facade-attack", "adr-2026-001", "c-frozen-facade"],
 };
 
-fn sample_repo(name: &str) -> TempRepo {
-    FACADE.repo(name)
-}
-
 /// Положение одним вызовом: работа в полёте названа, устаревшего нет, правила образца проходят.
 #[test]
 fn status_answers_and_names_the_work_in_flight() {
@@ -121,7 +116,7 @@ fn rules_and_where_answer_on_the_sample() {
 /// не мешает, как и строка `include!` рядом.
 #[test]
 fn the_rules_step_sees_the_facade_call_of_check_crate() {
-    let repo = sample_repo("facade-call");
+    let repo = FACADE.repo("facade-call");
     let root = "examples/frozen-facade/lib.rs";
     let text = std::fs::read_to_string(repo.path(root)).expect("корень члена");
     assert!(text.contains("\ndacc::check_crate!();\n"), "{text}");
@@ -143,7 +138,7 @@ fn the_rules_step_sees_the_facade_call_of_check_crate() {
 /// проекта прежней формы. Вызов с префиксом `dacc::` и строка `include!` рядом поиску не мешают.
 #[test]
 fn a_removed_facade_call_is_a_loosening() {
-    let repo = sample_repo("facade-loosen");
+    let repo = FACADE.repo("facade-loosen");
     let base = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
     let root = "examples/frozen-facade/lib.rs";
     let text = std::fs::read_to_string(repo.path(root)).expect("корень члена");

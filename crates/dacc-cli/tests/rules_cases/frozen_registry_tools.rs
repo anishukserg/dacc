@@ -13,7 +13,6 @@ use crate::common;
 use crate::frozen_tools_support;
 
 use common::frozen::REGISTRY;
-use common::TempRepo;
 use frozen_tools_support::Case;
 
 /// Что `ls <вид>` обязан перечислить: идентификаторы записей образца.
@@ -120,10 +119,6 @@ const REGISTRY_CASE: Case = Case {
     place_contains: &["frozen-attack", "adr-2026-001", "c-frozen-registry"],
 };
 
-fn sample_repo(name: &str) -> TempRepo {
-    REGISTRY.repo(name)
-}
-
 /// Положение одним вызовом: работа в полёте названа, устаревшего нет, правила
 /// образца проходят, срок заявок не истёк.
 #[test]
@@ -144,7 +139,7 @@ fn ls_lists_the_records_of_every_kind() {
 /// `ls slice --status closed` говорил no records при закрытом срезе.
 #[test]
 fn ls_names_the_slice_state_from_the_journal_fold() {
-    let repo = sample_repo("frozen-ls-slice");
+    let repo = REGISTRY.repo("frozen-ls-slice");
     let run = repo.tool(&["ls", "slice"]);
     assert_eq!(run.code, 0, "{}", run.output());
     assert_eq!(
@@ -170,7 +165,7 @@ fn ls_names_the_slice_state_from_the_journal_fold() {
 /// называется. Текст, JSON и отбор `--status` читают одно и то же имя.
 #[test]
 fn ls_names_the_status_variant_of_adr_and_invariant() {
-    let repo = sample_repo("frozen-ls-status");
+    let repo = REGISTRY.repo("frozen-ls-status");
     let adr = [
         ("adr-2026-001", "Active", "Решение образца"),
         ("adr-2026-002", "SupersededBy", "Замещённое решение образца"),
