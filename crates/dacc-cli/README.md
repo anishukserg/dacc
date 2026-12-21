@@ -99,7 +99,7 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   An edit that leaves the steps as they were (key order, comments, spaces) is free.
   `step_<name>_baseline` (a file of the tree, one path from the root) turns the step into a
   baseline step (work `w-gate-baseline`): the step prints lines `key<TAB>description` to
-  stdout (stderr is not read; a blank line is skipped), and when the step itself passed, the
+  stdout (stderr is not read, except by the adapter `cargo-dupes`; a blank line is skipped), and when the step itself passed, the
   gate compares the keys with the lines of the baseline file. A key that is not in the
   baseline refuses the step and is named with its description; a key that is in the baseline
   but not in the output refuses only a full run (`gate --full`, a landing): the same commit
@@ -132,6 +132,17 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   comparison with the baseline file is the one above. A removed or changed adapter is a
   loosening (`extra step `a` adapter removed (cargo-metadata)`, `… adapter changed (<old> →
   <new>)`), the key entered on a step is free.
+  `step_<name>_adapter = "cargo-dupes"` (work `w-gate-dupes`) reads the output of
+  `cargo dupes -p . --format json --min-lines 5` (two or three JSON documents in a row) and
+  the stderr of the step: the gate passes the journal of the step, which holds stderr only,
+  and does not run the step twice. The lines are the subgroups of the exact groups: members of
+  one fingerprint whose bodies, read from the tree (`line_start..=line_end`, comments and the
+  signature cut, whitespace removed), are equal and have at least five non-empty lines; a
+  line is `<fingerprint>|<file>|<name>` (a closure is named `closure`) with the description
+  `group of N: file:lines, …`. A stderr line with `Failed to parse`, output that is not the
+  documents, text after them, or a count `exact_duplicate_groups` that differs from the
+  length of the groups refuses the step. The step needs `cargo-dupes 0.2.1` installed where
+  the gate runs (pin it with `step_<name>_version = "cargo-dupes 0.2.1"`).
 - **Test tiers** (decision 84): `commit_test_profile = "fast"` in `dacc.toml` names a profile of
   nextest (letters, digits, `_` and `-`, not starting with `-`), and the commit tier of the gate
   runs the tests of that profile: `cargo nextest run … --profile fast`, with every other pinned

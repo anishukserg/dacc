@@ -5,7 +5,7 @@
 use crate::common::extra_steps::{gate, project, script, step};
 use crate::common::{Run, TempRepo};
 
-const BASE: &str = "tools/base.txt";
+pub(super) const BASE: &str = "tools/base.txt";
 
 /// Сценарий: шаг яруса commit печатает `stdout` (формат `printf`) и выходит с `code`, у него база
 /// `base` (`None` — файла базы нет).
@@ -15,7 +15,7 @@ fn scenario(name: &str, stdout: &str, code: i32, base: Option<&str>) -> TempRepo
 }
 
 /// То же со своим телом скрипта шага и добавочными ключами шага `t` (например `step_t_adapter`).
-fn scripted(name: &str, body: &str, base: Option<&str>, keys: &str) -> TempRepo {
+pub(super) fn scripted(name: &str, body: &str, base: Option<&str>, keys: &str) -> TempRepo {
     let repo = project(name, "");
     let tool = script(&repo, "tool.sh", body);
     let rest = format!("step_t_baseline = \"{BASE}\"\n{keys}");

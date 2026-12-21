@@ -13,9 +13,12 @@
 //! Источник строк и сверка разделены: [`stdout_lines`] делает строки из stdout шага, а
 //! [`Gate::check_baseline`] принимает готовые строки, поэтому другой источник встаёт на место
 //! первого без перестройки сверки: адаптер `step_<имя>_adapter` (`metadata_lines`, работа
-//! w-transitive-deps-baseline) разбирает JSON `cargo metadata` в строки транзитивных зависимостей.
+//! w-transitive-deps-baseline) разбирает JSON `cargo metadata` в строки транзитивных зависимостей,
+//! адаптер `cargo-dupes` (`baseline_dupes`, работа w-gate-dupes) — вывод `cargo dupes` и его stderr
+//! в строки подгрупп точных дублей.
 //! Шаг сначала проходит сам (код 0); базу сверяет только прошедший шаг.
 
+use super::baseline_dupes::dupes_lines;
 use super::Gate;
 use crate::config::extra::Adapter;
 use crate::config::ExtraStep;
@@ -140,16 +143,20 @@ fn rows(lines: &[&Line]) -> Vec<String> {
 }
 
 impl Gate {
-    /// Сверка stdout шага с его базой; вызывается после успешного шага. Ничего не печатает:
+    /// Сверка stdout шага с его базой; вызывается после успешного шага. `journal` — текст
+    /// журнала шага: у шага с базой в нём один stderr (stdout идёт в свой файл), и адаптер,
+    /// которому нужен stderr, читает его оттуда; второго запуска нет. Ничего не печатает:
     /// отказ несёт вердикт и подробности.
     pub(super) fn baseline_step(
         &self,
         step: &ExtraStep,
         stdout: &str,
+        journal: &str,
     ) -> Result<(), BaselineRefusal> {
         let lines = match step.adapter {
             None => stdout_lines(stdout),
             Some(Adapter::CargoMetadata) => metadata_lines(stdout),
+            Some(Adapter::CargoDupes) => dupes_lines(stdout, journal, &self.tree),
         }
         .map_err(|problem| {
             BaselineRefusal::bare(format!("extra step {}: baseline: {problem}", step.name))

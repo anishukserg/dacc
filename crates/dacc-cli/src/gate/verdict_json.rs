@@ -13,10 +13,7 @@ use crate::json_read::{self, Value};
 /// печатает хотя бы счёт, а не голое `GATE OK`. Непрочитанное нулями не додумывается.
 pub(crate) fn counts_from_json(json: &str) -> Option<(usize, usize)> {
     let value = json_read::parse(json).ok()?;
-    let number = |key: &str| match value.get(key)? {
-        Value::Number(text) => text.parse::<usize>().ok(),
-        Value::Null | Value::Bool(_) | Value::Str(_) | Value::Array(_) | Value::Object(_) => None,
-    };
+    let number = |key: &str| value.get(key)?.as_usize();
     Some((number("passed")?, number("total")?))
 }
 
@@ -30,12 +27,7 @@ impl Verdict {
         if !matches!(value.get("ok"), Some(Value::Bool(true))) {
             return None;
         }
-        let number = |key: &str| match value.get(key)? {
-            Value::Number(text) => text.parse::<usize>().ok(),
-            Value::Null | Value::Bool(_) | Value::Str(_) | Value::Array(_) | Value::Object(_) => {
-                None
-            }
-        };
+        let number = |key: &str| value.get(key)?.as_usize();
         let names = |key: &str| -> Option<Vec<String>> {
             value
                 .get(key)?

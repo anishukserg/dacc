@@ -20,14 +20,6 @@ pub(super) fn is_cargo_shaped(line: &str) -> bool {
     line.starts_with("{\"reason\":")
 }
 
-/// Число-неотрицательное целое поля (`line_start` и подобные).
-fn number(value: &Value) -> Option<usize> {
-    match value {
-        Value::Number(text) => text.parse().ok(),
-        Value::Null | Value::Bool(_) | Value::Str(_) | Value::Array(_) | Value::Object(_) => None,
-    }
-}
-
 /// Разбор строки-объекта cargo в digest: сообщение компилятора, `build-finished`
 /// либо свёрнутый артефакт.
 impl Digest {
@@ -99,9 +91,11 @@ impl Digest {
                         .and_then(Value::as_str)
                         .unwrap_or_default()
                         .to_owned(),
-                    span.get("line_start").and_then(number).unwrap_or_default(),
+                    span.get("line_start")
+                        .and_then(Value::as_usize)
+                        .unwrap_or_default(),
                     span.get("column_start")
-                        .and_then(number)
+                        .and_then(Value::as_usize)
                         .unwrap_or_default(),
                 )
             })
@@ -164,7 +158,7 @@ mod tests {
         let value = parse_line(r#"{"s":"текст","n":18,"t":true,"f":false,"z":null,"a":[{"i":1}]}"#)
             .unwrap();
         assert_eq!(value.get("s").and_then(Value::as_str), Some("текст"));
-        assert_eq!(value.get("n").and_then(number), Some(18));
+        assert_eq!(value.get("n").and_then(Value::as_usize), Some(18));
         assert!(value
             .get("t")
             .is_some_and(|flag| *flag == Value::Bool(true)));

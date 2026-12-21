@@ -256,6 +256,20 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_adapter_loosens_in_either_direction() {
+        assert_eq!(
+            edit(|step| step.adapter = Some(Adapter::CargoDupes)),
+            ["extra step `a` adapter changed (cargo-metadata → cargo-dupes)"]
+        );
+        let mut dupes = step("a");
+        dupes.adapter = Some(Adapter::CargoDupes);
+        assert_eq!(
+            knobs(&with(vec![dupes]), &with(vec![step("a")])),
+            ["extra step `a` adapter changed (cargo-dupes → cargo-metadata)"]
+        );
+    }
+
+    #[test]
     fn any_pin_change_loosens() {
         assert_eq!(
             edit(|step| step.version = Some("tool 2".to_owned())),

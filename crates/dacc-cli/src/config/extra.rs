@@ -14,7 +14,8 @@
 //!
 //! Адаптер `step_<имя>_adapter = "cargo-metadata"` (работа w-transitive-deps-baseline) строит
 //! строки базы из stdout шага `cargo metadata --format-version 1`, а не читает его построчно;
-//! он требует `step_<имя>_baseline`, потому что stdout читается только у шага с базой.
+//! адаптер `cargo-dupes` (работа w-gate-dupes) — из stdout и stderr шага `cargo dupes --format
+//! json`. Адаптер требует `step_<имя>_baseline`, потому что stdout читается только у шага с базой.
 //!
 //! Тайм-аут `step_<имя>_timeout` (и убитая калитка) достаёт только группу
 //! процессов шага: процесс, ушедший из неё (`setsid`, своя группа), остаётся.
@@ -60,6 +61,8 @@ impl StepTier {
 pub enum Adapter {
     /// stdout `cargo metadata --format-version 1`: транзитивные сторонние зависимости.
     CargoMetadata,
+    /// stdout `cargo dupes --format json` и его stderr: точные группы дублей (работа w-gate-dupes).
+    CargoDupes,
 }
 
 impl Adapter {
@@ -67,14 +70,25 @@ impl Adapter {
     pub fn word(self) -> &'static str {
         match self {
             Adapter::CargoMetadata => "cargo-metadata",
+            Adapter::CargoDupes => "cargo-dupes",
         }
     }
 
+    /// Все адаптеры: по ним ищется слово и строится текст отказа.
+    const ALL: [Adapter; 2] = [Adapter::CargoMetadata, Adapter::CargoDupes];
+
     /// Адаптер по слову ключа; `None` — слово незнакомо.
     fn from_word(word: &str) -> Option<Adapter> {
-        [Adapter::CargoMetadata]
+        Adapter::ALL
             .into_iter()
             .find(|adapter| adapter.word() == word)
+    }
+
+    /// Слова всех адаптеров в обратных кавычках через ` or `.
+    fn words() -> String {
+        Adapter::ALL
+            .map(|adapter| format!("`{}`", adapter.word()))
+            .join(" or ")
     }
 }
 
@@ -210,10 +224,7 @@ fn step(name: &str, keys: &[(String, String)]) -> Result<ExtraStep, String> {
                 ));
             }
             Adapter::from_word(word).ok_or_else(|| {
-                format!(
-                    "key `{key}` takes `{}`, not `{word}`",
-                    Adapter::CargoMetadata.word()
-                )
+                format!("key `{key}` takes {}, not `{word}`", Adapter::words())
             })
         })
         .transpose()?;
@@ -282,6 +293,18 @@ mod tests {
             (None, None, None, None)
         );
         assert!(Config::default().extra_steps.is_empty());
+    }
+
+    #[test]
+    fn every_adapter_word_is_read_back_from_a_key() {
+        for adapter in super::Adapter::ALL {
+            let text = format!(
+                "extra_steps = \"a\"\nstep_a_command = \"true\"\nstep_a_tier = \"commit\"\nstep_a_baseline = \"a.txt\"\nstep_a_adapter = \"{}\"\n",
+                adapter.word()
+            );
+            let config = parse(&text).expect("слово адаптера принято");
+            assert_eq!(config.extra_steps[0].adapter, Some(adapter), "{text}");
+        }
     }
 
     #[test]
@@ -359,7 +382,7 @@ mod tests {
                 format!(
                     "extra_steps = \"a\"\n{ok}step_a_baseline = \"a.txt\"\nstep_a_adapter = \"json\"\n"
                 ),
-                "key `step_a_adapter` takes `cargo-metadata`, not `json`",
+                "key `step_a_adapter` takes `cargo-metadata` or `cargo-dupes`, not `json`",
             ),
             (
                 format!("extra_steps = \"a\"\n{ok}step_a_adapter = \"cargo-metadata\"\n"),

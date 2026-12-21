@@ -84,6 +84,22 @@
   loosening (`extra step `a` adapter removed (cargo-metadata)`, `… adapter changed (<old> →
   <new>)`: an adapter that prints nothing would take the check off in the commit tier);
   entering the key is free.
+  A second adapter, `cargo-dupes` (decision 82, work `w-gate-dupes`), reads the output of
+  `cargo dupes -p . --format json --min-lines 5` (two or three JSON documents in a row: the
+  counters, the exact groups, the near groups) together with the stderr of the step, which
+  the gate now passes to the adapter (the journal of a baseline step holds stderr only; no
+  second run). It reads the body of each member of an exact group from the tree (the lines
+  `line_start..=line_end`, comments and the signature up to the first `{` cut, whitespace
+  removed), drops members whose body has fewer than five non-empty lines, and a subgroup is
+  members of one fingerprint with an equal body, two or more; members whose text differs give
+  no line. The line is `<fingerprint>|<file>|<name>` with the description `group of N: …`
+  (a closure is named `closure`, so the line number does not change the key). A line of
+  stderr with `Failed to parse` refuses the step even with the exit code 0, as does output
+  that is not the two or three documents, has text after them or whose count
+  `exact_duplicate_groups` differs from the length of the groups: an unread file would be
+  zero duplicates out of blindness. The step needs `cargo-dupes 0.2.1` (pin it with
+  `step_<name>_version`) where the gate runs. A changed adapter (`cargo-metadata →
+  cargo-dupes`) is the loosening above.
 
 - Lints of the portfolio standard: the workspace carries `[workspace.lints.clippy]` and
   `clippy.toml`, the real `#[allow(` attributes are `#[expect(…, reason = …)]`, and the places that

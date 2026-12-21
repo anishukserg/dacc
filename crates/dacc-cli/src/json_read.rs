@@ -70,6 +70,16 @@ impl Value {
         }
     }
 
+    /// Неотрицательное целое: число без знака, дроби и порядка; иначе `None`.
+    pub fn as_usize(&self) -> Option<usize> {
+        match self {
+            Value::Number(text) => text.parse().ok(),
+            Value::Null | Value::Bool(_) | Value::Str(_) | Value::Array(_) | Value::Object(_) => {
+                None
+            }
+        }
+    }
+
     pub fn is_null(&self) -> bool {
         matches!(self, Value::Null)
     }
@@ -77,6 +87,19 @@ impl Value {
 
 /// Разбирает весь текст как одно значение JSON.
 pub fn parse(text: &str) -> Result<Value, String> {
+    match parse_prefix(text)? {
+        (value, "") => Ok(value),
+        (_, rest) => Err(format!(
+            "invalid JSON at byte {}: trailing characters after the value",
+            text.len() - rest.len()
+        )),
+    }
+}
+
+/// Разбирает одно значение JSON в начале текста (пробелы перед ним пропущены) и возвращает его
+/// с остатком текста: пробелы после значения сняты, и остаток начинается со следующего
+/// документа или пуст. Так читается вывод, где документы идут подряд (`cargo dupes`).
+pub fn parse_prefix(text: &str) -> Result<(Value, &str), String> {
     let mut reader = Reader {
         bytes: text.as_bytes(),
         at: 0,
@@ -84,10 +107,7 @@ pub fn parse(text: &str) -> Result<Value, String> {
     reader.skip_space();
     let value = reader.value(0)?;
     reader.skip_space();
-    if reader.at != reader.bytes.len() {
-        return Err(reader.error("trailing characters after the value"));
-    }
-    Ok(value)
+    Ok((value, &text[reader.at..]))
 }
 
 struct Reader<'a> {
@@ -423,5 +443,35 @@ mod tests {
     fn the_first_of_repeated_keys_wins() {
         let value = parse("{\"k\": 1, \"k\": 2}").expect("разбор");
         assert_eq!(value.get("k"), Some(&Value::Number("1".to_owned())));
+    }
+
+    #[test]
+    fn only_an_unsigned_integer_reads_as_a_count() {
+        let read = |text: &str| parse(text).expect("разбор").as_usize();
+        assert_eq!(read("18"), Some(18));
+        for other in ["-1", "1.5", "1e2", "\"1\"", "null", "[1]"] {
+            assert_eq!(read(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_prefix_gives_the_value_and_the_rest_after_its_whitespace() {
+        let (first, rest) = parse_prefix(" {\"a\": 1}\n\n[2] tail").expect("первый документ");
+        assert_eq!(first.get("a"), Some(&Value::Number("1".to_owned())));
+        assert_eq!(rest, "[2] tail");
+        let (second, rest) = parse_prefix(rest).expect("второй документ");
+        assert_eq!(second, Value::Array(vec![Value::Number("2".to_owned())]));
+        assert_eq!(rest, "tail");
+        assert_eq!(parse_prefix("null \n").expect("один"), (Value::Null, ""));
+    }
+
+    #[test]
+    fn a_prefix_of_broken_text_is_refused_and_parse_names_the_trailing_byte() {
+        parse_prefix("  ").expect_err("пусто");
+        parse_prefix("[1,").expect_err("оборвано");
+        assert_eq!(
+            parse("[1] x").expect_err("хвост"),
+            "invalid JSON at byte 4: trailing characters after the value"
+        );
     }
 }

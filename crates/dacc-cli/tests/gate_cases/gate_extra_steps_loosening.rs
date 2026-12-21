@@ -250,6 +250,19 @@ fn a_removed_or_changed_baseline_key_is_a_loosening_and_a_new_one_is_not() {
     assert_eq!(run.code, 0, "{}", run.output());
 }
 
+/// Смена адаптера строк базы — ручка: проверка шага стала другой. Ключ `_adapter` требует
+/// `_baseline`.
+#[test]
+fn a_changed_adapter_is_a_loosening() {
+    let with_adapter = |keys: &'static str| Some(("true", "land", keys));
+    loosens(
+        "extra-adapter-changed",
+        with_adapter("step_a_baseline = \"base.txt\"\nstep_a_adapter = \"cargo-metadata\"\n"),
+        with_adapter("step_a_baseline = \"base.txt\"\nstep_a_adapter = \"cargo-dupes\"\n"),
+        "extra step `a` adapter changed (cargo-metadata → cargo-dupes)",
+    );
+}
+
 /// Коммит файла базы `base.txt` с текстом `after` поверх базового коммита, где файл — `before`.
 fn edit_baseline(name: &str, before: &str, after: &str, trailer: Option<&str>) -> Run {
     let repo = base(name, WITH_BASE);

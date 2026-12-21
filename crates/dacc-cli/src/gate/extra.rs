@@ -136,7 +136,9 @@ impl Gate {
             return Err(fail(line));
         }
         // Строка `ok` — после сверки: отказ базы открывает ответ по шагу.
-        if let Some(refusal) = stdout.and_then(|stdout| self.baseline_step(step, &stdout).err()) {
+        // `text` у прошедшего шага — журнал: при базе в нём один stderr.
+        let refusal = stdout.and_then(|stdout| self.baseline_step(step, &stdout, &text).err());
+        if let Some(refusal) = refusal {
             println!("{}", render(&refusal.line, &refusal.detail, &log));
             return Err(fail(refusal.line));
         }
