@@ -115,19 +115,20 @@
   link by a path (`crate::x::f()`), `use super::x`, and a `use` inside a function or an inline
   `mod {}` give no edge, so the step does not see such a cycle (limitation
   `l-cycles-use-edges`, accepted; edges by paths need their own parsing of `crate::` and
-  `super::` paths, a work after 1.2). A module that enters a cycle is a new line (a refusal), one that leaves it shortens the baseline (a refusal of a full
-  run, as for any baseline step). The adapter refuses on: no document; a document that is not
-  JSON, is empty (rustqual printed nothing) or text after the documents; a `member` that is not
-  a string or a `report` that is not an object; a report without `coupling` or with `cycles`
-  that is not an array of arrays of names (with `--config /dev/null` rustqual reads no
-  `rustqual.toml`, so the refusal guards against an edit of the script and against a report
-  without the coupling analysis, a broken `.rs` file: rustqual then says nothing about coupling
-  and exits 0); the set of members that
-  differs from the snapshot (a member missing, one outside the snapshot, a repeated one); and a
-  stderr line that begins with `Warning:` once trimmed, as with `cargo-dupes`. `--config
-  /dev/null` keeps a `rustqual.toml` of a directory above the tree from acting. The step needs
-  `rustqual 1.8.3` (pin it with `step_<name>_version`; the script answers `--version`); the
-  script is listed in `quality_files` by the owner, so an edit of it is a loosening knob.
+  `super::` paths, a work after 1.2).
+  A module that enters a cycle is a new line (a refusal), one that leaves it shortens the
+  baseline (a refusal of a full run, as for any baseline step). The adapter refuses on: no
+  document; a document that is not JSON, is empty (rustqual printed nothing) or text after the
+  documents; a `member` that is not a string or a `report` that is not an object; a report
+  without `coupling` or with `cycles` that is not an array of arrays of names (with `--config
+  /dev/null` rustqual reads no `rustqual.toml`, so the refusal guards against an edit of the
+  script and against a report without the coupling analysis, a broken `.rs` file: rustqual then
+  says nothing about coupling and exits 0); the set of members that differs from the snapshot (a
+  member missing, one outside the snapshot, a repeated one); and a stderr line that begins with
+  `Warning:` once trimmed, as with `cargo-dupes`. `--config /dev/null` keeps a `rustqual.toml` of
+  a directory above the tree from acting. The step needs `rustqual 1.8.3` (pin it with
+  `step_<name>_version`; the script answers `--version`); the script is listed in `quality_files`
+  by the owner, so an edit of it is a loosening knob.
 
 - Copies of working code are gone (work `w-gate-dupes`, decision D-010); the CLI answers are the
   same byte for byte, and the public API only grows: `dacc_scan::Kind` (the kind of a
