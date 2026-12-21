@@ -8,5 +8,5 @@ dacc_work::work!("w-module-cycles-small",
     origin: WorkOrigin::Decision(crate::adr::adr_2026_082),
     taxon: taxon!(Subsystem, Cli),
     radius: BlastRadius::Crate,
-    outcome: NonEmptyStr::new("Циклы event↔event_parse (dacc-journal) и config↔git (dacc-cli) разорваны; из базы циклов удалены строки этих четырёх модулей тем же коммитом; поведение и публичный API не изменились, semver-checks чистый"),
+    outcome: NonEmptyStr::new("Разорваны три цикла: event↔event_parse (dacc-journal), config↔git (dacc-cli) и optional↔schema (dacc-work: функция limitation_status_class из optional.rs переходит в schema.rs); строки этих шести модулей удалены из базы циклов тем же коммитом; поведение и публичный API не изменились, semver-checks чистый"),
 );
