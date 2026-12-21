@@ -36,6 +36,7 @@
 use crate::code::{self, Code};
 use crate::format::{self, Format};
 use crate::lock::Lock;
+use crate::render::with_more;
 use crate::render::Report;
 use crate::{cause, git, layout, message, outcome, regen, version, work_journal};
 use std::ffi::OsString;
@@ -374,12 +375,7 @@ fn check_subject(
         output.note(&checked.report());
         // Вердикт несёт код и текст первой причины, а не общий отказ: у каждой
         // причины своё исправление (ADR-2026-064).
-        let more = checked.problems.len() - 1;
-        let reason = if more > 0 {
-            format!("{} (and {more} more)", first.text)
-        } else {
-            first.text.clone()
-        };
+        let reason = with_more(&first.text, checked.problems.len() - 1);
         return Err(refuse(4, first.code, reason));
     }
     Ok(())

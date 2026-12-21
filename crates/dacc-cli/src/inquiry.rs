@@ -25,6 +25,7 @@ use crate::git;
 use crate::message::Problem;
 use crate::message_rules::WORK_TRAILER;
 use crate::record::{field_value, flat, record_fields};
+use crate::render::{and_more, head_and_more};
 use std::path::Path;
 
 /// Сколько нарушающих путей называть в тексте отказа.
@@ -61,16 +62,7 @@ pub fn problem(
     if offending.is_empty() {
         return Ok(None);
     }
-    let more = offending.len().saturating_sub(NAMED_PATHS);
-    let mut named = offending
-        .iter()
-        .take(NAMED_PATHS)
-        .cloned()
-        .collect::<Vec<_>>()
-        .join(", ");
-    if more > 0 {
-        named.push_str(&format!(" and {more} more"));
-    }
+    let named = head_and_more(&offending, NAMED_PATHS, ", ", and_more);
     Ok(Some(Problem {
         code: code::INQUIRY_LANDS_CODE,
         text: format!(

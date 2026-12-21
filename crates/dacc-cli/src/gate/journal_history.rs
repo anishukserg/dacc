@@ -51,6 +51,7 @@ use super::journal_range::same_event;
 use super::Gate;
 use crate::config::Config;
 use crate::message_rules::work_log_format;
+use crate::render::{and_more, head_and_more};
 use crate::work::short;
 use crate::{git, loosening};
 use dacc_journal::{Event, Evidence, Kind};
@@ -249,11 +250,7 @@ impl Gate {
         if others.is_empty() {
             return None;
         }
-        let more = others.len().saturating_sub(NAMED);
-        let mut named = others[..others.len() - more].join(", ");
-        if more > 0 {
-            named.push_str(&format!(" and {more} more"));
-        }
+        let named = head_and_more(&others, NAMED, ", ", and_more);
         Some(format!(
             "the commit also changes {named}: a restoration from history is written alone, by cargo dacc journal import"
         ))

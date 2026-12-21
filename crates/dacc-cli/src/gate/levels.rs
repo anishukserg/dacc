@@ -11,6 +11,7 @@
 use super::{fail, Fail, Gate};
 use crate::code;
 use crate::level::{self, Check, Project};
+use crate::render::with_more;
 
 impl Gate {
     /// Шаг «уровни»: каждое невыполненное требование объявленного уровня —
@@ -56,12 +57,8 @@ impl Gate {
             self.passed += 1;
             return Ok(());
         };
-        let more = match count - 1 {
-            0 => String::new(),
-            n => format!(" (and {n} more)"),
-        };
         Err(Fail {
-            step: format!("{first}{more}"),
+            step: with_more(&first, count - 1),
             refusal: code::LEVEL_UNMET,
             exit_code: 1,
         })

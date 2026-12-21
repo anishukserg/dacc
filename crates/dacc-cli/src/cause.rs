@@ -3,6 +3,7 @@
 //! ставит найденное в вердикт вместо общего «see the output».
 
 use crate::code::{self, Code};
+use crate::render::with_more;
 
 /// Сколько строк журнала показывать вместе с причиной.
 pub(crate) const EVIDENCE_LINES: usize = 10;
@@ -47,12 +48,7 @@ pub(crate) fn from_output(text: &str) -> Option<Cause> {
     }
     let mut problems = text.lines().filter_map(problem);
     let (code, reason) = problems.next()?;
-    let more = problems.count();
-    let reason = if more > 0 {
-        format!("{reason} (and {more} more)")
-    } else {
-        reason
-    };
+    let reason = with_more(&reason, problems.count());
     Some(Cause { code, reason })
 }
 

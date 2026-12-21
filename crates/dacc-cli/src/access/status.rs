@@ -18,6 +18,7 @@ mod stale;
 use super::form::{json_string, STATE_LIMIT};
 use super::{limitation, records, scan_args};
 use crate::format::Format;
+use crate::render::head_and_more;
 use crate::work::{usage, Context, Refusal};
 use crate::work_context::Record;
 use crate::{claims, code};
@@ -188,12 +189,13 @@ fn rules(context: &Context) -> Rules {
                     "violations"
                 };
                 let mut text = format!("  {member}: {count} {noun}\n");
-                for line in lines.iter().take(2) {
-                    text.push_str(&format!("    {}\n", clip(line)));
-                }
-                if count > 2 {
-                    text.push_str(&format!("    and {} more\n", count - 2));
-                }
+                let shown: Vec<String> = lines
+                    .iter()
+                    .map(|line| format!("    {}\n", clip(line)))
+                    .collect();
+                text.push_str(&head_and_more(&shown, 2, "", |rest| {
+                    format!("    and {rest} more\n")
+                }));
                 let first: Vec<String> = lines
                     .iter()
                     .take(2)
@@ -293,12 +295,10 @@ fn text_section(out: &mut String, title: &str, empty: &str, items: &[Item], show
 
 /// Показанные элементы раздела и строка «and N more» об усечённых.
 fn text_items(out: &mut String, items: &[Item], shown: usize) {
-    for entry in &items[..shown] {
-        out.push_str(&entry.text);
-    }
-    if items.len() > shown {
-        out.push_str(&format!("  and {} more\n", items.len() - shown));
-    }
+    let texts: Vec<&str> = items.iter().map(|entry| entry.text.as_str()).collect();
+    out.push_str(&head_and_more(&texts, shown, "", |rest| {
+        format!("  and {rest} more\n")
+    }));
 }
 
 fn json_list(items: &[Item], shown: usize) -> String {

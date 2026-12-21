@@ -44,6 +44,7 @@ use super::digest_view::Data;
 use super::form::{clip, ACCESS_LIMIT};
 use super::scan_args;
 use crate::format::{string, Format};
+use crate::render::head_and_count;
 use crate::work::{usage, Refusal};
 use crate::{code, outcome};
 use std::ffi::OsString;
@@ -179,15 +180,8 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
 /// Имена нечитанных файлов в причине отказа: первые три, остальные числом.
 fn named_files(unread: &[String]) -> String {
     const NAMED: usize = 3;
-    let mut names: Vec<String> = unread
-        .iter()
-        .take(NAMED)
-        .map(|file| clip(file, 300))
-        .collect();
-    if unread.len() > NAMED {
-        names.push(format!("and {} more", unread.len() - NAMED));
-    }
-    names.join(", ")
+    let names: Vec<String> = unread.iter().map(|file| clip(file, 300)).collect();
+    head_and_count(&names, NAMED, ", ")
 }
 
 /// Сколько последних строк журнала вне структурных сообщений показывать после

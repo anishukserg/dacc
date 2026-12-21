@@ -59,6 +59,7 @@ use crate::git::{self, Repo};
 use crate::landings::Rights;
 use crate::loosening;
 use crate::message_rules::work_line;
+use crate::render::head_and_count;
 use crate::work::{refused, short, usage, Refusal};
 use std::path::Path;
 
@@ -293,14 +294,5 @@ fn profile(admission: &Admission) -> String {
 
 /// Первые ручки текстом: остальные считаются.
 fn named(knobs: &[String]) -> String {
-    let mut text = knobs
-        .iter()
-        .take(NAMED)
-        .cloned()
-        .collect::<Vec<_>>()
-        .join("; ");
-    if knobs.len() > NAMED {
-        text.push_str(&format!("; and {} more", knobs.len() - NAMED));
-    }
-    text
+    head_and_count(knobs, NAMED, "; ")
 }

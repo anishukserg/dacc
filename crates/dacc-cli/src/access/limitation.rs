@@ -30,6 +30,7 @@ use super::facts::Reading;
 use super::form::json_string;
 use super::{records, upgrade::subject_head};
 use crate::record;
+use crate::render::{head_and_more, plus_more};
 use crate::work::Context;
 use dacc_scan::limitation_form::{limitation_status_form, StatusForm};
 
@@ -120,15 +121,11 @@ const UNREADABLE_SHOWN: usize = 3;
 /// Строка текстового ответа `status` о нечитаемых статусах: число, первые slug'и,
 /// команда и подсказка. Запись легальна для компилятора: это сведение, а не отказ.
 pub(super) fn unreadable_line(slugs: &[String]) -> String {
-    let shown = slugs.iter().take(UNREADABLE_SHOWN).cloned();
-    let mut named: Vec<String> = shown.collect();
-    if slugs.len() > UNREADABLE_SHOWN {
-        named.push(format!("+{} more", slugs.len() - UNREADABLE_SHOWN));
-    }
+    let named = head_and_more(slugs, UNREADABLE_SHOWN, ", ", plus_more);
     format!(
         "unreadable limitation statuses: {} ({}; cargo dacc ls limitation --status {UNREADABLE}): write the status in one of the three forms\n",
         slugs.len(),
-        named.join(", ")
+        named
     )
 }
 

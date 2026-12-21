@@ -3,6 +3,7 @@
 //! файлов не судит: их ведёт версия закрепления (ADR-2026-076, работа w-tool-tree-compat).
 
 use super::{item, Item};
+use crate::render::{and_more, head_and_more};
 use crate::work::Context;
 use crate::{changelog_emit, journal_tx, rules_emit, version, workspace};
 use std::fs;
@@ -73,10 +74,7 @@ pub(super) fn stale(context: &Context) -> Stale {
             Ok(fresh) => {
                 let paths = rules_emit::stale(&repo.root, &fresh);
                 if !paths.is_empty() {
-                    let names = match paths.len() {
-                        1..=2 => paths.join(", "),
-                        n => format!("{}, {} and {} more", paths[0], paths[1], n - 2),
-                    };
+                    let names = head_and_more(&paths, 2, ", ", and_more);
                     generated(&names, "are stale", "cargo dacc emit rules");
                 }
             }

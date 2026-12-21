@@ -1,6 +1,7 @@
 //! Кандидат приземления: дерево и висячий коммит будущего коммита работы и
 //! проверка его сообщения. Ссылки не двигаются, хуки не запускаются.
 
+use crate::render::with_more;
 use crate::work::{refused, usage, Refusal};
 use crate::{cause, code, git, layout, message};
 use std::ffi::OsString;
@@ -111,12 +112,7 @@ pub(super) fn check_message(root: &Path, commit: &str) -> Result<(), Refusal> {
     let Some(first) = checked.problems.first() else {
         return Ok(());
     };
-    let more = checked.problems.len() - 1;
-    let reason = if more > 0 {
-        format!("{} (and {more} more)", first.text)
-    } else {
-        first.text.clone()
-    };
+    let reason = with_more(&first.text, checked.problems.len() - 1);
     Err(refused(first.code, reason))
 }
 

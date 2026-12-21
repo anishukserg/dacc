@@ -18,6 +18,7 @@ use super::digest::{tests_ran, Counts};
 use super::digest_parse::{Digest, Fail, Msg};
 use super::form::{clip, fit, Cut};
 use crate::format::string;
+use crate::render::{head_and_more, plus_more};
 
 /// Наибольшая длина одного поля записи (заголовок, имя, суть) в усечённом
 /// ответе: запись неделима, и без запаса одна запись необычной длины выбила бы
@@ -109,22 +110,19 @@ fn msg_text(kind: &str, msg: &Msg, head: &str, every_place: bool) -> (String, bo
     } else {
         places.len().min(PLACES_NAMED)
     };
-    let mut at: Vec<String> = places[..named]
+    let spots: Vec<String> = places
         .iter()
         .map(|(spot, _)| format!("{}:{}:{}", spot.file, spot.line, spot.column))
         .collect();
-    let more = places.len() - named;
-    if more > 0 {
-        at.push(format!("+{more} more"));
-    }
+    let at = head_and_more(&spots, named, ", ", plus_more);
     let at = if at.is_empty() {
         String::new()
     } else {
-        format!(", at {}", at.join(", "))
+        format!(", at {at}")
     };
     (
         format!("{kind}[{code}] {head} (×{}{at})\n", msg.count),
-        more > 0,
+        places.len() > named,
     )
 }
 

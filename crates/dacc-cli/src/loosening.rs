@@ -100,6 +100,7 @@ use crate::gate::call_scan::calls_check_crate;
 use crate::git;
 use crate::message::Problem;
 use crate::record::{entry_form, field_value, record_fields, Entry};
+use crate::render::head_and_count;
 use crate::rules_emit::{ALLOW_FILE, RULES_FILE};
 use crate::workspace;
 use dacc_rules::{AllowEntry, Rule};
@@ -141,16 +142,7 @@ pub fn problem(
     if knobs.is_empty() {
         return Ok(None);
     }
-    let more = knobs.len().saturating_sub(NAMED_KNOBS);
-    let mut named = knobs
-        .iter()
-        .take(NAMED_KNOBS)
-        .cloned()
-        .collect::<Vec<_>>()
-        .join("; ");
-    if more > 0 {
-        named.push_str(&format!("; and {more} more"));
-    }
+    let named = head_and_count(&knobs, NAMED_KNOBS, "; ");
     let state = if reasons.is_empty() {
         "no"
     } else {

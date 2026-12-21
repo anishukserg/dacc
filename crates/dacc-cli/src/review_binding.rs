@@ -74,6 +74,7 @@ use crate::config::Config;
 use crate::git::{self, Repo};
 use crate::layout;
 use crate::record::{field_value, flat, record_fields, string_literal};
+use crate::render::{and_more, head_and_more};
 use crate::review_durable;
 use crate::work::short;
 
@@ -372,16 +373,7 @@ fn changed_paths(repo: &Repo, from: &str, to: &str) -> Option<Vec<String>> {
 
 /// Первые пути через запятую и число остальных.
 fn named_paths(paths: &[&String]) -> String {
-    let mut text = paths
-        .iter()
-        .take(NAMED_PATHS)
-        .map(|path| path.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    if paths.len() > NAMED_PATHS {
-        text.push_str(&format!(" and {} more", paths.len() - NAMED_PATHS));
-    }
-    text
+    head_and_more(paths, NAMED_PATHS, ", ", and_more)
 }
 
 /// Отказ, когда ни одна независимая проверка не привязана к дереву: код — по
