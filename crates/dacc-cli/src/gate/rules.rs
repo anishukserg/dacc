@@ -24,7 +24,8 @@ use super::freshness::{projections_fresh, workspace_fresh};
 use super::{fail, Fail, Gate};
 use crate::code;
 use crate::config::Config;
-use crate::record;
+use crate::record::{self, Entry};
+use crate::rules_emit::{ALLOW_FILE, RULES_FILE};
 use dacc_rules::{AllowEntry, Rule, Verdict};
 use std::collections::BTreeMap;
 use std::fs;
@@ -33,12 +34,6 @@ use std::path::Path;
 
 mod scope;
 use scope::{empty_patterns, empty_scopes, EmptyScope};
-
-/// Файл проекции правил в корне дерева.
-const RULES_FILE: &str = "dacc.rules";
-
-/// Список исключений в каталоге члена.
-const ALLOW_FILE: &str = "dacc.allow";
 
 /// Файл, который `cargo package` пишет в пакет: по нему `check_crate!()` узнаёт
 /// упакованный крейт и ничего не проверяет.
@@ -49,13 +44,6 @@ struct Member {
     name: String,
     dir: String,
     root: String,
-}
-
-/// Что запись компонента говорит о вызове макроса.
-#[derive(PartialEq)]
-enum Entry {
-    Macro,
-    Exempt,
 }
 
 impl Gate {
@@ -191,18 +179,23 @@ fn components(tree: &Path, config: &Config) -> Result<BTreeMap<String, Entry>, F
             .and_then(|value| value.rsplit("::").next())
             .ok_or_else(|| fail(format!("rules: {shown}: no `member` field")))?;
         let rules = record::field_value(&fields, "rules").unwrap_or_default();
-        let entry = if rules.starts_with("RulesEntry::Macro") {
-            Entry::Macro
-        } else if rules.starts_with("RulesEntry::Exempt") {
-            Entry::Exempt
-        } else {
-            return Err(fail(format!(
+        let entry = entry_of(rules).ok_or_else(|| {
+            fail(format!(
                 "rules: {shown}: `rules` is neither Macro nor Exempt"
-            )));
-        };
+            ))
+        })?;
         out.insert(member.trim().to_owned(), entry);
     }
     Ok(out)
+}
+
+/// Вход правил из поля `rules`: калитка принимает только голую форму `RulesEntry::…`, а запись с
+/// путём (`dacc::RulesEntry::…`) отвергает: освобождение не читается вскользь. Разбор — общий,
+/// [`record::entry_form`].
+pub(crate) fn entry_of(rules: &str) -> Option<Entry> {
+    record::entry_form(rules)
+        .filter(|form| form.bare)
+        .map(|form| form.entry)
 }
 
 /// Проблема с вызовом макроса в корне члена; `None` — вызов стоит.

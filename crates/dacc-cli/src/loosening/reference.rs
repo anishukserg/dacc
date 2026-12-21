@@ -56,11 +56,12 @@
 //! слияния, которая меняет результат (`merge.renames`, `merge.directoryRenames`,
 //! `merge.renormalize`), закреплена умолчаниями git ([`automatic::merge_tree`]).
 
-use super::{members, ALLOW_FILE, RULES_FILE};
+use super::members;
 use crate::changelog_emit;
 use crate::config::Config;
 use crate::git;
 use crate::layout;
+use crate::rules_emit::{ALLOW_FILE, RULES_FILE};
 use crate::workspace;
 use std::collections::BTreeSet;
 use std::path::Path;

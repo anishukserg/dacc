@@ -7,7 +7,7 @@
 use super::form::subsystems_in;
 use super::records;
 use crate::config::Config;
-use crate::record;
+use crate::record::{self, Entry};
 use std::path::Path;
 
 /// Ответ о члене, когда снимка рабочего пространства нет.
@@ -125,18 +125,18 @@ pub(super) fn taxon_name(value: &str, kind: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_owned())
 }
 
+/// Вход правил, который не разобрать.
+const UNREADABLE_RULES: &str = "unknown (unreadable rules entry)";
+
 /// Вход правил компонента: `macro` или `exempt (причина)`.
 pub(super) fn rules_entry(value: &str) -> String {
-    let flat = record::flat(value);
-    if flat.contains("Exempt") {
-        match record::string_literal(value) {
+    match record::entry_form(value).map(|form| form.entry) {
+        Some(Entry::Exempt) => match record::string_literal(value) {
             Some(reason) => format!("exempt ({reason})"),
             None => "exempt".to_owned(),
-        }
-    } else if flat.contains("Macro") {
-        "macro".to_owned()
-    } else {
-        "unknown (unreadable rules entry)".to_owned()
+        },
+        Some(Entry::Macro) => "macro".to_owned(),
+        None => UNREADABLE_RULES.to_owned(),
     }
 }
 
@@ -160,10 +160,8 @@ pub(super) fn locate(tree: &Path, config: &Config, file: &str) -> Locus {
         let owner = record::field_value(&fields, "owner")
             .and_then(|value| taxon_name(value, "Team"))
             .unwrap_or_else(|| "unknown (unreadable owner)".to_owned());
-        let rules = record::field_value(&fields, "rules").map_or_else(
-            || "unknown (unreadable rules entry)".to_owned(),
-            rules_entry,
-        );
+        let rules = record::field_value(&fields, "rules")
+            .map_or_else(|| UNREADABLE_RULES.to_owned(), rules_entry);
         let mut locus = Locus::of_member(&member.name, &id, &owner, &rules);
         locus.subsystem = subsystem;
         return locus;
@@ -196,6 +194,54 @@ mod tests {
         assert_eq!(member_of(&all, "crates/ab/x.rs").unwrap().name, "root");
         let none = vec![member("a", "crates/a")];
         assert!(member_of(&none, "crates/ab/x.rs").is_none());
+    }
+
+    /// Одна запись входа правил читается одинаково везде, где её читают: калитка (`gate::rules`),
+    /// ручка ослабления (`loosening`) и `locate`. Калитка намеренно принимает только голую форму
+    /// `RulesEntry::…` и отвергает запись с путём; остальные места читают обе формы.
+    #[test]
+    fn every_reader_of_a_rules_entry_agrees_on_every_form() {
+        // (поле `rules`; вариант; голая ли форма; ответ locate)
+        let forms = [
+            ("RulesEntry::Macro", Some((Entry::Macro, true)), "macro"),
+            (
+                "dacc::RulesEntry::Macro",
+                Some((Entry::Macro, false)),
+                "macro",
+            ),
+            (
+                "RulesEntry::Exempt { reason: NonEmptyStr::new(\"r\") }",
+                Some((Entry::Exempt, true)),
+                "exempt (r)",
+            ),
+            (
+                "dacc::RulesEntry::Exempt { reason: NonEmptyStr::new(\"r\") }",
+                Some((Entry::Exempt, false)),
+                "exempt (r)",
+            ),
+            (
+                "RulesEntry::Other",
+                None,
+                "unknown (unreadable rules entry)",
+            ),
+        ];
+        for (rules, read, shown) in forms {
+            let text =
+                format!("component!(\"c-a\",\n member: crate::workspace::a,\n rules: {rules},\n);");
+            let loosening = crate::loosening::entry_of(&text).map(|(_, entry)| entry);
+            let gate = crate::gate::rules::entry_of(rules);
+            assert_eq!(
+                loosening,
+                read.map(|(entry, _)| entry),
+                "loosening: {rules}"
+            );
+            assert_eq!(
+                gate,
+                read.filter(|(_, bare)| *bare).map(|(entry, _)| entry),
+                "gate: {rules}"
+            );
+            assert_eq!(rules_entry(rules), shown, "locate: {rules}");
+        }
     }
 
     #[test]

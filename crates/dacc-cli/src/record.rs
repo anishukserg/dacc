@@ -127,6 +127,40 @@ pub(crate) fn flat(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
+/// Что запись компонента говорит о вызове макроса `check_crate!()`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Entry {
+    Macro,
+    Exempt,
+}
+
+/// Прочитанный вход правил: вариант и форма записи.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EntryForm {
+    pub(crate) entry: Entry,
+    /// Голая форма `RulesEntry::…`, без пути: так пишет запись, а `dacc::RulesEntry::…` — нет.
+    /// Калитка принимает только голую, остальные места читают обе.
+    pub(crate) bare: bool,
+}
+
+/// Вход правил из значения поля `rules` записи компонента — единственный разбор: вариант читается
+/// без пробелов, до `{` (причина `Exempt` в разбор не входит); `None` — ни `Macro`, ни `Exempt`.
+pub(crate) fn entry_form(value: &str) -> Option<EntryForm> {
+    let text = flat(value);
+    let name = text.split('{').next().unwrap_or("");
+    let entry = if name.ends_with("RulesEntry::Macro") {
+        Entry::Macro
+    } else if name.ends_with("RulesEntry::Exempt") {
+        Entry::Exempt
+    } else {
+        return None;
+    };
+    Some(EntryForm {
+        entry,
+        bare: value.starts_with("RulesEntry::"),
+    })
+}
+
 /// Пустой список якорей `&[]` в любой форме записи.
 pub(crate) fn anchor_list_is_empty(value: &str) -> bool {
     let flat = flat(value);

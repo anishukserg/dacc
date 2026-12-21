@@ -99,7 +99,8 @@ use crate::config::Config;
 use crate::gate::call_scan::calls_check_crate;
 use crate::git;
 use crate::message::Problem;
-use crate::record::{field_value, flat, record_fields};
+use crate::record::{entry_form, field_value, record_fields, Entry};
+use crate::rules_emit::{ALLOW_FILE, RULES_FILE};
 use crate::workspace;
 use dacc_rules::{AllowEntry, Rule};
 use reference::{Reference, Scope};
@@ -110,10 +111,6 @@ const NAMED_KNOBS: usize = 5;
 
 /// Ключ трейлера причины ослабления.
 const LOOSEN_TRAILER: &str = "Dacc-Loosen:";
-
-/// Проекция правил в корне дерева и список исключений в каталоге члена.
-const RULES_FILE: &str = "dacc.rules";
-const ALLOW_FILE: &str = "dacc.allow";
 
 /// Отказ коммита, который ослабляет храповик без названной причины.
 ///
@@ -355,27 +352,13 @@ fn component_knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<St
     out
 }
 
-/// Вход правил в записи компонента.
-#[derive(PartialEq)]
-enum Entry {
-    Macro,
-    Exempt,
-}
-
-/// Член и вход правил записи компонента; `None` — запись не разобрать.
-fn entry_of(record: &str) -> Option<(String, Entry)> {
+/// Член и вход правил записи компонента; `None` — запись не разобрать. Форма записи — любая:
+/// голая и с путём (разбор — [`entry_form`]).
+pub(crate) fn entry_of(record: &str) -> Option<(String, Entry)> {
     let fields = record_fields(record);
     let member = field_value(&fields, "member")?.rsplit("::").next()?.trim();
-    let rules = flat(field_value(&fields, "rules")?);
-    let name = rules.split('{').next().unwrap_or("");
-    let entry = if name.ends_with("RulesEntry::Macro") {
-        Entry::Macro
-    } else if name.ends_with("RulesEntry::Exempt") {
-        Entry::Exempt
-    } else {
-        return None;
-    };
-    Some((member.to_owned(), entry))
+    let form = entry_form(field_value(&fields, "rules")?)?;
+    Some((member.to_owned(), form.entry))
 }
 
 /// Члены, у которых вызов `check_crate!(` в корне стоял и пропал. Члены — из
