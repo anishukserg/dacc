@@ -93,8 +93,13 @@ fn the_source_class_name_and_its_parse_are_inverse() {
 /// Имя вида и разбор имени обратны друг другу; незнакомое имя вида не даёт.
 #[test]
 fn the_kind_name_and_its_parse_are_inverse() {
-    for kind in [Kind::Normal, Kind::Build, Kind::Dev] {
-        assert_eq!(Kind::from_name(kind.name()), Some(kind));
+    for (kind, text) in [
+        (Kind::Normal, "normal"),
+        (Kind::Build, "build"),
+        (Kind::Dev, "dev"),
+    ] {
+        assert_eq!(kind.name(), text);
+        assert_eq!(Kind::from_name(text), Some(kind));
     }
     assert_eq!(Kind::from_name("Normal"), None);
     assert_eq!(Kind::from_name(""), None);

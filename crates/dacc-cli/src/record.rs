@@ -53,6 +53,20 @@ pub(crate) fn read_dir_records(
     Ok(out)
 }
 
+/// Записи каталога `<doc>/<dir>/` рабочего дерева, разобранные `parse(slug, text)`; первый отказ
+/// разбора или чтения — причина отказа ([`read_dir_records`]).
+pub(crate) fn read_dir_parsed<T>(
+    tree: &Path,
+    config: &Config,
+    dir: &str,
+    parse: fn(&str, &str) -> Result<T, String>,
+) -> Result<Vec<T>, String> {
+    read_dir_records(tree, config, dir)?
+        .iter()
+        .map(|(id, text)| parse(id, text))
+        .collect()
+}
+
 /// Последний сегмент пути `a::b::c` — идентификатор записи.
 pub(crate) fn last_ident(value: &str) -> Option<String> {
     let ident = value

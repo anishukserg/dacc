@@ -66,9 +66,12 @@ impl Kind {
     /// Вид по имени из снимка (обратное к [`Kind::name`]); незнакомое имя — `None`.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Kind> {
-        [Kind::Normal, Kind::Build, Kind::Dev]
-            .into_iter()
-            .find(|kind| kind.name() == name)
+        Some(match name {
+            "normal" => Kind::Normal,
+            "build" => Kind::Build,
+            "dev" => Kind::Dev,
+            _ => return None,
+        })
     }
 
     /// Вариант `dacc_work::DepKind` в порождённом коде.

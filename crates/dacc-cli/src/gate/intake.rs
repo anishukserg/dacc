@@ -35,7 +35,7 @@ pub(crate) mod date;
 use super::{fail, Fail, Gate};
 use crate::code;
 use crate::config::Config;
-use crate::record::{field_value, read_dir_records, record_fields};
+use crate::record::{field_value, read_dir_parsed, record_fields};
 use date::{judged_day, Day};
 use std::path::Path;
 
@@ -113,10 +113,7 @@ pub(crate) fn parse(id: &str, text: &str) -> Result<Intake, String> {
 
 /// Заявки дерева по возрастанию имени файла; нет каталога — пусто.
 pub(crate) fn read_all(tree: &Path, config: &Config) -> Result<Vec<Intake>, String> {
-    read_dir_records(tree, config, "intake")?
-        .iter()
-        .map(|(id, text)| parse(id, text))
-        .collect()
+    read_dir_parsed(tree, config, "intake", parse)
 }
 
 impl Gate {

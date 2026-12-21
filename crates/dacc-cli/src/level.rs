@@ -15,7 +15,7 @@
 mod checks;
 
 use crate::config::Config;
-use crate::record::{field_value, read_dir_records, record_fields};
+use crate::record::{field_value, read_dir_parsed, record_fields};
 use dacc_journal::Event;
 use std::cell::OnceCell;
 use std::io::ErrorKind;
@@ -266,10 +266,7 @@ pub(crate) fn parse(id: &str, text: &str) -> Result<Declared, String> {
 
 /// Объявления дерева по возрастанию имени файла; нет каталога — пусто.
 pub(crate) fn read_all(tree: &Path, config: &Config) -> Result<Vec<Declared>, String> {
-    read_dir_records(tree, config, "level")?
-        .iter()
-        .map(|(id, text)| parse(id, text))
-        .collect()
+    read_dir_parsed(tree, config, "level", parse)
 }
 
 #[cfg(test)]
