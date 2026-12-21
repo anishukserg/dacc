@@ -179,7 +179,7 @@ fn components(tree: &Path, config: &Config) -> Result<BTreeMap<String, Entry>, F
             .and_then(|value| value.rsplit("::").next())
             .ok_or_else(|| fail(format!("rules: {shown}: no `member` field")))?;
         let rules = record::field_value(&fields, "rules").unwrap_or_default();
-        let entry = entry_of(rules).ok_or_else(|| {
+        let entry = bare_entry_of(rules).ok_or_else(|| {
             fail(format!(
                 "rules: {shown}: `rules` is neither Macro nor Exempt"
             ))
@@ -189,13 +189,15 @@ fn components(tree: &Path, config: &Config) -> Result<BTreeMap<String, Entry>, F
     Ok(out)
 }
 
-/// Вход правил из поля `rules`: калитка принимает только голую форму `RulesEntry::…`, а запись с
-/// путём (`dacc::RulesEntry::…`) отвергает: освобождение не читается вскользь. Разбор — общий,
-/// [`record::entry_form`].
-pub(crate) fn entry_of(rules: &str) -> Option<Entry> {
-    record::entry_form(rules)
-        .filter(|form| form.bare)
-        .map(|form| form.entry)
+/// Вход правил из поля `rules`: калитка принимает только запись, сырое значение которой начинается
+/// с `RulesEntry::Macro` или `RulesEntry::Exempt` (голая форма, без пути и пробелов внутри имени), и
+/// только если её читает общий разбор [`record::entry_form`]; запись с путём
+/// (`dacc::RulesEntry::…`) отвергает: освобождение не читается вскользь.
+pub(crate) fn bare_entry_of(rules: &str) -> Option<Entry> {
+    let bare = ["RulesEntry::Macro", "RulesEntry::Exempt"]
+        .iter()
+        .any(|prefix| rules.starts_with(prefix));
+    record::entry_form(rules).filter(|_| bare)
 }
 
 /// Проблема с вызовом макроса в корне члена; `None` — вызов стоит.

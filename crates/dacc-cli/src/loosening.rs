@@ -349,8 +349,8 @@ fn component_knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<St
 pub(crate) fn entry_of(record: &str) -> Option<(String, Entry)> {
     let fields = record_fields(record);
     let member = field_value(&fields, "member")?.rsplit("::").next()?.trim();
-    let form = entry_form(field_value(&fields, "rules")?)?;
-    Some((member.to_owned(), form.entry))
+    let entry = entry_form(field_value(&fields, "rules")?)?;
+    Some((member.to_owned(), entry))
 }
 
 /// Члены, у которых вызов `check_crate!(` в корне стоял и пропал. Члены — из

@@ -7,7 +7,7 @@
 use super::form::subsystems_in;
 use super::records;
 use crate::config::Config;
-use crate::record::{self, Entry};
+use crate::record;
 use std::path::Path;
 
 /// Ответ о члене, когда снимка рабочего пространства нет.
@@ -128,15 +128,19 @@ pub(super) fn taxon_name(value: &str, kind: &str) -> Option<String> {
 /// Вход правил, который не разобрать.
 const UNREADABLE_RULES: &str = "unknown (unreadable rules entry)";
 
-/// Вход правил компонента: `macro` или `exempt (причина)`.
+/// Вход правил компонента: `macro` или `exempt (причина)`. Читает по вхождению слова, а не по
+/// разбору [`record::entry_form`]: форма, которую калитка отвергает, остаётся названной по слову.
 pub(super) fn rules_entry(value: &str) -> String {
-    match record::entry_form(value).map(|form| form.entry) {
-        Some(Entry::Exempt) => match record::string_literal(value) {
+    let flat = record::flat(value);
+    if flat.contains("Exempt") {
+        match record::string_literal(value) {
             Some(reason) => format!("exempt ({reason})"),
             None => "exempt".to_owned(),
-        },
-        Some(Entry::Macro) => "macro".to_owned(),
-        None => UNREADABLE_RULES.to_owned(),
+        }
+    } else if flat.contains("Macro") {
+        "macro".to_owned()
+    } else {
+        UNREADABLE_RULES.to_owned()
     }
 }
 
@@ -172,6 +176,7 @@ pub(super) fn locate(tree: &Path, config: &Config, file: &str) -> Locus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::record::Entry;
 
     fn member(name: &str, dir: &str) -> Member {
         Member {
@@ -197,50 +202,67 @@ mod tests {
     }
 
     /// Одна запись входа правил читается одинаково везде, где её читают: калитка (`gate::rules`),
-    /// ручка ослабления (`loosening`) и `locate`. Калитка намеренно принимает только голую форму
-    /// `RulesEntry::…` и отвергает запись с путём; остальные места читают обе формы.
+    /// ручка ослабления (`loosening`) и `locate`. Калитка принимает только запись, сырое значение
+    /// которой начинается с `RulesEntry::Macro` или `RulesEntry::Exempt`: запись с путём, с пробелом
+    /// или переводом строки внутри имени она отвергает, а ручка читает любую форму. `locate` по-
+    /// прежнему называет вариант по слову, и на отвергнутых формах его ответ тот же, что был.
     #[test]
     fn every_reader_of_a_rules_entry_agrees_on_every_form() {
-        // (поле `rules`; вариант; голая ли форма; ответ locate)
+        const EXEMPT: &str = "Exempt { reason: NonEmptyStr::new(\"r\") }";
+        let unknown = "unknown (unreadable rules entry)";
+        // (поле `rules`; ручка ослабления; калитка; ответ locate)
         let forms = [
-            ("RulesEntry::Macro", Some((Entry::Macro, true)), "macro"),
             (
-                "dacc::RulesEntry::Macro",
-                Some((Entry::Macro, false)),
+                "RulesEntry::Macro".to_owned(),
+                Some(Entry::Macro),
+                Some(Entry::Macro),
                 "macro",
             ),
             (
-                "RulesEntry::Exempt { reason: NonEmptyStr::new(\"r\") }",
-                Some((Entry::Exempt, true)),
-                "exempt (r)",
-            ),
-            (
-                "dacc::RulesEntry::Exempt { reason: NonEmptyStr::new(\"r\") }",
-                Some((Entry::Exempt, false)),
-                "exempt (r)",
-            ),
-            (
-                "RulesEntry::Other",
+                "dacc::RulesEntry::Macro".to_owned(),
+                Some(Entry::Macro),
                 None,
-                "unknown (unreadable rules entry)",
+                "macro",
             ),
+            (
+                format!("RulesEntry::{EXEMPT}"),
+                Some(Entry::Exempt),
+                Some(Entry::Exempt),
+                "exempt (r)",
+            ),
+            (
+                format!("dacc::RulesEntry::{EXEMPT}"),
+                Some(Entry::Exempt),
+                None,
+                "exempt (r)",
+            ),
+            (
+                "RulesEntry:: Macro".to_owned(),
+                Some(Entry::Macro),
+                None,
+                "macro",
+            ),
+            (
+                format!("RulesEntry::\n    {EXEMPT}"),
+                Some(Entry::Exempt),
+                None,
+                "exempt (r)",
+            ),
+            ("RulesEntry::MacroX".to_owned(), None, None, "macro"),
+            (EXEMPT.to_owned(), None, None, "exempt (r)"),
+            ("RulesEntry::Other".to_owned(), None, None, unknown),
         ];
-        for (rules, read, shown) in forms {
+        for (rules, loosened, gated, shown) in forms {
             let text =
                 format!("component!(\"c-a\",\n member: crate::workspace::a,\n rules: {rules},\n);");
             let loosening = crate::loosening::entry_of(&text).map(|(_, entry)| entry);
-            let gate = crate::gate::rules::entry_of(rules);
+            assert_eq!(loosening, loosened, "loosening: {rules}");
             assert_eq!(
-                loosening,
-                read.map(|(entry, _)| entry),
-                "loosening: {rules}"
-            );
-            assert_eq!(
-                gate,
-                read.filter(|(_, bare)| *bare).map(|(entry, _)| entry),
+                crate::gate::rules::bare_entry_of(&rules),
+                gated,
                 "gate: {rules}"
             );
-            assert_eq!(rules_entry(rules), shown, "locate: {rules}");
+            assert_eq!(rules_entry(&rules), shown, "locate: {rules}");
         }
     }
 

@@ -16,14 +16,15 @@ pub(crate) use dacc_scan::record_text::{
     field_value, record_fields, skip_literal, string_literal, strip_comments,
 };
 
-/// Записи каталога `<doc>/<dir>/` рабочего дерева: slug (имя файла `.rs` без расширения) и текст,
-/// по возрастанию имени файла; нет каталога — пусто. Каталог или файл, которые не прочесть, — причина
-/// отказа.
-pub(crate) fn read_dir_records(
+/// Записи каталога `<doc>/<dir>/` рабочего дерева, разобранные `parse(slug, text)`: slug — имя файла
+/// `.rs` без расширения; порядок — по возрастанию имени файла; нет каталога — пусто. Файлы читаются и
+/// разбираются по одному: первый отказ чтения или разбора — причина отказа.
+pub(crate) fn read_dir_parsed<T>(
     tree: &Path,
     config: &Config,
     dir: &str,
-) -> Result<Vec<(String, String)>, String> {
+    parse: fn(&str, &str) -> Result<T, String>,
+) -> Result<Vec<T>, String> {
     let dir = tree.join(&config.doc).join(dir);
     let listing = match fs::read_dir(&dir) {
         Ok(listing) => listing,
@@ -48,23 +49,9 @@ pub(crate) fn read_dir_records(
             .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
         let text =
             fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-        out.push((id, text));
+        out.push(parse(&id, &text)?);
     }
     Ok(out)
-}
-
-/// Записи каталога `<doc>/<dir>/` рабочего дерева, разобранные `parse(slug, text)`; первый отказ
-/// разбора или чтения — причина отказа ([`read_dir_records`]).
-pub(crate) fn read_dir_parsed<T>(
-    tree: &Path,
-    config: &Config,
-    dir: &str,
-    parse: fn(&str, &str) -> Result<T, String>,
-) -> Result<Vec<T>, String> {
-    read_dir_records(tree, config, dir)?
-        .iter()
-        .map(|(id, text)| parse(id, text))
-        .collect()
 }
 
 /// Последний сегмент пути `a::b::c` — идентификатор записи.
@@ -196,31 +183,19 @@ pub(crate) enum Entry {
     Exempt,
 }
 
-/// Прочитанный вход правил: вариант и форма записи.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct EntryForm {
-    pub(crate) entry: Entry,
-    /// Голая форма `RulesEntry::…`, без пути: так пишет запись, а `dacc::RulesEntry::…` — нет.
-    /// Калитка принимает только голую, остальные места читают обе.
-    pub(crate) bare: bool,
-}
-
 /// Вход правил из значения поля `rules` записи компонента — единственный разбор: вариант читается
-/// без пробелов, до `{` (причина `Exempt` в разбор не входит); `None` — ни `Macro`, ни `Exempt`.
-pub(crate) fn entry_form(value: &str) -> Option<EntryForm> {
+/// без пробелов, до `{` (причина `Exempt` в разбор не входит), с путём и без; `None` — ни `Macro`, ни
+/// `Exempt`. Калитка сверх этого требует голую форму по сырому тексту (`gate::rules::bare_entry_of`).
+pub(crate) fn entry_form(value: &str) -> Option<Entry> {
     let text = flat(value);
     let name = text.split('{').next().unwrap_or("");
-    let entry = if name.ends_with("RulesEntry::Macro") {
-        Entry::Macro
+    if name.ends_with("RulesEntry::Macro") {
+        Some(Entry::Macro)
     } else if name.ends_with("RulesEntry::Exempt") {
-        Entry::Exempt
+        Some(Entry::Exempt)
     } else {
-        return None;
-    };
-    Some(EntryForm {
-        entry,
-        bare: value.starts_with("RulesEntry::"),
-    })
+        None
+    }
 }
 
 /// Пустой список якорей `&[]` в любой форме записи.
@@ -440,5 +415,26 @@ mod tests {
             obligation_ref("WorkOrigin::Divergence { specification: crate::rfc::rfc_001 }"),
             None
         );
+    }
+
+    /// Каталог записей читается и разбирается файл за файлом: когда `a.rs` не разбирается, а `b.rs`
+    /// не читается (каталог с именем файла), причина отказа — разбор `a.rs`, а не чтение `b.rs`.
+    #[test]
+    fn a_directory_of_records_is_read_and_parsed_file_by_file() {
+        let root = std::env::temp_dir().join(format!("dacc-record-dir-{}", std::process::id()));
+        let dir = root.join("doc").join("kind");
+        fs::create_dir_all(dir.join("b.rs")).unwrap();
+        fs::write(dir.join("a.rs"), "x").unwrap();
+        fs::write(dir.join("c.txt"), "skipped").unwrap();
+        let config = Config::default();
+        let parse = |id: &str, text: &str| Err::<(), String>(format!("parse {id}: {text}"));
+        let first = read_dir_parsed(&root, &config, "kind", parse);
+        fs::remove_file(dir.join("a.rs")).unwrap();
+        let second = read_dir_parsed(&root, &config, "kind", parse);
+        let none = read_dir_parsed(&root, &config, "absent", parse);
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(first, Err("parse a: x".to_owned()));
+        assert!(second.unwrap_err().contains("b.rs"));
+        assert_eq!(none, Ok(Vec::new()));
     }
 }

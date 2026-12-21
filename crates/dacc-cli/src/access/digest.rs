@@ -44,7 +44,7 @@ use super::digest_view::Data;
 use super::form::{clip, ACCESS_LIMIT};
 use super::scan_args;
 use crate::format::{string, Format};
-use crate::render::head_and_count;
+use crate::render::{head_and_count, head_and_more};
 use crate::work::{usage, Refusal};
 use crate::{code, outcome};
 use std::ffi::OsString;
@@ -303,12 +303,10 @@ fn extras(digest: &Digest, text: &str) -> String {
             .collect();
         out.push_str("errors without a span, as the compiler rendered them:\n");
         let shown = fitting(&lines, RENDERED_ROOM, false, false).len();
-        for line in &lines[..shown] {
-            out.push_str(&format!("{line}\n"));
-        }
-        if shown < lines.len() {
-            out.push_str(&format!("… {} more lines\n", lines.len() - shown));
-        }
+        let terminated: Vec<String> = lines.iter().map(|line| format!("{line}\n")).collect();
+        out.push_str(&head_and_more(&terminated, shown, "", |rest| {
+            format!("… {rest} more lines\n")
+        }));
     }
     out.push_str("log tail outside the structured messages:\n");
     let (dropped, lines) = tail_within(text, TAIL_ROOM, false);

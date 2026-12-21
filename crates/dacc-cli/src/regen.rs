@@ -40,7 +40,7 @@
 //! — та же [`regenerate`] без отказа.
 
 use crate::config::Config;
-use crate::gate::freshness::PROJECTIONS;
+use crate::gate::freshness::{CHANGELOG, DIRECTIVES, PROJECTIONS, WORKSPACE};
 use crate::{changelog_emit, format, git, hint, layout, outcome, rules_emit, version, workspace};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -54,11 +54,6 @@ pub(crate) const NO_REGEN: &str = "--no-regen";
 
 /// Имя шага команды проекта: оно же ключ `dacc.toml`.
 pub(crate) const REGEN_COMMAND: &str = "regen_command";
-
-/// Шаги генераторов DACC под теми же именами, что у шагов калитки.
-const DIRECTIVES: &str = "directives";
-const WORKSPACE: &str = "workspace";
-const CHANGELOG: &str = "changelog";
 
 /// Что делать с `AGENTS.md`, которого проект не завёл: `commit` и `work done`
 /// его не создают, как и прочие порождённые файлы, а `emit all` создаёт.

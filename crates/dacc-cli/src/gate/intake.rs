@@ -36,6 +36,7 @@ use super::{fail, Fail, Gate};
 use crate::code;
 use crate::config::Config;
 use crate::record::{field_value, read_dir_parsed, record_fields};
+use crate::render::and_more;
 use date::{judged_day, Day};
 use std::path::Path;
 
@@ -152,7 +153,7 @@ impl Gate {
         }
         let more = match expired.len() - 1 {
             0 => String::new(),
-            n => format!(" and {n} more"),
+            n => and_more(n),
         };
         Err(Fail {
             step: format!(

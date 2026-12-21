@@ -45,11 +45,17 @@ fn led_by_pin(tree: &Path, step: &str) -> Option<Freshness> {
     )))
 }
 
+/// Имя шага директив в перечне невыполненных и в тексте отказа; тем же именем зовёт его `regen`.
+pub(crate) const DIRECTIVES: &str = "directives";
+
+/// Имя шага снимка рабочего пространства в перечне невыполненных и в тексте отказа.
+pub(crate) const WORKSPACE: &str = "workspace";
+
 /// Шаг 5: снимок рабочего пространства совпадает со свежим порождением `emit workspace`
 /// (решение 56). Порождение — `cargo metadata` без сети из самого дерева; его сбой — отказ, а не
 /// пропуск. Общая часть шага калитки и `cargo dacc rules`.
 pub(crate) fn workspace_fresh(tree: &Path, config: &Config) -> Result<Freshness, Fail> {
-    if let Some(led) = led_by_pin(tree, "workspace") {
+    if let Some(led) = led_by_pin(tree, WORKSPACE) {
         return Ok(led);
     }
     let path = crate::workspace::path(tree, config);
@@ -111,7 +117,7 @@ pub(crate) fn projections_fresh(tree: &Path, config: &Config) -> Result<Freshnes
 /// настройку проверяемого дерева. Нет файла — у шага нет предмета. Общая часть шага калитки
 /// и `emit all --check`.
 pub(crate) fn directives_fresh(tree: &Path, config: &Config) -> Result<Freshness, Fail> {
-    if let Some(led) = led_by_pin(tree, "directives") {
+    if let Some(led) = led_by_pin(tree, DIRECTIVES) {
         return Ok(led);
     }
     let path = tree.join("AGENTS.md");
@@ -133,7 +139,7 @@ pub(crate) fn directives_fresh(tree: &Path, config: &Config) -> Result<Freshness
 }
 
 /// Имя шага блоков заметок в перечне невыполненных и в тексте отказа.
-const CHANGELOG: &str = "changelog";
+pub(crate) const CHANGELOG: &str = "changelog";
 
 /// Шаг 7: размеченные блоки Upgrade notes в `CHANGELOG.md` дерева совпадают с порождением
 /// `emit changelog` из записей `upgrade!`; выпуск записей без блока и негодные метки — отказ с
@@ -169,14 +175,14 @@ impl Gate {
     /// Шаг 4: см. [`directives_fresh`].
     pub(super) fn directives(&mut self) -> Result<(), Fail> {
         let outcome = directives_fresh(&self.tree, &self.config)?;
-        self.settle("directives", outcome);
+        self.settle(DIRECTIVES, outcome);
         Ok(())
     }
 
     /// Шаг 5: см. [`workspace_fresh`].
     pub(super) fn workspace(&mut self) -> Result<(), Fail> {
         let outcome = workspace_fresh(&self.tree, &self.config)?;
-        self.settle("workspace", outcome);
+        self.settle(WORKSPACE, outcome);
         Ok(())
     }
 
