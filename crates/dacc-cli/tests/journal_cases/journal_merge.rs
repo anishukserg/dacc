@@ -4,7 +4,7 @@
 //! для этого не годится: она сливает построчно и портит таблицы событий.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
-mod common;
+use crate::common;
 
 use common::{TempRepo, BIN};
 use std::fs;

@@ -8,9 +8,9 @@
 //! оно появляется сразу) или не истечёт предел ожидания (после правки drop ждёт замок и события
 //! нет).
 
-mod common;
-mod done_support;
-mod work_support;
+use crate::common;
+use crate::done_support;
+use crate::work_support;
 
 use common::{Run, BIN};
 use done_support::{done_repo, feature};

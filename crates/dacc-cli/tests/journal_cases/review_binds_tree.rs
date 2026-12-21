@@ -7,10 +7,10 @@
 //! отказ `review-unbound`.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
-mod done_support;
-mod independence_support;
-mod work_support;
+use crate::common;
+use crate::done_support;
+use crate::independence_support;
+use crate::work_support;
 
 use common::TempRepo;
 use done_support::{feature, fold_into_root, head, journal_at_head, LIB_AFTER};

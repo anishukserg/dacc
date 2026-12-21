@@ -7,13 +7,12 @@
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
-mod done_support;
-mod independence_support;
-mod push_support;
-mod recheck_support;
-mod through_support;
-mod work_support;
+use crate::common;
+use crate::done_support;
+use crate::independence_support;
+use crate::push_support;
+use crate::recheck_support;
+use crate::through_support;
 
 use common::Run;
 use done_support::*;

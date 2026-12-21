@@ -10,9 +10,9 @@
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
-mod done_support;
-mod work_support;
+use crate::common;
+use crate::done_support;
+use crate::work_support;
 
 use common::json::{parse, Json};
 use common::{Run, TempRepo};

@@ -8,11 +8,11 @@
 //! правило оставляет: содержание закоммичено, проверка называет этот коммит,
 //! `work done` без путей приземляет коммит одного журнала.
 
-mod common;
-mod done_support;
-mod independence_support;
-mod recheck_support;
-mod work_support;
+use crate::common;
+use crate::done_support;
+use crate::independence_support;
+use crate::recheck_support;
+use crate::work_support;
 
 use common::TempRepo;
 use done_support::*;

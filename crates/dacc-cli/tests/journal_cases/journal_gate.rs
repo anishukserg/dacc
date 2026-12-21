@@ -13,7 +13,7 @@
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
 #![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
+use crate::common;
 
 use common::TempRepo;
 use std::fs;

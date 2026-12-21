@@ -5,7 +5,7 @@
 //! трейлеров восстанавливается только названным коммитом.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 
-mod common;
+use crate::common;
 
 use common::TempRepo;
 
