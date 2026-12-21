@@ -1,0 +1,3 @@
+autocfg:registry	transitive
+num-traits:registry	transitive
+unicode-ident:registry	transitive

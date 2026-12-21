@@ -58,7 +58,7 @@ commit_test_profile = "fast"
 # собирают проект с нуля (756 с); ночью мутант, убитый только ими, считается пропущенным,
 # e2e идут на посадке в полной калитке. Расчёт шарда — в crates/dacc-cli/README.md.
 # Сборки мутантов идут не в каталог сборки калитки: обёртка снимает CARGO_TARGET_DIR.
-extra_steps = "cov mutants"
+extra_steps = "cov mutants transitive"
 step_cov_command = "tools/nightly/coverage"
 step_cov_tier = "nightly"
 step_cov_timeout = "1620"
@@ -67,6 +67,15 @@ step_mutants_command = "tools/nightly/mutants 130"
 step_mutants_tier = "nightly"
 step_mutants_timeout = "21600"
 step_mutants_version = "cargo-mutants 27.1.0"
+# transitive — транзитивные сторонние зависимости (работа w-transitive-deps-baseline): шаг печатает
+# граф cargo metadata, адаптер cargo-metadata делает из него строки `имя:источник<TAB>transitive`,
+# и калитка сверяет их с базой tools/baseline/transitive.txt. Источник входит в ключ: новая
+# транзитивная зависимость или смена источника известной — отказ шага; исчезнувшую удаляет из базы
+# тот же коммит (отказ при посадке, `gate --full`).
+step_transitive_command = "cargo metadata --format-version 1 --locked --offline"
+step_transitive_tier = "commit"
+step_transitive_baseline = "tools/baseline/transitive.txt"
+step_transitive_adapter = "cargo-metadata"
 
 # Файлы правил качества сверх умолчания (clippy.toml, .clippy.toml, deny.toml, rustqual.toml,
 # .cargo/config.toml в любом каталоге и строки линтов каждого Cargo.toml защищены без записи): любая
