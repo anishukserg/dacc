@@ -6,12 +6,11 @@
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use crate::common;
+use crate::loosening_base::{started, FLOOR};
 
 use common::{Run, TempRepo};
 
 const TAXONOMY: &str = "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli, Work],\n}\n";
-const WORK: &str = "dacc_work::work!(\"w-dec\",\n    title: NonEmptyStr::new(\"Решение\"),\n    origin: WorkOrigin::Decision { adr: crate::adr::a_x },\n);\n";
-const LOCK: &str = "version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"1.0.0\"\n";
 
 fn record(subsystem: &str, level: &str) -> String {
     format!(
@@ -22,29 +21,14 @@ fn record(subsystem: &str, level: &str) -> String {
 
 /// Репозиторий с базовым коммитом, где у Cli записан уровень `level`.
 fn base(name: &str, level: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write("doc/taxonomy.rs", TAXONOMY);
-    repo.write("doc/work/w-dec.rs", WORK);
-    repo.write("Cargo.lock", LOCK);
-    // Дерево закрепляет dacc-work 1.0.0: инструмент той же версии (ADR-2026-076).
-    repo.set_tool_version("1.0.0");
-    repo.write("dacc.toml", "doctest_floor = \"47\"\n");
-    repo.write("doc/level/level-cli.rs", &record("Cli", level));
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): база",
-        "-m",
-        "Dacc-Work: w-dec",
-    ]);
-    repo
+    started(
+        name,
+        &[
+            ("doc/taxonomy.rs", TAXONOMY),
+            ("dacc.toml", FLOOR),
+            ("doc/level/level-cli.rs", &record("Cli", level)),
+        ],
+    )
 }
 
 /// Коммит правки `edit` поверх базы с уровнем `from`.

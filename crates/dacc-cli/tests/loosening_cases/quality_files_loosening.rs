@@ -6,43 +6,19 @@
 //! добавление элемента ключа свободны, сужение ключа — ручка.
 
 use crate::common;
+use crate::loosening_base::{started, FLOOR};
 
 use common::{tier, Run, TempRepo};
 
-const TAXONOMY: &str = "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli],\n}\n";
-const WORK: &str = "dacc_work::work!(\"w-dec\",\n    title: NonEmptyStr::new(\"Решение\"),\n    origin: WorkOrigin::Decision { adr: crate::adr::a_x },\n);\n";
-const LOCK: &str = "version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"1.0.0\"\n";
-const FLOOR: &str = "doctest_floor = \"47\"\n";
 const MANIFEST: &str = "[workspace]\nmembers = [\"crates/a\"]\n\n[workspace.lints.clippy]\nall = \"deny\"\n\n[workspace.dependencies]\nserde = \"1\"\n";
 
 /// Репозиторий с базовым коммитом: хук commit-msg, `dacc.toml` из `FLOOR` и `keys`, файлы `files`.
 /// База проходит хук сама: корневой коммит ничего не ослабляет.
 fn base(name: &str, keys: &str, files: &[(&str, &str)]) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write("doc/taxonomy.rs", TAXONOMY);
-    repo.write("doc/work/w-dec.rs", WORK);
-    repo.write("Cargo.lock", LOCK);
-    // Дерево закрепляет dacc-work 1.0.0: инструмент той же версии (ADR-2026-076).
-    repo.set_tool_version("1.0.0");
-    repo.write("dacc.toml", &format!("{FLOOR}{keys}"));
-    for (path, text) in files {
-        repo.write(path, text);
-    }
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): база",
-        "-m",
-        "Dacc-Work: w-dec",
-    ]);
-    repo
+    let toml = format!("{FLOOR}{keys}");
+    let mut all = vec![("dacc.toml", toml.as_str())];
+    all.extend_from_slice(files);
+    started(name, &all)
 }
 
 /// Вместо текста в правке: файл удалить.

@@ -8,13 +8,11 @@
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 
 use crate::common;
+use crate::loosening_base::{
+    component, started, tree, EXEMPT, HEADER, WITHOUT_CALL, WITH_CALL, WORKSPACE_TSV,
+};
 
 use common::{Run, TempRepo};
-
-const TAXONOMY: &str = "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli],\n}\n";
-const WORK: &str = "dacc_work::work!(\"w-dec\",\n    title: NonEmptyStr::new(\"Решение\"),\n    origin: WorkOrigin::Decision { adr: crate::adr::a_x },\n);\n";
-
-const HEADER: &str = "# порождено cargo dacc emit rules — не править\n";
 
 /// Правила: размер файла и число `pub mod`.
 fn rules(limit: usize, with_pub: bool) -> String {
@@ -28,13 +26,6 @@ fn rules(limit: usize, with_pub: bool) -> String {
 /// Список исключений крейта `a`: один известный долг в `measure` строк.
 fn allow(measure: usize) -> String {
     format!("{HEADER}r-file-size\tsrc/big.rs\t{measure}\tw-dec\n")
-}
-
-/// Запись компонента члена `member`; `rules` — значение поля.
-fn component(member: &str, rules: &str) -> String {
-    format!(
-        "dacc_work::component!(\"c-{member}\",\n    member: crate::workspace::{member},\n    subsystem: taxon!(Subsystem, Cli),\n    owner: taxon!(Team, Core),\n    rules: {rules},\n);\n"
-    )
 }
 
 /// Права профиля допуска в порядке записи: авторство, приземление,
@@ -58,11 +49,6 @@ fn admission(id: &str, held: [bool; 4]) -> String {
     )
 }
 
-const EXEMPT: &str =
-    "RulesEntry::Exempt {\n        reason: NonEmptyStr::new(\"not wired yet\"),\n    }";
-const WITH_CALL: &str = "//! Член.\ndacc::check_crate!();\n";
-const WITHOUT_CALL: &str = "//! Член.\n";
-
 fn lock(version: &str) -> String {
     format!("version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"{version}\"\n")
 }
@@ -75,39 +61,21 @@ fn floor(value: usize) -> String {
 /// макроса и компонентом Macro, член `b` без вызова и с освобождением, пол 47,
 /// Cargo.lock с dacc-work 1.0.0. Основа коммитится через хук commit-msg.
 fn base(name: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write("doc/taxonomy.rs", TAXONOMY);
-    repo.write("doc/work/w-dec.rs", WORK);
-    repo.write("Cargo.lock", &lock("1.0.0"));
-    repo.set_tool_version("1.0.0");
-    repo.write("dacc.toml", &floor(47));
-    repo.write("dacc.rules", &rules(500, true));
-    repo.write("crates/a/dacc.allow", &allow(600));
-    repo.write("crates/a/src/lib.rs", WITH_CALL);
-    repo.write("crates/b/src/lib.rs", WITHOUT_CALL);
-    repo.write(
-        "doc/workspace.tsv",
-        "# порождено cargo dacc emit workspace — не править\na\tcrates/a\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\nb\tcrates/b\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n",
-    );
-    repo.write("doc/component/c-a.rs", &component("a", "RulesEntry::Macro"));
-    repo.write("doc/component/c-b.rs", &component("b", EXEMPT));
-    repo.write("doc/admission/a-x.rs", &admission("a-x", [false; 4]));
-    repo.write("doc/admission/a-y.rs", &admission("a-y", [true; 4]));
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): база",
-        "-m",
-        "Dacc-Work: w-dec",
-    ]);
-    repo
+    started(
+        name,
+        &[
+            ("dacc.toml", &floor(47)),
+            ("dacc.rules", &rules(500, true)),
+            ("crates/a/dacc.allow", &allow(600)),
+            ("crates/a/src/lib.rs", WITH_CALL),
+            ("crates/b/src/lib.rs", WITHOUT_CALL),
+            ("doc/workspace.tsv", WORKSPACE_TSV),
+            ("doc/component/c-a.rs", &component("a", "RulesEntry::Macro")),
+            ("doc/component/c-b.rs", &component("b", EXEMPT)),
+            ("doc/admission/a-x.rs", &admission("a-x", [false; 4])),
+            ("doc/admission/a-y.rs", &admission("a-y", [true; 4])),
+        ],
+    )
 }
 
 fn message(trailer: Option<&str>) -> String {
@@ -413,13 +381,13 @@ fn every_loosened_knob_is_named() {
 /// Корневой коммит не ослабляет ничего: родителя нет.
 #[test]
 fn a_root_commit_loosens_nothing() {
-    let repo = TempRepo::new("loosen-root");
-    repo.write("doc/taxonomy.rs", TAXONOMY);
-    repo.write("doc/work/w-dec.rs", WORK);
-    repo.write("Cargo.lock", &lock("1.0.0"));
-    repo.set_tool_version("1.0.0");
-    repo.write("dacc.rules", &rules(500, true));
-    repo.write("crates/a/dacc.allow", &allow(600));
+    let repo = tree(
+        "loosen-root",
+        &[
+            ("dacc.rules", &rules(500, true)),
+            ("crates/a/dacc.allow", &allow(600)),
+        ],
+    );
     commit_raw(&repo, None);
     let run = repo.tool(&["msg-check", "--range", "HEAD"]);
     assert_eq!(run.code, 0, "{}", run.output());

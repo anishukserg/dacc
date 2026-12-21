@@ -22,32 +22,65 @@ pub fn allow(count: usize) -> String {
     format!("{HEADER}r-env\tsrc/query/a.rs\t{count}\tw-dec\n")
 }
 
-/// Исходное состояние: правило `from`, долг в три вхождения, коммит с хуком commit-msg.
-pub fn base(name: &str, from: &str) -> TempRepo {
+/// Пол долга тестов `doctest_floor`, с которого начинается `dacc.toml` базовых репозиториев.
+pub const FLOOR: &str = "doctest_floor = \"47\"\n";
+/// Значение поля `rules` компонента, освобождённого от правил.
+pub const EXEMPT: &str =
+    "RulesEntry::Exempt {\n        reason: NonEmptyStr::new(\"not wired yet\"),\n    }";
+/// Исходный текст члена с вызовом `check_crate!` и без него.
+pub const WITH_CALL: &str = "//! Член.\ndacc::check_crate!();\n";
+pub const WITHOUT_CALL: &str = "//! Член.\n";
+/// Снимок рабочего пространства из членов `a` и `b`.
+pub const WORKSPACE_TSV: &str = "# порождено cargo dacc emit workspace — не править\na\tcrates/a\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\nb\tcrates/b\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n";
+
+/// Запись компонента члена `member`; `rules` — значение поля.
+pub fn component(member: &str, rules: &str) -> String {
+    format!(
+        "dacc_work::component!(\"c-{member}\",\n    member: crate::workspace::{member},\n    subsystem: taxon!(Subsystem, Cli),\n    owner: taxon!(Team, Core),\n    rules: {rules},\n);\n"
+    )
+}
+
+/// Дерево ослаблений без коммита: таксономия, работа `w-dec`, замок и версия инструмента dacc-work
+/// 1.0.0 (ADR-2026-076), затем `files` (путь, текст; поздний путь перекрывает ранний).
+pub fn tree(name: &str, files: &[(&str, &str)]) -> TempRepo {
     let repo = TempRepo::new(name);
     repo.write("doc/taxonomy.rs", TAXONOMY);
     repo.write("doc/work/w-dec.rs", WORK);
     repo.write("Cargo.lock", LOCK);
-    // Дерево закрепляет dacc-work 1.0.0 (версия ввода правил): инструмент той же версии.
     repo.set_tool_version("1.0.0");
-    repo.write("dacc.toml", "doctest_floor = \"47\"\n");
-    repo.write("dacc.rules", from);
-    repo.write(ALLOW_PATH, &allow(3));
+    for (path, text) in files {
+        repo.write(path, text);
+    }
+    repo
+}
+
+/// Хук commit-msg в `hooks/`, подключённый как `core.hooksPath`.
+pub fn install_hook(repo: &TempRepo) {
     repo.executable(
         "hooks/commit-msg",
         &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
     );
     repo.git(&["config", "core.hooksPath", "hooks"]);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): база",
-        "-m",
-        "Dacc-Work: w-dec",
-    ]);
+}
+
+/// Базовый коммит работы `w-dec` над деревом `tree(name, files)`, хук commit-msg его судит.
+pub fn started(name: &str, files: &[(&str, &str)]) -> TempRepo {
+    let repo = tree(name, files);
+    install_hook(&repo);
+    repo.commit_work("[CHORE](cli): база", "w-dec");
     repo
+}
+
+/// Исходное состояние: правило `from`, долг в три вхождения, коммит с хуком commit-msg.
+pub fn base(name: &str, from: &str) -> TempRepo {
+    started(
+        name,
+        &[
+            ("dacc.toml", FLOOR),
+            ("dacc.rules", from),
+            (ALLOW_PATH, &allow(3)),
+        ],
+    )
 }
 
 pub fn message(trailer: Option<&str>) -> String {

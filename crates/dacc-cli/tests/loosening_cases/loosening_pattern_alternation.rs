@@ -3,12 +3,9 @@
 //! вариант и перестановка трейлера не требуют. Оба пути держат правило: команда commit (хук
 //! commit-msg по индексу) и `msg-check --range` по истории. В проекции знак кода `\|` пишется `\\|`.
 
-use crate::common;
-
 use crate::loosening_base::{
-    commit, loosens, tightens, Change, ALLOW_PATH, HEADER, LOCK, TAXONOMY, WORK,
+    commit, install_hook, loosens, tightens, tree, Change, ALLOW_PATH, FLOOR, HEADER,
 };
-use common::TempRepo;
 
 /// Проекция правил с одним правилом `MarkerNear`, окно 0; `pattern` — текст значения в проекции.
 fn marker_rules(pattern: &str) -> String {
@@ -108,15 +105,14 @@ fn a_kept_variant_and_a_single_narrowing_that_take_a_position_need_a_trailer() {
 /// `Dacc-Loosen`, а отказ без него называет строку проекции и причину.
 #[test]
 fn an_old_projection_that_does_not_parse_is_never_stricter_so_its_rewrite_needs_a_trailer() {
-    let repo = TempRepo::new("alt-unparsable-old");
-    repo.write("doc/taxonomy.rs", TAXONOMY);
-    repo.write("doc/work/w-dec.rs", WORK);
-    repo.write("Cargo.lock", LOCK);
-    // Дерево закрепляет dacc-work 1.0.0: инструмент той же версии (ADR-2026-076).
-    repo.set_tool_version("1.0.0");
-    repo.write("dacc.toml", "doctest_floor = \"47\"\n");
-    repo.write("dacc.rules", &rules("a || b"));
-    repo.write(ALLOW_PATH, HEADER);
+    let repo = tree(
+        "alt-unparsable-old",
+        &[
+            ("dacc.toml", FLOOR),
+            ("dacc.rules", &rules("a || b")),
+            (ALLOW_PATH, HEADER),
+        ],
+    );
     repo.git(&["add", "-A"]);
     // HEAD с негодным шаблоном: хук его не видел.
     repo.git(&[
@@ -128,11 +124,7 @@ fn an_old_projection_that_does_not_parse_is_never_stricter_so_its_rewrite_needs_
         "-m",
         "Dacc-Work: w-dec",
     ]);
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
+    install_hook(&repo);
     repo.write("dacc.rules", &rules("a \\\\|\\\\| b"));
 
     let refused = commit(&repo, None, &["dacc.rules"]);

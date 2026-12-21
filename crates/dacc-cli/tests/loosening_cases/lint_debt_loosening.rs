@@ -6,14 +6,12 @@
 //! вне каталога реестра; записи реестра (`doc/`) не считаются.
 
 use crate::common;
+use crate::loosening_base::{tree, FLOOR};
 
 use common::{Run, TempRepo};
 
 /// Метка долга собрана из частей: строка этого файла не должна попадать в счёт.
 const LABEL: &str = concat!("LINT", "-DEBT");
-const TAXONOMY: &str = "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli],\n}\n";
-const WORK: &str = "dacc_work::work!(\"w-dec\",\n    title: NonEmptyStr::new(\"Решение\"),\n    origin: WorkOrigin::Decision { adr: crate::adr::a_x },\n);\n";
-const LOCK: &str = "version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"1.0.0\"\n";
 const ARMED: &str = "[workspace.lints.clippy]\nall = { level = \"deny\", priority = -1 }\n";
 /// Линты заданы по крейтам, а не в рабочем пространстве.
 const MEMBER: &str = "[package]\nname = \"a\"\n\n[lints.clippy]\nall = \"deny\"\n";
@@ -39,26 +37,11 @@ fn lib(count: usize, labelled: bool) -> String {
 
 /// Репозиторий с базовым коммитом: манифесты `manifests` (путь, текст) и `lib` в `src/lib.rs`.
 fn base(name: &str, manifests: &[(&str, &str)], lib: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write("doc/taxonomy.rs", TAXONOMY);
-    repo.write("doc/work/w-dec.rs", WORK);
-    repo.write("Cargo.lock", LOCK);
-    // Дерево закрепляет dacc-work 1.0.0: инструмент той же версии (ADR-2026-076).
-    repo.set_tool_version("1.0.0");
-    repo.write("dacc.toml", "doctest_floor = \"47\"\n");
-    for (path, text) in manifests {
-        repo.write(path, text);
-    }
-    repo.write("src/lib.rs", lib);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): база",
-        "-m",
-        "Dacc-Work: w-dec",
-    ]);
+    let mut files = vec![("dacc.toml", FLOOR)];
+    files.extend_from_slice(manifests);
+    files.push(("src/lib.rs", lib));
+    let repo = tree(name, &files);
+    repo.commit_work("[CHORE](cli): база", "w-dec");
     repo
 }
 

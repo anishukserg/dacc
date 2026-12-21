@@ -9,24 +9,12 @@
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use crate::common;
+use crate::loosening_base::{
+    component, started, EXEMPT, FLOOR, WITHOUT_CALL, WITH_CALL, WORKSPACE_TSV,
+};
 
 use crate::merge::*;
 use common::TempRepo;
-
-const TAXONOMY: &str = "dacc_core::declare_taxonomy! {\n    Subsystem => [Cli],\n}\n";
-const WORK: &str = "dacc_work::work!(\"w-dec\",\n    title: NonEmptyStr::new(\"Решение\"),\n    origin: WorkOrigin::Decision { adr: crate::adr::a_x },\n);\n";
-const LOCK: &str = "version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"1.0.0\"\n";
-const EXEMPT: &str =
-    "RulesEntry::Exempt {\n        reason: NonEmptyStr::new(\"not wired yet\"),\n    }";
-const WITH_CALL: &str = "//! Член.\ndacc::check_crate!();\n";
-const WITHOUT_CALL: &str = "//! Член.\n";
-const FLOOR: &str = "doctest_floor = \"47\"\n";
-
-fn component(member: &str, rules: &str) -> String {
-    format!(
-        "dacc_work::component!(\"c-{member}\",\n    member: crate::workspace::{member},\n    subsystem: taxon!(Subsystem, Cli),\n    owner: taxon!(Team, Core),\n    rules: {rules},\n);\n"
-    )
-}
 
 fn level(level: &str) -> String {
     format!(
@@ -46,37 +34,19 @@ fn changelog(with_new: bool) -> String {
 /// Основа: члены `a` (с вызовом) и `b` (без), снимок рабочего пространства, компоненты, уровень L2,
 /// журнал изменений с одним блоком и хук commit-msg.
 fn base(name: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write("doc/taxonomy.rs", TAXONOMY);
-    repo.write("doc/work/w-dec.rs", WORK);
-    repo.write("Cargo.lock", LOCK);
-    repo.set_tool_version("1.0.0");
-    repo.write("dacc.toml", FLOOR);
-    repo.write("CHANGELOG.md", &changelog(false));
-    repo.write("crates/a/src/lib.rs", WITH_CALL);
-    repo.write("crates/b/src/lib.rs", WITHOUT_CALL);
-    repo.write(
-        "doc/workspace.tsv",
-        "# порождено cargo dacc emit workspace — не править\na\tcrates/a\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\nb\tcrates/b\tsrc/lib.rs\tlints=workspace\tbuild=no\tdeps=\n",
-    );
-    repo.write("doc/component/c-a.rs", &component("a", "RulesEntry::Macro"));
-    repo.write("doc/component/c-b.rs", &component("b", EXEMPT));
-    repo.write("doc/level/level-cli.rs", &level("L2"));
-    repo.executable(
-        "hooks/commit-msg",
-        &format!("#!/bin/sh\nexec '{}' hook commit-msg \"$1\"\n", common::BIN),
-    );
-    repo.git(&["config", "core.hooksPath", "hooks"]);
-    repo.git(&["add", "-A"]);
-    repo.git(&[
-        "commit",
-        "-q",
-        "-m",
-        "[CHORE](cli): база",
-        "-m",
-        "Dacc-Work: w-dec",
-    ]);
-    repo
+    started(
+        name,
+        &[
+            ("dacc.toml", FLOOR),
+            ("CHANGELOG.md", &changelog(false)),
+            ("crates/a/src/lib.rs", WITH_CALL),
+            ("crates/b/src/lib.rs", WITHOUT_CALL),
+            ("doc/workspace.tsv", WORKSPACE_TSV),
+            ("doc/component/c-a.rs", &component("a", "RulesEntry::Macro")),
+            ("doc/component/c-b.rs", &component("b", EXEMPT)),
+            ("doc/level/level-cli.rs", &level("L2")),
+        ],
+    )
 }
 
 /// Ручка: файл, исходный текст (его пишет коммит с причиной), ужесточённый текст и то, что названо.
