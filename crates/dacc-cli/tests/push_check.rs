@@ -345,7 +345,10 @@ fn the_answer_is_one_verdict_line_first_and_fits_eight_kilobytes() {
     let repo = TempRepo::new("pc-budget");
     repo.write("a.txt", "a\n");
     commit(&repo, "первый");
-    for number in 0..150 {
+    // Потолок проблем — `PROBLEM_BYTES` (6000), одна проблема около 230 байт. Ответ без потолка
+    // выходит за 8192 байт с 35 коммитов, поэтому коммитов 36: меньше — потолок не нужен, и граница
+    // восьми килобайт не проверялась бы; больше — только лишние процессы git.
+    for number in 0..36 {
         repo.git(&[
             "commit",
             "-q",

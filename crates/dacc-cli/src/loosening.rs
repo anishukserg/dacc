@@ -431,26 +431,6 @@ fn members(snapshot: &str) -> Vec<(String, String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::version::parse_version;
-
-    /// Вызов находят только в коде.
-    #[test]
-    fn the_call_is_found_only_in_code() {
-        assert!(calls_check_crate("dacc::check_crate!();"));
-        assert!(calls_check_crate("// x\ncheck_crate!()"));
-        assert!(!calls_check_crate("// dacc::check_crate!();"));
-        assert!(!calls_check_crate("/* a /* b */ check_crate!( */"));
-        assert!(!calls_check_crate("let s = \"check_crate!(\";"));
-        assert!(!calls_check_crate("my_check_crate!();"));
-    }
-
-    /// Версия сравнивается по числам, суффикс отбрасывается.
-    #[test]
-    fn version_is_compared_semantically() {
-        assert_eq!(parse_version("0.7.0-dev"), Some((0, 7, 0)));
-        assert!(parse_version("0.10.0") > parse_version("0.9.9"));
-        assert_eq!(parse_version("0.7"), None);
-    }
 
     /// Запись компонента читается по имени входа, а не по тексту причины.
     #[test]

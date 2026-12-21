@@ -86,8 +86,10 @@ fn a_forbidden_token_in_production_code_fails_the_build_and_the_same_token_elsew
     let _ = fs::remove_dir_all(&root);
 }
 
-/// Тестовый код пропускается при `production_only` и ловится без него: правка флага в проекции
-/// перезапускает проверку.
+/// Тестовый код пропускается при `production_only`. Обратная сторона — без флага тестовый код
+/// ловится — на сборке не повторена: её держит юнит `dacc-rules`
+/// `without_production_only_test_code_is_checked_too`, а перезапуск проверки при правке проекции —
+/// `check_crate::editing_a_projection_reruns_the_check`.
 #[test]
 fn the_same_token_in_test_code_passes_when_production_only() {
     let root = fixture_root("forbidden-test-code");
@@ -98,18 +100,13 @@ fn the_same_token_in_test_code_passes_when_production_only() {
         "pub fn prod() {}\n#[cfg(test)]\nmod tests {\n    fn t() {\n        let _ = std::env::var(\"X\");\n    }\n}\n",
     );
     assert_builds_quietly(&cargo_check(&root));
-
-    write_rules(&root, &rules(false));
-    let output = cargo_check(&root);
-    let expected = assert_refused_with_verdict(&root, &rules(false), &output);
-    assert_eq!(
-        expected,
-        ["src/bad.rs: r-no-env: pattern `std::env::var` forbidden at line 5 — fix the violation or record known debt"]
-    );
     let _ = fs::remove_dir_all(&root);
 }
 
-/// Известный долг — число вхождений: ровно столько собирается, на одно больше или меньше — нет.
+/// Известный долг — число вхождений: ровно столько собирается, на одно больше — нет. Меньше
+/// записанного и запись без долга на сборке не повторены: их держат юниты `dacc-rules`
+/// `fewer_occurrences_than_recorded_is_a_stale_entry_and_also_an_error` и
+/// `a_forbidden_token_in_production_code_names_file_line_rule_and_pattern`.
 #[test]
 fn known_debt_allows_exactly_n_occurrences() {
     let root = fixture_root("forbidden-known-debt");
@@ -131,18 +128,6 @@ fn known_debt_allows_exactly_n_occurrences() {
         ["src/bad.rs: r-no-env: pattern `std::env::var` forbidden at lines 2, 3 — measure 2 is above the recorded 1; fix the violation"]
     );
 
-    write_allow(&root, "r-no-env\tsrc/bad.rs\t3\tw-settings\n");
-    let output_2 = cargo_check(&root);
-    let expected_2 = assert_refused_with_verdict(&root, &rules(true), &output_2);
-    assert_eq!(
-        expected_2,
-        ["src/bad.rs: r-no-env: measure 2 is below the recorded 3 — lower the allow entry to 2"]
-    );
-
-    write_allow(&root, "");
-    let output_3 = cargo_check(&root);
-    let expected_3 = assert_refused_with_verdict(&root, &rules(true), &output_3);
-    assert!(expected_3[0].contains("at lines 2, 3 — fix the violation or record known debt"));
     let _ = fs::remove_dir_all(&root);
 }
 

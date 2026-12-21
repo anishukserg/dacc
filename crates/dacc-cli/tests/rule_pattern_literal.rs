@@ -4,6 +4,7 @@
 //! порождение и калитку с названием файла, строки и причины.
 
 mod common;
+mod rule_pattern_support;
 
 use common::{Run, TempRepo};
 
@@ -66,21 +67,16 @@ const BAD: &str = "pub fn f(a: u8) {\n    let _ = std::env::var(\"PILOT_A_A\");\
 
 const CLEAN: &str = "pub fn f(a: u8) {\n    let _ = std::env::var(\"OTHER\");\n    let _ = r\"PILOT_A_C\";\n    let _ = [\"PILOT_A_D\"];\n    let _ = a;\n}\n";
 
+/// Проекция правила, которую дают обе записи.
+const LITERAL_PROJECTION: &str =
+    "r-env\tforbidden-pattern\tpattern=( \"PILOT_A_\"* | \\, \"PILOT_A_\"*,scope=src/**,production_only=true\n";
+
 /// Обе записи дают одну проекцию: атом как есть, запятая шаблона — `\,`.
 #[test]
 fn both_spellings_of_the_record_give_the_same_projection() {
     let raw = repo("lit-raw", &record(RAW), CLEAN);
     let cooked = repo("lit-cooked", &record(COOKED), CLEAN);
-    for repo in [&raw, &cooked] {
-        for run in emit(repo) {
-            assert_eq!(run.code, 0, "{}", run.output());
-        }
-    }
-    let want = "r-env\tforbidden-pattern\tpattern=( \"PILOT_A_\"* | \\, \"PILOT_A_\"*,scope=src/**,production_only=true\n";
-    for repo in [&raw, &cooked] {
-        let projection = std::fs::read_to_string(repo.path("dacc.rules")).expect("dacc.rules");
-        assert!(projection.ends_with(want), "{projection}");
-    }
+    rule_pattern_support::same_projection(&[&raw, &cooked], LITERAL_PROJECTION);
 }
 
 /// Оба чтения названы в одном вердикте, с каноническим текстом шаблона; команда `rules` и калитка
@@ -116,13 +112,7 @@ fn every_call_argument_literal_is_judged_by_the_rules_command_and_the_gate() {
 fn the_same_rule_passes_a_clean_file() {
     let repo = repo("lit-clean", &record(RAW), CLEAN);
     committed(&repo);
-    let rules = repo.tool(&["rules"]);
-    assert_eq!(rules.code, 0, "{}", rules.output());
-    assert!(
-        rules.verdict().starts_with("RULES OK"),
-        "{}",
-        rules.output()
-    );
+    rule_pattern_support::clean_file_passes(&repo);
 }
 
 /// Негодный атом в записи останавливает порождение проекции: файл записи, параметр, причина.

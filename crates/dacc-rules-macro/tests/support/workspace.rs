@@ -218,3 +218,24 @@ pub(crate) fn assert_refused_with_verdict(
     assert_eq!(errors, expected.len(), "лишние ошибки сборки:\n{text}");
     expected
 }
+
+/// Негодная запись в проекции роняет сборку названной причиной: рабочее пространство с `lib_rs`,
+/// проекция `rules_text`, чистый `bad.rs` члена; сборка падает, и в её тексте есть `reason`.
+pub(crate) fn assert_projection_fails_with(
+    tag: &str,
+    lib_rs: &str,
+    rules_text: &str,
+    clean: &str,
+    reason: &str,
+) {
+    let root = fixture_root(tag);
+    write_workspace(&root, lib_rs);
+    fs::write(root.join("dacc.rules"), rules_text).expect("dacc.rules записан");
+    fs::write(root.join("member/src/bad.rs"), clean).expect("bad.rs записан");
+
+    let output = cargo_check(&root);
+    assert!(!output.status.success(), "{tag}: {}", stderr(&output));
+    let text = stderr(&output);
+    assert!(text.contains(reason), "{tag}: no {reason:?}:\n{text}");
+    let _ = fs::remove_dir_all(&root);
+}

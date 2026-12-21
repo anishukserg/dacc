@@ -13,9 +13,11 @@
 //! команды записи, а не чтения, принимают образец.
 
 mod common;
+mod frozen_tools_support;
 
-use common::frozen::{listed, FACADE};
+use common::frozen::FACADE;
 use common::TempRepo;
+use frozen_tools_support::Case;
 
 /// Что `ls <вид>` обязан перечислить: идентификаторы записей образца.
 const KINDS: [(&str, &[&str]); 16] = [
@@ -44,6 +46,39 @@ const KINDS: [(&str, &[&str]); 16] = [
     ("rule", &["r-facade-lines"]),
 ];
 
+const FACADE_CASE: Case = Case {
+    sample: FACADE,
+    tag: "facade",
+    in_flight: "w-facade-divergence",
+    kinds: &KINDS,
+    adr_line: "adr-2026-001  Active  Решение образца фасада\n",
+    adr_whole: true,
+    landed: &["w-facade-decision", "w-facade-obligation"],
+    not_landed: "w-facade-divergence",
+    show_work: "w-facade-decision",
+    show_contains: &[
+        "dacc::work!(\"w-facade-decision\"",
+        "WorkOrigin::Decision(crate::adr::adr_2026_001)",
+    ],
+    show_adr_with_section: "adr-2026-001",
+    refs_links: &[
+        "work w-facade-decision",
+        "specification rfc-2026-001",
+        "intake i-facade-answered",
+        "rule r-facade-lines",
+    ],
+    states: &[
+        ("w-facade-decision", "landed"),
+        ("w-facade-obligation", "landed"),
+        ("w-facade-divergence", "started"),
+    ],
+    closed_slice: "s-facade-done",
+    map_counters: &["works: 3", "decisions: 1", "specifications: 1"],
+    map_json_contains: &[],
+    place_file: "examples/frozen-facade/markup.rs",
+    place_contains: &["facade-attack", "adr-2026-001", "c-frozen-facade"],
+};
+
 fn sample_repo(name: &str) -> TempRepo {
     FACADE.repo(name)
 }
@@ -51,161 +86,34 @@ fn sample_repo(name: &str) -> TempRepo {
 /// Положение одним вызовом: работа в полёте названа, устаревшего нет, правила образца проходят.
 #[test]
 fn status_answers_and_names_the_work_in_flight() {
-    let repo = sample_repo("facade-status");
-    let run = repo.tool(&["status"]);
-    assert_eq!(run.code, 0, "{}", run.output());
-    assert!(run.verdict().starts_with("STATUS OK"), "{}", run.output());
-    assert!(
-        run.stdout.contains("w-facade-divergence"),
-        "{}",
-        run.output()
-    );
-    assert!(run.stdout.contains("stale: none"), "{}", run.output());
-    assert!(run.stdout.contains("rules: ok"), "{}", run.output());
-    assert!(run.stdout.contains("intakes: none"), "{}", run.output());
-
-    let json = repo.tool(&["status", "--format", "json"]);
-    assert_eq!(json.code, 0, "{}", json.output());
-    assert!(
-        json.stdout.contains("w-facade-divergence"),
-        "{}",
-        json.output()
-    );
+    frozen_tools_support::status(&FACADE_CASE);
 }
 
 /// Каждый вид записи виден в перечне, а статус записи с секцией после `;` читается из значения
 /// поля: он стоит последним перед `;`.
 #[test]
 fn ls_lists_the_records_of_every_kind() {
-    let repo = sample_repo("facade-ls");
-    for (kind, ids) in KINDS {
-        let run = repo.tool(&["ls", kind]);
-        assert_eq!(run.code, 0, "ls {kind}: {}", run.output());
-        for id in ids {
-            assert!(
-                listed(&run.stdout, id),
-                "ls {kind} без {id}: {}",
-                run.output()
-            );
-        }
-    }
-    let adr = repo.tool(&["ls", "adr"]);
-    assert_eq!(
-        adr.stdout,
-        "adr-2026-001  Active  Решение образца фасада\n",
-        "статус записи с `;`: {}",
-        adr.output()
-    );
-    let landed = repo.tool(&["ls", "work", "--status", "landed"]);
-    assert_eq!(landed.code, 0, "{}", landed.output());
-    assert!(
-        listed(&landed.stdout, "w-facade-decision"),
-        "{}",
-        landed.output()
-    );
-    assert!(
-        listed(&landed.stdout, "w-facade-obligation"),
-        "{}",
-        landed.output()
-    );
-    assert!(
-        !listed(&landed.stdout, "w-facade-divergence"),
-        "{}",
-        landed.output()
-    );
+    frozen_tools_support::ls(&FACADE_CASE);
 }
 
 /// Запись показывается текстом в том виде, как она написана через фасад, а связи входят и
 /// выходят: решение читают работа, спецификация, заявка и правило.
 #[test]
 fn show_and_refs_see_the_records_and_their_links() {
-    let repo = sample_repo("facade-show");
-    let show = repo.tool(&["show", "w-facade-decision"]);
-    assert_eq!(show.code, 0, "{}", show.output());
-    assert!(
-        show.stdout.contains("dacc::work!(\"w-facade-decision\""),
-        "{}",
-        show.output()
-    );
-    assert!(
-        show.stdout
-            .contains("WorkOrigin::Decision(crate::adr::adr_2026_001)"),
-        "{}",
-        show.output()
-    );
-    let semicolon = repo.tool(&["show", "adr-2026-001"]);
-    assert_eq!(semicolon.code, 0, "{}", semicolon.output());
-    assert!(
-        semicolon.stdout.contains("status: DocStatus::Active;"),
-        "{}",
-        semicolon.output()
-    );
-
-    let refs = repo.tool(&["refs", "adr-2026-001"]);
-    assert_eq!(refs.code, 0, "{}", refs.output());
-    for linked in [
-        "work w-facade-decision",
-        "specification rfc-2026-001",
-        "intake i-facade-answered",
-        "rule r-facade-lines",
-    ] {
-        assert!(refs.stdout.contains(linked), "{linked}: {}", refs.output());
-    }
+    frozen_tools_support::show_and_refs(&FACADE_CASE);
 }
 
 /// Состояние работ — свёртка журнала образца: приземлённая, начатая, срез закрыт.
 #[test]
 fn work_state_and_map_fold_the_journal() {
-    let repo = sample_repo("facade-state");
-    let states = repo.tool(&["work", "state"]);
-    assert_eq!(states.code, 0, "{}", states.output());
-    for (id, state) in [
-        ("w-facade-decision", "landed"),
-        ("w-facade-obligation", "landed"),
-        ("w-facade-divergence", "started"),
-    ] {
-        let prefix = format!("{id}  {state}");
-        assert!(
-            states.stdout.lines().any(|line| line.starts_with(&prefix)),
-            "{prefix}: {}",
-            states.output()
-        );
-    }
-    assert!(
-        states.stdout.contains("closed slices: s-facade-done"),
-        "{}",
-        states.output()
-    );
-
-    let map = repo.tool(&["map"]);
-    assert_eq!(map.code, 0, "{}", map.output());
-    assert!(map.stdout.contains("works: 3"), "{}", map.output());
-    assert!(map.stdout.contains("decisions: 1"), "{}", map.output());
-    assert!(map.stdout.contains("specifications: 1"), "{}", map.output());
+    frozen_tools_support::work_state_and_map(&FACADE_CASE);
 }
 
 /// Правила образца судит инструмент, место в коде отвечает по разметке `dacc::doc_anchor` и
 /// `dacc::governed_by`: якорь назван, решение и компонент названы.
 #[test]
 fn rules_and_where_answer_on_the_sample() {
-    let repo = sample_repo("facade-rules");
-    let rules = repo.tool(&["rules"]);
-    assert_eq!(rules.code, 0, "{}", rules.output());
-    assert!(
-        rules.verdict().starts_with("RULES OK"),
-        "{}",
-        rules.output()
-    );
-
-    let place = repo.tool(&["where", "--file", "examples/frozen-facade/markup.rs"]);
-    assert_eq!(place.code, 0, "{}", place.output());
-    assert!(place.stdout.contains("facade-attack"), "{}", place.output());
-    assert!(place.stdout.contains("adr-2026-001"), "{}", place.output());
-    assert!(
-        place.stdout.contains("c-frozen-facade"),
-        "{}",
-        place.output()
-    );
+    frozen_tools_support::rules_and_where(&FACADE_CASE);
 }
 
 /// Вызов `dacc::check_crate!();` в корне члена виден шагу правил: образец с вызовом проходит,

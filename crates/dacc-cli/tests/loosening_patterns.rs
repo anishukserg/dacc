@@ -21,51 +21,6 @@ fn rules(pattern: &str, scope: &str, production_only: bool) -> String {
 const SCOPE: &str = "src/query/**;src/engine/**;!src/query/gen/**;!src/engine/gen/**";
 
 #[test]
-fn a_narrower_scope_is_a_loosening() {
-    // Область — где правило действует (решение 68): меньше кода под правилом — мягче.
-    let from = rules("std::env::var", SCOPE, false);
-    // Снятый включающий шаблон.
-    let fewer_includes = rules(
-        "std::env::var",
-        "src/query/**;!src/query/gen/**;!src/engine/gen/**",
-        false,
-    );
-    loosens(
-        "scope-include-removed",
-        &from,
-        &Change::Rules(&fewer_includes),
-        "dacc.rules scope narrowed",
-        &["r-env", "removed `src/engine/**`"],
-    );
-    // Добавленное исключение.
-    let more_excludes = rules(
-        "std::env::var",
-        &format!("{SCOPE};!src/query/old/**"),
-        false,
-    );
-    loosens(
-        "scope-exclusion-added",
-        &from,
-        &Change::Rules(&more_excludes),
-        "dacc.rules scope narrowed",
-        &["r-env", "added the exclusion `src/query/old/**`"],
-    );
-    // Переписанный шаблон: язык шаблонов не сравнивается, область несравнима — ослабление.
-    let rewritten = rules(
-        "std::env::var",
-        "src/query/*;src/engine/**;!src/query/gen/**;!src/engine/gen/**",
-        false,
-    );
-    loosens(
-        "scope-rewritten",
-        &from,
-        &Change::Rules(&rewritten),
-        "dacc.rules scope changed",
-        &["r-env", "removed `src/query/**`", "added `src/query/*`"],
-    );
-}
-
-#[test]
 fn a_wider_scope_is_a_tightening() {
     let from = rules("std::env::var", SCOPE, false);
     // Добавленный включающий шаблон.

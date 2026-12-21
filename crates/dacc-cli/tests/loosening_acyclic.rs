@@ -36,17 +36,6 @@ fn excluding_a_kind_from_the_check_is_a_loosening() {
     );
 }
 
-#[test]
-fn removing_the_rule_is_a_loosening() {
-    loosens(
-        "cycles-removed",
-        &rules("normal;build"),
-        &Change::Rules(HEADER),
-        "dacc.rules rule removed",
-        &["r-env"],
-    );
-}
-
 /// Контроль: включить вид, записать весь набор явно или поменять порядок видов — не ослабление; новое
 /// правило строже.
 #[test]

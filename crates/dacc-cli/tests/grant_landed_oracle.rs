@@ -29,15 +29,16 @@
 //! Слияние, разрешённое в сторону W, возвращает право или границу, снятые или ужесточённые на
 //! другой стороне, и его судят как правку слияния (работа w-merge-loosening, дефект ревью
 //! v-grant-landed-by-work): опорное дерево слияния — автоматическое слияние его родителей, и слияние
-//! шире него — ослабление, которое приземляет держатель loosen. Строки a1b_theirs, a1b_rside_ours,
-//! a2b_theirs и a2b_rside_ours — сценарии a1b, a1b_rside, a2b и a2b_rside с поменянными местами
-//! `-X ours` и `-X theirs` (слияние стороны в основную: `-X theirs`; основной в сторону: `-X ours`);
-//! a2b_theirs и a2b_rside_ours — проба b3 ревью. Строки a1b_* зелены и без правки: стороны правят
-//! разные строки записи, конфликта нет, и разрешать нечего. Проба r1 (снятие права приходит
-//! слиянием, запись взята с основной ветви) и проба b5 (октопус с границей из ветви W) строятся иначе
-//! и лежат в `grant_landed_oracle_merges`; слияние, которое возвращает прежнее значение
-//! `review_binding_through` или другой ручки, — в `review_through_merge`, `merge_loosening` и
-//! `merge_loosening_knobs`: этот файл не вмещается в предел строк.
+//! шире него — ослабление, которое приземляет держатель loosen. Строки a2b_theirs и a2b_rside_ours —
+//! сценарии a2b и a2b_rside с поменянными местами `-X ours` и `-X theirs` (слияние стороны в
+//! основную: `-X theirs`; основной в сторону: `-X ours`); это проба b3 ревью. Те же замены у a1b и
+//! a1b_rside сняты: стороны правят разные строки записи, конфликта нет, разрешать нечего, и слияние
+//! даёт то же дерево, что a1b и a1b_rside (различается лишь время событий в `doc/journal.toml`).
+//! Проба r1 (снятие права приходит слиянием, запись взята с основной ветви) и проба b5 (октопус с
+//! границей из ветви W) строятся иначе и лежат в `grant_landed_oracle_merges`; слияние, которое
+//! возвращает прежнее значение `review_binding_through` или другой ручки, — в
+//! `review_through_merge`, `merge_loosening` и `merge_loosening_knobs`: этот файл не вмещается в
+//! предел строк.
 #![expect(clippy::doc_markdown, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
@@ -377,9 +378,8 @@ scenarios! {
     a2d: [OtherBoundaryOnQ, WorkGrantsOther, OtherMoveBack, WorkMovesForward], merge: SideIntoMain, lander: "a-boris", absent: false;
     a2d_rside: [OtherBoundaryOnQ, WorkGrantsOther, OtherMoveBack, WorkMovesForward], merge: MainIntoSide, lander: "a-boris", absent: false;
     // Слияние, разрешённое в сторону W (b3 ревью): значение W вернулось поверх ужесточения, и слияние
-    // судится как правка. Там, где стороны правят разные строки, разрешать нечего, и строки зелёные.
-    a1b_theirs: [OtherGrant, WorkGrantsOther, OtherRevoke], merge: SideIntoMainTheirs, lander: "a-boris", absent: false;
-    a1b_rside_ours: [OtherGrant, WorkGrantsOther, OtherRevoke], merge: MainIntoSideOurs, lander: "a-boris", absent: false;
+    // судится как правка. Там, где стороны правят разные строки, разрешать нечего: те сценарии, что
+    // дали бы дерево a1b и a1b_rside, не повторены.
     a2b_theirs: [OtherBoundaryOnQ, WorkMovesForward, OtherMoveBack], merge: SideIntoMainTheirs, lander: "a-boris", absent: false;
     a2b_rside_ours: [OtherBoundaryOnQ, WorkMovesForward, OtherMoveBack], merge: MainIntoSideOurs, lander: "a-boris", absent: false;
     // Чужие приземлённые выдача и граница после начала работы действуют (находка 11).

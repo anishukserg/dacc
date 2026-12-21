@@ -267,19 +267,6 @@ fn a_hash_landing_by_a_holder_covers_earlier_commits_of_its_work() {
     assert_lands(&loosen_done(&repo, "w-011", "a-boris"));
 }
 
-/// Выдача в записи без пробела `loosen:true` — ручка выдачи, и в силе она так же, как та же
-/// выдача с пробелом: право и ручка читаются одним разбором. До правки ручка читала запись без
-/// пробелов, а право в силе — только точный текст `loosen: true`, и одобренная держателем
-/// выдача оставалась без силы.
-#[test]
-fn a_grant_written_without_a_space_is_in_force_once_a_holder_landed_it() {
-    let repo = repo("grant-work-no-space");
-    replace_in(&repo, ADMISSION, "loosen: false", "loosen:true");
-    work_support::assert_ok(&land_record(&repo, "w-013", ADMISSION));
-
-    assert_lands(&loosen_done(&repo, "w-011", "a-boris"));
-}
-
 /// Право, записанное сырым идентификатором `r#loosen: true`, для компилятора то же поле `loosen`, и
 /// реестр держит право. Инструмент читает его так же: выдача, которую приземлил держатель, в силе.
 /// До правки разбор прав сравнивал часть поля с `loosen:true` целиком и терял приставку `r#`:

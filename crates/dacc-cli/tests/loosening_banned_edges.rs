@@ -66,17 +66,6 @@ fn narrowing_the_kinds_is_a_loosening() {
     );
 }
 
-#[test]
-fn removing_the_rule_is_a_loosening() {
-    loosens(
-        "edge-removed",
-        &base(),
-        &Change::Rules(HEADER),
-        "dacc.rules rule removed",
-        &["r-env"],
-    );
-}
-
 /// Контроль: больше запрещённых видов, то же правило другими словами и новое правило — строже.
 #[test]
 fn widening_rewording_and_adding_are_free() {

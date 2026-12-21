@@ -94,10 +94,26 @@ fn debt_over_the_capacity_is_refused_with_the_count_and_the_capacity() {
     );
 }
 
-/// Долг ровно в ёмкость проходит: отказ вызывает превышение, а не ключ.
-#[test]
-fn debt_within_the_capacity_passes_the_step() {
-    let repo = debt_repo("debt-within", 3, "debt_capacity = \"3\"\n");
+/// Случай, в котором ёмкость не отказывает: репозиторий с тремя записями долга и `dacc.toml`.
+struct Case {
+    name: &'static str,
+    toml: &'static str,
+}
+
+const CASES: [Case; 2] = [
+    Case {
+        name: "debt-within",
+        toml: "debt_capacity = \"3\"\n",
+    },
+    Case {
+        name: "debt-no-key",
+        toml: "",
+    },
+];
+
+/// Калитка не называет превышение ёмкости и не падает на шаге правил.
+fn passes_the_step(case: &Case) {
+    let repo = debt_repo(case.name, 3, case.toml);
     let run = repo.tool(&["gate"]);
     assert!(
         !run.verdict().contains("debt-over-capacity")
@@ -107,17 +123,16 @@ fn debt_within_the_capacity_passes_the_step() {
     );
 }
 
+/// Долг ровно в ёмкость проходит: отказ вызывает превышение, а не ключ.
+#[test]
+fn debt_within_the_capacity_passes_the_step() {
+    passes_the_step(&CASES[0]);
+}
+
 /// Без ключа проверки нет, сколько бы долга ни было.
 #[test]
 fn without_the_key_there_is_no_check() {
-    let repo = debt_repo("debt-no-key", 3, "");
-    let run = repo.tool(&["gate"]);
-    assert!(
-        !run.verdict().contains("debt-over-capacity")
-            && !run.verdict().starts_with("GATE FAIL: rules"),
-        "{}",
-        run.output()
-    );
+    passes_the_step(&CASES[1]);
 }
 
 /// Статус показывает долг и ёмкость той же мерой, что калитка.

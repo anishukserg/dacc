@@ -4,6 +4,7 @@
 //! калитку с названием файла, строки и причины.
 
 mod common;
+mod rule_pattern_support;
 
 use common::{Run, TempRepo};
 
@@ -67,21 +68,16 @@ const BAD: &str = "pub fn f(v: Option<u8>, r: Result<u8, ()>, a: bool, b: bool) 
 
 const CLEAN: &str = "pub fn f(v: Option<u8>, a: bool, b: bool) -> bool {\n    let _ = v.unwrap_or(1);\n    let d = a | b;\n    d\n}\n";
 
+/// Проекция правила, которую дают обе записи.
+const ALTERNATION_PROJECTION: &str =
+    "r-panics\tforbidden-pattern\tpattern=.unwrap( | .expect( | a \\\\|\\\\| b,scope=src/**,production_only=true\n";
+
 /// Проекция несёт `|` как есть и `\|` с удвоенной чертой, обе формы записи дают одну проекцию.
 #[test]
 fn both_spellings_of_the_record_give_the_same_projection() {
     let raw = repo("alt-raw", &record(RAW), CLEAN);
     let cooked = repo("alt-cooked", &record(COOKED), CLEAN);
-    for repo in [&raw, &cooked] {
-        for run in emit(repo) {
-            assert_eq!(run.code, 0, "{}", run.output());
-        }
-    }
-    let want = "r-panics\tforbidden-pattern\tpattern=.unwrap( | .expect( | a \\\\|\\\\| b,scope=src/**,production_only=true\n";
-    for repo in [&raw, &cooked] {
-        let projection = std::fs::read_to_string(repo.path("dacc.rules")).expect("dacc.rules");
-        assert!(projection.ends_with(want), "{projection}");
-    }
+    rule_pattern_support::same_projection(&[&raw, &cooked], ALTERNATION_PROJECTION);
 }
 
 /// Нарушения всех трёх вариантов названы в одном вердикте, с каноническим текстом шаблона; та же
@@ -115,13 +111,7 @@ fn every_alternative_is_judged_by_the_rules_command_and_the_gate() {
 fn the_same_rule_passes_a_clean_file() {
     let repo = repo("alt-clean", &record(RAW), CLEAN);
     committed(&repo);
-    let rules = repo.tool(&["rules"]);
-    assert_eq!(rules.code, 0, "{}", rules.output());
-    assert!(
-        rules.verdict().starts_with("RULES OK"),
-        "{}",
-        rules.output()
-    );
+    rule_pattern_support::clean_file_passes(&repo);
 }
 
 /// Пустой вариант в записи останавливает порождение проекции: файл записи, параметр, причина и

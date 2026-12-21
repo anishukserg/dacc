@@ -10,9 +10,11 @@
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod common;
+mod frozen_tools_support;
 
-use common::frozen::{listed, REGISTRY};
+use common::frozen::REGISTRY;
 use common::TempRepo;
+use frozen_tools_support::Case;
 
 /// Что `ls <вид>` обязан перечислить: идентификаторы записей образца.
 const KINDS: [(&str, &[&str]); 16] = [
@@ -83,6 +85,41 @@ const KINDS: [(&str, &[&str]); 16] = [
     ("rule", &["r-frozen-lines", "r-frozen-no-part-files"]),
 ];
 
+const REGISTRY_CASE: Case = Case {
+    sample: REGISTRY,
+    tag: "frozen",
+    in_flight: "w-frozen-divergence",
+    kinds: &KINDS,
+    adr_line: "adr-2026-006  Active  ",
+    adr_whole: false,
+    landed: &["w-frozen-decision", "w-frozen-defect", "w-frozen-toil"],
+    not_landed: "w-frozen-request",
+    show_work: "w-frozen-decision",
+    show_contains: &["WorkOrigin::Decision(crate::adr::adr_2026_001)"],
+    show_adr_with_section: "adr-2026-006",
+    refs_links: &[
+        "work w-frozen-decision",
+        "obligation o-frozen-decision",
+        "specification rfc-2026-001",
+        "intake i-frozen-question",
+        "rule r-frozen-lines",
+    ],
+    states: &[
+        ("w-frozen-decision", "landed"),
+        ("w-frozen-spec", "landed from history"),
+        ("w-frozen-defect", "landed"),
+        ("w-frozen-retire", "abandoned"),
+        ("w-frozen-toil", "landed"),
+        ("w-frozen-divergence", "started"),
+        ("w-frozen-request", "planned"),
+    ],
+    closed_slice: "s-frozen-done",
+    map_counters: &["works: 11", "decisions: 6", "specifications: 2"],
+    map_json_contains: &["\"id\": \"w-frozen-divergence\""],
+    place_file: "examples/frozen-registry/markup.rs",
+    place_contains: &["frozen-attack", "adr-2026-001", "c-frozen-registry"],
+};
+
 fn sample_repo(name: &str) -> TempRepo {
     REGISTRY.repo(name)
 }
@@ -91,62 +128,14 @@ fn sample_repo(name: &str) -> TempRepo {
 /// образца проходят, срок заявок не истёк.
 #[test]
 fn status_answers_and_names_the_work_in_flight() {
-    let repo = sample_repo("frozen-status");
-    let run = repo.tool(&["status"]);
-    assert_eq!(run.code, 0, "{}", run.output());
-    assert!(run.verdict().starts_with("STATUS OK"), "{}", run.output());
-    assert!(
-        run.stdout.contains("w-frozen-divergence"),
-        "{}",
-        run.output()
-    );
-    assert!(run.stdout.contains("stale: none"), "{}", run.output());
-    assert!(run.stdout.contains("rules: ok"), "{}", run.output());
-    assert!(run.stdout.contains("intakes: none"), "{}", run.output());
-
-    let json = repo.tool(&["status", "--format", "json"]);
-    assert_eq!(json.code, 0, "{}", json.output());
-    assert!(
-        json.stdout.contains("w-frozen-divergence"),
-        "{}",
-        json.output()
-    );
+    frozen_tools_support::status(&REGISTRY_CASE);
 }
 
 /// Каждый вид записи виден в перечне, а статусы читаются из значений полей,
 /// включая запись с секцией после `;`: её статус стоит последним перед `;`.
 #[test]
 fn ls_lists_the_records_of_every_kind() {
-    let repo = sample_repo("frozen-ls");
-    for (kind, ids) in KINDS {
-        let run = repo.tool(&["ls", kind]);
-        assert_eq!(run.code, 0, "ls {kind}: {}", run.output());
-        for id in ids {
-            assert!(
-                listed(&run.stdout, id),
-                "ls {kind} без {id}: {}",
-                run.output()
-            );
-        }
-    }
-    let adr = repo.tool(&["ls", "adr"]);
-    assert!(
-        adr.stdout
-            .lines()
-            .any(|line| line.starts_with("adr-2026-006  Active  ")),
-        "статус записи с `;`: {}",
-        adr.output()
-    );
-    let landed = repo.tool(&["ls", "work", "--status", "landed"]);
-    assert_eq!(landed.code, 0, "{}", landed.output());
-    for id in ["w-frozen-decision", "w-frozen-defect", "w-frozen-toil"] {
-        assert!(listed(&landed.stdout, id), "{}", landed.output());
-    }
-    assert!(
-        !listed(&landed.stdout, "w-frozen-request"),
-        "{}",
-        landed.output()
-    );
+    frozen_tools_support::ls(&REGISTRY_CASE);
 }
 
 /// Срез в перечне носит состояние из свёртки журнала, как `map` (работа
@@ -267,98 +256,18 @@ fn ls_names_the_status_variant_of_adr_and_invariant() {
 /// работа, обязательство, спецификация, заявка и правила.
 #[test]
 fn show_and_refs_see_the_records_and_their_links() {
-    let repo = sample_repo("frozen-show");
-    let show = repo.tool(&["show", "w-frozen-decision"]);
-    assert_eq!(show.code, 0, "{}", show.output());
-    assert!(
-        show.stdout
-            .contains("WorkOrigin::Decision(crate::adr::adr_2026_001)"),
-        "{}",
-        show.output()
-    );
-    let semicolon = repo.tool(&["show", "adr-2026-006"]);
-    assert_eq!(semicolon.code, 0, "{}", semicolon.output());
-    assert!(
-        semicolon.stdout.contains("status: DocStatus::Active;"),
-        "{}",
-        semicolon.output()
-    );
-
-    let refs = repo.tool(&["refs", "adr-2026-001"]);
-    assert_eq!(refs.code, 0, "{}", refs.output());
-    for linked in [
-        "work w-frozen-decision",
-        "obligation o-frozen-decision",
-        "specification rfc-2026-001",
-        "intake i-frozen-question",
-        "rule r-frozen-lines",
-    ] {
-        assert!(refs.stdout.contains(linked), "{linked}: {}", refs.output());
-    }
+    frozen_tools_support::show_and_refs(&REGISTRY_CASE);
 }
 
 /// Состояние работ — свёртка журнала образца: все виды событий дают все
 /// состояния, повтор начала снят отменой, срез закрыт.
 #[test]
 fn work_state_and_map_fold_the_journal() {
-    let repo = sample_repo("frozen-state");
-    let states = repo.tool(&["work", "state"]);
-    assert_eq!(states.code, 0, "{}", states.output());
-    for (id, state) in [
-        ("w-frozen-decision", "landed"),
-        ("w-frozen-spec", "landed from history"),
-        ("w-frozen-defect", "landed"),
-        ("w-frozen-retire", "abandoned"),
-        ("w-frozen-toil", "landed"),
-        ("w-frozen-divergence", "started"),
-        ("w-frozen-request", "planned"),
-    ] {
-        let prefix = format!("{id}  {state}");
-        assert!(
-            states.stdout.lines().any(|line| line.starts_with(&prefix)),
-            "{prefix}: {}",
-            states.output()
-        );
-    }
-    assert!(
-        states.stdout.contains("closed slices: s-frozen-done"),
-        "{}",
-        states.output()
-    );
-
-    let map = repo.tool(&["map"]);
-    assert_eq!(map.code, 0, "{}", map.output());
-    assert!(map.stdout.contains("works: 11"), "{}", map.output());
-    assert!(map.stdout.contains("decisions: 6"), "{}", map.output());
-    assert!(map.stdout.contains("specifications: 2"), "{}", map.output());
-    let json = repo.tool(&["map", "--format", "json"]);
-    assert_eq!(json.code, 0, "{}", json.output());
-    assert!(
-        json.stdout.contains("\"id\": \"w-frozen-divergence\""),
-        "{}",
-        json.output()
-    );
+    frozen_tools_support::work_state_and_map(&REGISTRY_CASE);
 }
 
 /// Правила образца судит инструмент, место в коде отвечает по разметке.
 #[test]
 fn rules_and_where_answer_on_the_sample() {
-    let repo = sample_repo("frozen-rules");
-    let rules = repo.tool(&["rules"]);
-    assert_eq!(rules.code, 0, "{}", rules.output());
-    assert!(
-        rules.verdict().starts_with("RULES OK"),
-        "{}",
-        rules.output()
-    );
-
-    let place = repo.tool(&["where", "--file", "examples/frozen-registry/markup.rs"]);
-    assert_eq!(place.code, 0, "{}", place.output());
-    assert!(place.stdout.contains("frozen-attack"), "{}", place.output());
-    assert!(place.stdout.contains("adr-2026-001"), "{}", place.output());
-    assert!(
-        place.stdout.contains("c-frozen-registry"),
-        "{}",
-        place.output()
-    );
+    frozen_tools_support::rules_and_where(&REGISTRY_CASE);
 }

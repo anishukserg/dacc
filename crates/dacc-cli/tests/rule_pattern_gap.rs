@@ -4,6 +4,7 @@
 //! порождение с названием файла, параметра и причины.
 
 mod common;
+mod rule_pattern_support;
 
 use common::{Run, TempRepo};
 
@@ -63,21 +64,16 @@ const BAD: &str = "pub fn f() {\n    let a = load().ok();\n    let b = load().ma
 
 const CLEAN: &str = "pub fn f() {\n    let c = load();\n    let d = c.ok();\n    let e = load().map(|r| r.ok());\n}\n";
 
+/// Проекция правила, которую дают обе записи.
+const GAP_PROJECTION: &str =
+    "r-swallow\tforbidden-pattern\tpattern=load ( ) ..12 . ok ( ),scope=src/**,production_only=true\n";
+
 /// Обе записи дают одну проекцию: шаблон как есть, точки и число не экранируются.
 #[test]
 fn both_spellings_of_the_record_give_the_same_projection() {
     let plain = repo("gap-plain", &record(PLAIN), CLEAN);
     let raw = repo("gap-raw", &record(RAW), CLEAN);
-    for repo in [&plain, &raw] {
-        for run in emit(repo) {
-            assert_eq!(run.code, 0, "{}", run.output());
-        }
-    }
-    let want = "r-swallow\tforbidden-pattern\tpattern=load ( ) ..12 . ok ( ),scope=src/**,production_only=true\n";
-    for repo in [&plain, &raw] {
-        let projection = std::fs::read_to_string(repo.path("dacc.rules")).expect("dacc.rules");
-        assert!(projection.ends_with(want), "{projection}");
-    }
+    rule_pattern_support::same_projection(&[&plain, &raw], GAP_PROJECTION);
 }
 
 /// Оба проглатывания названы в одном вердикте с каноническим текстом шаблона; команда `rules` и
@@ -112,13 +108,7 @@ fn every_swallow_through_a_chain_is_judged_by_the_rules_command_and_the_gate() {
 fn the_same_rule_passes_a_clean_file() {
     let repo = repo("gap-clean", &record(RAW), CLEAN);
     committed(&repo);
-    let rules = repo.tool(&["rules"]);
-    assert_eq!(rules.code, 0, "{}", rules.output());
-    assert!(
-        rules.verdict().starts_with("RULES OK"),
-        "{}",
-        rules.output()
-    );
+    rule_pattern_support::clean_file_passes(&repo);
 }
 
 /// Негодный разрыв в записи останавливает порождение проекции: файл записи, параметр, причина.

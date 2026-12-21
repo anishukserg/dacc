@@ -20,8 +20,8 @@ use std::path::Path;
 #[path = "support/workspace.rs"]
 mod workspace;
 use workspace::{
-    assert_builds_quietly, assert_refused_with_verdict, cargo_check, fixture_root, stderr,
-    write_workspace, HEADER,
+    assert_builds_quietly, assert_refused_with_verdict, cargo_check, fixture_root, write_workspace,
+    HEADER,
 };
 
 const LIB: &str = "dacc_rules_macro::check_crate!();\npub mod bad;\n";
@@ -69,25 +69,20 @@ fn an_atom_in_a_call_argument_fails_the_build_and_a_clean_file_passes() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// Негодный атом в проекции роняет сборку причиной.
+/// Негодный атом в проекции роняет сборку причиной. Одна проба на сборке: макрос не различает
+/// причин, а остальные отказы держат юниты `dacc-rules` (`pattern_literal_tests.rs`):
+/// `another_identifier_directly_before_a_quote_is_refused_naming_it` (identifier),
+/// `literals_without_a_value_in_the_file_are_still_refused` (literal),
+/// `an_empty_prefix_or_folded_atom_is_refused_and_the_exact_empty_one_is_not` (empty),
+/// `a_raw_atom_and_a_plain_atom_with_one_value_are_one_and_the_same` (twice). Остался отказ с
+/// двойной экранировкой: он идёт через разбор проекции.
 #[test]
 fn a_bad_atom_fails_the_build_with_the_reason() {
-    for (tag, pattern, reason) in [
-        ("prefix", "x\"a\"", "identifier"),
-        ("byte", "b\"a\"", "literal"),
-        ("empty", "\"\"*", "empty"),
-        ("escape", "\"a\\\\q\"", "escape"),
-        ("twice", "\"a\" | r\"a\"", "twice"),
-    ] {
-        let root = fixture_root(&format!("literal-bad-{tag}"));
-        write_workspace(&root, LIB);
-        write_rules(&root, &rules(pattern));
-        write_bad(&root, CLEAN);
-
-        let output = cargo_check(&root);
-        assert!(!output.status.success(), "{tag}: {}", stderr(&output));
-        let text = stderr(&output);
-        assert!(text.contains(reason), "{tag}: no {reason:?}:\n{text}");
-        let _ = fs::remove_dir_all(&root);
-    }
+    workspace::assert_projection_fails_with(
+        "literal-bad-escape",
+        LIB,
+        &rules("\"a\\\\q\""),
+        CLEAN,
+        "escape",
+    );
 }

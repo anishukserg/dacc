@@ -8,6 +8,8 @@ use dacc_rules::{parse_rules, render_rules, AllowEntry, MeasureBuf, Rule};
 #[path = "support/fixture.rs"]
 mod fixture;
 use fixture::Fixture;
+#[path = "support/pattern_cases.rs"]
+mod pattern_cases;
 
 const ACTION: &str = "fix the violation or record known debt";
 
@@ -48,15 +50,6 @@ fn inventory(id: &str, pattern: &str, mode: &str) -> Rule {
             mode: mode.to_owned(),
         },
     )
-}
-
-fn pin(rule: &str, path: &str, count: usize) -> AllowEntry {
-    AllowEntry {
-        rule: rule.to_owned(),
-        path: path.to_owned(),
-        measure: count,
-        discharge: "w-pin".to_owned(),
-    }
 }
 
 /// Строки 2, 3 и 6 — вхождения (цепочка в 0 и 8 токенов, оператор на нескольких строках); строка 5 —
@@ -193,22 +186,8 @@ fn a_marker_near_a_gapped_occurrence_is_counted_from_its_first_and_last_lines() 
 
 #[test]
 fn an_inventory_pins_the_number_of_gapped_occurrences_per_file() {
-    let f = Fixture::new();
-    f.file("src/lib.rs", "//! Calls.\n").file("src/a.rs", CALLS);
     let rule = inventory("r-pinned", SWALLOW, "exact");
-    assert!(f
-        .check(
-            std::slice::from_ref(&rule),
-            &[pin("r-pinned", "src/a.rs", 3)]
-        )
-        .is_ok());
-    let off = f.check(
-        std::slice::from_ref(&rule),
-        &[pin("r-pinned", "src/a.rs", 2)],
-    );
-    assert_eq!(off.errors.len(), 1, "{:?}", off.errors);
-    let unpinned = f.check(std::slice::from_ref(&rule), &[]);
-    assert_eq!(unpinned.errors.len(), 1, "{:?}", unpinned.errors);
+    pattern_cases::inventory_pins_three_occurrences(CALLS, &rule);
 }
 
 // --- проекция ---
@@ -282,19 +261,7 @@ fn a_rule_with_a_bad_gap_is_refused_by_validate_with_the_reason() {
 /// Атрибут `RequiredAttr` разрыва не берёт: число в нём отказ, как и было.
 #[test]
 fn a_required_attribute_with_a_gap_is_refused_as_before() {
-    for attr in ["#![cfg(a ..3 b)]", "#![deny(..3)]"] {
-        let rule = Rule::new(
-            "r-attr",
-            MeasureBuf::RequiredAttr {
-                attr: attr.to_owned(),
-            },
-        );
-        let err = rule.validate().expect_err(attr);
-        assert!(
-            err.contains("attribute holds a literal — a literal has no content in the token stream and cannot be matched"),
-            "{attr}: {err}"
-        );
-    }
+    pattern_cases::required_attributes_are_refused(&["#![cfg(a ..3 b)]", "#![deny(..3)]"]);
 }
 
 // --- ручка храповика на правиле целиком ---

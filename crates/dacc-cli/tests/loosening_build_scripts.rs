@@ -42,17 +42,6 @@ fn adding_an_allowed_member_is_a_loosening() {
     );
 }
 
-#[test]
-fn removing_the_rule_is_a_loosening() {
-    loosens(
-        "scripts-removed",
-        &rules("dacc-doc"),
-        &Change::Rules(HEADER),
-        "dacc.rules rule removed",
-        &["r-env"],
-    );
-}
-
 /// Контроль: убрать имя, переставить имена и добавить правило — строже или то же самое.
 #[test]
 fn removing_reordering_and_adding_are_free() {

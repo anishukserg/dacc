@@ -450,6 +450,13 @@ fn a_bootstrap_with_an_unresolvable_key_is_refused() {
         &bootstrap_args("w-003", "doc/admission/a-maintainer.rs"),
     );
     assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.output()
+            .contains("names no commit in the history of its parent")
+            && run.output().contains("[approved-through-unresolved]"),
+        "{}",
+        run.output()
+    );
     assert_eq!(head(&repo), before);
 }
 

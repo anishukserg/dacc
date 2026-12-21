@@ -19,8 +19,8 @@ use std::path::Path;
 #[path = "support/workspace.rs"]
 mod workspace;
 use workspace::{
-    assert_builds_quietly, assert_refused_with_verdict, cargo_check, fixture_root, stderr,
-    write_workspace, HEADER,
+    assert_builds_quietly, assert_refused_with_verdict, cargo_check, fixture_root, write_workspace,
+    HEADER,
 };
 
 const LIB: &str = "dacc_rules_macro::check_crate!();\npub mod bad;\n";
@@ -68,23 +68,18 @@ fn a_swallow_through_a_chain_fails_the_build_and_a_clean_file_passes() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// Негодный разрыв в проекции роняет сборку причиной.
+/// Негодный разрыв в проекции роняет сборку причиной. Одна проба на сборке: макрос не различает
+/// причин, а остальные отказы держат юниты `dacc-rules` (`pattern_gap_parse_tests.rs`):
+/// `a_gap_at_the_start_or_the_end_of_an_alternative_is_refused` (start of an alternative),
+/// `a_number_that_is_not_a_plain_decimal_one_to_sixty_four_is_refused_with_the_reason` (plain
+/// decimal).
 #[test]
 fn a_bad_gap_fails_the_build_with_the_reason() {
-    for (tag, pattern, reason) in [
-        ("zero", "load ( ) ..0 . ok ( )", "out of range"),
-        ("start", "..3 load", "start of an alternative"),
-        ("hex", "load ( ) ..0x8 . ok ( )", "plain decimal"),
-    ] {
-        let root = fixture_root(&format!("gap-bad-{tag}"));
-        write_workspace(&root, LIB);
-        write_rules(&root, &rules(pattern));
-        write_bad(&root, CLEAN);
-
-        let output = cargo_check(&root);
-        assert!(!output.status.success(), "{tag}: {}", stderr(&output));
-        let text = stderr(&output);
-        assert!(text.contains(reason), "{tag}: no {reason:?}:\n{text}");
-        let _ = fs::remove_dir_all(&root);
-    }
+    workspace::assert_projection_fails_with(
+        "gap-bad-zero",
+        LIB,
+        &rules("load ( ) ..0 . ok ( )"),
+        CLEAN,
+        "out of range",
+    );
 }

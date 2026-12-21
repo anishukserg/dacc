@@ -413,4 +413,14 @@ mod tests {
                         [metadata]\nversion = \"7.7.7\"\n";
         assert_eq!(lock_version(metadata), None);
     }
+
+    /// Четыре части — не версия `major.minor.patch`: лишняя часть не отбрасывается, а отказывает
+    /// (`parts.next().is_none()`).
+    #[test]
+    fn a_version_with_a_fourth_part_is_not_a_version() {
+        assert_eq!(parse_version("1.2.3"), Some((1, 2, 3)));
+        assert_eq!(parse_version("1.2.3.4"), None);
+        assert_eq!(parse_version("1.2.3.4-dev"), None);
+        assert_eq!(parse_version("1.2.3.x"), None);
+    }
 }
