@@ -89,7 +89,7 @@ fn a_forbidden_token_in_production_code_fails_the_build_and_the_same_token_elsew
 /// Тестовый код пропускается при `production_only`. Обратная сторона — без флага тестовый код
 /// ловится — на сборке не повторена: её держит юнит `dacc-rules`
 /// `without_production_only_test_code_is_checked_too`, а перезапуск проверки при правке проекции —
-/// `check_crate::editing_a_projection_reruns_the_check`.
+/// `marker_near::the_window_and_production_only_of_the_projection_decide`.
 #[test]
 fn the_same_token_in_test_code_passes_when_production_only() {
     let root = fixture_root("forbidden-test-code");
