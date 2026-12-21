@@ -3,8 +3,8 @@
 //! чистом дереве он приземляет коммит одного журнала, если у работы есть содержимое, и отказывает,
 //! если нет (работа w-review-binding-durable, ADR-2026-079).
 
-mod common;
-mod work_support;
+use crate::common;
+use crate::work_support;
 
 use common::Run;
 use work_support::planned_repo;

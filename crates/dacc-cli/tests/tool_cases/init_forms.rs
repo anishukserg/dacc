@@ -1,8 +1,7 @@
 //! Формы корневого манифеста для `cargo dacc init` (ADR-2026-075, работа w-project-init): таблица
 //! входов и точных выходов. Правка построчная, без разбора TOML; каждая прежняя строка остаётся.
 
-mod common;
-mod init_support;
+use crate::init_support;
 
 use init_support::*;
 

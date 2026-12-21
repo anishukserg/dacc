@@ -4,9 +4,8 @@
 //! написанные выпуском 1.0.0. Помощники — `compat_support`.
 #![expect(clippy::excessive_nesting, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
-mod compat_support;
-mod regen_support;
+use crate::compat_support;
+use crate::regen_support;
 
 use compat_support::*;
 use regen_support::*;

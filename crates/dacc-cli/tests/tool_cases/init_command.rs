@@ -8,8 +8,8 @@
 //! заменой, чтобы кэш не требовал опубликованной версии инструмента.
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
-mod common;
-mod init_support;
+use crate::common;
+use crate::init_support;
 
 use common::{Run, TempRepo};
 use init_support::*;

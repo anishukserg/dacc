@@ -2,8 +2,8 @@
 //! дерево после него то же, что до: те же файлы и каталоги, пустой `git status`. Повторный запуск —
 //! отказ, а не дополнение; запись, оборвавшаяся посередине, откатывается.
 
-mod common;
-mod init_support;
+use crate::common;
+use crate::init_support;
 
 use common::TempRepo;
 use init_support::*;
