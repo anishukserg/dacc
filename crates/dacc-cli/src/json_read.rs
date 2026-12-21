@@ -72,12 +72,10 @@ impl Value {
 
     /// Неотрицательное целое: число без знака, дроби и порядка; иначе `None`.
     pub fn as_usize(&self) -> Option<usize> {
-        match self {
-            Value::Number(text) => text.parse().ok(),
-            Value::Null | Value::Bool(_) | Value::Str(_) | Value::Array(_) | Value::Object(_) => {
-                None
-            }
-        }
+        let Value::Number(text) = self else {
+            return None;
+        };
+        text.parse().ok()
     }
 
     pub fn is_null(&self) -> bool {
