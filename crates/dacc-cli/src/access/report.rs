@@ -2,7 +2,7 @@
 //! расходится с кодом, `conformance` — счётчик по подсистемам, `survey` —
 //! обследование проекта.
 
-use super::form::json_string;
+use super::form::{anchors_in, json_string};
 use super::{records, scan_args, Scan};
 use crate::format::Format;
 use crate::work::{usage, Context, Refusal};
@@ -159,26 +159,9 @@ fn collect_anchors(dir: &Path, rel: &str, out: &mut Vec<String>) {
                 continue;
             }
             if let Ok(text) = fs::read_to_string(&path) {
-                anchors_in(&text, out);
+                out.extend(anchors_in(&text));
             }
         }
-    }
-}
-
-/// Идентификаторы `doc_anchor(id = "…")` текста без комментариев.
-fn anchors_in(text: &str, out: &mut Vec<String>) {
-    let clean = record::strip_comments(text);
-    let mut rest = clean.as_str();
-    while let Some(at) = rest.find("doc_anchor(") {
-        let end = rest[at..].find(")]").map_or(rest.len(), |close| at + close);
-        let segment = &rest[at..end];
-        if let Some(id_at) = segment.find("id = \"") {
-            let after = &segment[id_at + 6..];
-            if let Some(close) = after.find('"') {
-                out.push(after[..close].to_owned());
-            }
-        }
-        rest = &rest[end..];
     }
 }
 
@@ -354,7 +337,7 @@ fn collect_survey(dir: &Path, crates: &mut usize, sources: &mut usize, anchors: 
         } else if path.extension().is_some_and(|ext| ext == "rs") {
             *sources += 1;
             if let Ok(text) = fs::read_to_string(&path) {
-                anchors_in(&text, anchors);
+                anchors.extend(anchors_in(&text));
             }
         }
     }

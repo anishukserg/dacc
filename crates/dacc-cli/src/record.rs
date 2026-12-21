@@ -7,9 +7,51 @@
 //! slug: `crate::slice::s_access_contract` и файл `s-access-contract.rs` — одна
 //! запись.
 
+use crate::config::Config;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::Path;
+
 pub(crate) use dacc_scan::record_text::{
     field_value, record_fields, skip_literal, string_literal, strip_comments,
 };
+
+/// Записи каталога `<doc>/<dir>/` рабочего дерева: slug (имя файла `.rs` без расширения) и текст,
+/// по возрастанию имени файла; нет каталога — пусто. Каталог или файл, которые не прочесть, — причина
+/// отказа.
+pub(crate) fn read_dir_records(
+    tree: &Path,
+    config: &Config,
+    dir: &str,
+) -> Result<Vec<(String, String)>, String> {
+    let dir = tree.join(&config.doc).join(dir);
+    let listing = match fs::read_dir(&dir) {
+        Ok(listing) => listing,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("{}: {error}", dir.display())),
+    };
+    let mut paths = Vec::new();
+    for item in listing {
+        paths.push(
+            item.map_err(|error| format!("{}: {error}", dir.display()))?
+                .path(),
+        );
+    }
+    paths.sort();
+    let mut out = Vec::new();
+    for path in paths
+        .iter()
+        .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+    {
+        let id = path
+            .file_stem()
+            .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+        let text =
+            fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        out.push((id, text));
+    }
+    Ok(out)
+}
 
 /// Последний сегмент пути `a::b::c` — идентификатор записи.
 pub(crate) fn last_ident(value: &str) -> Option<String> {

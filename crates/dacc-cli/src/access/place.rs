@@ -2,7 +2,7 @@
 //! в коде: его разметка `#[doc_anchor]`, документы, ссылающиеся на неё, и
 //! связанные работы.
 
-use super::form::{quoted_strings, subsystems_in};
+use super::form::{anchors_in, quoted_strings, subsystems_in};
 use super::locate::locate;
 use super::place_view::{Document, Invariant, Place};
 use super::{records, scan_args, Work};
@@ -189,27 +189,6 @@ fn referencing_works(context: &Context, documents: &[Document], anchors: &[Strin
 
 fn refused_file(file: &str) -> Refusal {
     crate::work::refused(code::FILE_NOT_READ, format!("file {file} cannot be read"))
-}
-
-/// Идентификаторы `doc_anchor(id = "…")` файла. Комментарий разметки не
-/// несёт: снятие идёт до поиска, и `doc_anchor` в тексте документа не
-/// выдаётся за якорь кода (работа w-access-answers).
-fn anchors_in(text: &str) -> Vec<String> {
-    let text = record::strip_comments(text);
-    let mut out = Vec::new();
-    let mut rest = text.as_str();
-    while let Some(at) = rest.find("doc_anchor(") {
-        let end = rest[at..].find(")]").map_or(rest.len(), |close| at + close);
-        let segment = &rest[at..end];
-        if let Some(id_at) = segment.find("id = \"") {
-            let after = &segment[id_at + 6..];
-            if let Some(close) = after.find('"') {
-                out.push(after[..close].to_owned());
-            }
-        }
-        rest = &rest[end..];
-    }
-    out
 }
 
 /// Идентификатор якоря в ссылках Rust: `plan-ir` → `anchor::plan_ir`.

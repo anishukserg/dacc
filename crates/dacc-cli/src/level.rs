@@ -15,10 +15,9 @@
 mod checks;
 
 use crate::config::Config;
-use crate::record::{field_value, record_fields};
+use crate::record::{field_value, read_dir_records, record_fields};
 use dacc_journal::Event;
 use std::cell::OnceCell;
-use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -267,33 +266,10 @@ pub(crate) fn parse(id: &str, text: &str) -> Result<Declared, String> {
 
 /// Объявления дерева по возрастанию имени файла; нет каталога — пусто.
 pub(crate) fn read_all(tree: &Path, config: &Config) -> Result<Vec<Declared>, String> {
-    let dir = tree.join(&config.doc).join("level");
-    let listing = match fs::read_dir(&dir) {
-        Ok(listing) => listing,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("{}: {error}", dir.display())),
-    };
-    let mut paths = Vec::new();
-    for item in listing {
-        paths.push(
-            item.map_err(|error| format!("{}: {error}", dir.display()))?
-                .path(),
-        );
-    }
-    paths.sort();
-    let mut out = Vec::new();
-    for path in paths
+    read_dir_records(tree, config, "level")?
         .iter()
-        .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
-    {
-        let id = path
-            .file_stem()
-            .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-        let text =
-            fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-        out.push(parse(&id, &text)?);
-    }
-    Ok(out)
+        .map(|(id, text)| parse(id, text))
+        .collect()
 }
 
 #[cfg(test)]

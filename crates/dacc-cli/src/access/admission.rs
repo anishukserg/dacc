@@ -140,14 +140,19 @@ pub(crate) fn rights_checked(
 /// начальному приземлению, где права берутся из дерева самого коммита
 /// (`bootstrap`).
 pub(crate) fn tree_records(repo: &Repo, at: &str) -> Records {
+    dir_records(repo, at, "admission")
+}
+
+/// Записи каталога `<doc>/<dir>/` в дереве `at`: slug и текст, по возрастанию slug.
+pub(crate) fn dir_records(repo: &Repo, at: &str, dir: &str) -> Records {
     let root = repo.root.as_path();
-    let dir = format!("{}/admission/", repo.config.doc);
-    let listing = git::read(root, &["ls-tree", "--name-only", at, "--", &dir]);
+    let prefix = format!("{}/{dir}/", repo.config.doc);
+    let listing = git::read(root, &["ls-tree", "--name-only", at, "--", &prefix]);
     let mut records: Records = listing
         .unwrap_or_default()
         .lines()
         .filter_map(|path| {
-            let slug = path.strip_prefix(&dir)?.strip_suffix(".rs")?;
+            let slug = path.strip_prefix(&prefix)?.strip_suffix(".rs")?;
             let text = git::read(root, &["show", &format!("{at}:{path}")])?;
             Some((slug.to_owned(), text))
         })

@@ -2,6 +2,8 @@
 //! [`xml_string`], потолки ответов — [`cap_text`]. Один экземпляр каждой
 //! формы на инструмент (работа w-access-split).
 
+use crate::record;
+
 /// Строка JSON — единственная форма экранирования инструмента
 /// [`crate::format::string`]: управляющие символы и метасимволы обрабатываются
 /// в одном месте.
@@ -191,6 +193,27 @@ pub(super) fn quoted_strings(value: &str) -> Vec<String> {
         let Some(end) = after.find('"') else { break };
         out.push(after[..end].to_owned());
         rest = &after[end + 1..];
+    }
+    out
+}
+
+/// Идентификаторы `doc_anchor(id = "…")` текста файла. Комментарий разметки не несёт: снятие идёт
+/// до поиска, и `doc_anchor` в тексте документа не выдаётся за якорь кода (работа
+/// w-access-answers).
+pub(super) fn anchors_in(text: &str) -> Vec<String> {
+    let text = record::strip_comments(text);
+    let mut out = Vec::new();
+    let mut rest = text.as_str();
+    while let Some(at) = rest.find("doc_anchor(") {
+        let end = rest[at..].find(")]").map_or(rest.len(), |close| at + close);
+        let segment = &rest[at..end];
+        if let Some(id_at) = segment.find("id = \"") {
+            let after = &segment[id_at + 6..];
+            if let Some(close) = after.find('"') {
+                out.push(after[..close].to_owned());
+            }
+        }
+        rest = &rest[end..];
     }
     out
 }

@@ -31,6 +31,7 @@
 //! [`crate::independence`]): проверка делает сравнения явными, а не доказывает,
 //! что проверяющий — другое существо.
 
+use crate::access::admission::{dir_records, tree_records, Records};
 use crate::code;
 use crate::git::{self, Repo};
 use crate::independence::{self, Identity, Kind, Party, Reviewer, Role};
@@ -106,7 +107,7 @@ pub(crate) fn check_with(
     let Some((radius, kind)) = required(repo, id, commit, &parent) else {
         return Ok(());
     };
-    let reviews: Vec<(String, String)> = tree_records(repo, &parent, "review")
+    let reviews: Records = dir_records(repo, &parent, "review")
         .into_iter()
         .filter(|(_, text)| field_slug(text, "work").as_deref() == Some(id))
         .collect();
@@ -124,7 +125,7 @@ pub(crate) fn check_with(
             ),
         ));
     }
-    let admission = tree_records(repo, &parent, "admission");
+    let admission = tree_records(repo, &parent);
     let landing = party(&admission, executor);
     let author = match author {
         Author::Started(profile) => resolve(&admission, profile, false),
@@ -327,23 +328,6 @@ fn required(repo: &Repo, id: &str, commit: &str, parent: &str) -> Option<(String
         .1;
     let kind = independence::kind_for(&radius)?;
     kind.needs_review().then_some((radius, kind))
-}
-
-/// Записи каталога `<doc>/<dir>/` в дереве `at`: slug и текст.
-fn tree_records(repo: &Repo, at: &str, dir: &str) -> Vec<(String, String)> {
-    let prefix = format!("{}/{dir}/", repo.config.doc);
-    let listing = git::read(&repo.root, &["ls-tree", "--name-only", at, "--", &prefix]);
-    let mut records: Vec<(String, String)> = listing
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|path| {
-            let slug = path.strip_prefix(&prefix)?.strip_suffix(".rs")?;
-            let text = git::read(&repo.root, &["show", &format!("{at}:{path}")])?;
-            Some((slug.to_owned(), text))
-        })
-        .collect();
-    records.sort();
-    records
 }
 
 /// Сторона сравнения по записи допуска; причина, если записи или идентичности нет.
