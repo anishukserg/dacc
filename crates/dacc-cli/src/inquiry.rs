@@ -23,14 +23,12 @@ use crate::code;
 use crate::config::Config;
 use crate::git;
 use crate::message::Problem;
+use crate::message_rules::WORK_TRAILER;
 use crate::record::{field_value, flat, record_fields};
 use std::path::Path;
 
 /// Сколько нарушающих путей называть в тексте отказа.
 const NAMED_PATHS: usize = 5;
-
-/// Ключ трейлера основания — единица работы.
-const WORK_TRAILER: &str = "Dacc-Work:";
 
 /// Отказ коммита-исследования, который меняет код.
 ///

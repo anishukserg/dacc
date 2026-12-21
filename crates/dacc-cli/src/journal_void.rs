@@ -22,6 +22,7 @@
 use crate::code;
 use crate::config;
 use crate::git;
+use crate::message_rules::work_line;
 use crate::work::{
     finish, message, record_and_commit_under_lock, refused, usage, words, work_number, Record,
     Refusal,
@@ -187,7 +188,7 @@ fn void(
         let message = message(
             &config::fill(&repo.config.subject_voided, &area, &basis),
             &body,
-            &format!("Dacc-Work: {basis}"),
+            &work_line(&basis),
             trailers,
         );
         Ok((voids, message))

@@ -24,6 +24,7 @@
 use crate::code::{self, Code};
 use crate::config;
 use crate::format::{self, Format};
+use crate::message_rules::work_line;
 use dacc_journal::{time, Event, Kind, Stage, Subject};
 use std::ffi::OsString;
 
@@ -214,7 +215,7 @@ fn abandon(id: &str, reason: &str, trailers: &[String]) -> Result<u8, Refusal> {
     let message = message(
         &config::fill(&context.repo.config.subject_abandoned, area, id),
         &format!("{}\nReason: {}", work.title, reason.trim()),
-        &format!("Dacc-Work: {id}"),
+        &work_line(id),
         trailers,
     );
     crate::claims::record(&context.repo, id, vec![event], &message)

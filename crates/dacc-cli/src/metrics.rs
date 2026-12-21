@@ -18,6 +18,7 @@ mod stats;
 mod window;
 
 use crate::code;
+use crate::message_rules::{SLICE_TRAILER, WORK_TRAILER};
 use crate::work::{finish, usage, words, Context, Refusal};
 use dacc_journal::{Kind, Stage};
 use std::ffi::OsString;
@@ -198,7 +199,7 @@ fn basis_commits(log: &str) -> usize {
         .filter(|record| {
             record
                 .lines()
-                .any(|line| line.starts_with("Dacc-Work:") || line.starts_with("Dacc-Slice:"))
+                .any(|line| line.starts_with(WORK_TRAILER) || line.starts_with(SLICE_TRAILER))
         })
         .count()
 }

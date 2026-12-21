@@ -7,6 +7,7 @@
 
 use super::next::kind_of;
 use super::Args;
+use crate::message_rules::WORK_TRAILER;
 use crate::review_binding::{differing_paths, Ignored};
 use crate::{git, next_step, review_snapshot};
 use std::ffi::OsString;
@@ -29,7 +30,7 @@ fn warning(args: &Args, user_entry: bool, sha: &str, paths: &[OsString]) -> Opti
         return None;
     }
     let text = args.message.text()?;
-    let work = next_step::trailer(&text, "Dacc-Work:")?;
+    let work = next_step::trailer(&text, WORK_TRAILER)?;
     let repo = git::Repo::discover(Path::new(".")).ok()?;
     if kind_of(&repo, paths) != next_step::Kind::Content {
         return None;

@@ -1,6 +1,7 @@
 //! Закрытие среза: обязательства, незавершённые работы, контракт спецификации.
 
 use crate::code;
+use crate::message_rules::slice_line;
 use crate::record::{anchor_list_is_empty, field_value, flat, last_ident, record_fields};
 use crate::work::{message, record_and_commit, refused, usage, Refusal};
 use crate::work_context::{Context, Record};
@@ -28,7 +29,7 @@ pub(crate) fn close(id: &str, trailers: &[String]) -> Result<u8, Refusal> {
     let message = message(
         &config::fill(&context.repo.config.subject_slice_closed, area, id),
         &slice.title,
-        &format!("Dacc-Slice: {id}"),
+        &slice_line(id),
         trailers,
     );
     record_and_commit(&context.repo, vec![event], &message)

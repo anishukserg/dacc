@@ -42,6 +42,7 @@ mod candidate;
 use crate::code;
 use crate::commit::paths::{default_paths, nested_repository};
 use crate::land_independence::{self, Author};
+use crate::message_rules::{work_line, WORK_TRAILER};
 use crate::work::{refused, usage, work_number, Refusal};
 use crate::work_land::{
     ensure_landable, full_gate_run, landing_events, proof_flag, rehearsal, resolve_proofs,
@@ -412,10 +413,10 @@ fn content_paths(
 /// Сообщение с трейлером основания и добавленными трейлерами. Трейлер другой
 /// работы — отказ: коммит приземляет одну работу.
 fn with_trailers(text: &str, id: &str, extra: &[String]) -> Result<String, Refusal> {
-    let basis = format!("Dacc-Work: {id}");
+    let basis = work_line(id);
     if let Some(other) = text
         .lines()
-        .find(|line| line.starts_with("Dacc-Work:") && *line != basis)
+        .find(|line| line.starts_with(WORK_TRAILER) && *line != basis)
     {
         return Err(usage(
             code::USAGE,

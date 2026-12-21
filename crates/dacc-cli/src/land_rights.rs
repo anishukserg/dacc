@@ -58,6 +58,7 @@ use crate::code;
 use crate::git::{self, Repo};
 use crate::landings::Rights;
 use crate::loosening;
+use crate::message_rules::work_line;
 use crate::work::{refused, short, usage, Refusal};
 use std::path::Path;
 
@@ -250,7 +251,7 @@ pub(crate) fn commit_belongs(
             format!("commit {} is not in the history of HEAD", short(commit)),
         ));
     }
-    let trailer = format!("Dacc-Work: {id}");
+    let trailer = work_line(id);
     let body = git::read(root, &["log", "-1", "--format=%B", commit]).unwrap_or_default();
     if !body.lines().any(|line| line == trailer) {
         return Err(refused(

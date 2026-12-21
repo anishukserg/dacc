@@ -15,6 +15,7 @@
 
 use crate::config::Config;
 use crate::git::{self, Repo};
+use crate::message_rules::{work_line, WORK_TRAILER};
 use std::path::Path;
 
 /// Коммиты работы `id` до приземляемого `landing` (его самого в списке нет), от
@@ -35,7 +36,7 @@ pub(crate) fn with_merges(repo: &Repo, landing: &str, id: &str) -> Vec<String> {
 }
 
 fn listing(repo: &Repo, landing: &str, id: &str, merges: bool) -> Vec<String> {
-    let trailer = format!("^Dacc-Work: {id}$");
+    let trailer = format!("^{}$", work_line(id));
     let from = format!("{landing}^");
     let mut args = vec!["rev-list", "--topo-order"];
     if !merges {
@@ -51,7 +52,7 @@ fn listing(repo: &Repo, landing: &str, id: &str, merges: bool) -> Vec<String> {
 pub(crate) fn trailer_work(root: &Path, commit: &str) -> Option<String> {
     let body = git::read(root, &["log", "-1", "--format=%B", commit])?;
     body.lines().find_map(|line| {
-        line.strip_prefix("Dacc-Work:")
+        line.strip_prefix(WORK_TRAILER)
             .map(|work| work.trim().to_owned())
             .filter(|work| !work.is_empty())
     })

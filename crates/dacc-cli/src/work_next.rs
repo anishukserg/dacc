@@ -14,6 +14,7 @@ use crate::claims;
 use crate::code;
 use crate::config;
 use crate::format::Format;
+use crate::message_rules::work_line;
 use crate::work::{
     message, record_and_commit_tailed, refused, stage_text, usage, Context, Refusal,
 };
@@ -103,7 +104,7 @@ fn admit(taken: &Cell<Taken>, claimed: &Cell<Claimed>) -> Result<(Vec<Event>, St
     let text = message(
         &config::fill(&context.repo.config.subject_started, &area, &id),
         &work.title,
-        &format!("Dacc-Work: {id}"),
+        &work_line(&id),
         &[],
     );
     // Захват — до события: у кого захват, тот и пишет started.

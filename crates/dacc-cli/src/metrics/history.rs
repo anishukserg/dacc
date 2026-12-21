@@ -6,6 +6,7 @@
 use super::window::Window;
 use crate::config::Config;
 use crate::git;
+use crate::message_rules::WORK_TRAILER;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -75,7 +76,7 @@ fn parse_log(log: &str, config: &Config, window: &Window) -> Commits {
         };
         let works: BTreeSet<&str> = message
             .lines()
-            .filter_map(|line| line.strip_prefix("Dacc-Work:"))
+            .filter_map(|line| line.strip_prefix(WORK_TRAILER))
             .map(str::trim)
             .filter(|work| !work.is_empty())
             .collect();

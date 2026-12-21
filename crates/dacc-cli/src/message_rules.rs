@@ -7,10 +7,29 @@ use crate::config::Config;
 use crate::message::Problem;
 
 /// Ключ трейлера основания — единица работы.
-const WORK_TRAILER: &str = "Dacc-Work:";
+pub(crate) const WORK_TRAILER: &str = "Dacc-Work:";
 
 /// Ключ трейлера основания — срез, для коммита его закрытия.
-const SLICE_TRAILER: &str = "Dacc-Slice:";
+pub(crate) const SLICE_TRAILER: &str = "Dacc-Slice:";
+
+/// Строка трейлера основания работы: `Dacc-Work: w-slug`.
+pub(crate) fn work_line(id: &str) -> String {
+    format!("{WORK_TRAILER} {id}")
+}
+
+/// Строка трейлера основания среза: `Dacc-Slice: s-slug`.
+pub(crate) fn slice_line(id: &str) -> String {
+    format!("{SLICE_TRAILER} {id}")
+}
+
+/// Формат `git log` с коммитом и работами из трейлеров: новый `Dacc-Work` и прежний `Slipway-Work`
+/// (до переименования, решение 29) — их читают импорт и проверка истории опоры.
+pub(crate) fn work_log_format() -> String {
+    format!(
+        "--format=%H %(trailers:key={},valueonly,separator=%x20) %(trailers:key=Slipway-Work,valueonly,separator=%x20)",
+        WORK_TRAILER.trim_end_matches(':')
+    )
+}
 
 /// Значения оси подсистем из текста таксономии, в нижнем регистре.
 pub fn subsystem_scopes(taxonomy: &str) -> Vec<String> {
@@ -233,6 +252,17 @@ fn trailer_id<'a>(line: &'a str, key: &str, prefix: char) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Строки трейлеров и формат `git log` строятся из констант и дают прежний текст.
+    #[test]
+    fn the_trailer_lines_and_the_log_format_keep_their_text() {
+        assert_eq!(work_line("w-1"), "Dacc-Work: w-1");
+        assert_eq!(slice_line("s-1"), "Dacc-Slice: s-1");
+        assert_eq!(
+            work_log_format(),
+            "--format=%H %(trailers:key=Dacc-Work,valueonly,separator=%x20) %(trailers:key=Slipway-Work,valueonly,separator=%x20)"
+        );
+    }
 
     fn scopes() -> Vec<String> {
         vec!["knowledge".to_owned(), "cli".to_owned()]

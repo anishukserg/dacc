@@ -21,6 +21,7 @@
 use crate::code;
 use crate::config;
 use crate::git;
+use crate::message_rules::{work_line, work_log_format};
 use crate::proof;
 use crate::work::{
     finish, message, record_and_commit, refused, short, stage_text, usage, words, work_number,
@@ -174,7 +175,7 @@ fn import(
     let message = message(
         &config::fill(&context.repo.config.subject_imported, &area, basis),
         &body,
-        &format!("Dacc-Work: {basis}"),
+        &work_line(basis),
         trailers,
     );
     record_and_commit(&context.repo, events, &message)
@@ -185,15 +186,7 @@ fn latest_commits(root: &Path) -> BTreeMap<String, String> {
     // История идёт от новых коммитов к старым: первый встреченный — последний.
     // Читаются оба трейлера: новый Dacc-Work и прежний Slipway-Work (до
     // переименования, решение 29), чтобы импорт видел старую историю.
-    let log = git::read(
-        root,
-        &[
-            "log",
-            "--format=%H %(trailers:key=Dacc-Work,valueonly,separator=%x20) %(trailers:key=Slipway-Work,valueonly,separator=%x20)",
-            "HEAD",
-        ],
-    )
-    .unwrap_or_default();
+    let log = git::read(root, &["log", &work_log_format(), "HEAD"]).unwrap_or_default();
     let mut latest = BTreeMap::new();
     for line in log.lines() {
         let mut fields = line.split_whitespace();

@@ -50,6 +50,7 @@
 use super::journal_range::same_event;
 use super::Gate;
 use crate::config::Config;
+use crate::message_rules::work_log_format;
 use crate::work::short;
 use crate::{git, loosening};
 use dacc_journal::{Event, Evidence, Kind};
@@ -310,15 +311,8 @@ impl Gate {
     /// Коммиты истории опоры с трейлерами `Dacc-Work` и прежним `Slipway-Work`
     /// (до переименования, решение 29): те же два ключа читает импорт.
     fn work_trailers(&self) -> Vec<(String, Vec<String>)> {
-        let log = git::read(
-            &self.root,
-            &[
-                "log",
-                "--format=%H %(trailers:key=Dacc-Work,valueonly,separator=%x20) %(trailers:key=Slipway-Work,valueonly,separator=%x20)",
-                &self.base,
-            ],
-        )
-        .unwrap_or_default();
+        let log =
+            git::read(&self.root, &["log", &work_log_format(), &self.base]).unwrap_or_default();
         log.lines()
             .filter_map(|line| {
                 let mut fields = line.split_whitespace();

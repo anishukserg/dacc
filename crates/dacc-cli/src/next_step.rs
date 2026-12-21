@@ -3,6 +3,7 @@
 //! состояния журнала рабочего дерева; всё, что не читается, молча даёт `None`
 //! — подсказка не должна превращать удачный коммит в отказ.
 
+use crate::message_rules::{work_line, SLICE_TRAILER, WORK_TRAILER};
 use crate::work::{work_number, Context};
 use dacc_journal::Stage;
 
@@ -34,21 +35,22 @@ pub(crate) enum Kind {
 pub(crate) fn after_commit(message: &str, kind: Kind) -> Option<String> {
     let journal_commit = kind == Kind::Journal;
     let context = Context::open().ok()?;
-    if let Some(slice) = trailer(message, "Dacc-Slice:") {
+    if let Some(slice) = trailer(message, SLICE_TRAILER) {
         return context
             .journal
             .closed_slices
             .contains_key(slice)
             .then(|| WORK_NEXT.to_owned());
     }
-    let id = trailer(message, "Dacc-Work:")?;
+    let id = trailer(message, WORK_TRAILER)?;
     let number = work_number(id).ok()?;
     let record = context.work(id).ok()?;
     let implement = format!("implement {id}, then cargo dacc work done {id}");
     match context.journal.stage(&number) {
         Stage::Planned | Stage::Started if kind == Kind::Planning => Some(implement),
         Stage::Started if journal_commit => Some(format!(
-            "implement {id}, commit it with the trailer \"Dacc-Work: {id}\" (cargo dacc commit -F <message-file> -- <paths>), then cargo dacc work land {id}"
+            "implement {id}, commit it with the trailer \"{trailer}\" (cargo dacc commit -F <message-file> -- <paths>), then cargo dacc work land {id}",
+            trailer = work_line(id)
         )),
         Stage::Planned | Stage::Started => Some(land_step(&context, id)),
         Stage::Abandoned => Some(WORK_NEXT.to_owned()),

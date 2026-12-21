@@ -2,6 +2,7 @@
 
 use crate::code;
 use crate::land_independence::{self, Author};
+use crate::message_rules::work_line;
 use crate::work::{message, refused, short, stage_text, usage, work_number, Refusal};
 use crate::work_context::{Context, Record};
 use crate::{config, gate, git, hooks, layout, proof};
@@ -43,7 +44,7 @@ pub(crate) fn land(id: &str, flags: &[&str], trailers: &[String]) -> Result<u8, 
             )
         })?;
     crate::land_rights::commit_belongs(root, id, &commit, &["HEAD"])?;
-    let trailer = format!("Dacc-Work: {id}");
+    let trailer = work_line(id);
     // Права профиля (w-landing-right-enforced, w-loosen-right): приземление и,
     // для коммита, ослабляющего храповик, право loosen. Проверка стоит до
     // красных прогонов: профиль без права не тратит на них время.
