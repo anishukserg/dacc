@@ -89,12 +89,14 @@
   counters, the exact groups, the near groups) together with the stderr of the step, which
   the gate now passes to the adapter (the journal of a baseline step holds stderr only; no
   second run). It reads the body of each member of an exact group from the tree (the lines
-  `line_start..=line_end`, comments and the signature up to the first `{` cut, whitespace
+  `line_start..=line_end`, taking the text between the first `{` and the last `}`, so the
+  signature and a tail after the last `}` such as `;` or `)` are cut; comments cut, whitespace
   removed), drops members whose body has fewer than five non-empty lines, and a subgroup is
   members of one fingerprint with an equal body, two or more; members whose text differs give
   no line. The line is `<fingerprint>|<file>|<name>` with the description `group of N: …`
   (a closure is named `closure`, so the line number does not change the key). A line of
-  stderr with `Failed to parse` refuses the step even with the exit code 0, as does output
+  stderr that begins with `Warning:` once trimmed refuses the step even with the exit code 0,
+  and the refusal quotes that line, as does output
   that is not the two or three documents, has text after them or whose count
   `exact_duplicate_groups` differs from the length of the groups: an unread file would be
   zero duplicates out of blindness. The step needs `cargo-dupes 0.2.1` (pin it with
