@@ -159,12 +159,7 @@ pub(crate) fn work_state_and_map(case: &Case) {
 pub(crate) fn rules_and_where(case: &Case) {
     let repo = sample_repo(case, "rules");
     let rules = repo.tool(&["rules"]);
-    assert_eq!(rules.code, 0, "{}", rules.output());
-    assert!(
-        rules.verdict().starts_with("RULES OK"),
-        "{}",
-        rules.output()
-    );
+    rules.assert_rules_ok();
 
     let place = repo.tool(&["where", "--file", case.place_file]);
     assert_eq!(place.code, 0, "{}", place.output());

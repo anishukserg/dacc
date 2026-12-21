@@ -10,11 +10,9 @@
 )]
 
 use crate::common;
+use crate::rule_pattern_support::{committed, members_repo};
 
 use common::{Run, TempRepo};
-
-/// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
-const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
 
 /// Записи полей `members` и `tests` правила: `members` стоит после `known`, `tests` — после `members`.
 fn tail(members: &[&str], tests: &[&str]) -> String {
@@ -65,19 +63,7 @@ fn lines_record(tests: &[&str]) -> String {
 /// Два члена с вызовом макроса. У `alpha` — `src/query/exec.rs`, `src/gen/out.rs` и `tests/it.rs`;
 /// файлы `extra` лежат у `beta` (путь от каталога члена).
 fn repo(name: &str, record_text: &str, extra: &[&str]) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write("doc/journal/README.md", "журнал\n");
-    repo.write(
-        "Cargo.toml",
-        "[workspace]\nresolver = \"2\"\nmembers = [\"crates/*\"]\n",
-    );
-    for member in ["alpha", "beta"] {
-        repo.write(
-            &format!("crates/{member}/Cargo.toml"),
-            &format!("[package]\nname = \"{member}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
-        );
-        repo.write(&format!("crates/{member}/src/lib.rs"), WITH_CALL);
-    }
+    let repo = members_repo(name);
     for file in ["src/query/exec.rs", "src/gen/out.rs", "tests/it.rs"] {
         repo.write(&format!("crates/alpha/{file}"), "//! File.\nfn f() {}\n");
     }
@@ -85,14 +71,7 @@ fn repo(name: &str, record_text: &str, extra: &[&str]) -> TempRepo {
         repo.write(&format!("crates/beta/{file}"), "//! File.\nfn g() {}\n");
     }
     repo.write("doc/rule/r-env.rs", record_text);
-    // Команда проекта заменяет шаги cargo: сценарии ждут отказ на шаге `rules` либо проход мимо.
-    repo.write("dacc.toml", "gate_command = \"true\"\n");
-    for target in ["workspace", "rules"] {
-        let emit = repo.tool(&["emit", target]);
-        assert_eq!(emit.code, 0, "{}", emit.output());
-    }
-    repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "-m", "[CHORE](cli): правило с областью"]);
+    committed(&repo, "[CHORE](cli): правило с областью");
     repo
 }
 

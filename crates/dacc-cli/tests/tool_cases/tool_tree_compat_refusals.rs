@@ -129,12 +129,7 @@ fn the_rules_read_the_projections_written_by_release_1_0_0() {
     assert!(control.output().contains("stale"), "{}", control.output());
 
     let clean = newer(&repo, &["rules"]);
-    assert_eq!(clean.code, 0, "{}", clean.output());
-    assert!(
-        clean.verdict().starts_with("RULES OK"),
-        "{}",
-        clean.output()
-    );
+    clean.assert_rules_ok();
 
     // Правило из старой проекции действует: файл длиннее пяти строк назван.
     repo.write("crates/alpha/src/big.rs", BIG_FILE);

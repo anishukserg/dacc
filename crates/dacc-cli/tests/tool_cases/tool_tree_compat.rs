@@ -288,12 +288,7 @@ fn the_rules_read_the_projection_of_the_pin() {
     // Без длинного файла правила проходят.
     std::fs::remove_file(repo.path("crates/beta/src/big.rs")).expect("файл удалён");
     let clean = newer(&repo, &["rules"]);
-    assert_eq!(clean.code, 0, "{}", clean.output());
-    assert!(
-        clean.verdict().starts_with("RULES OK"),
-        "{}",
-        clean.output()
-    );
+    clean.assert_rules_ok();
 
     // Контроль: под инструментом закрепления устаревшая проекция — отказ, как раньше.
     let control = repo.tool_env(&["rules"], &[("DACC_TEST_TOOL_VERSION", PIN)]);

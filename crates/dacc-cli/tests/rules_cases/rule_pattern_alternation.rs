@@ -3,13 +3,11 @@
 //! `rules` судят по ней файлы членов, а шаблон, негодный по решению 70, останавливает порождение и
 //! калитку с названием файла, строки и причины.
 
-use crate::common;
-use crate::rule_pattern_support;
+use crate::rule_pattern_support::{self, committed, emit, pattern_repo};
 
-use common::{Run, TempRepo};
-
-/// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
-const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
+/// Файл записи правила в `doc/rule/` и тема коммита сценариев файла.
+const RULE: &str = "r-panics";
+const SUBJECT: &str = "[CHORE](cli): правило с вариантами";
 
 /// Запрещены три вида вызова: `unwrap(`, `expect(` без парной скобки и `a || b` со знаком кода.
 fn record(pattern: &str) -> String {
@@ -26,43 +24,6 @@ const RAW: &str = "r\".unwrap( | .expect( | a \\|\\| b\"";
 /// Тот же шаблон в обычной строке: обратная черта удваивается.
 const COOKED: &str = "\".unwrap( | .expect( | a \\\\|\\\\| b\"";
 
-/// Два члена с вызовом макроса и файлом `src/bad.rs` у `alpha`; запись правила и её проекция.
-fn repo(name: &str, record_text: &str, bad: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write("doc/journal/README.md", "журнал\n");
-    repo.write(
-        "Cargo.toml",
-        "[workspace]\nresolver = \"2\"\nmembers = [\"crates/*\"]\n",
-    );
-    for member in ["alpha", "beta"] {
-        repo.write(
-            &format!("crates/{member}/Cargo.toml"),
-            &format!("[package]\nname = \"{member}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
-        );
-        repo.write(&format!("crates/{member}/src/lib.rs"), WITH_CALL);
-    }
-    repo.write("crates/alpha/src/bad.rs", bad);
-    repo.write("doc/rule/r-panics.rs", record_text);
-    repo.write("dacc.toml", "gate_command = \"true\"\n");
-    repo
-}
-
-/// Снимок и проекции в свежем виде; код выхода каждого порождения.
-fn emit(repo: &TempRepo) -> Vec<Run> {
-    ["workspace", "rules"]
-        .iter()
-        .map(|target| repo.tool(&["emit", target]))
-        .collect()
-}
-
-fn committed(repo: &TempRepo) {
-    for run in emit(repo) {
-        assert_eq!(run.code, 0, "{}", run.output());
-    }
-    repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "-m", "[CHORE](cli): правило с вариантами"]);
-}
-
 /// Файл с тремя нарушениями на строках 2, 3 и 4 и тремя контрольными строками, что не ловятся.
 const BAD: &str = "pub fn f(v: Option<u8>, r: Result<u8, ()>, a: bool, b: bool) -> bool {\n    let _ = v.unwrap();\n    let _ = r.expect(\"m\");\n    let c = a || b;\n    let _ = v.unwrap_or(1);\n    let d = a | b;\n    c && d\n}\n";
 
@@ -75,8 +36,8 @@ const ALTERNATION_PROJECTION: &str =
 /// Проекция несёт `|` как есть и `\|` с удвоенной чертой, обе формы записи дают одну проекцию.
 #[test]
 fn both_spellings_of_the_record_give_the_same_projection() {
-    let raw = repo("alt-raw", &record(RAW), CLEAN);
-    let cooked = repo("alt-cooked", &record(COOKED), CLEAN);
+    let raw = pattern_repo("alt-raw", RULE, &record(RAW), CLEAN);
+    let cooked = pattern_repo("alt-cooked", RULE, &record(COOKED), CLEAN);
     rule_pattern_support::same_projection(&[&raw, &cooked], ALTERNATION_PROJECTION);
 }
 
@@ -84,8 +45,8 @@ fn both_spellings_of_the_record_give_the_same_projection() {
 /// команда и калитка судят одинаково.
 #[test]
 fn every_alternative_is_judged_by_the_rules_command_and_the_gate() {
-    let repo = repo("alt-judged", &record(RAW), BAD);
-    committed(&repo);
+    let repo = pattern_repo("alt-judged", RULE, &record(RAW), BAD);
+    committed(&repo, SUBJECT);
     let line =
         "src/bad.rs: r-panics: pattern `.unwrap( | .expect( | a\\|\\|b` forbidden at lines 2, 3, 4";
     let rules = repo.tool(&["rules"]);
@@ -109,8 +70,8 @@ fn every_alternative_is_judged_by_the_rules_command_and_the_gate() {
 /// Контроль: файл без нарушений проходит; `unwrap_or(` и `a | b` вариантами не ловятся.
 #[test]
 fn the_same_rule_passes_a_clean_file() {
-    let repo = repo("alt-clean", &record(RAW), CLEAN);
-    committed(&repo);
+    let repo = pattern_repo("alt-clean", RULE, &record(RAW), CLEAN);
+    committed(&repo, SUBJECT);
     rule_pattern_support::clean_file_passes(&repo);
 }
 
@@ -118,7 +79,7 @@ fn the_same_rule_passes_a_clean_file() {
 /// подсказка про `\|`.
 #[test]
 fn a_record_with_an_empty_alternative_stops_the_emit_naming_file_and_reason() {
-    let repo = repo("alt-empty", &record("\"a || b\""), CLEAN);
+    let repo = pattern_repo("alt-empty", RULE, &record("\"a || b\""), CLEAN);
     assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
     let run = repo.tool(&["emit", "rules"]);
     assert_ne!(run.code, 0, "{}", run.output());
@@ -135,7 +96,7 @@ fn a_record_with_an_empty_alternative_stops_the_emit_naming_file_and_reason() {
 /// называет файл записи, параметр и причину с подсказкой `\|`.
 #[test]
 fn a_tree_whose_record_and_projection_agree_on_an_empty_alternative_is_refused_by_the_gate() {
-    let repo = repo("alt-bad-tree", &record(RAW), CLEAN);
+    let repo = pattern_repo("alt-bad-tree", RULE, &record(RAW), CLEAN);
     for run in emit(&repo) {
         assert_eq!(run.code, 0, "{}", run.output());
     }

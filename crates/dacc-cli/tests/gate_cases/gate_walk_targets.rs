@@ -6,11 +6,9 @@
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use crate::common;
+use crate::common::WITH_CALL;
 
 use common::TempRepo;
-
-/// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
-const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
 
 /// Запрещённое имя, которое старый скрипт ловил, а обход крейта пропускал.
 const FACADE: &str = "pub fn facade_v1() {}\n";

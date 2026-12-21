@@ -3,13 +3,11 @@
 //! `dacc.rules`, калитка и команда `rules` судят по ней файлы членов, а негодный атом останавливает
 //! порождение и калитку с названием файла, строки и причины.
 
-use crate::common;
-use crate::rule_pattern_support;
+use crate::rule_pattern_support::{self, committed, emit, pattern_repo};
 
-use common::{Run, TempRepo};
-
-/// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
-const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
+/// Файл записи правила в `doc/rule/` и тема коммита сценариев файла.
+const RULE: &str = "r-env";
+const SUBJECT: &str = "[CHORE](cli): правило с атомом";
 
 /// Правило `direct_env_guard`: литерал с началом `PILOT_A_` после скобки или запятой.
 fn record(pattern: &str) -> String {
@@ -26,41 +24,6 @@ const RAW: &str = "r#\"( \"PILOT_A_\"* | , \"PILOT_A_\"*\"#";
 /// Тот же шаблон в обычной строке: кавычки атома экранированы.
 const COOKED: &str = "\"( \\\"PILOT_A_\\\"* | , \\\"PILOT_A_\\\"*\"";
 
-fn repo(name: &str, record_text: &str, bad: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write("doc/journal/README.md", "журнал\n");
-    repo.write(
-        "Cargo.toml",
-        "[workspace]\nresolver = \"2\"\nmembers = [\"crates/*\"]\n",
-    );
-    for member in ["alpha", "beta"] {
-        repo.write(
-            &format!("crates/{member}/Cargo.toml"),
-            &format!("[package]\nname = \"{member}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
-        );
-        repo.write(&format!("crates/{member}/src/lib.rs"), WITH_CALL);
-    }
-    repo.write("crates/alpha/src/bad.rs", bad);
-    repo.write("doc/rule/r-env.rs", record_text);
-    repo.write("dacc.toml", "gate_command = \"true\"\n");
-    repo
-}
-
-fn emit(repo: &TempRepo) -> Vec<Run> {
-    ["workspace", "rules"]
-        .iter()
-        .map(|target| repo.tool(&["emit", target]))
-        .collect()
-}
-
-fn committed(repo: &TempRepo) {
-    for run in emit(repo) {
-        assert_eq!(run.code, 0, "{}", run.output());
-    }
-    repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "-m", "[CHORE](cli): правило с атомом"]);
-}
-
 /// Два чтения (после скобки и после запятой) и четыре контрольные строки, что не ловятся: чужой
 /// префикс, сырая строка вне позиции аргумента, значение без префикса, символ.
 const BAD: &str = "pub fn f(a: u8) {\n    let _ = std::env::var(\"PILOT_A_A\");\n    take(1, \"PILOT_A_B\");\n    let _ = std::env::var(\"OTHER\");\n    let _ = r\"PILOT_A_C\";\n    let _ = std::env::var('A');\n    let _ = a;\n}\n";
@@ -74,8 +37,8 @@ const LITERAL_PROJECTION: &str =
 /// Обе записи дают одну проекцию: атом как есть, запятая шаблона — `\,`.
 #[test]
 fn both_spellings_of_the_record_give_the_same_projection() {
-    let raw = repo("lit-raw", &record(RAW), CLEAN);
-    let cooked = repo("lit-cooked", &record(COOKED), CLEAN);
+    let raw = pattern_repo("lit-raw", RULE, &record(RAW), CLEAN);
+    let cooked = pattern_repo("lit-cooked", RULE, &record(COOKED), CLEAN);
     rule_pattern_support::same_projection(&[&raw, &cooked], LITERAL_PROJECTION);
 }
 
@@ -84,8 +47,8 @@ fn both_spellings_of_the_record_give_the_same_projection() {
 #[test]
 fn every_call_argument_literal_is_judged_by_the_rules_command_and_the_gate() {
     for (name, literal) in [("lit-judged-raw", RAW), ("lit-judged-cooked", COOKED)] {
-        let repo = repo(name, &record(literal), BAD);
-        committed(&repo);
+        let repo = pattern_repo(name, RULE, &record(literal), BAD);
+        committed(&repo, SUBJECT);
         let line =
             "src/bad.rs: r-env: pattern `(\"PILOT_A_\"* | ,\"PILOT_A_\"*` forbidden at lines 2, 3";
         let rules = repo.tool(&["rules"]);
@@ -110,8 +73,8 @@ fn every_call_argument_literal_is_judged_by_the_rules_command_and_the_gate() {
 /// Контроль: файл без чтений проходит.
 #[test]
 fn the_same_rule_passes_a_clean_file() {
-    let repo = repo("lit-clean", &record(RAW), CLEAN);
-    committed(&repo);
+    let repo = pattern_repo("lit-clean", RULE, &record(RAW), CLEAN);
+    committed(&repo, SUBJECT);
     rule_pattern_support::clean_file_passes(&repo);
 }
 
@@ -123,7 +86,7 @@ fn a_record_with_a_bad_atom_stops_the_emit_naming_file_and_reason() {
         ("empty", "\"\\\"\\\"*\"", "empty"),
         ("escape", "\"\\\"a\\\\q\\\"\"", "escape"),
     ] {
-        let repo = repo(&format!("lit-bad-{tag}"), &record(pattern), CLEAN);
+        let repo = pattern_repo(&format!("lit-bad-{tag}"), RULE, &record(pattern), CLEAN);
         assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
         let run = repo.tool(&["emit", "rules"]);
         assert_ne!(run.code, 0, "{tag}: {}", run.output());
@@ -138,7 +101,7 @@ fn a_record_with_a_bad_atom_stops_the_emit_naming_file_and_reason() {
 /// записи, параметр и причину.
 #[test]
 fn a_tree_whose_record_and_projection_agree_on_a_bad_atom_is_refused_by_the_gate() {
-    let repo = repo("lit-bad-tree", &record(RAW), CLEAN);
+    let repo = pattern_repo("lit-bad-tree", RULE, &record(RAW), CLEAN);
     for run in emit(&repo) {
         assert_eq!(run.code, 0, "{}", run.output());
     }

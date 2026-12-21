@@ -3,13 +3,11 @@
 //! файлы членов — проглатывание результата через цепочку, — а негодный разрыв останавливает
 //! порождение с названием файла, параметра и причины.
 
-use crate::common;
-use crate::rule_pattern_support;
+use crate::rule_pattern_support::{self, committed, pattern_repo};
 
-use common::{Run, TempRepo};
-
-/// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
-const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
+/// Файл записи правила в `doc/rule/` и тема коммита сценариев файла.
+const RULE: &str = "r-swallow";
+const SUBJECT: &str = "[CHORE](cli): правило с разрывом";
 
 /// Правило: вызов `load()` и `.ok()` в том же операторе, цепочка не длиннее двенадцати токенов.
 fn record(pattern: &str) -> String {
@@ -22,41 +20,6 @@ fn record(pattern: &str) -> String {
 
 const PLAIN: &str = "\"load ( ) ..12 . ok ( )\"";
 const RAW: &str = "r#\"load ( ) ..12 . ok ( )\"#";
-
-fn repo(name: &str, record_text: &str, bad: &str) -> TempRepo {
-    let repo = TempRepo::new(name);
-    repo.write("doc/journal/README.md", "журнал\n");
-    repo.write(
-        "Cargo.toml",
-        "[workspace]\nresolver = \"2\"\nmembers = [\"crates/*\"]\n",
-    );
-    for member in ["alpha", "beta"] {
-        repo.write(
-            &format!("crates/{member}/Cargo.toml"),
-            &format!("[package]\nname = \"{member}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
-        );
-        repo.write(&format!("crates/{member}/src/lib.rs"), WITH_CALL);
-    }
-    repo.write("crates/alpha/src/bad.rs", bad);
-    repo.write("doc/rule/r-swallow.rs", record_text);
-    repo.write("dacc.toml", "gate_command = \"true\"\n");
-    repo
-}
-
-fn emit(repo: &TempRepo) -> Vec<Run> {
-    ["workspace", "rules"]
-        .iter()
-        .map(|target| repo.tool(&["emit", target]))
-        .collect()
-}
-
-fn committed(repo: &TempRepo) {
-    for run in emit(repo) {
-        assert_eq!(run.code, 0, "{}", run.output());
-    }
-    repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "-m", "[CHORE](cli): правило с разрывом"]);
-}
 
 /// Строки 2 и 3 — проглатывание (цепочка в 0 и 8 токенов); контроль: `.ok()` в другом операторе
 /// (строки 4–5), в замыкании (6) и далеко, за границей разрыва в двенадцать токенов (7).
@@ -71,8 +34,8 @@ const GAP_PROJECTION: &str =
 /// Обе записи дают одну проекцию: шаблон как есть, точки и число не экранируются.
 #[test]
 fn both_spellings_of_the_record_give_the_same_projection() {
-    let plain = repo("gap-plain", &record(PLAIN), CLEAN);
-    let raw = repo("gap-raw", &record(RAW), CLEAN);
+    let plain = pattern_repo("gap-plain", RULE, &record(PLAIN), CLEAN);
+    let raw = pattern_repo("gap-raw", RULE, &record(RAW), CLEAN);
     rule_pattern_support::same_projection(&[&plain, &raw], GAP_PROJECTION);
 }
 
@@ -81,8 +44,8 @@ fn both_spellings_of_the_record_give_the_same_projection() {
 #[test]
 fn every_swallow_through_a_chain_is_judged_by_the_rules_command_and_the_gate() {
     for (name, literal) in [("gap-judged-plain", PLAIN), ("gap-judged-raw", RAW)] {
-        let repo = repo(name, &record(literal), BAD);
-        committed(&repo);
+        let repo = pattern_repo(name, RULE, &record(literal), BAD);
+        committed(&repo, SUBJECT);
         let line = "src/bad.rs: r-swallow: pattern `load() ..12 .ok()` forbidden at lines 2, 3 — ";
         let rules = repo.tool(&["rules"]);
         assert_eq!(rules.code, 1, "{}", rules.output());
@@ -106,8 +69,8 @@ fn every_swallow_through_a_chain_is_judged_by_the_rules_command_and_the_gate() {
 /// Контроль: файл без проглатываний проходит.
 #[test]
 fn the_same_rule_passes_a_clean_file() {
-    let repo = repo("gap-clean", &record(RAW), CLEAN);
-    committed(&repo);
+    let repo = pattern_repo("gap-clean", RULE, &record(RAW), CLEAN);
+    committed(&repo, SUBJECT);
     rule_pattern_support::clean_file_passes(&repo);
 }
 
@@ -119,7 +82,7 @@ fn a_record_with_a_bad_gap_stops_the_emit_naming_file_and_reason() {
         ("big", "\"load ( ) ..65 . ok ( )\"", "out of range"),
         ("end", "\"load ( ) ..3\"", "end of an alternative"),
     ] {
-        let repo = repo(&format!("gap-bad-{tag}"), &record(pattern), CLEAN);
+        let repo = pattern_repo(&format!("gap-bad-{tag}"), RULE, &record(pattern), CLEAN);
         assert_eq!(repo.tool(&["emit", "workspace"]).code, 0);
         let run = repo.tool(&["emit", "rules"]);
         assert_ne!(run.code, 0, "{tag}: {}", run.output());

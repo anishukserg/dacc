@@ -5,12 +5,10 @@
 #![expect(clippy::panic, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use crate::common;
+use crate::common::WITH_CALL_BARE;
 
 use common::json::{parse, Json};
 use common::{Run, TempRepo};
-
-/// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
-const WITH_CALL: &str = "macro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
 
 /// Правило размера файла: не больше 5 production-строк.
 const RULE: &str = "dacc_work::rule!(\"r-file-size\",\n    origin: crate::adr::adr_2026_040,\n    measure: dacc_rules::Measure::FileLines { limit: 5, test_limit: 10 },\n    known: &[],\n);\n";
@@ -55,7 +53,7 @@ fn member_files(repo: &TempRepo, member: &str) {
     );
     repo.write(
         &format!("crates/{member}/src/lib.rs"),
-        &format!("//! Member.\n{WITH_CALL}"),
+        &format!("//! Member.\n{WITH_CALL_BARE}"),
     );
 }
 

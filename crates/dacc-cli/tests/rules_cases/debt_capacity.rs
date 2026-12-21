@@ -6,6 +6,7 @@
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use crate::common;
+use crate::common::WITH_CALL;
 
 use common::TempRepo;
 
@@ -27,8 +28,6 @@ fn record(debts: usize) -> String {
 
 /// Файл в семь строк (с первой строкой документации): мера записи долга при пределе 5.
 const SIX: &str = "//! Member.\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\nfn e() {}\nfn f() {}\n";
-
-const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
 
 /// Рабочее пространство из одного члена `alpha` с `debts` записями известного
 /// долга, проекции порождены; `toml` — содержимое `dacc.toml` сверх команды

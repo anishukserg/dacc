@@ -4,6 +4,7 @@
 //! порождает `emit workspace`, правила и записи компонентов пишет сценарий.
 
 use crate::common;
+use crate::common::WITH_CALL;
 
 use common::{clean, TempRepo};
 use std::fs;
@@ -13,9 +14,6 @@ use std::time::{Duration, SystemTime};
 /// Запись правила размера: не больше 5 production-строк, тестовый файл —
 /// до 10. Проекции порождает `emit rules` (решение 60), руками они не пишутся.
 const RULE: &str = "dacc_work::rule!(\"r-file-size\",\n    origin: crate::adr::adr_2026_040,\n    measure: dacc_rules::Measure::FileLines { limit: 5, test_limit: 10 },\n    known: &[],\n);\n";
-
-/// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
-const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
 
 /// Файл ровно в шесть production-строк: выше предела правила.
 const TOO_LONG: &str =

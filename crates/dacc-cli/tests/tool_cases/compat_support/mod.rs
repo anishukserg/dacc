@@ -6,7 +6,7 @@
 #![expect(clippy::panic, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 
-use crate::common::{Run, TempRepo};
+use crate::common::{Run, TempRepo, WITH_CALL};
 use crate::regen_support::*;
 
 /// Закрепление дерева: версия `dacc-work` в `Cargo.lock`.
@@ -35,9 +35,6 @@ pub const GENERATED: [&str; 4] = [
     "CHANGELOG.md",
 ];
 
-/// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
-pub const WITH_CALL: &str = "macro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
-
 /// Файл длиннее предела 5 строк, но не предела 8.
 pub const BIG_FILE: &str =
     "//! Big.\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\nfn e() {}\nfn f() {}\n";
@@ -57,10 +54,7 @@ pub fn pinned_repo(name: &str) -> TempRepo {
             &format!("crates/{member}/Cargo.toml"),
             &format!("[package]\nname = \"{member}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
         );
-        repo.write(
-            &format!("crates/{member}/src/lib.rs"),
-            &format!("//! Member.\n{WITH_CALL}"),
-        );
+        repo.write(&format!("crates/{member}/src/lib.rs"), WITH_CALL);
     }
     repo.write("doc/rule/r-file-size.rs", &rule_record(5, &[]));
     repo.write("dacc.toml", "gate_command = \"true\"\n");

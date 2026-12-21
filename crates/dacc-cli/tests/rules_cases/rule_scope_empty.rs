@@ -5,11 +5,9 @@
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 use crate::common;
+use crate::common::WITH_CALL;
 
 use common::{Run, TempRepo};
-
-/// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
-const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
 
 /// Запись правила `ForbiddenPattern` с областью `scope`.
 fn record(scope: &[&str], production_only: bool) -> String {

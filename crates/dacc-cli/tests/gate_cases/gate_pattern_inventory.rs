@@ -4,11 +4,9 @@
 //! отказ только за рост. Вердикт тот же, что у макроса, и `status` делит его с калиткой.
 
 use crate::common;
+use crate::common::WITH_CALL;
 
 use common::{Run, TempRepo};
-
-/// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
-const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
 
 /// `n` функций по одному `unsafe {`: вхождения на строках 2, 5, 8, …
 fn sites(n: usize) -> String {

@@ -47,6 +47,11 @@ use std::sync::Mutex;
 /// Бинарь инструмента, собранный для этих тестов.
 pub const BIN: &str = env!("CARGO_BIN_EXE_cargo-dacc");
 
+/// Исходный текст члена с вызовом `check_crate!`: с корневым комментарием документации и без него.
+pub const WITH_CALL: &str =
+    "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
+pub const WITH_CALL_BARE: &str = "macro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
+
 /// Итог запуска: код возврата и вывод.
 pub struct Run {
     pub code: i32,
@@ -66,6 +71,12 @@ impl Run {
     /// Последняя строка стандартного вывода — вердикт.
     pub fn verdict(&self) -> &str {
         self.stdout.lines().last().unwrap_or("")
+    }
+
+    /// Команда `rules` отвечает `RULES OK` с кодом 0.
+    pub fn assert_rules_ok(&self) {
+        assert_eq!(self.code, 0, "{}", self.output());
+        assert!(self.verdict().starts_with("RULES OK"), "{}", self.output());
     }
 
     /// Весь вывод — для сообщения упавшего теста.

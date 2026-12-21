@@ -10,11 +10,9 @@
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use crate::common;
+use crate::common::WITH_CALL;
 
 use common::TempRepo;
-
-/// Корень члена с вызовом макроса; макрос объявлен тут же, чтобы член собирался.
-const WITH_CALL: &str = "//! Member.\nmacro_rules! check_crate { () => {}; }\ncheck_crate!();\n";
 
 /// Файл длиннее трёх строк: нарушает предел 3 у `file-lines`.
 const LONG: &str = "//! Long.\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n";
