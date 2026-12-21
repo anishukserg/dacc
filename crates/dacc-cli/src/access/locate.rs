@@ -48,13 +48,14 @@ impl Locus {
 }
 
 /// Член снимка: имя пакета и каталог от корня дерева.
-struct Member {
-    name: String,
-    dir: String,
+pub(crate) struct Member {
+    pub(crate) name: String,
+    pub(crate) dir: String,
 }
 
-/// Члены из снимка; `None` — снимка нет или он нечитаем.
-fn members(tree: &Path, config: &Config) -> Option<Vec<Member>> {
+/// Члены из снимка; `None` — снимка нет или он нечитаем. Единственное чтение `workspace.tsv` для
+/// мест кода и для шага калитки `cycles` (`gate::baseline_cycles`).
+pub(crate) fn members(tree: &Path, config: &Config) -> Option<Vec<Member>> {
     let text = std::fs::read_to_string(crate::workspace::path(tree, config)).ok()?;
     Some(
         text.lines()

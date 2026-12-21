@@ -1,0 +1,27 @@
+#!/bin/sh
+# Шаг калитки `cycles` (работа w-gate-cycles): rustqual 1.8.3 по каждому члену
+# рабочего пространства, не из корня дерева. На каждого члена из doc/workspace.tsv
+# печатает документ {"member":"<имя>","report":<вывод rustqual --json>} в одну
+# строку; читает документы адаптер `rustqual-cycles` (crates/dacc-cli/src/gate/
+# baseline_cycles.rs). Пустой вывод rustqual даёт битый документ — адаптер откажет.
+# `--config /dev/null` отключает поиск rustqual.toml в каталогах-предках: чужой
+# файл с `[coupling] enabled = false` иначе молча убрал бы циклы из вывода.
+# Код rustqual не 0 — скрипт выходит с ним же (`set -e`).
+set -eu
+if [ "${1-}" = --version ]; then
+    exec rustqual --version
+fi
+cd "$(dirname "$0")/../.."
+tab=$(printf '\t')
+while IFS=$tab read -r name dir _; do
+    case $name in
+    '' | '#'*) continue ;;
+    esac
+    # Корневой крейт: из `.` rustqual обошёл бы и чужие каталоги дерева.
+    if [ "$dir" = . ]; then
+        dir=src
+    fi
+    printf '{"member":"%s","report":' "$name"
+    rustqual --json --no-fail --config /dev/null "$dir"
+    printf '}\n'
+done < doc/workspace.tsv

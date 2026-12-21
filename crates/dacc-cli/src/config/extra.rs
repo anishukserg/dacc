@@ -15,7 +15,8 @@
 //! Адаптер `step_<имя>_adapter = "cargo-metadata"` (работа w-transitive-deps-baseline) строит
 //! строки базы из stdout шага `cargo metadata --format-version 1`, а не читает его построчно;
 //! адаптер `cargo-dupes` (работа w-gate-dupes) — из stdout и stderr шага `cargo dupes --format
-//! json`. Адаптер требует `step_<имя>_baseline`, потому что stdout читается только у шага с базой.
+//! json`; адаптер `rustqual-cycles` (работа w-gate-cycles) — из stdout скрипта `tools/gate/cycles` и
+//! его stderr. Адаптер требует `step_<имя>_baseline`, потому что stdout читается только у шага с базой.
 //!
 //! Тайм-аут `step_<имя>_timeout` (и убитая калитка) достаёт только группу
 //! процессов шага: процесс, ушедший из неё (`setsid`, своя группа), остаётся.
@@ -63,6 +64,9 @@ pub enum Adapter {
     CargoMetadata,
     /// stdout `cargo dupes --format json` и его stderr: точные группы дублей (работа w-gate-dupes).
     CargoDupes,
+    /// stdout скрипта шага `cycles` (документы `{"member", "report"}` вывода `rustqual --json`) и
+    /// его stderr: модули в циклах (работа w-gate-cycles).
+    RustqualCycles,
 }
 
 impl Adapter {
@@ -71,11 +75,16 @@ impl Adapter {
         match self {
             Adapter::CargoMetadata => "cargo-metadata",
             Adapter::CargoDupes => "cargo-dupes",
+            Adapter::RustqualCycles => "rustqual-cycles",
         }
     }
 
     /// Все адаптеры: по ним ищется слово и строится текст отказа.
-    const ALL: [Adapter; 2] = [Adapter::CargoMetadata, Adapter::CargoDupes];
+    const ALL: [Adapter; 3] = [
+        Adapter::CargoMetadata,
+        Adapter::CargoDupes,
+        Adapter::RustqualCycles,
+    ];
 
     /// Адаптер по слову ключа; `None` — слово незнакомо.
     fn from_word(word: &str) -> Option<Adapter> {
@@ -382,7 +391,7 @@ mod tests {
                 format!(
                     "extra_steps = \"a\"\n{ok}step_a_baseline = \"a.txt\"\nstep_a_adapter = \"json\"\n"
                 ),
-                "key `step_a_adapter` takes `cargo-metadata` or `cargo-dupes`, not `json`",
+                "key `step_a_adapter` takes `cargo-metadata` or `cargo-dupes` or `rustqual-cycles`, not `json`",
             ),
             (
                 format!("extra_steps = \"a\"\n{ok}step_a_adapter = \"cargo-metadata\"\n"),

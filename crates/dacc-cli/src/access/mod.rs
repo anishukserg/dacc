@@ -55,6 +55,7 @@ use std::fs;
 pub(crate) use digest::{nextest_summary_seen, show_log};
 pub(crate) use emit::directives;
 pub(crate) use form::error_json;
+pub(crate) use locate::members;
 pub(crate) use nextest_skips::nextest_skips;
 pub(crate) use report::orphaned_anchors;
 

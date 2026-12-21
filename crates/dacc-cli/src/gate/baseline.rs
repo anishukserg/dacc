@@ -15,16 +15,19 @@
 //! первого без перестройки сверки: адаптер `step_<имя>_adapter` (`metadata_lines`, работа
 //! w-transitive-deps-baseline) разбирает JSON `cargo metadata` в строки транзитивных зависимостей,
 //! адаптер `cargo-dupes` (`baseline_dupes`, работа w-gate-dupes) — вывод `cargo dupes` и его stderr
-//! в строки подгрупп точных дублей.
+//! в строки подгрупп точных дублей, адаптер `rustqual-cycles` (`baseline_cycles`, работа w-gate-cycles) —
+//! документы скрипта `tools/gate/cycles` в строки модулей, вошедших в циклы.
 //! Шаг сначала проходит сам (код 0); базу сверяет только прошедший шаг.
 
+use super::baseline_cycles::cycles_lines;
 use super::baseline_dupes::dupes_lines;
 use super::Gate;
+use crate::access::members;
 use crate::config::extra::Adapter;
 use crate::config::ExtraStep;
 use crate::json_read::{self, Value};
 use crate::render::head_and_count;
-use crate::workspace::{list, text};
+use crate::workspace::{self, list, text};
 use crate::workspace_deps::{dependencies, source_class};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -38,6 +41,31 @@ const SHOWN: usize = 20;
 
 /// Строка базы: ключ и описание.
 pub(super) type Line = (String, String);
+
+/// Ключи строк базы: общий помощник тестов адаптеров.
+#[cfg(test)]
+pub(super) fn keys(lines: &[Line]) -> Vec<&str> {
+    lines.iter().map(|(key, _)| key.as_str()).collect()
+}
+
+/// Начало строки stderr, которой инструмент шага сообщает о непрочитанном файле.
+const WARNING: &str = "Warning:";
+
+/// Отказ адаптера, чьему инструменту (`tool`) нужен stderr шага: строка, что после обрезки пробелов
+/// начинается с `Warning:`, — файл не прочитан, и то, что называет `unknown` (дубли, циклы), было бы
+/// «нулём» из слепоты. Общая у адаптеров `cargo-dupes` и `rustqual-cycles`.
+pub(super) fn refuse_warning(stderr: &str, tool: &str, unknown: &str) -> Result<(), String> {
+    match stderr
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with(WARNING))
+    {
+        Some(line) => Err(format!(
+            "{tool} did not read a file, its {unknown} are unknown: {line}"
+        )),
+        None => Ok(()),
+    }
+}
 
 /// Источник строк — stdout шага: строки `ключ<TAB>описание`, `\r` в конце снят, пустые строки
 /// пропущены. Повтор ключа в выводе свёртывается в первую строку. Ошибка называет номер строки
@@ -157,11 +185,27 @@ impl Gate {
             None => stdout_lines(stdout),
             Some(Adapter::CargoMetadata) => metadata_lines(stdout),
             Some(Adapter::CargoDupes) => dupes_lines(stdout, journal, &self.tree),
+            Some(Adapter::RustqualCycles) => self
+                .snapshot_members()
+                .and_then(|members| cycles_lines(stdout, journal, &members)),
         }
         .map_err(|problem| {
             BaselineRefusal::bare(format!("extra step {}: baseline: {problem}", step.name))
         })?;
         self.check_baseline(step, &lines)
+    }
+
+    /// Имена членов из снимка рабочего пространства дерева калитки (`doc/workspace.tsv`).
+    fn snapshot_members(&self) -> Result<Vec<String>, String> {
+        members(&self.tree, &self.config)
+            .map(|members| members.into_iter().map(|member| member.name).collect())
+            .ok_or_else(|| {
+                format!(
+                    "{}/{} is unreadable: run cargo dacc emit workspace",
+                    self.config.doc,
+                    workspace::FILE
+                )
+            })
     }
 
     /// Сверка готовых строк с базой шага (`step.baseline`); без базы — сверять нечего.

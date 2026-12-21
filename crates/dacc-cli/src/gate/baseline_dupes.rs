@@ -23,7 +23,7 @@
 //! (`closure at …:N`) — `closure`, чтобы номер строки не менял ключ. Повтор ключа свёртывается
 //! в первую строку, строки отсортированы по ключу.
 
-use super::baseline::Line;
+use super::baseline::{refuse_warning, Line};
 use crate::json_read::{self, Value};
 use crate::record::strip_comments;
 use crate::render::head_and_count;
@@ -34,9 +34,6 @@ use std::path::Path;
 
 /// Не короче скольких непустых строк тела член идёт в базу.
 const MIN_BODY_LINES: usize = 5;
-
-/// Начало строки stderr, которой cargo-dupes сообщает о непрочитанном файле.
-const WARNING: &str = "Warning:";
 
 /// Имя инструмента в отказах разбора его вывода.
 const TOOL: &str = "cargo dupes output";
@@ -54,15 +51,7 @@ struct Sibling {
 
 /// Строки базы из вывода шага `cargo dupes` (`stdout`), его stderr и дерева калитки.
 pub(super) fn dupes_lines(stdout: &str, stderr: &str, tree: &Path) -> Result<Vec<Line>, String> {
-    if let Some(line) = stderr
-        .lines()
-        .map(str::trim)
-        .find(|line| line.starts_with(WARNING))
-    {
-        return Err(format!(
-            "cargo dupes did not read a file, its duplicates are unknown: {line}"
-        ));
-    }
+    refuse_warning(stderr, "cargo dupes", "duplicates")?;
     let mut keys = BTreeMap::new();
     for group in exact_groups(stdout)? {
         let fingerprint =

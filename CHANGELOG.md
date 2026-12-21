@@ -102,6 +102,24 @@
   zero duplicates out of blindness. The step needs `cargo-dupes 0.2.1` (pin it with
   `step_<name>_version`) where the gate runs. A changed adapter (`cargo-metadata →
   cargo-dupes`) is the loosening above.
+  A third adapter, `rustqual-cycles` (decision 82, work `w-gate-cycles`), reads the output of
+  the script `tools/gate/cycles`, which runs `rustqual --json --no-fail --config /dev/null` on
+  each member of the workspace snapshot `doc/workspace.tsv` (not from the root: from there
+  rustqual would blend the crates into one module graph) and prints one document
+  `{"member":"<name>","report":<the output of rustqual>}` per member. The line is
+  `<member>::<module>` for each module of each cycle (`coupling.cycles` of the report) with the
+  description `cycle of N: a, b, c, and K more` (the cycle sorted); a module that enters a
+  cycle is a new line (a refusal), one that leaves it shortens the baseline (a refusal of a full
+  run, as for any baseline step). The adapter refuses on: no document; a document that is not
+  JSON, is empty (rustqual printed nothing) or text after the documents; a `member` that is not
+  a string or a `report` that is not an object; a report without `coupling` or with `cycles`
+  that is not an array of arrays of names (this is how `[coupling] enabled = false` and a broken
+  `rustqual.toml` are caught: rustqual then says nothing and exits 0); the set of members that
+  differs from the snapshot (a member missing, one outside the snapshot, a repeated one); and a
+  stderr line that begins with `Warning:` once trimmed, as with `cargo-dupes`. `--config
+  /dev/null` keeps a `rustqual.toml` of a directory above the tree from acting. The step needs
+  `rustqual 1.8.3` (pin it with `step_<name>_version`; the script answers `--version`); the
+  script is listed in `quality_files` by the owner, so an edit of it is a loosening knob.
 
 - Copies of working code are gone (work `w-gate-dupes`, decision D-010); the CLI answers are the
   same byte for byte, and the public API only grows: `dacc_scan::Kind` (the kind of a

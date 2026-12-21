@@ -1,3 +1,4 @@
+use super::super::baseline::keys;
 use super::*;
 use std::path::PathBuf;
 
@@ -60,10 +61,6 @@ fn five(name: &str) -> String {
 
 fn key(fingerprint: &str, file: &str, name: &str) -> String {
     format!("{fingerprint}|{file}|{name}")
-}
-
-fn keys(lines: &[Line]) -> Vec<&str> {
-    lines.iter().map(|(key, _)| key.as_str()).collect()
 }
 
 #[test]

@@ -6,6 +6,7 @@
 #![expect(clippy::string_slice, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
 mod baseline;
+mod baseline_cycles;
 mod baseline_dupes;
 use crate::common;
 

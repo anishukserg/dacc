@@ -99,7 +99,7 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   An edit that leaves the steps as they were (key order, comments, spaces) is free.
   `step_<name>_baseline` (a file of the tree, one path from the root) turns the step into a
   baseline step (work `w-gate-baseline`): the step prints lines `key<TAB>description` to
-  stdout (stderr is not read, except by the adapter `cargo-dupes`; a blank line is skipped), and when the step itself passed, the
+  stdout (stderr is not read, except by the adapters `cargo-dupes` and `rustqual-cycles`; a blank line is skipped), and when the step itself passed, the
   gate compares the keys with the lines of the baseline file. A key that is not in the
   baseline refuses the step and is named with its description; a key that is in the baseline
   but not in the output refuses only a full run (`gate --full`, a landing): the same commit
@@ -151,6 +151,22 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `dupes.toml` and `.dupes-ignore.toml` (the latter is written by `cargo dupes ignore`) switch
   the check off, so an edit of either, in any directory, is a protected file knob (see
   Rules protection).
+  `step_<name>_adapter = "rustqual-cycles"` (work `w-gate-cycles`) reads the output of the
+  script `tools/gate/cycles` (the model of such a script: POSIX sh, `set -eu`, no new tools):
+  for each member of `doc/workspace.tsv` it runs `rustqual --json --no-fail --config /dev/null
+  <directory of the member>` (the root crate `.` is read as `src`) and prints one
+  document `{"member":"<name>","report":<the output>}` per member, with the exit code of
+  rustqual when it is not 0; `--version` answers `rustqual --version`, which the gate compares
+  with `step_<name>_version = "rustqual 1.8.3"`. rustqual finds `rustqual.toml` in the
+  directory and in every directory above it; `--config /dev/null` switches that off, so a file
+  outside the tree cannot turn the coupling analysis off. The lines are the modules in cycles:
+  `<member>::<module>` with the description `cycle of N: a, b, c, and K more`. The step needs
+  `rustqual 1.8.3` installed where the gate runs. The adapter refuses on: no documents; a
+  document that is broken or empty, or text after them; a report without `coupling` or with
+  `cycles` of another form; the set of `member` that differs from the snapshot or a repeated
+  member; a stderr line that begins with `Warning:`. A new module in a cycle is a refusal of
+  the step, one that left a cycle shortens the baseline (a refusal of a full run, until the
+  line is removed). The project lists the script in `quality_files`, so an edit of it is a loosening knob.
 - **Test tiers** (decision 84): `commit_test_profile = "fast"` in `dacc.toml` names a profile of
   nextest (letters, digits, `_` and `-`, not starting with `-`), and the commit tier of the gate
   runs the tests of that profile: `cargo nextest run … --profile fast`, with every other pinned

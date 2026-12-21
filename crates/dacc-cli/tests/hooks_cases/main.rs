@@ -22,6 +22,7 @@ mod commit_ergonomics;
 mod commit_hygiene;
 mod commit_lock;
 mod commit_rules;
+mod gate_cycles_script;
 mod git_data_config;
 mod hook_verdict;
 mod hooks_install;
