@@ -490,19 +490,33 @@ class Runner(unittest.TestCase):
             "cat > m <<'EOF'\nmsg cargo test\nEOF",                       # a heredoc, nothing after it
             "cargo dacc run clippy <<'EOF'\nbody\nEOF",                   # before the body: in the measures
             "echo 'a <<E' && cargo nextest run",                           # a quoted << is no heredoc: in the measures
+            "echo '<<EOF' && cat <<E\nb\nE\ncargo check",                  # a quoted << before a real one: not its marker
         )
         out = ok(self, "runner", p)
         self.assertIn("runs of test, nextest, check, clippy: 2", out)
-        self.assertIn("  runs after a heredoc body: 3 (runner 2, wrapper 0, raw cargo 1)", out)
+        self.assertIn("  runs after a heredoc body: 4 (runner 2, wrapper 0, raw cargo 2)", out)
+
+    def test_a_script_after_a_heredoc_body_is_run_by_its_path(self):
+        p = self.bash("cat > gate.sh <<'EOF'\nx\nEOF\n./gate.sh", "cat > gate.sh <<'EOF'\nx\nEOF", "cargo dacc run test")
+        out = ok(self, "runner", p)
+        self.assertIn("one-off scripts that name a test or gate: 2 of 1 runs = 200.0 per 100 runs", out)
+        self.assertIn("scripts among them run by their path or an interpreter: 1 of 1 runs = 100.0 per 100 runs", out)
+
+    def test_a_wrapper_before_a_heredoc_with_a_run_after_it_is_counted_once(self):
+        p = self.bash("run.sh <<EOF\nx\nEOF\ncargo test", "run.sh slot")
+        out = ok(self, "runner", p, "--hint", r"build=run\.sh")
+        self.assertIn("wrapper calls with no verb in the line: 1", out)                    # only the second
+        self.assertIn("runs after a heredoc body: 1 (runner 0, wrapper 1, raw cargo 0)", out)
 
     def test_calls_refused_by_a_hook_did_not_run(self):
         refusal = "PreToolUse:Bash hook error: [x]: use the runner"
         p = self.bash(("cargo test", refusal), ("cargo dacc run clippy", refusal), ("./gate.sh", refusal),
+                      ("cat <<EOF\nx\nEOF\ncargo check", refusal),                 # refused after a heredoc body
                       "cargo dacc run test", ("cargo test", "error: the output mentions PreToolUse: hook error"))
         out = ok(self, "runner", p)
         self.assertIn("runs of test, nextest, check, clippy: 2", out)
         self.assertIn("  test: 1 of 2 = 50%  (wrapper 0, raw cargo 1)", out)           # the second raw test ran
-        self.assertIn("  refused by a PreToolUse hook before running: 2 (runner 1, wrapper 0, raw cargo 1)", out)
+        self.assertIn("  refused by a PreToolUse hook before running: 3 (runner 1, wrapper 0, raw cargo 2)", out)
         self.assertIn("one-off scripts that name a test or gate: 0 of 2 runs", out)
 
 

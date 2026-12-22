@@ -1192,20 +1192,22 @@ def sec_runner(ctx):
                 cmd = inp.get("command") or ""
                 bare = bare_text(cmd)
                 found = run_class(bare, verb_rx, hint)
+                # the line without heredoc bodies, where `scan` stopped; the run after a body is `after`
+                heredoc = not found and scan(cmd).heredoc
+                rest = strip_heredocs(cmd) if heredoc else cmd
+                after = run_class(bare_text(rest), verb_rx, hint) if heredoc else None
                 if HOOK_REFUSAL.search(tr.results.get(uid, "")):
-                    if found:
-                        refused[found[1]] += 1
+                    if found or after:
+                        refused[(found or after)[1]] += 1
                     continue
                 if not found:
-                    if scan(cmd).heredoc:
-                        after = run_class(bare_text(strip_heredocs(cmd)), verb_rx, hint)
-                        if after:
-                            after_heredoc[after[1]] += 1
-                    if hint and hint.search(bare):
+                    if after:
+                        after_heredoc[after[1]] += 1
+                    elif hint and hint.search(bare):
                         no_verb += 1
                     if not any_rx.search(bare) and names_test_script(bare):
                         scripts += 1
-                        by_path += launched_script(cmd)
+                        by_path += launched_script(rest)
                     continue
                 verb, cls = found
                 by_verb[verb][cls] += 1

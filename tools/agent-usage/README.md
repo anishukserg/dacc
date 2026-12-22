@@ -128,7 +128,10 @@ number and not part of the measures above:
   in no share above; this is its count;
 - runs after a heredoc body: the scan stops at `<<`, so a run on a later line of such
   a command is not in the measures; the line cuts the bodies and counts those runs by
-  class;
+  class (a call counted here is not counted again as a wrapper call with no verb). The
+  same cut serves the line of scripts run by their path and the line of refusals, so a
+  script or a refused run after a body is seen there. A here-string `<<<` is not cut:
+  the scan stops at it too, and a run after it is seen in no line;
 - refused by a `PreToolUse` hook before running: a call whose result starts with
   `PreToolUse:` and holds `hook error` did not run, so it is in no measure above
   (not a run, not a script, not a repeat); the line counts the refused runs by class.
