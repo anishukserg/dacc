@@ -5,6 +5,7 @@ use crate::{git, layout};
 use std::collections::BTreeSet;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 /// Имена внешних проектов из локального списка: без пустых строк и
@@ -32,8 +33,9 @@ pub struct Boundary {
     /// маске и не по префиксу.
     pub paths: BTreeSet<String>,
     /// Идентификаторы путей перечня в нижнем регистре, от длинного к короткому
-    /// (`path_identifiers`): их вхождения не ищутся (`Scope::Identifiers`).
-    /// Считаются только в `parse_boundary`, из `paths`, и больше нигде.
+    /// (`path_identifiers`): имя внутри их вхождения свободно
+    /// (`Scope::Identifiers`). Считаются только в `parse_boundary`, из `paths`,
+    /// и больше нигде.
     pub identifiers: Vec<String>,
     /// Аргументы директив `@history-boundary` в порядке строк, как записаны.
     /// Допустима ровно одна директива с полным sha (`history_boundary`).
@@ -69,23 +71,18 @@ impl Boundary {
     }
 }
 
-/// Идентификаторы пути перечня: каждый его компонент (каталог или имя файла без
-/// расширения), в котором есть `-` или `_`, в формах kebab и snake. Слово без
-/// разделителя (`doc`, `journal`) идентификатором не считается: вырезание
-/// общего слова скрыло бы имя, в котором оно стоит.
+/// Идентификаторы пути перечня: имя файла без расширения, если в нём есть `-`
+/// или `_`, в формах kebab и snake. Каталоги идентификаторами не считаются.
+/// Слово без разделителя (`doc`, `journal`) тоже: такое слово стоит в чужих
+/// именах и словах.
 fn path_identifiers(path: &str) -> Vec<String> {
-    let mut parts: Vec<&str> = path.split('/').collect();
-    if let Some(file) = parts.pop() {
-        parts.push(file.rsplit_once('.').map_or(file, |(stem, _)| stem));
+    let file = path.rsplit('/').next().unwrap_or(path);
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    if !stem.contains(['-', '_']) {
+        return Vec::new();
     }
-    parts
-        .into_iter()
-        .filter(|part| part.contains(['-', '_']))
-        .flat_map(|part| {
-            let part = part.to_lowercase();
-            [part.replace('_', "-"), part.replace('-', "_")]
-        })
-        .collect()
+    let stem = stem.to_lowercase();
+    vec![stem.replace('_', "-"), stem.replace('-', "_")]
 }
 
 /// Строка перечня, которая не путь: комментарий `#` или директива `@`. Такие
@@ -128,14 +125,14 @@ pub enum Scope {
     /// Только строки, которые не пути (комментарии `#` и директивы `@`): сам
     /// перечень границы.
     Comments,
-    /// Файл целиком без вхождений идентификаторов границы
+    /// Файл целиком, кроме имён внутри вхождений идентификаторов границы
     /// (`Boundary::identifiers`): файл, названный в перечне.
     Identifiers,
 }
 
 /// Область поиска имён для файла с путём `path` (от корня, через `/`). Перечень
 /// границы судится по комментариям и директивам, строки его путей не судятся;
-/// файл, названный в перечне, судится целиком, кроме идентификаторов границы.
+/// файл, названный в перечне, судится целиком, кроме имён внутри идентификаторов границы.
 /// Перечень проверяется первым: строка с его же путём не освобождает его
 /// комментарии.
 pub fn scope_of(boundary: &Boundary, path: &str) -> Scope {
@@ -156,12 +153,36 @@ pub fn lowercase_names(names: &[String]) -> Vec<String> {
 /// Число байт в начале файла, где ищется нулевой байт двоичного файла.
 const BINARY_PROBE: usize = 8000;
 
+/// Вхождения `needle` в `text` как байтовые интервалы, в том числе
+/// перекрывающиеся. Один поиск вхождений и для имён, и для идентификаторов.
+fn occurrences<'a>(text: &'a str, needle: &'a str) -> impl Iterator<Item = Range<usize>> + 'a {
+    text.char_indices()
+        .map(|(start, _)| start)
+        .filter(move |&start| text[start..].starts_with(needle))
+        .map(move |start| start..start + needle.len())
+}
+
+/// Символ слага и идентификатора: ASCII `[a-z0-9_-]` (текст в нижнем регистре).
+fn is_identifier_byte(byte: u8) -> bool {
+    byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_' || byte == b'-'
+}
+
+/// Вхождение стоит само по себе: перед ним и после него край текста или не
+/// символ идентификатора.
+fn is_standalone(text: &str, range: &Range<usize>) -> bool {
+    let bytes = text.as_bytes();
+    let before = range.start.checked_sub(1).map(|at| bytes[at]);
+    let after = bytes.get(range.end).copied();
+    !before.is_some_and(is_identifier_byte) && !after.is_some_and(is_identifier_byte)
+}
+
 /// Стоит ли в содержимом файла одно из имён `lowered` (в нижнем регистре). Одно
 /// сравнение на шаг калитки и `push-check`, в Rust, без `git grep`: git сворачивает
 /// регистр не-ASCII образца по локали процесса, а здесь регистр не зависит от
 /// окружения. Двоичный файл — нулевой байт среди первых `BINARY_PROBE` —
-/// пропускается. `boundary` даёт идентификаторы для `Scope::Identifiers`: их
-/// вхождения вырезаются, имена ищутся по остатку.
+/// пропускается. `boundary` даёт идентификаторы для `Scope::Identifiers`: имя
+/// свободно, только если целиком лежит внутри одного вхождения идентификатора,
+/// не приклеенного к `[a-z0-9_-]`; любое другое вхождение имени — нарушение.
 pub fn has_external_name(
     bytes: &[u8],
     lowered: &[String],
@@ -179,14 +200,22 @@ pub fn has_external_name(
             .lines()
             .filter(|line| is_not_path(line.trim()))
             .any(found),
-        // Вырезанное место — нулевой символ: он в имени не стоит, и соседние
-        // куски остатка в новое вхождение не склеиваются.
-        Scope::Identifiers => found(
-            &boundary
+        Scope::Identifiers => {
+            let counted: Vec<Range<usize>> = boundary
                 .identifiers
                 .iter()
-                .fold(text, |text, id| text.replace(id.as_str(), "\0")),
-        ),
+                .flat_map(|id| occurrences(&text, id))
+                .filter(|range| is_standalone(&text, range))
+                .collect();
+            lowered
+                .iter()
+                .flat_map(|name| occurrences(&text, name))
+                .any(|name| {
+                    !counted
+                        .iter()
+                        .any(|id| id.start <= name.start && name.end <= id.end)
+                })
+        }
     }
 }
 
