@@ -1,7 +1,8 @@
-//! Страж имён с исключением границы решения 81 (работа w-names-guard): шаг
-//! калитки и pre-push освобождают от поиска только файлы перечня
-//! doc/names-boundary.txt проверяемого дерева или коммита. Имя в сценариях
-//! синтетическое.
+//! Страж имён с исключением границы решения 81 (работы w-names-guard и
+//! w-names-identifier-exception): шаг калитки и pre-push освобождают от поиска
+//! только идентификаторы путей перечня doc/names-boundary.txt проверяемого дерева
+//! или коммита; файл перечня с именем вне идентификатора отвергается. Имя в
+//! сценариях синтетическое.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 7 мест на 2026-12-15")]
 
@@ -13,6 +14,8 @@ use std::fs;
 
 const ZERO: &str = "0000000000000000000000000000000000000000";
 const LEAK: &str = "след ZZVneshniy внутри\n";
+/// Имя только в идентификаторе пути перечня: файл границы цитирует другой файл.
+const CITES: &str = "см. w-zzvneshniy-doc и w_zzvneshniy_doc внутри\n";
 
 /// Перечень границы: комментарий, пустая строка, два пути и путь, у которого
 /// в самом названии стоит имя (как у файлов журнала границы).
@@ -34,14 +37,41 @@ fn gate_passes_a_tree_with_the_name_only_in_boundary_files() {
     let repo = TempRepo::new("names-gate-boundary");
     with_external_names(&repo);
     repo.write("doc/names-boundary.txt", BOUNDARY);
-    repo.write("doc/journal.toml", LEAK);
-    repo.write("doc/work/w-zzvneshniy-doc.rs", LEAK);
+    repo.write("doc/journal.toml", CITES);
+    repo.write("doc/work/w-zzvneshniy-doc.rs", CITES);
     let run = repo.tool(&["gate"]);
     assert!(gate_hits(&run).is_empty(), "{}", run.output());
     assert!(
         run.verdict().starts_with("GATE FAIL: no Cargo.toml"),
         "{}",
         run.output()
+    );
+}
+
+/// Перечень границы с файлом `doc/journal.toml`, который цитирует
+/// идентификатор, и файл `leaking` с именем: калитка отказывает ровно по нему.
+fn gate_refuses_the_name_in(slug: &str, leaking: &str) {
+    let repo = TempRepo::new(slug);
+    with_external_names(&repo);
+    repo.write("doc/names-boundary.txt", BOUNDARY);
+    repo.write("doc/journal.toml", CITES);
+    repo.write(leaking, LEAK);
+    let run = repo.tool(&["gate"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert_eq!(gate_hits(&run), [leaking], "{}", run.output());
+    assert!(
+        run.verdict().starts_with("GATE FAIL: external names"),
+        "{}",
+        run.output()
+    );
+}
+
+#[test]
+fn gate_refuses_a_boundary_file_with_the_name_outside_its_identifier() {
+    // Файл перечня не освобождён целиком: освобождены только идентификаторы.
+    gate_refuses_the_name_in(
+        "names-gate-outside-identifier",
+        "doc/work/w-zzvneshniy-doc.rs",
     );
 }
 
@@ -57,24 +87,7 @@ fn the_boundary_file_itself_is_skipped_by_its_constant() {
 
 #[test]
 fn gate_refuses_a_new_file_next_to_the_boundary() {
-    let repo = TempRepo::new("names-gate-new-file");
-    with_external_names(&repo);
-    repo.write("doc/names-boundary.txt", BOUNDARY);
-    repo.write("doc/journal.toml", LEAK);
-    repo.write("doc/adr/adr-2030-001.rs", LEAK);
-    let run = repo.tool(&["gate"]);
-    assert_eq!(run.code, 1, "{}", run.output());
-    assert_eq!(
-        gate_hits(&run),
-        ["doc/adr/adr-2030-001.rs"],
-        "{}",
-        run.output()
-    );
-    assert!(
-        run.verdict().starts_with("GATE FAIL: external names"),
-        "{}",
-        run.output()
-    );
+    gate_refuses_the_name_in("names-gate-new-file", "doc/adr/adr-2030-001.rs");
 }
 
 #[test]
@@ -110,16 +123,21 @@ fn gate_reads_the_boundary_of_the_checked_tree_not_of_the_working_one() {
     let repo = TempRepo::new("names-gate-tree");
     with_external_names(&repo);
     // Перечень рабочего дерева называет файл, перечня проверяемого дерева нет.
-    repo.write("doc/names-boundary.txt", "leak.txt\n");
-    repo.write("tree/leak.txt", LEAK);
+    repo.write("doc/names-boundary.txt", "w-zzvneshniy-doc.txt\n");
+    repo.write("tree/w-zzvneshniy-doc.txt", CITES);
     let root = repo.root.to_str().expect("путь в UTF-8").to_owned();
     let tree = repo.path("tree");
     let tree = tree.to_str().expect("путь в UTF-8");
     let run = repo.tool(&["gate", "--repo", &root, tree]);
-    assert_eq!(gate_hits(&run), ["leak.txt"], "{}", run.output());
+    assert_eq!(
+        gate_hits(&run),
+        ["w-zzvneshniy-doc.txt"],
+        "{}",
+        run.output()
+    );
 
     // Тот же файл, названный перечнем проверяемого дерева, пропускается.
-    repo.write("tree/doc/names-boundary.txt", "leak.txt\n");
+    repo.write("tree/doc/names-boundary.txt", "w-zzvneshniy-doc.txt\n");
     let run = repo.tool(&["gate", "--repo", &root, tree]);
     assert!(gate_hits(&run).is_empty(), "{}", run.output());
 }
@@ -145,30 +163,25 @@ fn push_accepts_a_branch_with_the_name_only_in_boundary_files() {
     let repo = TempRepo::new("names-push-boundary");
     with_external_names(&repo);
     repo.write("doc/names-boundary.txt", BOUNDARY);
-    repo.write("doc/journal.toml", LEAK);
-    repo.write("doc/work/w-zzvneshniy-doc.rs", LEAK);
+    repo.write("doc/journal.toml", CITES);
+    repo.write("doc/work/w-zzvneshniy-doc.rs", CITES);
     let tip = commit(&repo, "граница");
     let run = push(&repo, &tip, ZERO);
     assert_eq!(run.code, 0, "{}", run.output());
     assert!(!run.stderr.contains("external name"), "{}", run.output());
 }
 
-#[test]
-fn push_refuses_a_name_outside_the_boundary_files() {
-    let repo = TempRepo::new("names-push-leak");
+/// То же для pre-push: ветка с перечнем, цитатой и файлом `leaking` с именем.
+fn push_refuses_the_name_in(slug: &str, leaking: &str, message: &str) {
+    let repo = TempRepo::new(slug);
     with_external_names(&repo);
     repo.write("doc/names-boundary.txt", BOUNDARY);
-    repo.write("doc/journal.toml", LEAK);
-    repo.write("doc/adr/adr-2030-001.rs", LEAK);
-    let tip = commit(&repo, "подложено");
+    repo.write("doc/journal.toml", CITES);
+    repo.write(leaking, LEAK);
+    let tip = commit(&repo, message);
     let run = push(&repo, &tip, ZERO);
     assert_eq!(run.code, 1, "{}", run.output());
-    assert_eq!(
-        files_in(&run),
-        ["doc/adr/adr-2030-001.rs"],
-        "{}",
-        run.output()
-    );
+    assert_eq!(files_in(&run), [leaking], "{}", run.output());
     assert!(
         run.stdout.contains("PUSH-CHECK REFUSED"),
         "{}",
@@ -177,11 +190,48 @@ fn push_refuses_a_name_outside_the_boundary_files() {
 }
 
 #[test]
+fn push_refuses_a_boundary_file_with_the_name_outside_its_identifier() {
+    push_refuses_the_name_in(
+        "names-push-outside-identifier",
+        "doc/work/w-zzvneshniy-doc.rs",
+        "имя вне идентификатора",
+    );
+}
+
+#[test]
+fn push_cache_does_not_carry_a_verdict_between_commits_with_different_listings() {
+    // Один блоб `doc/journal.toml` в двух коммитах, перечни называют разные
+    // идентификаторы: в одном коммите имя в идентификаторе, в другом — вне его.
+    // Вердикт одного коммита не подменяет другой, в каком бы порядке их судили.
+    let covers = "doc/journal.toml\ndoc/work/w-zzvneshniy-doc.rs\n";
+    let misses = "doc/journal.toml\ndoc/work/w-zzvneshniy-other.rs\n";
+    for (first, second, bad) in [(covers, misses, 1), (misses, covers, 0)] {
+        let repo = TempRepo::new("names-push-cache-listings");
+        with_external_names(&repo);
+        repo.write("doc/journal.toml", CITES);
+        repo.write("doc/names-boundary.txt", first);
+        let one = commit(&repo, "первый перечень");
+        repo.write("doc/names-boundary.txt", second);
+        let two = commit(&repo, "второй перечень");
+        let run = push(&repo, &two, ZERO);
+        assert_eq!(run.code, 1, "{}", run.output());
+        assert_eq!(files_in(&run), ["doc/journal.toml"], "{}", run.output());
+        let short = repo.git(&["rev-parse", "--short", [&one, &two][bad]]);
+        assert!(run.stderr.contains(short.trim()), "{}", run.output());
+    }
+}
+
+#[test]
+fn push_refuses_a_name_outside_the_boundary_files() {
+    push_refuses_the_name_in("names-push-leak", "doc/adr/adr-2030-001.rs", "подложено");
+}
+
+#[test]
 fn push_reads_the_boundary_of_each_checked_commit() {
     let repo = TempRepo::new("names-push-per-commit");
     with_external_names(&repo);
     repo.write("doc/names-boundary.txt", BOUNDARY);
-    repo.write("doc/journal.toml", LEAK);
+    repo.write("doc/journal.toml", CITES);
     let first = commit(&repo, "граница");
     // Следующий коммит убирает путь из перечня: файл остался с именем.
     repo.write("doc/names-boundary.txt", "# пусто\n");
@@ -198,7 +248,7 @@ fn push_reads_the_boundary_of_each_checked_commit() {
 fn the_working_tree_boundary_does_not_excuse_a_commit() {
     let repo = TempRepo::new("names-push-working-boundary");
     with_external_names(&repo);
-    repo.write("doc/journal.toml", LEAK);
+    repo.write("doc/journal.toml", CITES);
     let tip = commit(&repo, "без перечня");
     repo.write("doc/names-boundary.txt", BOUNDARY);
     let run = push(&repo, &tip, ZERO);
@@ -321,7 +371,7 @@ fn a_unix_file_with_a_backslash_is_not_the_listed_path() {
     let repo = TempRepo::new("names-backslash");
     with_external_names(&repo);
     repo.write("doc/names-boundary.txt", BOUNDARY);
-    repo.write("doc\\journal.toml", LEAK);
+    repo.write("doc\\journal.toml", CITES);
     let run = repo.tool(&["gate"]);
     assert_eq!(run.code, 1, "{}", run.output());
     assert_eq!(gate_hits(&run), ["doc\\journal.toml"], "{}", run.output());

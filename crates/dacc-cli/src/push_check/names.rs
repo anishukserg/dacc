@@ -97,13 +97,16 @@ fn blobs(repo: &git::Repo, commit: &str) -> Option<Vec<(String, String)>> {
     Some(blobs)
 }
 
+/// Кэш вердиктов: id блоба, область поиска и для `Scope::Identifiers` отпечаток
+/// набора идентификаторов (у прочих областей — 0).
+type VerdictCache = HashMap<(String, Scope, u64), bool>;
+
 /// Пути файлов коммита, где стоит имя; `None` — коммит не прочитан.
-/// `verdicts` — кэш по id блоба и области поиска на весь диапазон: у коммитов
-/// общие блобы.
+/// `verdicts` — кэш на весь диапазон: у коммитов общие блобы, а перечни разные.
 fn files_with_names(
     repo: &git::Repo,
     reader: &mut BlobReader,
-    verdicts: &mut HashMap<(String, Scope), bool>,
+    verdicts: &mut VerdictCache,
     commit: &str,
     lowered: &[String],
 ) -> Option<Vec<String>> {
@@ -116,17 +119,21 @@ fn files_with_names(
         Some((_, id)) => gate::parse_boundary(&String::from_utf8_lossy(&reader.read(id)?)),
         None => gate::Boundary::default(),
     };
+    let listing_key = boundary.identifiers_key();
     let mut found = Vec::new();
     for (path, id) in blobs {
         let scope = gate::scope_of(&boundary, &path);
-        if scope == Scope::Nothing {
-            continue;
-        }
-        let hit = if let Some(&hit) = verdicts.get(&(id.clone(), scope)) {
+        let set = if scope == Scope::Identifiers {
+            listing_key
+        } else {
+            0
+        };
+        let key = (id, scope, set);
+        let hit = if let Some(&hit) = verdicts.get(&key) {
             hit
         } else {
-            let hit = gate::has_external_name(&reader.read(&id)?, lowered, scope);
-            verdicts.insert((id, scope), hit);
+            let hit = gate::has_external_name(&reader.read(&key.0)?, lowered, scope, &boundary);
+            verdicts.insert(key, hit);
             hit
         };
         if hit {

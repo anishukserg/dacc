@@ -4,6 +4,7 @@ use super::{fail, start_fail, Fail, Gate};
 use crate::{git, layout};
 use std::collections::BTreeSet;
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 /// Имена внешних проектов из локального списка: без пустых строк и
@@ -30,6 +31,10 @@ pub struct Boundary {
     /// Пути файлов границы: по пути в строке. Путь совпадает целиком, не по
     /// маске и не по префиксу.
     pub paths: BTreeSet<String>,
+    /// Идентификаторы путей перечня в нижнем регистре, от длинного к короткому
+    /// (`path_identifiers`): их вхождения не ищутся (`Scope::Identifiers`).
+    /// Считаются только в `parse_boundary`, из `paths`, и больше нигде.
+    pub identifiers: Vec<String>,
     /// Аргументы директив `@history-boundary` в порядке строк, как записаны.
     /// Допустима ровно одна директива с полным sha (`history_boundary`).
     pub history: Vec<String>,
@@ -53,6 +58,34 @@ impl Boundary {
             )),
         }
     }
+
+    /// Отпечаток набора идентификаторов: часть ключа кэша вердиктов `push-check`.
+    /// Вердикт файла перечня зависит от набора, а блоб у коммитов с разными
+    /// перечнями общий.
+    pub fn identifiers_key(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        self.identifiers.hash(&mut hasher);
+        hasher.finish()
+    }
+}
+
+/// Идентификаторы пути перечня: каждый его компонент (каталог или имя файла без
+/// расширения), в котором есть `-` или `_`, в формах kebab и snake. Слово без
+/// разделителя (`doc`, `journal`) идентификатором не считается: вырезание
+/// общего слова скрыло бы имя, в котором оно стоит.
+fn path_identifiers(path: &str) -> Vec<String> {
+    let mut parts: Vec<&str> = path.split('/').collect();
+    if let Some(file) = parts.pop() {
+        parts.push(file.rsplit_once('.').map_or(file, |(stem, _)| stem));
+    }
+    parts
+        .into_iter()
+        .filter(|part| part.contains(['-', '_']))
+        .flat_map(|part| {
+            let part = part.to_lowercase();
+            [part.replace('_', "-"), part.replace('-', "_")]
+        })
+        .collect()
 }
 
 /// Строка перечня, которая не путь: комментарий `#` или директива `@`. Такие
@@ -75,6 +108,15 @@ pub fn parse_boundary(text: &str) -> Boundary {
             boundary.paths.insert(line.to_owned());
         }
     }
+    let identifiers: BTreeSet<String> = boundary
+        .paths
+        .iter()
+        .flat_map(|path| path_identifiers(path))
+        .collect();
+    boundary.identifiers = identifiers.into_iter().collect();
+    boundary
+        .identifiers
+        .sort_by_key(|id| std::cmp::Reverse(id.len()));
     boundary
 }
 
@@ -86,19 +128,21 @@ pub enum Scope {
     /// Только строки, которые не пути (комментарии `#` и директивы `@`): сам
     /// перечень границы.
     Comments,
-    /// Ничего: файл назван перечнем границы.
-    Nothing,
+    /// Файл целиком без вхождений идентификаторов границы
+    /// (`Boundary::identifiers`): файл, названный в перечне.
+    Identifiers,
 }
 
 /// Область поиска имён для файла с путём `path` (от корня, через `/`). Перечень
 /// границы судится по комментариям и директивам, строки его путей не судятся;
-/// файл, названный в перечне, не судится вовсе. Перечень проверяется первым:
-/// строка с его же путём не освобождает его комментарии.
+/// файл, названный в перечне, судится целиком, кроме идентификаторов границы.
+/// Перечень проверяется первым: строка с его же путём не освобождает его
+/// комментарии.
 pub fn scope_of(boundary: &Boundary, path: &str) -> Scope {
     if path == layout::NAMES_BOUNDARY {
         Scope::Comments
     } else if boundary.paths.contains(path) {
-        Scope::Nothing
+        Scope::Identifiers
     } else {
         Scope::Whole
     }
@@ -116,9 +160,15 @@ const BINARY_PROBE: usize = 8000;
 /// сравнение на шаг калитки и `push-check`, в Rust, без `git grep`: git сворачивает
 /// регистр не-ASCII образца по локали процесса, а здесь регистр не зависит от
 /// окружения. Двоичный файл — нулевой байт среди первых `BINARY_PROBE` —
-/// пропускается.
-pub fn has_external_name(bytes: &[u8], lowered: &[String], scope: Scope) -> bool {
-    if scope == Scope::Nothing || bytes.iter().take(BINARY_PROBE).any(|&b| b == 0) {
+/// пропускается. `boundary` даёт идентификаторы для `Scope::Identifiers`: их
+/// вхождения вырезаются, имена ищутся по остатку.
+pub fn has_external_name(
+    bytes: &[u8],
+    lowered: &[String],
+    scope: Scope,
+    boundary: &Boundary,
+) -> bool {
+    if bytes.iter().take(BINARY_PROBE).any(|&b| b == 0) {
         return false;
     }
     let text = String::from_utf8_lossy(bytes).to_lowercase();
@@ -129,7 +179,14 @@ pub fn has_external_name(bytes: &[u8], lowered: &[String], scope: Scope) -> bool
             .lines()
             .filter(|line| is_not_path(line.trim()))
             .any(found),
-        Scope::Nothing => false,
+        // Вырезанное место — нулевой символ: он в имени не стоит, и соседние
+        // куски остатка в новое вхождение не склеиваются.
+        Scope::Identifiers => found(
+            &boundary
+                .identifiers
+                .iter()
+                .fold(text, |text, id| text.replace(id.as_str(), "\0")),
+        ),
     }
 }
 
@@ -166,11 +223,8 @@ impl Gate {
         let mut hits = Vec::new();
         for file in walk(&self.tree, &self.root).map_err(broken)? {
             let scope = scope_of(&boundary, &listed_path(relative(&self.tree, &file)));
-            if scope == Scope::Nothing {
-                continue;
-            }
             let bytes = fs::read(&file).map_err(broken)?;
-            if has_external_name(&bytes, &patterns, scope) {
+            if has_external_name(&bytes, &patterns, scope, &boundary) {
                 hits.push(relative(&self.tree, &file));
             }
         }
@@ -265,3 +319,7 @@ fn git_files(repo_root: &Path, args: &[&str]) -> Vec<PathBuf> {
     files.sort();
     files
 }
+
+#[cfg(test)]
+#[path = "tree_tests.rs"]
+mod tests;
