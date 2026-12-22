@@ -461,10 +461,13 @@ class Transcript:
     after_result}: first/last are the timestamps of its first and last record,
     after_result the timestamp of the latest tool result seen before it.
     results: tool_use_id -> text; result_ts, tool_ts: tool_use_id -> timestamp.
+    session: the session key (Context.transcripts sets it), shared by a main log
+    and the logs of its subagents.
     """
 
     def __init__(self):
         self.turns, self.results, self.result_ts, self.tool_ts = [], {}, {}, {}
+        self.session = ""
 
     def real_turns(self):
         return sum(1 for t in self.turns if t.get("id"))
@@ -542,6 +545,7 @@ class Context:
             if not tr.turns:
                 continue
             rel = os.path.relpath(path, self.root).replace(os.sep, "/")
+            tr.session = rel.split("/subagents/")[0].removesuffix(".jsonl")
             if "/subagents/" not in "/" + rel:
                 bucket = "main session"
             else:
@@ -969,7 +973,9 @@ def sec_expiry(ctx):
 CARGO_VERBS = r"cargo\s+(?:\+\S+\s+)?(?P<verb>test|nextest|clippy|build|check|doc|xtask|fmt)\b"
 # the runner, `cargo dacc run <verb>`: seen without a --hint, unlike a project's own wrapper
 RUNNER_VERBS = ("test", "nextest", "check", "clippy")
-RUNNER = r"cargo\s+dacc\s+run\s+(?P<runner>" + "|".join(RUNNER_VERBS) + r")\b"
+# the only key `cargo dacc run` takes before the verb is `--format X` (run_args.rs); `cargo +toolchain` is as for cargo
+RUNNER = (r"cargo\s+(?:\+\S+\s+)?dacc\s+run\s+(?:--format\s+\S+\s+)?(?P<runner>"
+          + "|".join(RUNNER_VERBS) + r")\b")
 SCRIPT_RUN = re.compile(r"\.(?:sh|py)\b")
 NAMES_TEST = re.compile(r"\b(?:cargo|nextest|tests?|clippy|gate)\b")
 FILTER = re.compile(r"\|\s*(tail|head|grep|rg|sed|awk|cut)\b")
@@ -1066,14 +1072,20 @@ def sec_cargo(ctx):
 # --- section runner ---------------------------------------------------------------
 
 RUN_CLASSES = ("runner", "wrapper", "raw cargo")
+# the common look of a refusal by a hook; not the text of any one project's hook
+HOOK_REFUSAL = re.compile(r"^\s*PreToolUse:.*hook error", re.S)
+HEREDOC_OP = re.compile(r"""(?<!<)<<(?!<)(-?)\s*(?:'([^']+)'|"([^"]+)"|\\?(\w+))""")
+SCRIPT_INTERPRETERS = ("python3", "python", "bash", "sh")
+SCRIPT_PATH = re.compile(r"\.(?:sh|py)$")
 
 
 def run_class(bare, verb_rx, hint):
     """(verb, class) of a command line that runs test, nextest, check or clippy; None if it does not.
 
-    The first run of the four verbs decides the verb. The class: the runner
-    `cargo dacc run <verb>`; a wrapper, when --hint build=... matches the line;
-    otherwise raw cargo. A line with only a wrapper and no verb is not a run here.
+    One line is one run: the first run of the four verbs decides the verb and the
+    class, a second run on the same line is not seen. The class: the runner
+    `cargo dacc run <verb>`; a wrapper, when --hint build=... matches anywhere in
+    the line; otherwise raw cargo. A line with only a wrapper and no verb is not a run.
     """
     for m in verb_rx.finditer(bare):
         verb = m.group("runner") or m.group("verb")
@@ -1084,6 +1096,46 @@ def run_class(bare, verb_rx, hint):
     return None
 
 
+def strip_heredocs(cmd):
+    """The command line without `<<MARKER` operators and the bodies they take (to the line of the marker).
+
+    `scan` stops at a heredoc, so what follows the body is lost to bare_text; this
+    gives the rest back. `<<-` ends on the marker after tabs; quoted markers are
+    taken; a `<<` inside quotes of its own line is not an operator.
+    """
+    out, pending = [], []
+
+    def cut(m, line):
+        if not scan(line[: m.end()]).heredoc:
+            return m.group(0)
+        pending.append((m.group(2) or m.group(3) or m.group(4), bool(m.group(1))))
+        return ""
+
+    for line in cmd.split("\n"):
+        if pending:
+            marker, dash = pending[0]
+            if (line.lstrip("\t") if dash else line).rstrip("\r") == marker:
+                pending.pop(0)
+            continue
+        out.append(HEREDOC_OP.sub(lambda m: cut(m, line), line))
+    return "\n".join(out)
+
+
+def launched_script(cmd):
+    """A part of the line that runs a *.sh or *.py by its path or through an interpreter and names a test or gate."""
+    for _, part in scan(cmd).parts:
+        words = ENV_ASSIGN.sub("", part).split()
+        if words and words[0] in SCRIPT_INTERPRETERS:
+            words = words[1:]
+        if words and SCRIPT_PATH.search(words[0].strip("'\"")) and NAMES_TEST.search(bare_text(part)):
+            return True
+    return False
+
+
+def per_class(counter):
+    return ", ".join(f"{cls} {counter[cls]}" for cls in RUN_CLASSES)
+
+
 def sec_runner(ctx):
     hint = ctx.pats.build_hint
     verb_rx = run_regex(None, True)
@@ -1091,9 +1143,10 @@ def sec_runner(ctx):
     by_verb = {v: collections.Counter() for v in RUNNER_VERBS}
     how = collections.Counter()           # measure -> runs with it
     how_class = collections.defaultdict(collections.Counter)
-    scripts = repeats = 0
+    after_heredoc, refused = collections.Counter(), collections.Counter()
+    scripts = by_path = repeats = no_verb = 0
+    seen = collections.defaultdict(set)   # session -> command texts of runs
     for _, tr in ctx.transcripts():
-        seen = set()
         for t in tr.turns:
             if t.get("compact"):
                 continue
@@ -1103,9 +1156,20 @@ def sec_runner(ctx):
                 cmd = inp.get("command") or ""
                 bare = bare_text(cmd)
                 found = run_class(bare, verb_rx, hint)
+                if HOOK_REFUSAL.search(tr.results.get(uid, "")):
+                    if found:
+                        refused[found[1]] += 1
+                    continue
                 if not found:
+                    if scan(cmd).heredoc:
+                        after = run_class(bare_text(strip_heredocs(cmd)), verb_rx, hint)
+                        if after:
+                            after_heredoc[after[1]] += 1
+                    if hint and hint.search(bare):
+                        no_verb += 1
                     if not any_rx.search(bare) and names_test_script(bare):
                         scripts += 1
+                        by_path += launched_script(cmd)
                     continue
                 verb, cls = found
                 by_verb[verb][cls] += 1
@@ -1114,13 +1178,14 @@ def sec_runner(ctx):
                         how[key] += 1
                         how_class[key][cls] += 1
                 text = cmd.strip()
-                if text in seen:
+                if text in seen[tr.session]:
                     repeats += 1
-                seen.add(text)
+                seen[tr.session].add(text)
     total = collections.Counter()
     for c in by_verb.values():
         total.update(c)
     runs = sum(total.values())
+    per100 = lambda n: 100 * n / runs if runs else 0.0
     print(f"runs of test, nextest, check, clippy: {runs}")
     if not hint:
         print("  wrapper: none counted, needs --hint 'build=REGEX': without it a run outside the runner is raw cargo")
@@ -1132,8 +1197,15 @@ def sec_runner(ctx):
     for key, label in (("chained", "chained with && || ; or a newline"), ("to a file", "output redirected to a file by hand")):
         split = ", ".join(f"{cls} {how_class[key][cls]} of {total[cls]}" for cls in RUN_CLASSES)
         print(f"{label}: {how[key]} of {runs} = {pct(how[key], runs):.0f}%  ({split})")
-    for label, n in (("one-off scripts that name a test or gate", scripts), ("repeats of the same command in one log file", repeats)):
-        print(f"{label}: {n} of {runs} runs = {100 * n / runs if runs else 0.0:.1f} per 100 runs")
+    for label, n in (("one-off scripts that name a test or gate", scripts),
+                     ("repeats of the same command in one session (a main log with its subagents)", repeats)):
+        print(f"{label}: {n} of {runs} runs = {per100(n):.1f} per 100 runs")
+    print("beyond the measures above (what the parse of the cargo section does not see or count):")
+    print(f"  scripts among them run by their path or an interpreter: {by_path} of {runs} runs = {per100(by_path):.1f} per 100 runs")
+    if hint:
+        print(f"  wrapper calls with no verb in the line: {no_verb}")
+    print(f"  runs after a heredoc body: {sum(after_heredoc.values())} ({per_class(after_heredoc)})")
+    print(f"  refused by a PreToolUse hook before running: {sum(refused.values())} ({per_class(refused)})")
 
 
 # --- section batch ---------------------------------------------------------------

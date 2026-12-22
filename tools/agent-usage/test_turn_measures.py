@@ -48,7 +48,7 @@ def tool_result(uid, sec, text="ok"):
 
 
 def session(steps, start=0, split=False):
-    """steps: dicts with cr, cw, tools [(name, input)], gap; or {"compact": True}, {"blob": cr}.
+    """steps: dicts with cr, cw, tools [(name, input[, result text])], gap; or {"compact": True}, {"blob": cr}.
 
     Every step is one assistant message followed by a result of each of its tools.
     """
@@ -66,13 +66,15 @@ def session(steps, start=0, split=False):
             sec += 1
             continue
         blocks, uids = [], []
-        for name, inp in st.get("tools", []):
+        texts = []
+        for name, inp, *text in st.get("tools", []):
             n += 1
             blocks.append(use(f"u{i}-{n}", name, **inp))
             uids.append(f"u{i}-{n}")
+            texts.append(text[0] if text else "ok")
         recs += assistant(f"m{i}", sec, st.get("cr", 0), st.get("cw", 0), blocks, split)
         sec += st.get("gap", 10)
-        recs += [tool_result(u, sec) for u in uids]
+        recs += [tool_result(u, sec, x) for u, x in zip(uids, texts)]
         sec += 1
     return recs
 
@@ -375,8 +377,10 @@ class Cargo(unittest.TestCase):
 
 class Runner(unittest.TestCase):
     def bash(self, *calls, rel="s.jsonl", p=None):
+        """calls: a command, or (command, text of its result)"""
         p = p or Project(self)
-        p.write(rel, session([{"cr": 5, "tools": [("Bash", {"command": c}) for c in calls]}, {"cr": 95}]))
+        tools = [("Bash", {"command": c}) if isinstance(c, str) else ("Bash", {"command": c[0]}, c[1]) for c in calls]
+        p.write(rel, session([{"cr": 5, "tools": tools}, {"cr": 95}]))
         return p
 
     def test_share_through_the_runner_by_verb(self):
@@ -400,6 +404,15 @@ class Runner(unittest.TestCase):
         out = ok(self, "runner", p)
         self.assertIn("  all: 1 of 2 = 50%  (wrapper 0, raw cargo 1)", out)
         self.assertIn("wrapper: none counted, needs --hint 'build=REGEX'", out)
+        self.assertNotIn("wrapper calls with no verb", out)
+
+    def test_forms_of_the_runner_the_cli_takes(self):
+        p = self.bash("cargo dacc run --format json test", "cargo +nightly dacc run clippy",
+                      "cargo +nightly dacc run --format text nextest", "cargo dacc run --format=json check",
+                      "cargo dacc run --format json build")
+        out = ok(self, "runner", p)
+        self.assertIn("runs of test, nextest, check, clippy: 3", out)      # --format=X is not taken by the parse
+        self.assertIn("  all: 3 of 3 = 100%", out)
 
     def test_chains_and_output_to_a_file(self):
         p = self.bash(
@@ -407,7 +420,7 @@ class Runner(unittest.TestCase):
             "cargo test > out.log",                         # file, raw
             "cargo nextest run 2>&1 | tail -5",             # neither: a pipe is not a chain, 2>&1 is not a file
             "cargo dacc run check | tee check.log",         # file by tee, runner
-            "cargo clippy; cargo fmt > fmt.log",            # chained, file; one run, raw
+            "cargo clippy; cargo fmt > fmt.log",            # chained, file: taken from the whole line, not from the run
             "cargo fmt && cargo build",                     # not a run of the four verbs
         )
         out = ok(self, "runner", p)
@@ -419,18 +432,34 @@ class Runner(unittest.TestCase):
         p = self.bash(
             "./tools/gate.sh", "python3 tests.py", "bash cleanup.sh",     # the first two name a test or the gate
             "./gate.sh && cargo test",                                   # a run, not a script
+            "./gate.sh && cargo fmt",                                    # has a cargo run of the cargo section, not a script
+            "run.sh slot HEAD -- tools/agent/test",                      # a wrapper without a verb, not a script
             "cargo dacc run nextest", "cargo dacc run clippy", "cargo test", "cargo check",
         )
-        out = ok(self, "runner", p)
+        out = ok(self, "runner", p, "--hint", r"build=run\.sh")
         self.assertIn("one-off scripts that name a test or gate: 2 of 5 runs = 40.0 per 100 runs", out)
+        self.assertIn("wrapper calls with no verb in the line: 1", out)
 
-    def test_repeats_count_in_one_file_and_not_across_files(self):
-        p = self.bash("cargo dacc run test", " cargo dacc run test ", "cargo dacc run  test", "cargo dacc run test",
-                      "cargo fmt", "cargo fmt", "cargo dacc run build", "cargo dacc run build")
-        self.bash("cargo dacc run test", "cargo dacc run check", rel="sess/subagents/agent-1.jsonl", p=p)
+    def test_scripts_run_by_path_or_interpreter(self):
+        p = self.bash(
+            "grep -n cargo x.py", "sed -n 1p tests/run.sh", "cargo dacc commit -F m -- tools/gate.sh",   # only name one
+            "./tools/gate.sh", "python3 tests.py", "bash t/run-tests.sh", "cd x && ./t/gate.sh",       # run one
+            "cargo dacc run test",
+        )
         out = ok(self, "runner", p)
-        # first file: 4 runs of which the second and the fourth repeat the first; the other file has none
-        self.assertIn("repeats of the same command in one log file: 2 of 6 runs = 33.3 per 100 runs", out)
+        self.assertIn("one-off scripts that name a test or gate: 7 of 1 runs = 700.0 per 100 runs", out)
+        self.assertIn("scripts among them run by their path or an interpreter: 4 of 1 runs = 400.0 per 100 runs", out)
+
+    def test_repeats_count_in_a_session_with_its_subagents(self):
+        p = self.bash("cargo dacc run test", " cargo dacc run test ", "cargo dacc run  test", "cargo dacc run test",
+                      "cargo fmt", "cargo fmt", "cargo dacc run build", "cargo dacc run build", rel="a.jsonl")
+        self.bash("cargo dacc run test", "cargo dacc run check", rel="a/subagents/agent-1.jsonl", p=p)   # same session
+        self.bash("cargo dacc run test", "cargo dacc run check", rel="b/subagents/agent-1.jsonl", p=p)   # another session
+        self.bash("cargo dacc run check", rel="b.jsonl", p=p)
+        out = ok(self, "runner", p)
+        # session a: the main log repeats its first test twice (the third text differs by a space inside) and its
+        # subagent repeats it once more: 3; session b: the subagent's check is repeated by the main log: 1
+        self.assertIn("repeats of the same command in one session (a main log with its subagents): 4 of 9 runs", out)
 
     def test_nothing_to_count_and_no_command_text(self):
         mark = "zq7mark"
@@ -438,8 +467,31 @@ class Runner(unittest.TestCase):
         out = ok(self, "runner", p)
         self.assertIn("runs of test, nextest, check, clippy: 0", out)
         self.assertIn("  all: 0 of 0 = 0%", out)
-        self.assertIn("repeats of the same command in one log file: 0 of 0 runs = 0.0 per 100 runs", out)
+        self.assertIn("in one session (a main log with its subagents): 0 of 0 runs = 0.0 per 100 runs", out)
         self.assertNotIn(mark, out)
+
+    def test_runs_after_the_body_of_a_heredoc(self):
+        p = self.bash(
+            "cat > m <<'EOF'\nmsg\nEOF\ncargo dacc run test",            # runner after a body
+            "git commit -F - <<EOF\nmsg\nEOF\ncd x\ncargo test",         # raw after a body
+            "cat <<-X <<'Y'\n\tx\n\tX\ny\nY\ncargo dacc run check",   # two bodies, tabs
+            "cat > m <<'EOF'\nmsg cargo test\nEOF",                       # a heredoc, nothing after it
+            "cargo dacc run clippy <<'EOF'\nbody\nEOF",                   # before the body: in the measures
+            "echo 'a <<E' && cargo nextest run",                           # a quoted << is no heredoc: in the measures
+        )
+        out = ok(self, "runner", p)
+        self.assertIn("runs of test, nextest, check, clippy: 2", out)
+        self.assertIn("  runs after a heredoc body: 3 (runner 2, wrapper 0, raw cargo 1)", out)
+
+    def test_calls_refused_by_a_hook_did_not_run(self):
+        refusal = "PreToolUse:Bash hook error: [x]: use the runner"
+        p = self.bash(("cargo test", refusal), ("cargo dacc run clippy", refusal), ("./gate.sh", refusal),
+                      "cargo dacc run test", ("cargo test", "error: the output mentions PreToolUse: hook error"))
+        out = ok(self, "runner", p)
+        self.assertIn("runs of test, nextest, check, clippy: 2", out)
+        self.assertIn("  test: 1 of 2 = 50%  (wrapper 0, raw cargo 1)", out)           # the second raw test ran
+        self.assertIn("  refused by a PreToolUse hook before running: 2 (runner 1, wrapper 0, raw cargo 1)", out)
+        self.assertIn("one-off scripts that name a test or gate: 0 of 2 runs", out)
 
 
 class Targets(unittest.TestCase):

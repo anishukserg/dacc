@@ -85,7 +85,7 @@ printed: the output is numbers and classes.
 | `weeks` | by ISO week: for long subagents the navigation share of turns, calls and operations per navigation turn, KB per navigation turn; for all Bash calls the covered and uncovered chains and the heredoc, `$( )` and loop forms; the risky forms by class with the median wait for a result |
 | `expiry` | cache rewrites after a pause (a turn that writes over `--rewrite-min` tokens and more than it reads) by what the step before did, with the tool wait against `--ttl`; subagent writes priced as 5-minute against 1-hour entries |
 | `cargo` | cargo runs: verbs, filtered by a pipe, chained, redirected to a file, in the background; the cache read after them; their coverage by the rules |
-| `runner` | runs of `test`, `nextest`, `check` and `clippy` by class: the runner (`cargo dacc run <verb>`, known without a hint), a wrapper (`--hint 'build=REGEX'`, with the verb named in the line) or raw cargo; the share through the runner by verb and in all; the same runs chained or redirected to a file by hand, by class; one-off scripts that name a test or the gate and repeats of the same command text (second and later time in one log file), each per 100 runs with both numbers. `fmt`, `build`, `doc`, `xtask` and `cargo dacc` without `run <verb>` are not counted. It measures only: no verdict |
+| `runner` | runs of `test`, `nextest`, `check` and `clippy` by class: the runner (`cargo dacc run [--format X] <verb>`, known without a hint), a wrapper (`--hint 'build=REGEX'`, with the verb named in the line) or raw cargo; the share through the runner by verb and in all; the same runs chained or redirected to a file by hand; one-off scripts that name a test or the gate and repeats of the same command text (second and later time in one session: a main log with its subagents), each per 100 runs with both numbers. Then lines for what the parse of the `cargo` section does not see: see below. `fmt`, `build`, `doc`, `xtask` and `cargo dacc` without `run <verb>` are not counted. It measures only: no verdict |
 | `batch` | consecutive navigation turns of long subagents whose next call names nothing from the previous step, so could have gone in the same message |
 
 `--allow` is a settings file with `permissions.allow` (repeat it for project,
@@ -102,6 +102,30 @@ share is lower. Commands are split by a quote-aware scanner: an operator, `<<` o
 classified. A limit: `sed -i` is counted as a read, like the other forms of `sed`;
 at pilot A that is 0.9% of the Bash calls since 2026-10-18.
 
+The `runner` measures are taken by the parse of the `cargo` section (the same
+`bare_text`, `operations`, `TO_FILE` and rule for scripts), so they stay comparable
+with numbers counted that way. Its rules, to read the numbers by: one line is one
+run, and the first run of the four verbs on it decides the verb and the class (a
+second run on the same line is not seen); "chained", "to a file" and "wrapper" are
+taken from the whole line, not from the run (`cargo clippy; cargo fmt > f` is a
+run of clippy with its output in a file); a redirect `&>` does not count as a file
+(`TO_FILE` is shared with `cargo`); a script is any line that names `*.sh` or `*.py`
+and a test or gate and has no cargo run, so reading or committing such a file counts
+too. After those measures come lines for the blind spots of that parse, each a
+number and not part of the measures above:
+
+- scripts among them run by their path or by `python3`, `python`, `bash` or `sh`
+  (the part of the line starts with the script and names a test or the gate);
+- with `--hint`: wrapper calls with no verb in the line. A wrapper that itself calls
+  the runner (a project's `tools/` command, for one) does not show a verb, so it is
+  in no share above; this is its count;
+- runs after a heredoc body: the scan stops at `<<`, so a run on a later line of such
+  a command is not in the measures; the line cuts the bodies and counts those runs by
+  class;
+- refused by a `PreToolUse` hook before running: a call whose result starts with
+  `PreToolUse:` and holds `hook error` did not run, so it is in no measure above
+  (not a run, not a script, not a repeat); the line counts the refused runs by class.
+
 ## Tests
 
 ```sh
@@ -115,5 +139,7 @@ not part of the cargo gate, so the repository does not need Python to be built o
 checked.
 
 The `runner` section is held by the `Runner` tests: one synthetic transcript per
-measure (class by verb, chain and file, scripts, repeats within and across files,
-the subcommands that do not count).
+measure (class by verb and the forms of the runner, chain and file, scripts, repeats
+within a session and across sessions, the subcommands that do not count) and by each
+line of blind spots (heredoc bodies, scripts by path, wrapper without a verb, hook
+refusals).
