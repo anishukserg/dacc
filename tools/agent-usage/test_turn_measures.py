@@ -444,11 +444,22 @@ class Runner(unittest.TestCase):
         p = self.bash(
             "grep -n cargo x.py", "sed -n 1p tests/run.sh", "cargo dacc commit -F m -- tools/gate.sh",   # only name one
             "./tools/gate.sh", "python3 tests.py", "bash t/run-tests.sh", "cd x && ./t/gate.sh",       # run one
+            "python3 -I t/test.py", "timeout 600 ./gate.sh", "time bash -x tests/run.sh",              # flags, prefixes
+            "source tests/env.sh", ". ./gate.sh", "for f in a b; do ./tests/run.sh; done",            # source, a loop body
+            "python3 -c 'x' tests/a.py", "python3 -m pytest tests/t.py", "bash - < tests/run.sh",     # code, not a file
             "cargo dacc run test",
         )
         out = ok(self, "runner", p)
-        self.assertIn("one-off scripts that name a test or gate: 7 of 1 runs = 700.0 per 100 runs", out)
-        self.assertIn("scripts among them run by their path or an interpreter: 4 of 1 runs = 400.0 per 100 runs", out)
+        self.assertIn("one-off scripts that name a test or gate: 16 of 1 runs = 1600.0 per 100 runs", out)
+        self.assertIn("scripts among them run by their path or an interpreter: 10 of 1 runs = 1000.0 per 100 runs", out)
+
+    def test_prefixes_and_flags_before_a_script(self):
+        for cmd, yes in (
+            ("timeout -s KILL 60 ./gate.sh", True), ("nice -n 5 ./gate.sh", True), ("nohup ./gate.sh", True),
+            ("env -u A B=1 python3 -u tests.py", True), ("FOO=1 command bash gate.sh", True),
+            ("if true; then ./gate.sh; fi", True), ("bash -lc gate.sh", False), ("env A=1 cargo x", False),
+        ):
+            self.assertEqual(tm.launched_script(cmd), yes, cmd)
 
     def test_repeats_count_in_a_session_with_its_subagents(self):
         p = self.bash("cargo dacc run test", " cargo dacc run test ", "cargo dacc run  test", "cargo dacc run test",

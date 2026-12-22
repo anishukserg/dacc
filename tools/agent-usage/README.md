@@ -114,8 +114,14 @@ and a test or gate and has no cargo run, so reading or committing such a file co
 too. After those measures come lines for the blind spots of that parse, each a
 number and not part of the measures above:
 
-- scripts among them run by their path or by `python3`, `python`, `bash` or `sh`
-  (the part of the line starts with the script and names a test or the gate);
+- scripts among them run by their path or by `python3`, `python`, `bash`, `sh`,
+  `source` or `.` (a part of the line that names a test or the gate and, after the
+  prefixes, starts with the `*.sh` or `*.py`). The prefixes taken off are `do`, `then`,
+  `else`, `!`, `{`, `time`, `nohup`, `exec`, `command`, `timeout` with its flags and
+  duration, `nice` with `-n N` and `env` with its flags and assignments; an
+  interpreter's flags before the path are skipped, except `-c`, `-m` and a lone `-`
+  (a cluster such as `-lc` too), which mean that the code is not in a file, so such a
+  part is not a script by path;
 - with `--hint`: wrapper calls with no verb in the line. A wrapper that itself calls
   the runner (a project's `tools/` command, for one) does not show a verb, so it is
   in no share above; this is its count;

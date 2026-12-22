@@ -1075,7 +1075,11 @@ RUN_CLASSES = ("runner", "wrapper", "raw cargo")
 # the common look of a refusal by a hook; not the text of any one project's hook
 HOOK_REFUSAL = re.compile(r"^\s*PreToolUse:.*hook error", re.S)
 HEREDOC_OP = re.compile(r"""(?<!<)<<(?!<)(-?)\s*(?:'([^']+)'|"([^"]+)"|\\?(\w+))""")
-SCRIPT_INTERPRETERS = ("python3", "python", "bash", "sh")
+SCRIPT_INTERPRETERS = ("python3", "python", "bash", "sh", "source", ".")
+SHELL_PREFIXES = ("do", "then", "else", "!", "{", "time", "nohup", "exec", "command")
+DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?$")
+# an interpreter flag that means code, not a file: -c (also in a cluster such as -lc), -m, a lone -
+CODE_FLAG = re.compile(r"-(?:m|[a-zA-Z]*c)?$")
 SCRIPT_PATH = re.compile(r"\.(?:sh|py)$")
 
 
@@ -1121,12 +1125,42 @@ def strip_heredocs(cmd):
     return "\n".join(out)
 
 
+def strip_prefixes(words):
+    """The words of a simple command without what only wraps it: shell words, timeout, nice, env."""
+    while words:
+        head, rest = words[0], words[1:]
+        if head in SHELL_PREFIXES:
+            words = rest
+        elif head == "timeout":
+            while rest and rest[0].startswith("-"):
+                rest = rest[2:] if rest[0] in ("-s", "-k") else rest[1:]
+            words = rest[1:] if rest and DURATION.match(rest[0]) else rest
+        elif head == "nice":
+            words = rest[2:] if rest[:1] == ["-n"] else [w for i, w in enumerate(rest) if i or not w.startswith("-")]
+        elif head == "env":
+            while rest and (rest[0].startswith("-") or ENV_ASSIGN.match(rest[0] + " ")):
+                rest = rest[2:] if rest[0] in ("-u", "-C", "-S") else rest[1:]
+            words = rest
+        else:
+            return words
+    return words
+
+
 def launched_script(cmd):
-    """A part of the line that runs a *.sh or *.py by its path or through an interpreter and names a test or gate."""
+    """A part of the line that runs a *.sh or *.py by its path or through an interpreter and names a test or gate.
+
+    Before the path: prefixes (strip_prefixes), an interpreter (also `source` and `.`) and its flags; not a script
+    by path when a flag means code (`-c`, `-m`, a lone `-`: the code is not in a file).
+    """
     for _, part in scan(cmd).parts:
-        words = ENV_ASSIGN.sub("", part).split()
+        words = strip_prefixes(ENV_ASSIGN.sub("", part).split())
         if words and words[0] in SCRIPT_INTERPRETERS:
-            words = words[1:]
+            interpreter, words = words[0], words[1:]
+            while interpreter not in ("source", ".") and words and words[0].startswith("-"):
+                if CODE_FLAG.match(words[0]):
+                    words = []
+                else:
+                    words = words[1:]
         if words and SCRIPT_PATH.search(words[0].strip("'\"")) and NAMES_TEST.search(bare_text(part)):
             return True
     return False
