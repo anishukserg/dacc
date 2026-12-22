@@ -58,7 +58,7 @@ commit_test_profile = "fast"
 # собирают проект с нуля (756 с); ночью мутант, убитый только ими, считается пропущенным,
 # e2e идут на посадке в полной калитке. Расчёт шарда — в crates/dacc-cli/README.md.
 # Сборки мутантов идут не в каталог сборки калитки: обёртка снимает CARGO_TARGET_DIR.
-extra_steps = "cov mutants transitive dupes dupes_report cycles"
+extra_steps = "cov mutants transitive dupes dupes_report cycles dup_defs dup_defs_report"
 step_cov_command = "tools/nightly/coverage"
 step_cov_tier = "nightly"
 step_cov_timeout = "1620"
@@ -104,6 +104,31 @@ step_cycles_timeout = "120"
 step_cycles_version = "rustqual 1.8.3"
 step_cycles_baseline = "tools/baseline/cycles.txt"
 step_cycles_adapter = "rustqual-cycles"
+# dup_defs — близкие копии кода (работа w-gate-dup-defs): find-dup-defs находит кластеры определений
+# по имени и тексту; шаг берёт членов кластеров уровня ERROR при пороге толщины 0.3 (тоньше — WARNING:
+# копии в две-три строки не в счёт), адаптер find-dup-defs делает из них строки `вид|имя члена|файл`
+# (второй одноимённый член файла — `|#2`) с описанием `имя кластера: also in <прочие файлы>`; имя
+# члена адаптер читает из дерева по `файл:строка`, переименование члена — новая строка его файла.
+# База tools/baseline/dup-defs.txt. Код выхода 1 инструмента (есть ERROR) для этого адаптера — отчёт.
+# Порог и каталоги — рычаг проекта: правка команды ниже — ручка ослабления, рост базы — тоже.
+# Каталоги — каталоги членов doc/workspace.tsv (crates, doc и четыре члена examples). Новый член
+# кластера — отказ шага; исчезнувший — база сокращается (`gate --full`). Нужен установленный
+# find-dup-defs 0.19.7. Файл, который инструмент не разобрал, каталог, которого нет среди других, и
+# каталоги build, dist, target, node_modules, что он пропускает сам, не судятся (ограничение
+# l-dup-defs-blind).
+# dup_defs_report — человеческий отчёт по всем кластерам в журнал, ночью, без базы; без адаптера код 1
+# (есть ERROR) уронил бы шаг, поэтому `--error-thickness 1000` показывает ERROR уровнем WARNING:
+# уровень ERROR в этом отчёте не виден, находки шага dup_defs — в журнале шага dup_defs.
+step_dup_defs_command = "find-dup-defs --only rs --json --error-thickness 0.3 crates doc examples/demo-doc examples/demo-product examples/frozen-facade examples/frozen-registry"
+step_dup_defs_tier = "commit"
+step_dup_defs_timeout = "60"
+step_dup_defs_version = "find-dup-defs 0.19.7"
+step_dup_defs_baseline = "tools/baseline/dup-defs.txt"
+step_dup_defs_adapter = "find-dup-defs"
+step_dup_defs_report_command = "find-dup-defs --only rs --show-info --error-thickness 1000 crates doc examples/demo-doc examples/demo-product examples/frozen-facade examples/frozen-registry"
+step_dup_defs_report_tier = "nightly"
+step_dup_defs_report_timeout = "120"
+step_dup_defs_report_version = "find-dup-defs 0.19.7"
 
 # Файлы правил качества сверх умолчания (clippy.toml, .clippy.toml, deny.toml, rustqual.toml,
 # dupes.toml, .dupes-ignore.toml, .cargo/config.toml в любом каталоге и строки линтов каждого

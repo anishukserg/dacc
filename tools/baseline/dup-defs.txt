@@ -1,0 +1,223 @@
+CLASS|Form|crates/dacc-scan/tests/limitation_accepted_build.rs	Form: also in crates/dacc-scan/tests/support/limitation_registry.rs, crates/dacc-scan/tests/toil_landed_build.rs
+CLASS|Form|crates/dacc-scan/tests/support/limitation_registry.rs	Form: also in crates/dacc-scan/tests/limitation_accepted_build.rs, crates/dacc-scan/tests/toil_landed_build.rs
+CLASS|Form|crates/dacc-scan/tests/toil_landed_build.rs	Form: also in crates/dacc-scan/tests/limitation_accepted_build.rs, crates/dacc-scan/tests/support/limitation_registry.rs
+CLASS|Identity|crates/dacc-cli/src/independence.rs	Identity: also in crates/dacc-work/src/schema.rs
+CLASS|Identity|crates/dacc-work/src/schema.rs	Identity: also in crates/dacc-cli/src/independence.rs
+CLASS|Lints|crates/dacc-scan/src/workspace.rs	Lints: also in crates/dacc-work/src/graph.rs
+CLASS|Lints|crates/dacc-work/src/graph.rs	Lints: also in crates/dacc-scan/src/workspace.rs
+CLASS|State|crates/dacc-scan/tests/support/limitation_registry.rs	State: also in crates/dacc-scan/tests/toil_landed_build.rs
+CLASS|State|crates/dacc-scan/tests/toil_landed_build.rs	State: also in crates/dacc-scan/tests/support/limitation_registry.rs
+CONSTANT|ACTION|crates/dacc-cli/tests/gate_cases/gate_members_glob.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, crates/dacc-rules/tests/forbidden_pattern.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, crates/dacc-rules/tests/forbidden_pattern.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, crates/dacc-rules/tests/forbidden_pattern.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-rules/tests/forbidden_pattern.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-rules/tests/forbidden_pattern.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-rules/tests/numbered_parts.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-rules/tests/pattern_alternation.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-rules/tests/pattern_gap.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-rules/tests/pattern_literal.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-rules/tests/required_attr.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-rules/tests/rule_scope.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-rules/tests/support/marker_rules.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-rules/tests/test_paths.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, and 9 more
+CONSTANT|ACTION|crates/dacc-rules/tests/walk_targets.rs	ACTION: also in crates/dacc-cli/tests/gate_cases/gate_members_glob.rs, crates/dacc-cli/tests/gate_cases/gate_rule_scope.rs, crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs, crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs, and 9 more
+CONSTANT|ACTIVE|crates/dacc-scan/tests/component_completeness.rs	ACTIVE: also in crates/dacc-scan/tests/debt_ids.rs, crates/dacc-scan/tests/governed_by.rs, crates/dacc-scan/tests/intake_records.rs, crates/dacc-scan/tests/registry_bypass.rs, and 4 more
+CONSTANT|ACTIVE|crates/dacc-scan/tests/debt_ids.rs	ACTIVE: also in crates/dacc-scan/tests/component_completeness.rs, crates/dacc-scan/tests/governed_by.rs, crates/dacc-scan/tests/intake_records.rs, crates/dacc-scan/tests/registry_bypass.rs, and 4 more
+CONSTANT|ACTIVE|crates/dacc-scan/tests/governed_by.rs	ACTIVE: also in crates/dacc-scan/tests/component_completeness.rs, crates/dacc-scan/tests/debt_ids.rs, crates/dacc-scan/tests/intake_records.rs, crates/dacc-scan/tests/registry_bypass.rs, and 4 more
+CONSTANT|ACTIVE|crates/dacc-scan/tests/intake_records.rs	ACTIVE: also in crates/dacc-scan/tests/component_completeness.rs, crates/dacc-scan/tests/debt_ids.rs, crates/dacc-scan/tests/governed_by.rs, crates/dacc-scan/tests/registry_bypass.rs, and 4 more
+CONSTANT|ACTIVE|crates/dacc-scan/tests/registry_bypass.rs	ACTIVE: also in crates/dacc-scan/tests/component_completeness.rs, crates/dacc-scan/tests/debt_ids.rs, crates/dacc-scan/tests/governed_by.rs, crates/dacc-scan/tests/intake_records.rs, and 4 more
+CONSTANT|ACTIVE|crates/dacc-scan/tests/registry_include.rs	ACTIVE: also in crates/dacc-scan/tests/component_completeness.rs, crates/dacc-scan/tests/debt_ids.rs, crates/dacc-scan/tests/governed_by.rs, crates/dacc-scan/tests/intake_records.rs, and 4 more
+CONSTANT|ACTIVE|crates/dacc-scan/tests/review_links.rs	ACTIVE: also in crates/dacc-scan/tests/component_completeness.rs, crates/dacc-scan/tests/debt_ids.rs, crates/dacc-scan/tests/governed_by.rs, crates/dacc-scan/tests/intake_records.rs, and 4 more
+CONSTANT|ACTIVE|crates/dacc-scan/tests/support/rule_fixture.rs	ACTIVE: also in crates/dacc-scan/tests/component_completeness.rs, crates/dacc-scan/tests/debt_ids.rs, crates/dacc-scan/tests/governed_by.rs, crates/dacc-scan/tests/intake_records.rs, and 4 more
+CONSTANT|ACTIVE|crates/dacc-scan/tests/trial_advice.rs	ACTIVE: also in crates/dacc-scan/tests/component_completeness.rs, crates/dacc-scan/tests/debt_ids.rs, crates/dacc-scan/tests/governed_by.rs, crates/dacc-scan/tests/intake_records.rs, and 4 more
+CONSTANT|ADR|crates/dacc-scan/tests/intake_outcomes.rs	ADR: also in crates/dacc-scan/tests/support/registry_build.rs, crates/dacc-scan/tests/typed_discharge.rs
+CONSTANT|ADR|crates/dacc-scan/tests/support/registry_build.rs	ADR: also in crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/typed_discharge.rs
+CONSTANT|ADR|crates/dacc-scan/tests/typed_discharge.rs	ADR: also in crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/registry_build.rs
+CONSTANT|LIB_AFTER|crates/dacc-cli/tests/done_support/mod.rs	LIB_AFTER: also in crates/dacc-cli/tests/work_cases/executor_autodetect.rs, crates/dacc-cli/tests/work_cases/land_commit.rs, crates/dacc-cli/tests/work_cases/red_before.rs
+CONSTANT|LIB_AFTER|crates/dacc-cli/tests/work_cases/executor_autodetect.rs	LIB_AFTER: also in crates/dacc-cli/tests/done_support/mod.rs, crates/dacc-cli/tests/work_cases/land_commit.rs, crates/dacc-cli/tests/work_cases/red_before.rs
+CONSTANT|LIB_AFTER|crates/dacc-cli/tests/work_cases/land_commit.rs	LIB_AFTER: also in crates/dacc-cli/tests/done_support/mod.rs, crates/dacc-cli/tests/work_cases/executor_autodetect.rs, crates/dacc-cli/tests/work_cases/red_before.rs
+CONSTANT|LIB_AFTER|crates/dacc-cli/tests/work_cases/red_before.rs	LIB_AFTER: also in crates/dacc-cli/tests/done_support/mod.rs, crates/dacc-cli/tests/work_cases/executor_autodetect.rs, crates/dacc-cli/tests/work_cases/land_commit.rs
+CONSTANT|RFC|crates/dacc-scan/tests/intake_outcomes.rs	RFC: also in crates/dacc-scan/tests/support/registry_build.rs, crates/dacc-scan/tests/typed_discharge.rs
+CONSTANT|RFC|crates/dacc-scan/tests/support/registry_build.rs	RFC: also in crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/typed_discharge.rs
+CONSTANT|RFC|crates/dacc-scan/tests/typed_discharge.rs	RFC: also in crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/registry_build.rs
+FUNCTION|a_doctest_block_keeps_the_panic_place_after_the_harness_preamble|crates/dacc-cli/src/access/digest_parse.rs	tests::a_doctest_block_keeps_the_panic_place_after_the_harness_preamble/tests::suppressed_counts_every_folded_line_of_a_doctest_block: same file only
+FUNCTION|adr_refs|crates/dacc-access/src/json.rs	adr_refs/rfc_refs: same file only
+FUNCTION|append_journal|crates/dacc-cli/tests/read_cases/flow_metrics.rs	append_journal: also in crates/dacc-cli/tests/read_cases/metrics_window.rs
+FUNCTION|append_journal|crates/dacc-cli/tests/read_cases/metrics_window.rs	append_journal: also in crates/dacc-cli/tests/read_cases/flow_metrics.rs
+FUNCTION|assert_caught|crates/dacc-rules/src/pattern_ratchet_controls_tests.rs	assert_caught: also in crates/dacc-rules/src/pattern_ratchet_property_tests.rs
+FUNCTION|assert_caught|crates/dacc-rules/src/pattern_ratchet_property_tests.rs	assert_caught: also in crates/dacc-rules/src/pattern_ratchet_controls_tests.rs
+FUNCTION|assert_costs|crates/dacc-rules/src/loosen_gap_tests.rs	assert_costs: also in crates/dacc-rules/src/loosen_literal_tests.rs
+FUNCTION|assert_costs|crates/dacc-rules/src/loosen_literal_tests.rs	assert_costs: also in crates/dacc-rules/src/loosen_gap_tests.rs
+FUNCTION|assert_passes|crates/dacc-cli/tests/rules_cases/rule_pattern_empty.rs	assert_passes/assert_rules_step_passes: also in crates/dacc-cli/tests/gate_cases/gate_pattern_inventory.rs, crates/dacc-cli/tests/gate_cases/gate_required_attr.rs, crates/dacc-cli/tests/rules_cases/rule_scope_empty.rs
+FUNCTION|assert_refused_untouched_code|crates/dacc-cli/tests/work_range_checks.rs	assert_refused_untouched_code/untouched: also in crates/dacc-cli/tests/work_cases/red_exact_target.rs
+FUNCTION|assert_rules_pass|crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs	assert_rules_pass: also in crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs
+FUNCTION|assert_rules_pass|crates/dacc-cli/tests/gate_cases/gate_walk_targets.rs	assert_rules_pass: also in crates/dacc-cli/tests/gate_cases/gate_rule_tests_field.rs
+FUNCTION|assert_rules_step_passes|crates/dacc-cli/tests/gate_cases/gate_pattern_inventory.rs	assert_rules_step_passes: also in crates/dacc-cli/tests/gate_cases/gate_required_attr.rs, crates/dacc-cli/tests/rules_cases/rule_scope_empty.rs
+FUNCTION|assert_rules_step_passes|crates/dacc-cli/tests/gate_cases/gate_required_attr.rs	assert_rules_step_passes: also in crates/dacc-cli/tests/gate_cases/gate_pattern_inventory.rs, crates/dacc-cli/tests/rules_cases/rule_scope_empty.rs
+FUNCTION|assert_rules_step_passes|crates/dacc-cli/tests/rules_cases/rule_scope_empty.rs	assert_rules_step_passes: also in crates/dacc-cli/tests/gate_cases/gate_pattern_inventory.rs, crates/dacc-cli/tests/gate_cases/gate_required_attr.rs
+FUNCTION|body|crates/dacc-rules/tests/rule_scope.rs	body: also in crates/dacc-rules/tests/test_paths.rs, crates/dacc-rules/tests/walk_targets.rs
+FUNCTION|body|crates/dacc-rules/tests/test_paths.rs	body: also in crates/dacc-rules/tests/rule_scope.rs, crates/dacc-rules/tests/walk_targets.rs
+FUNCTION|body|crates/dacc-rules/tests/walk_targets.rs	body: also in crates/dacc-rules/tests/rule_scope.rs, crates/dacc-rules/tests/test_paths.rs
+FUNCTION|branch|crates/dacc-cli/tests/grant_support/mod.rs	branch: also in crates/dacc-cli/tests/loosening_cases/merge.rs, crates/dacc-cli/tests/review_through_merge.rs
+FUNCTION|branch|crates/dacc-cli/tests/loosening_cases/merge.rs	branch: also in crates/dacc-cli/tests/grant_support/mod.rs, crates/dacc-cli/tests/review_through_merge.rs
+FUNCTION|branch|crates/dacc-cli/tests/review_through_merge.rs	branch: also in crates/dacc-cli/tests/grant_support/mod.rs, crates/dacc-cli/tests/loosening_cases/merge.rs
+FUNCTION|build|crates/dacc-scan/tests/graph_acyclic.rs	build: also in crates/dacc-scan/tests/graph_banned_edges.rs, crates/dacc-scan/tests/graph_build_scripts.rs, crates/dacc-scan/tests/graph_lints_inherited.rs
+FUNCTION|build|crates/dacc-scan/tests/graph_banned_edges.rs	build: also in crates/dacc-scan/tests/graph_acyclic.rs, crates/dacc-scan/tests/graph_build_scripts.rs, crates/dacc-scan/tests/graph_lints_inherited.rs
+FUNCTION|build|crates/dacc-scan/tests/graph_build_scripts.rs	build: also in crates/dacc-scan/tests/graph_acyclic.rs, crates/dacc-scan/tests/graph_banned_edges.rs, crates/dacc-scan/tests/graph_lints_inherited.rs
+FUNCTION|build|crates/dacc-scan/tests/graph_lints_inherited.rs	build: also in crates/dacc-scan/tests/graph_acyclic.rs, crates/dacc-scan/tests/graph_banned_edges.rs, crates/dacc-scan/tests/graph_build_scripts.rs
+FUNCTION|cargo_build|crates/dacc-derive/tests/attack_messages.rs	cargo_build: also in crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/registry_build.rs, crates/dacc-scan/tests/typed_discharge.rs
+FUNCTION|cargo_build|crates/dacc-scan/tests/anchor_rerun.rs	cargo_build: also in crates/dacc-derive/tests/attack_messages.rs, crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/registry_build.rs, crates/dacc-scan/tests/typed_discharge.rs
+FUNCTION|cargo_build|crates/dacc-scan/tests/intake_outcomes.rs	cargo_build: also in crates/dacc-derive/tests/attack_messages.rs, crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/support/registry_build.rs, crates/dacc-scan/tests/typed_discharge.rs
+FUNCTION|cargo_build|crates/dacc-scan/tests/support/registry_build.rs	cargo_build: also in crates/dacc-derive/tests/attack_messages.rs, crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/typed_discharge.rs
+FUNCTION|cargo_build|crates/dacc-scan/tests/typed_discharge.rs	cargo_build: also in crates/dacc-derive/tests/attack_messages.rs, crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/registry_build.rs
+FUNCTION|catches_at_least|crates/dacc-rules/src/variant.rs	catches_at_least/coincide/may_coincide: also in crates/dacc-rules/src/pattern_ratchet_controls_tests.rs
+FUNCTION|coincide|crates/dacc-rules/src/pattern_ratchet_controls_tests.rs	catches_at_least/coincide/may_coincide: also in crates/dacc-rules/src/variant.rs
+FUNCTION|commit_as|crates/dacc-cli/tests/work_cases/red_exact_target.rs	commit_as: also in crates/dacc-cli/tests/work_range_checks.rs
+FUNCTION|commit_as|crates/dacc-cli/tests/work_range_checks.rs	commit_as: also in crates/dacc-cli/tests/work_cases/red_exact_target.rs
+FUNCTION|commit_raw|crates/dacc-cli/tests/read_cases/inquiry_no_code.rs	commit_raw/committed: also in crates/dacc-cli/tests/journal_cases/journal_gate.rs
+FUNCTION|commit_tree|crates/dacc-cli/tests/gate_cases/gate_tree.rs	commit_tree/copy_with_old_mtimes: also in crates/dacc-cli/tests/gate_cases/gate_target.rs
+FUNCTION|committed|crates/dacc-cli/tests/journal_cases/journal_gate.rs	commit_raw/committed: also in crates/dacc-cli/tests/read_cases/inquiry_no_code.rs
+FUNCTION|copy_with_old_mtimes|crates/dacc-cli/tests/gate_cases/gate_target.rs	commit_tree/copy_with_old_mtimes: also in crates/dacc-cli/tests/gate_cases/gate_tree.rs
+FUNCTION|defect_repo|crates/dacc-cli/tests/work_cases/executor_autodetect.rs	defect_repo: also in crates/dacc-cli/tests/work_cases/red_before.rs
+FUNCTION|defect_repo|crates/dacc-cli/tests/work_cases/red_before.rs	defect_repo: also in crates/dacc-cli/tests/work_cases/executor_autodetect.rs
+FUNCTION|doc_crate|crates/dacc-cli/tests/gate_cases/gate_diag.rs	doc_crate/write_doc_crate: also in crates/dacc-cli/tests/done_support/mod.rs
+FUNCTION|done_as_anna|crates/dacc-cli/tests/journal_cases/review_durable.rs	done_as_anna: also in crates/dacc-cli/tests/work_cases/red_before_history.rs
+FUNCTION|done_as_anna|crates/dacc-cli/tests/work_cases/red_before_history.rs	done_as_anna: also in crates/dacc-cli/tests/journal_cases/review_durable.rs
+FUNCTION|emit_markup|crates/dacc-scan/src/anchors/governed.rs	emit_markup: also in crates/dacc/src/lib.rs
+FUNCTION|emit_markup|crates/dacc/src/lib.rs	emit_markup: also in crates/dacc-scan/src/anchors/governed.rs
+FUNCTION|emit_registry|crates/dacc-scan/src/lib.rs	emit_registry: also in crates/dacc/src/lib.rs
+FUNCTION|emit_registry|crates/dacc/src/lib.rs	emit_registry: also in crates/dacc-scan/src/lib.rs
+FUNCTION|emitted_code_cross_checks_scan_against_compiler|crates/dacc-scan/src/tests.rs	cases::emitted_code_cross_checks_scan_against_compiler/cases::superseded_module_holds_only_superseded: same file only
+FUNCTION|errors_of|crates/dacc-rules/tests/required_attr.rs	errors_of: also in crates/dacc-rules/tests/support/marker_rules.rs
+FUNCTION|errors_of|crates/dacc-rules/tests/support/marker_rules.rs	errors_of: also in crates/dacc-rules/tests/required_attr.rs
+FUNCTION|event|crates/dacc-scan/tests/support/limitation_registry.rs	event: also in crates/dacc-scan/tests/toil_landed_build.rs
+FUNCTION|event|crates/dacc-scan/tests/toil_landed_build.rs	event: also in crates/dacc-scan/tests/support/limitation_registry.rs
+FUNCTION|every_kind_has_records|examples/frozen-facade/lib.rs	tests::every_kind_has_records: also in examples/frozen-registry/lib.rs
+FUNCTION|every_kind_has_records|examples/frozen-registry/lib.rs	tests::every_kind_has_records: also in examples/frozen-facade/lib.rs
+FUNCTION|fix_of|crates/dacc-cli/tests/admission_bootstrap.rs	fix_of: also in crates/dacc-cli/tests/tool_cases/trial_hints.rs, crates/dacc-cli/tests/work_cases/trial_work_new.rs
+FUNCTION|fix_of|crates/dacc-cli/tests/tool_cases/trial_hints.rs	fix_of: also in crates/dacc-cli/tests/admission_bootstrap.rs, crates/dacc-cli/tests/work_cases/trial_work_new.rs
+FUNCTION|fix_of|crates/dacc-cli/tests/work_cases/trial_work_new.rs	fix_of: also in crates/dacc-cli/tests/admission_bootstrap.rs, crates/dacc-cli/tests/tool_cases/trial_hints.rs
+FUNCTION|fixture|crates/dacc-scan/tests/intake_outcomes.rs	fixture: also in crates/dacc-scan/tests/typed_discharge.rs
+FUNCTION|fixture|crates/dacc-scan/tests/typed_discharge.rs	fixture: also in crates/dacc-scan/tests/intake_outcomes.rs
+FUNCTION|gate_hits|crates/dacc-cli/tests/hooks_cases/names_boundary.rs	gate_hits: also in crates/dacc-cli/tests/hooks_cases/names_history_boundary.rs
+FUNCTION|gate_hits|crates/dacc-cli/tests/hooks_cases/names_history_boundary.rs	gate_hits: also in crates/dacc-cli/tests/hooks_cases/names_boundary.rs
+FUNCTION|gate|crates/dacc-cli/src/metrics/cycle.rs	tests::gate: also in crates/dacc-journal/src/fold.rs
+FUNCTION|gate|crates/dacc-journal/src/fold.rs	tests::gate: also in crates/dacc-cli/src/metrics/cycle.rs
+FUNCTION|git|crates/dacc-cli/src/loosening/reference_tests.rs	git/tests::plain: also in crates/dacc-cli/src/git.rs
+FUNCTION|hash|crates/dacc-cli/tests/journal_cases/journal_gate.rs	hash/tree_of: also in crates/dacc-cli/tests/recheck_support/mod.rs
+FUNCTION|head|crates/dacc-cli/tests/done_support/mod.rs	head: also in crates/dacc-cli/tests/hooks_cases/forged_support/mod.rs, crates/dacc-cli/tests/hooks_cases/pre_push_ranges.rs, crates/dacc-cli/tests/hooks_cases/push_check.rs, crates/dacc-cli/tests/loosening_cases/loosening.rs, and 3 more
+FUNCTION|head|crates/dacc-cli/tests/hooks_cases/forged_support/mod.rs	head: also in crates/dacc-cli/tests/done_support/mod.rs, crates/dacc-cli/tests/hooks_cases/pre_push_ranges.rs, crates/dacc-cli/tests/hooks_cases/push_check.rs, crates/dacc-cli/tests/loosening_cases/loosening.rs, and 3 more
+FUNCTION|head|crates/dacc-cli/tests/hooks_cases/pre_push_ranges.rs	head: also in crates/dacc-cli/tests/done_support/mod.rs, crates/dacc-cli/tests/hooks_cases/forged_support/mod.rs, crates/dacc-cli/tests/hooks_cases/push_check.rs, crates/dacc-cli/tests/loosening_cases/loosening.rs, and 3 more
+FUNCTION|head|crates/dacc-cli/tests/hooks_cases/push_check.rs	head: also in crates/dacc-cli/tests/done_support/mod.rs, crates/dacc-cli/tests/hooks_cases/forged_support/mod.rs, crates/dacc-cli/tests/hooks_cases/pre_push_ranges.rs, crates/dacc-cli/tests/loosening_cases/loosening.rs, and 3 more
+FUNCTION|head|crates/dacc-cli/tests/loosening_cases/loosening.rs	head: also in crates/dacc-cli/tests/done_support/mod.rs, crates/dacc-cli/tests/hooks_cases/forged_support/mod.rs, crates/dacc-cli/tests/hooks_cases/pre_push_ranges.rs, crates/dacc-cli/tests/hooks_cases/push_check.rs, and 3 more
+FUNCTION|head|crates/dacc-cli/tests/loosening_cases/merge.rs	head: also in crates/dacc-cli/tests/done_support/mod.rs, crates/dacc-cli/tests/hooks_cases/forged_support/mod.rs, crates/dacc-cli/tests/hooks_cases/pre_push_ranges.rs, crates/dacc-cli/tests/hooks_cases/push_check.rs, and 3 more
+FUNCTION|head|crates/dacc-cli/tests/regen_support/mod.rs	head: also in crates/dacc-cli/tests/done_support/mod.rs, crates/dacc-cli/tests/hooks_cases/forged_support/mod.rs, crates/dacc-cli/tests/hooks_cases/pre_push_ranges.rs, crates/dacc-cli/tests/hooks_cases/push_check.rs, and 3 more
+FUNCTION|head|crates/dacc-cli/tests/work_cases/intake_ttl.rs	head: also in crates/dacc-cli/tests/done_support/mod.rs, crates/dacc-cli/tests/hooks_cases/forged_support/mod.rs, crates/dacc-cli/tests/hooks_cases/pre_push_ranges.rs, crates/dacc-cli/tests/hooks_cases/push_check.rs, and 3 more
+FUNCTION|is_key|crates/dacc-journal/src/format.rs	is_key/valid_name: also in crates/dacc-cli/src/config/extra.rs
+FUNCTION|land_as|crates/dacc-cli/tests/independence_support/mod.rs	land/land_as: also in crates/dacc-cli/tests/loosening_cases/loosen_right.rs
+FUNCTION|landing_commit|crates/dacc-cli/tests/journal_cases/review_binds_tree.rs	landing_commit: also in crates/dacc-cli/tests/journal_cases/review_durable.rs
+FUNCTION|landing_commit|crates/dacc-cli/tests/journal_cases/review_durable.rs	landing_commit: also in crates/dacc-cli/tests/journal_cases/review_binds_tree.rs
+FUNCTION|land|crates/dacc-cli/tests/loosening_cases/loosen_right.rs	land/land_as: also in crates/dacc-cli/tests/independence_support/mod.rs
+FUNCTION|lock|crates/dacc-cli/tests/loosening_cases/loosening.rs	lock: also in crates/dacc-cli/tests/read_cases/inquiry_no_code.rs, crates/dacc-cli/tests/rules_cases/upgrade_shipped.rs, crates/dacc-cli/tests/tool_cases/compat_support/mod.rs, crates/dacc-cli/tests/tool_cases/trial_version.rs
+FUNCTION|lock|crates/dacc-cli/tests/read_cases/inquiry_no_code.rs	lock: also in crates/dacc-cli/tests/loosening_cases/loosening.rs, crates/dacc-cli/tests/rules_cases/upgrade_shipped.rs, crates/dacc-cli/tests/tool_cases/compat_support/mod.rs, crates/dacc-cli/tests/tool_cases/trial_version.rs
+FUNCTION|lock|crates/dacc-cli/tests/rules_cases/upgrade_shipped.rs	lock: also in crates/dacc-cli/tests/loosening_cases/loosening.rs, crates/dacc-cli/tests/read_cases/inquiry_no_code.rs, crates/dacc-cli/tests/tool_cases/compat_support/mod.rs, crates/dacc-cli/tests/tool_cases/trial_version.rs
+FUNCTION|lock|crates/dacc-cli/tests/tool_cases/compat_support/mod.rs	lock: also in crates/dacc-cli/tests/loosening_cases/loosening.rs, crates/dacc-cli/tests/read_cases/inquiry_no_code.rs, crates/dacc-cli/tests/rules_cases/upgrade_shipped.rs, crates/dacc-cli/tests/tool_cases/trial_version.rs
+FUNCTION|lock|crates/dacc-cli/tests/tool_cases/trial_version.rs	lock: also in crates/dacc-cli/tests/loosening_cases/loosening.rs, crates/dacc-cli/tests/read_cases/inquiry_no_code.rs, crates/dacc-cli/tests/rules_cases/upgrade_shipped.rs, crates/dacc-cli/tests/tool_cases/compat_support/mod.rs
+FUNCTION|may_coincide|crates/dacc-rules/src/variant.rs	catches_at_least/coincide/may_coincide: also in crates/dacc-rules/src/pattern_ratchet_controls_tests.rs
+FUNCTION|once|crates/dacc-cli/tests/read_cases/digest_nextest.rs	once: also in crates/dacc-cli/tests/read_cases/digest_nextest_output.rs, crates/dacc-cli/tests/read_cases/digest_nextest_runs.rs
+FUNCTION|once|crates/dacc-cli/tests/read_cases/digest_nextest_output.rs	once: also in crates/dacc-cli/tests/read_cases/digest_nextest.rs, crates/dacc-cli/tests/read_cases/digest_nextest_runs.rs
+FUNCTION|once|crates/dacc-cli/tests/read_cases/digest_nextest_runs.rs	once: also in crates/dacc-cli/tests/read_cases/digest_nextest.rs, crates/dacc-cli/tests/read_cases/digest_nextest_output.rs
+FUNCTION|parse_version|crates/dacc-cli/src/version.rs	parse_version/tests::version: also in doc/lib.rs
+FUNCTION|permutations|crates/dacc-rules/src/pattern_alternation_tests.rs	permutations: also in crates/dacc-scan/tests/rule_record_members.rs
+FUNCTION|permutations|crates/dacc-scan/tests/rule_record_members.rs	permutations: also in crates/dacc-rules/src/pattern_alternation_tests.rs
+FUNCTION|pin|crates/dacc-rules/tests/pattern_inventory.rs	pin: also in crates/dacc-rules/tests/support/pattern_cases.rs
+FUNCTION|pin|crates/dacc-rules/tests/support/pattern_cases.rs	pin: also in crates/dacc-rules/tests/pattern_inventory.rs
+FUNCTION|places|crates/dacc-rules/tests/layering_alternation.rs	places: also in crates/dacc-rules/tests/support/gates.rs
+FUNCTION|places|crates/dacc-rules/tests/support/gates.rs	places: also in crates/dacc-rules/tests/layering_alternation.rs
+FUNCTION|plain|crates/dacc-cli/src/git.rs	git/tests::plain: also in crates/dacc-cli/src/loosening/reference_tests.rs
+FUNCTION|profile|crates/dacc-cli/tests/loosening_cases/loosen_right.rs	profile: also in crates/dacc-cli/tests/recheck_support/mod.rs
+FUNCTION|profile|crates/dacc-cli/tests/recheck_support/mod.rs	profile: also in crates/dacc-cli/tests/loosening_cases/loosen_right.rs
+FUNCTION|range_gate|crates/dacc-cli/tests/gate_cases/gate_landing_range.rs	range_gate: also in crates/dacc-cli/tests/journal_cases/review_durable.rs, crates/dacc-cli/tests/through_support/mod.rs
+FUNCTION|range_gate|crates/dacc-cli/tests/journal_cases/review_durable.rs	range_gate: also in crates/dacc-cli/tests/gate_cases/gate_landing_range.rs, crates/dacc-cli/tests/through_support/mod.rs
+FUNCTION|range_gate|crates/dacc-cli/tests/through_support/mod.rs	range_gate: also in crates/dacc-cli/tests/gate_cases/gate_landing_range.rs, crates/dacc-cli/tests/journal_cases/review_durable.rs
+FUNCTION|range|crates/dacc-cli/tests/gate_cases/gate_history_evidence.rs	range/range_gate: also in crates/dacc-cli/tests/journal_cases/review_durable.rs, crates/dacc-cli/tests/through_support/mod.rs
+FUNCTION|refused|crates/dacc-scan/tests/limitation_accepted_build.rs	refused: also in crates/dacc-scan/tests/support/limitation_registry.rs, crates/dacc-scan/tests/toil_landed_build.rs
+FUNCTION|refused|crates/dacc-scan/tests/support/limitation_registry.rs	refused: also in crates/dacc-scan/tests/limitation_accepted_build.rs, crates/dacc-scan/tests/toil_landed_build.rs
+FUNCTION|refused|crates/dacc-scan/tests/toil_landed_build.rs	refused: also in crates/dacc-scan/tests/limitation_accepted_build.rs, crates/dacc-scan/tests/support/limitation_registry.rs
+FUNCTION|review|crates/dacc-cli/tests/init_e2e.rs	review: also in crates/dacc-cli/tests/toil_landing_e2e.rs
+FUNCTION|review|crates/dacc-cli/tests/toil_landing_e2e.rs	review: also in crates/dacc-cli/tests/init_e2e.rs
+FUNCTION|rfc_refs|crates/dacc-access/src/json.rs	adr_refs/rfc_refs: same file only
+FUNCTION|setup|crates/dacc-cli/tests/read_cases/run_fake.rs	setup: also in crates/dacc-cli/tests/read_cases/run_nextest.rs
+FUNCTION|setup|crates/dacc-cli/tests/read_cases/run_nextest.rs	setup: also in crates/dacc-cli/tests/read_cases/run_fake.rs
+FUNCTION|source_of|crates/dacc-cli/tests/gate_cases/gate_diag.rs	source_of: also in crates/dacc-cli/tests/read_cases/run_command.rs
+FUNCTION|source_of|crates/dacc-cli/tests/read_cases/run_command.rs	source_of: also in crates/dacc-cli/tests/gate_cases/gate_diag.rs
+FUNCTION|status_json|crates/dacc-cli/tests/read_cases/status_command.rs	status/status_json: same file only
+FUNCTION|status|crates/dacc-cli/tests/read_cases/status_command.rs	status/status_json: same file only
+FUNCTION|stderr|crates/dacc-derive/tests/attack_messages.rs	stderr: also in crates/dacc-rules-macro/tests/support/workspace.rs, crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/registry_build.rs, and 1 more
+FUNCTION|stderr|crates/dacc-rules-macro/tests/support/workspace.rs	stderr: also in crates/dacc-derive/tests/attack_messages.rs, crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/registry_build.rs, and 1 more
+FUNCTION|stderr|crates/dacc-scan/tests/anchor_rerun.rs	stderr: also in crates/dacc-derive/tests/attack_messages.rs, crates/dacc-rules-macro/tests/support/workspace.rs, crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/registry_build.rs, and 1 more
+FUNCTION|stderr|crates/dacc-scan/tests/intake_outcomes.rs	stderr: also in crates/dacc-derive/tests/attack_messages.rs, crates/dacc-rules-macro/tests/support/workspace.rs, crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/support/registry_build.rs, and 1 more
+FUNCTION|stderr|crates/dacc-scan/tests/support/registry_build.rs	stderr: also in crates/dacc-derive/tests/attack_messages.rs, crates/dacc-rules-macro/tests/support/workspace.rs, crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/intake_outcomes.rs, and 1 more
+FUNCTION|stderr|crates/dacc-scan/tests/typed_discharge.rs	stderr: also in crates/dacc-derive/tests/attack_messages.rs, crates/dacc-rules-macro/tests/support/workspace.rs, crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/intake_outcomes.rs, and 1 more
+FUNCTION|stdout|crates/dacc-cli/tests/common/upgrade.rs	stdout/text: also in crates/dacc-cli/tests/common/records.rs
+FUNCTION|superseded_module_holds_only_superseded|crates/dacc-scan/src/tests.rs	cases::emitted_code_cross_checks_scan_against_compiler/cases::superseded_module_holds_only_superseded: same file only
+FUNCTION|suppressed_counts_every_folded_line_of_a_doctest_block|crates/dacc-cli/src/access/digest_parse.rs	tests::a_doctest_block_keeps_the_panic_place_after_the_harness_preamble/tests::suppressed_counts_every_folded_line_of_a_doctest_block: same file only
+FUNCTION|takes|crates/dacc-rules/src/loosen_gap_tests.rs	takes: also in crates/dacc-rules/src/variant_literal_tests.rs, crates/dacc-rules/src/variant_tests.rs
+FUNCTION|takes|crates/dacc-rules/src/variant_literal_tests.rs	takes: also in crates/dacc-rules/src/loosen_gap_tests.rs, crates/dacc-rules/src/variant_tests.rs
+FUNCTION|takes|crates/dacc-rules/src/variant_tests.rs	takes: also in crates/dacc-rules/src/loosen_gap_tests.rs, crates/dacc-rules/src/variant_literal_tests.rs
+FUNCTION|textconv_toml|crates/dacc-cli/tests/grant_landed_by_work.rs	textconv_toml: also in crates/dacc-cli/tests/hooks_cases/git_data_config.rs
+FUNCTION|textconv_toml|crates/dacc-cli/tests/hooks_cases/git_data_config.rs	textconv_toml: also in crates/dacc-cli/tests/grant_landed_by_work.rs
+FUNCTION|text|crates/dacc-cli/tests/common/records.rs	stdout/text: also in crates/dacc-cli/tests/common/upgrade.rs
+FUNCTION|the_build_script_judgement_is_a_const_function|crates/dacc-work/src/graph_tests.rs	the_build_script_judgement_is_a_const_function/the_cycle_judgement_is_a_const_function/the_judgement_is_a_const_function: same file only
+FUNCTION|the_cycle_judgement_is_a_const_function|crates/dacc-work/src/graph_tests.rs	the_build_script_judgement_is_a_const_function/the_cycle_judgement_is_a_const_function/the_judgement_is_a_const_function: same file only
+FUNCTION|the_facade_mode_rewrites_the_new_assertion_like_the_others|crates/dacc-scan/tests/limitation_accepted_build.rs	the_facade_mode_rewrites_the_new_assertion_like_the_others: also in crates/dacc-scan/tests/toil_landed_build.rs
+FUNCTION|the_facade_mode_rewrites_the_new_assertion_like_the_others|crates/dacc-scan/tests/toil_landed_build.rs	the_facade_mode_rewrites_the_new_assertion_like_the_others: also in crates/dacc-scan/tests/limitation_accepted_build.rs
+FUNCTION|the_judgement_is_a_const_function|crates/dacc-work/src/graph_tests.rs	the_build_script_judgement_is_a_const_function/the_cycle_judgement_is_a_const_function/the_judgement_is_a_const_function: same file only
+FUNCTION|the_same_rule_passes_a_clean_file|crates/dacc-cli/tests/rules_cases/rule_pattern_alternation.rs	the_same_rule_passes_a_clean_file: also in crates/dacc-cli/tests/rules_cases/rule_pattern_gap.rs, crates/dacc-cli/tests/rules_cases/rule_pattern_literal.rs
+FUNCTION|the_same_rule_passes_a_clean_file|crates/dacc-cli/tests/rules_cases/rule_pattern_gap.rs	the_same_rule_passes_a_clean_file: also in crates/dacc-cli/tests/rules_cases/rule_pattern_alternation.rs, crates/dacc-cli/tests/rules_cases/rule_pattern_literal.rs
+FUNCTION|the_same_rule_passes_a_clean_file|crates/dacc-cli/tests/rules_cases/rule_pattern_literal.rs	the_same_rule_passes_a_clean_file: also in crates/dacc-cli/tests/rules_cases/rule_pattern_alternation.rs, crates/dacc-cli/tests/rules_cases/rule_pattern_gap.rs
+FUNCTION|toml_path|crates/dacc-scan/tests/anchor_rerun.rs	toml_path: also in crates/dacc-scan/tests/derived_indexing.rs, crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/facade_registry.rs, crates/dacc-scan/tests/support/registry_build.rs, and 1 more
+FUNCTION|toml_path|crates/dacc-scan/tests/derived_indexing.rs	toml_path: also in crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/facade_registry.rs, crates/dacc-scan/tests/support/registry_build.rs, and 1 more
+FUNCTION|toml_path|crates/dacc-scan/tests/intake_outcomes.rs	toml_path: also in crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/derived_indexing.rs, crates/dacc-scan/tests/support/facade_registry.rs, crates/dacc-scan/tests/support/registry_build.rs, and 1 more
+FUNCTION|toml_path|crates/dacc-scan/tests/support/facade_registry.rs	toml_path: also in crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/derived_indexing.rs, crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/registry_build.rs, and 1 more
+FUNCTION|toml_path|crates/dacc-scan/tests/support/registry_build.rs	toml_path: also in crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/derived_indexing.rs, crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/facade_registry.rs, and 1 more
+FUNCTION|toml_path|crates/dacc-scan/tests/typed_discharge.rs	toml_path: also in crates/dacc-scan/tests/anchor_rerun.rs, crates/dacc-scan/tests/derived_indexing.rs, crates/dacc-scan/tests/intake_outcomes.rs, crates/dacc-scan/tests/support/facade_registry.rs, and 1 more
+FUNCTION|toplevel|crates/dacc-cli/tests/read_cases/flow_metrics.rs	toplevel: also in crates/dacc-cli/tests/work_cases/work_claims.rs
+FUNCTION|toplevel|crates/dacc-cli/tests/work_cases/work_claims.rs	toplevel: also in crates/dacc-cli/tests/read_cases/flow_metrics.rs
+FUNCTION|tree_of|crates/dacc-cli/tests/recheck_support/mod.rs	hash/tree_of: also in crates/dacc-cli/tests/journal_cases/journal_gate.rs
+FUNCTION|under|crates/dacc-cli/src/hooks/tier.rs	under: also in crates/dacc-cli/src/review_binding.rs
+FUNCTION|under|crates/dacc-cli/src/review_binding.rs	under: also in crates/dacc-cli/src/hooks/tier.rs
+FUNCTION|untouched|crates/dacc-cli/tests/work_cases/red_exact_target.rs	assert_refused_untouched_code/untouched: also in crates/dacc-cli/tests/work_range_checks.rs
+FUNCTION|upgrade_record|crates/dacc-cli/tests/done_support/mod.rs	upgrade_record: also in crates/dacc-cli/tests/rules_cases/upgrade_range.rs
+FUNCTION|upgrade_record|crates/dacc-cli/tests/rules_cases/upgrade_range.rs	upgrade_record: also in crates/dacc-cli/tests/done_support/mod.rs
+FUNCTION|valid_name|crates/dacc-cli/src/config/extra.rs	is_key/valid_name: also in crates/dacc-journal/src/format.rs
+FUNCTION|variant|crates/dacc-rules/src/loosen_gap_tests.rs	variant: also in crates/dacc-rules/src/variant_literal_tests.rs, crates/dacc-rules/src/variant_tests.rs
+FUNCTION|variant|crates/dacc-rules/src/variant_literal_tests.rs	variant: also in crates/dacc-rules/src/loosen_gap_tests.rs, crates/dacc-rules/src/variant_tests.rs
+FUNCTION|variant|crates/dacc-rules/src/variant_tests.rs	variant: also in crates/dacc-rules/src/loosen_gap_tests.rs, crates/dacc-rules/src/variant_literal_tests.rs
+FUNCTION|version|doc/lib.rs	parse_version/tests::version: also in crates/dacc-cli/src/version.rs
+FUNCTION|with_external_names|crates/dacc-cli/tests/gate_cases/gate.rs	with_external_names: also in crates/dacc-cli/tests/hooks_cases/names_boundary.rs, crates/dacc-cli/tests/hooks_cases/names_history_boundary.rs
+FUNCTION|with_external_names|crates/dacc-cli/tests/hooks_cases/names_boundary.rs	with_external_names: also in crates/dacc-cli/tests/gate_cases/gate.rs, crates/dacc-cli/tests/hooks_cases/names_history_boundary.rs
+FUNCTION|with_external_names|crates/dacc-cli/tests/hooks_cases/names_history_boundary.rs	with_external_names: also in crates/dacc-cli/tests/gate_cases/gate.rs, crates/dacc-cli/tests/hooks_cases/names_boundary.rs
+FUNCTION|words_after_manifest|crates/dacc-cli/tests/common/gate_probe.rs	words_after_manifest/words_after_the_manifest: also in crates/dacc-cli/tests/common/remote.rs
+FUNCTION|words_after_the_manifest|crates/dacc-cli/tests/common/remote.rs	words_after_manifest/words_after_the_manifest: also in crates/dacc-cli/tests/common/gate_probe.rs
+FUNCTION|worktree|crates/dacc-cli/tests/read_cases/status_command.rs	worktree: also in crates/dacc-cli/tests/work_cases/work_claims.rs, crates/dacc-cli/tests/work_cases/worktree.rs
+FUNCTION|worktree|crates/dacc-cli/tests/work_cases/work_claims.rs	worktree: also in crates/dacc-cli/tests/read_cases/status_command.rs, crates/dacc-cli/tests/work_cases/worktree.rs
+FUNCTION|worktree|crates/dacc-cli/tests/work_cases/worktree.rs	worktree: also in crates/dacc-cli/tests/read_cases/status_command.rs, crates/dacc-cli/tests/work_cases/work_claims.rs
+FUNCTION|write_allow|crates/dacc-rules-macro/tests/check_crate.rs	write_allow: also in crates/dacc-rules-macro/tests/forbidden_pattern.rs, crates/dacc-rules-macro/tests/marker_near.rs, crates/dacc-rules-macro/tests/required_attr.rs
+FUNCTION|write_allow|crates/dacc-rules-macro/tests/forbidden_pattern.rs	write_allow: also in crates/dacc-rules-macro/tests/check_crate.rs, crates/dacc-rules-macro/tests/marker_near.rs, crates/dacc-rules-macro/tests/required_attr.rs
+FUNCTION|write_allow|crates/dacc-rules-macro/tests/marker_near.rs	write_allow: also in crates/dacc-rules-macro/tests/check_crate.rs, crates/dacc-rules-macro/tests/forbidden_pattern.rs, crates/dacc-rules-macro/tests/required_attr.rs
+FUNCTION|write_allow|crates/dacc-rules-macro/tests/required_attr.rs	write_allow: also in crates/dacc-rules-macro/tests/check_crate.rs, crates/dacc-rules-macro/tests/forbidden_pattern.rs, crates/dacc-rules-macro/tests/marker_near.rs
+FUNCTION|write_bad|crates/dacc-rules-macro/tests/forbidden_pattern.rs	write_bad: also in crates/dacc-rules-macro/tests/marker_near.rs, crates/dacc-rules-macro/tests/pattern_alternation.rs, crates/dacc-rules-macro/tests/pattern_gap.rs, crates/dacc-rules-macro/tests/pattern_inventory.rs, and 1 more
+FUNCTION|write_bad|crates/dacc-rules-macro/tests/marker_near.rs	write_bad: also in crates/dacc-rules-macro/tests/forbidden_pattern.rs, crates/dacc-rules-macro/tests/pattern_alternation.rs, crates/dacc-rules-macro/tests/pattern_gap.rs, crates/dacc-rules-macro/tests/pattern_inventory.rs, and 1 more
+FUNCTION|write_bad|crates/dacc-rules-macro/tests/pattern_alternation.rs	write_bad: also in crates/dacc-rules-macro/tests/forbidden_pattern.rs, crates/dacc-rules-macro/tests/marker_near.rs, crates/dacc-rules-macro/tests/pattern_gap.rs, crates/dacc-rules-macro/tests/pattern_inventory.rs, and 1 more
+FUNCTION|write_bad|crates/dacc-rules-macro/tests/pattern_gap.rs	write_bad: also in crates/dacc-rules-macro/tests/forbidden_pattern.rs, crates/dacc-rules-macro/tests/marker_near.rs, crates/dacc-rules-macro/tests/pattern_alternation.rs, crates/dacc-rules-macro/tests/pattern_inventory.rs, and 1 more
+FUNCTION|write_bad|crates/dacc-rules-macro/tests/pattern_inventory.rs	write_bad: also in crates/dacc-rules-macro/tests/forbidden_pattern.rs, crates/dacc-rules-macro/tests/marker_near.rs, crates/dacc-rules-macro/tests/pattern_alternation.rs, crates/dacc-rules-macro/tests/pattern_gap.rs, and 1 more
+FUNCTION|write_bad|crates/dacc-rules-macro/tests/pattern_literal.rs	write_bad: also in crates/dacc-rules-macro/tests/forbidden_pattern.rs, crates/dacc-rules-macro/tests/marker_near.rs, crates/dacc-rules-macro/tests/pattern_alternation.rs, crates/dacc-rules-macro/tests/pattern_gap.rs, and 1 more
+FUNCTION|write_doc_crate|crates/dacc-cli/tests/done_support/mod.rs	doc_crate/write_doc_crate: also in crates/dacc-cli/tests/gate_cases/gate_diag.rs
+METHOD|below|crates/dacc-rules/src/pattern_ratchet_search_tests.rs	Rng::below: also in crates/dacc-scan/tests/literal_value_vs_syn.rs
+METHOD|below|crates/dacc-scan/tests/literal_value_vs_syn.rs	Rng::below: also in crates/dacc-rules/src/pattern_ratchet_search_tests.rs
+METHOD|events|crates/dacc-scan/tests/support/limitation_registry.rs	State::events: also in crates/dacc-scan/tests/toil_landed_build.rs
+METHOD|events|crates/dacc-scan/tests/toil_landed_build.rs	State::events: also in crates/dacc-scan/tests/support/limitation_registry.rs
+METHOD|fixture|crates/dacc-scan/tests/limitation_accepted_build.rs	Form::fixture: also in crates/dacc-scan/tests/support/limitation_registry.rs, crates/dacc-scan/tests/toil_landed_build.rs
+METHOD|fixture|crates/dacc-scan/tests/support/limitation_registry.rs	Form::fixture: also in crates/dacc-scan/tests/limitation_accepted_build.rs, crates/dacc-scan/tests/toil_landed_build.rs
+METHOD|fixture|crates/dacc-scan/tests/toil_landed_build.rs	Form::fixture: also in crates/dacc-scan/tests/limitation_accepted_build.rs, crates/dacc-scan/tests/support/limitation_registry.rs
