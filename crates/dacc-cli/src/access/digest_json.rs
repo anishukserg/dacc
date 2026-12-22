@@ -195,6 +195,10 @@ pub(super) fn spanless_rendered(text: &str) -> Vec<String> {
 }
 
 #[cfg(test)]
+#[path = "digest_json_torn_tests.rs"]
+mod torn_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -229,36 +233,14 @@ mod tests {
     }
 
     #[test]
-    fn a_tail_that_starts_a_cargo_line_is_read_as_a_message_of_its_own() {
-        let one = r#"{"reason":"compiler-message","message":{"level":"error","message":"one","spans":[]}}"#;
-        let two = r#"{"reason": "compiler-message", "message": {"level": "error", "message": "two", "spans": []}}"#;
-        let torn = format!("{one}{two}text after\n");
-        let split = split_line(&torn);
-        assert_eq!(split.messages.len(), 2);
-        assert_eq!((split.rest, split.refusal), ("text after\n", None));
-        let digest = crate::access::digest_parse::parse(&format!("{one}{two}error\n"));
-        let heads: Vec<_> = digest.errors.iter().map(|msg| msg.head.as_str()).collect();
-        assert_eq!(heads, ["one", "two"]);
-        // Хвост-текст судится теми же проверками, что строка: заголовок ошибки в нём — ошибка.
-        let digest = crate::access::digest_parse::parse(&format!("{one}error: boom\n"));
-        let heads: Vec<_> = digest.errors.iter().map(|msg| msg.head.as_str()).collect();
-        assert_eq!(heads, ["one", "boom"]);
-        // Хвост, который читатель отверг, — отдельная строка в форме cargo: отказ с классом.
-        let digest = crate::access::digest_parse::parse(&format!("{one}{{\"reason\":\"cut\n"));
-        assert_eq!(digest.errors.len(), 2);
-        assert!(
-            digest.errors[1].head.contains("cut inside a value"),
-            "{:?}",
-            digest.errors
-        );
-    }
-
-    #[test]
     fn the_class_of_a_refused_line_is_in_the_head_without_its_text() {
         let deep = macro_message(520);
         let cases = [
             ("{\"reason\":\"secret", "cut inside a value"),
             ("{\"reason\":\"secret\" \"x\":1}", "not valid JSON"),
+            // `\u` с коротким остатком, где остаток — не цифры: вход не кончился.
+            ("{\"reason\":\"\\u0\"}", "not valid JSON"),
+            ("{\"reason\":\"\\u0", "cut inside a value"),
             (deep.as_str(), "nested deeper than 1024 levels"),
         ];
         for (line, why) in cases {
@@ -326,53 +308,6 @@ mod tests {
         assert_eq!(
             spanless_rendered(&text),
             ["error: linking with `cc` failed\n  = note: ld: cannot find -lx"]
-        );
-    }
-
-    /// Журнал шага nextest из упавшей калитки: nextest пишет строку JSON cargo и её перевод
-    /// строки двумя записями, «error» из stderr cargo легло между ними (не воспроизводится
-    /// без гонки, поэтому журнал собран по снятой форме). `torn == false` — тот же журнал без
-    /// разрыва: «error» и «: could not compile…» одной строкой, как печатает cargo.
-    fn linker_log(torn: bool) -> String {
-        let (before, after) = if torn {
-            ("error\n", ": could not")
-        } else {
-            ("\n", "error: could not")
-        };
-        let message = r#"{"reason": "compiler-message", "package_id": "path+file:///x/probe#0.1.0", "message": {"level": "error", "rendered": "error: linking with `cc` failed: exit status: 1\n  |\n  = note: rust-lld: error: unable to find library -lx\n", "spans": [], "code": null, "children": [], "message": "linking with `cc` failed: exit status: 1"}}"#;
-        format!(
-            "   Compiling probe v0.1.0 (/x/probe)\n{message}{before}\
-             {after} compile `probe` (lib test) due to 1 previous error\n\
-             {{\"reason\":\"build-finished\",\"success\":false}}\n\
-             error: command `cargo test --no-run` exited with code 101\n"
-        )
-    }
-
-    #[test]
-    fn a_message_torn_by_stderr_keeps_its_head_and_its_rendered_cause() {
-        let log = linker_log(true);
-        let digest = crate::access::digest_parse::parse(&log);
-        assert_eq!(digest.errors.len(), 1, "{:?}", digest.errors);
-        let head = &digest.errors[0].head;
-        assert!(head.starts_with("linking with `cc` failed"), "{head}");
-        // Хвост — часть той же строки: «suppressed» тот же, что у журнала без разрыва.
-        let healthy = crate::access::digest::read(&linker_log(false));
-        assert_eq!(
-            crate::access::digest::read(&log).suppressed,
-            healthy.suppressed
-        );
-        let rendered = spanless_rendered(&log);
-        assert_eq!(rendered.len(), 1);
-        assert!(
-            rendered[0].contains("unable to find library -lx"),
-            "{rendered:?}"
-        );
-        // Раздел «errors without a span» digest печатает, как на целой строке.
-        let extras = crate::access::digest::extras(&digest, &log);
-        assert!(
-            extras.contains("errors without a span, as the compiler rendered them:")
-                && extras.contains("unable to find library -lx"),
-            "{extras}"
         );
     }
 

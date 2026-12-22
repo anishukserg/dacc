@@ -156,8 +156,18 @@ impl Scan {
         }
         // Строка журнала одна, и её уже посчитало сообщение: хвост свою пропущенную строку не
         // добавляет (иначе «suppressed 5 of 5 lines» при пяти строках и одной названной ошибке).
-        let counted = self.digest.suppressed;
-        self.line(split.rest, lines, at, name);
+        // Номер строки у хвоста свой: его просьба «судить заново» (заголовок без спана перед ним
+        // свернулся) повторяет суд над самим хвостом, а не отдаёт общему циклу всю строку —
+        // сообщение в ней учлось бы второй раз.
+        let mut counted = self.digest.suppressed;
+        let mut tail_at = *at;
+        self.line(split.rest, lines, &mut tail_at, name);
+        if tail_at < *at {
+            // Свёрнутый заголовок остаётся в счёте, а строку-хвост считает суд повтора.
+            counted = self.digest.suppressed;
+            tail_at = *at;
+            self.line(split.rest, lines, &mut tail_at, name);
+        }
         self.digest.suppressed = counted;
         true
     }
