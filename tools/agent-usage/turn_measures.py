@@ -1147,10 +1147,12 @@ def strip_prefixes(words):
 
 
 def launched_script(cmd):
-    """A part of the line that runs a *.sh or *.py by its path or through an interpreter and names a test or gate.
+    """Some part of the line runs a *.sh or *.py by its path or through an interpreter.
 
-    Before the path: prefixes (strip_prefixes), an interpreter (also `source` and `.`) and its flags; not a script
-    by path when a flag means code (`-c`, `-m`, a lone `-`: the code is not in a file).
+    The line is already a script by the rule of the cargo section (it names a test or gate somewhere), so the word
+    may stand in another part: this tells running such a file from reading or editing it. Before the path:
+    prefixes (strip_prefixes), an interpreter (also `source` and `.`) and its flags; not a script by path when a
+    flag means code (`-c`, `-m`, a lone `-`: the code is not in a file).
     """
     for _, part in scan(cmd).parts:
         words = strip_prefixes(ENV_ASSIGN.sub("", part).split())
@@ -1161,7 +1163,7 @@ def launched_script(cmd):
                     words = []
                 else:
                     words = words[1:]
-        if words and SCRIPT_PATH.search(words[0].strip("'\"")) and NAMES_TEST.search(bare_text(part)):
+        if words and SCRIPT_PATH.search(words[0].strip("'\"")):
             return True
     return False
 
