@@ -52,7 +52,13 @@ fn commit_paths(repo: &TempRepo, paths: &[&str], trailer: Option<&str>) -> Run {
 }
 
 /// Без трейлера — отказ `loosening-unstated` с ручкой `knob`; с трейлером — коммит.
-fn loosens(name: &str, keys: &str, files: &[(&str, &str)], edits: &[(&str, &str)], knob: &str) {
+pub(crate) fn loosens(
+    name: &str,
+    keys: &str,
+    files: &[(&str, &str)],
+    edits: &[(&str, &str)],
+    knob: &str,
+) {
     let bare = change(&base(&format!("{name}-bare"), keys, files), edits, None);
     assert_eq!(bare.code, 4, "{name}: {}", bare.output());
     let out = bare.output();
@@ -66,7 +72,7 @@ fn loosens(name: &str, keys: &str, files: &[(&str, &str)], edits: &[(&str, &str)
     assert_eq!(stated.code, 0, "{name}: {}", stated.output());
 }
 
-fn free(name: &str, keys: &str, files: &[(&str, &str)], edits: &[(&str, &str)]) {
+pub(crate) fn free(name: &str, keys: &str, files: &[(&str, &str)], edits: &[(&str, &str)]) {
     let run = change(&base(name, keys, files), edits, None);
     assert_eq!(run.code, 0, "{name}: {}", run.output());
 }

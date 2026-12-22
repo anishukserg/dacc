@@ -172,6 +172,7 @@ mod attacks;
 mod attacks_log;
 mod baseline;
 mod baseline_cycles;
+mod baseline_dup_defs;
 mod baseline_dupes;
 mod build_lock;
 pub(crate) mod call_scan;

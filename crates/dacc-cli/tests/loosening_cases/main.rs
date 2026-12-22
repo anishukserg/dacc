@@ -20,6 +20,7 @@ mod loosening;
 mod loosening_acyclic;
 mod loosening_banned_edges;
 mod loosening_build_scripts;
+mod loosening_dup_defs_step;
 mod loosening_graph;
 mod loosening_members_glob;
 mod loosening_pattern_alternation;

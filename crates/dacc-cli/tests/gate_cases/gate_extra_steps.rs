@@ -7,6 +7,7 @@
 
 mod baseline;
 mod baseline_cycles;
+mod baseline_dup_defs;
 mod baseline_dupes;
 use crate::common;
 

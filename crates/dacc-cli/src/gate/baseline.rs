@@ -15,11 +15,13 @@
 //! первого без перестройки сверки: адаптер `step_<имя>_adapter` (`metadata_lines`, работа
 //! w-transitive-deps-baseline) разбирает JSON `cargo metadata` в строки транзитивных зависимостей,
 //! адаптер `cargo-dupes` (`baseline_dupes`, работа w-gate-dupes) — вывод `cargo dupes` и его stderr
-//! в строки подгрупп точных дублей, адаптер `rustqual-cycles` (`baseline_cycles`, работа w-gate-cycles) —
+//! в строки подгрупп точных дублей, адаптер `find-dup-defs` (`baseline_dup_defs`, работа w-gate-dup-defs) — вывод `find-dup-defs --json` в
+//! строки членов кластеров ERROR, адаптер `rustqual-cycles` (`baseline_cycles`, работа w-gate-cycles) —
 //! документы скрипта `tools/gate/cycles` в строки модулей, вошедших в циклы.
 //! Шаг сначала проходит сам (код 0); базу сверяет только прошедший шаг.
 
 use super::baseline_cycles::cycles_lines;
+use super::baseline_dup_defs::dup_defs_lines;
 use super::baseline_dupes::dupes_lines;
 use super::Gate;
 use crate::access::members;
@@ -51,17 +53,30 @@ pub(super) fn keys(lines: &[Line]) -> Vec<&str> {
 /// Начало строки stderr, которой инструмент шага сообщает о непрочитанном файле.
 const WARNING: &str = "Warning:";
 
+/// Первая строка stderr (обрезанная по пробелам), которую принимает `wanted`.
+fn stderr_line(stderr: &str, wanted: impl Fn(&str) -> bool) -> Option<&str> {
+    stderr.lines().map(str::trim).find(|line| wanted(line))
+}
+
 /// Отказ адаптера, чьему инструменту (`tool`) нужен stderr шага: строка, что после обрезки пробелов
 /// начинается с `Warning:`, — файл не прочитан, и то, что называет `unknown` (дубли, циклы), было бы
 /// «нулём» из слепоты. Общая у адаптеров `cargo-dupes` и `rustqual-cycles`.
 pub(super) fn refuse_warning(stderr: &str, tool: &str, unknown: &str) -> Result<(), String> {
-    match stderr
-        .lines()
-        .map(str::trim)
-        .find(|line| line.starts_with(WARNING))
-    {
+    match stderr_line(stderr, |line| line.starts_with(WARNING)) {
         Some(line) => Err(format!(
             "{tool} did not read a file, its {unknown} are unknown: {line}"
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Отказ адаптера, чей инструмент в нормальном прогоне молчит в stderr: любая непустая строка —
+/// сообщение, которого адаптер не знает, и то, что называет `unknown`, не доверено. Адаптер
+/// `find-dup-defs`.
+pub(super) fn refuse_stderr(stderr: &str, tool: &str, unknown: &str) -> Result<(), String> {
+    match stderr_line(stderr, |line| !line.is_empty()) {
+        Some(line) => Err(format!(
+            "{tool} wrote to stderr, its {unknown} are unknown: {line}"
         )),
         None => Ok(()),
     }
@@ -185,6 +200,7 @@ impl Gate {
             None => stdout_lines(stdout),
             Some(Adapter::CargoMetadata) => metadata_lines(stdout),
             Some(Adapter::CargoDupes) => dupes_lines(stdout, journal, &self.tree),
+            Some(Adapter::FindDupDefs) => dup_defs_lines(stdout, journal),
             Some(Adapter::RustqualCycles) => self
                 .snapshot_members()
                 .and_then(|members| cycles_lines(stdout, journal, &members)),

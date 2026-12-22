@@ -16,7 +16,8 @@
 //! строки базы из stdout шага `cargo metadata --format-version 1`, а не читает его построчно;
 //! адаптер `cargo-dupes` (работа w-gate-dupes) — из stdout и stderr шага `cargo dupes --format
 //! json`; адаптер `rustqual-cycles` (работа w-gate-cycles) — из stdout скрипта `tools/gate/cycles` и
-//! его stderr. Адаптер требует `step_<имя>_baseline`, потому что stdout читается только у шага с базой.
+//! его stderr; адаптер `find-dup-defs` (работа w-gate-dup-defs) — из stdout и stderr шага `find-dup-defs --json`,
+//! и только он читает код выхода 1 (есть ERROR) как отчёт. Адаптер требует `step_<имя>_baseline`, потому что stdout читается только у шага с базой.
 //!
 //! Тайм-аут `step_<имя>_timeout` (и убитая калитка) достаёт только группу
 //! процессов шага: процесс, ушедший из неё (`setsid`, своя группа), остаётся.
@@ -67,6 +68,8 @@ pub enum Adapter {
     /// stdout скрипта шага `cycles` (документы `{"member", "report"}` вывода `rustqual --json`) и
     /// его stderr: модули в циклах (работа w-gate-cycles).
     RustqualCycles,
+    /// stdout `find-dup-defs --json` и его stderr: члены кластеров уровня ERROR (работа w-gate-dup-defs).
+    FindDupDefs,
 }
 
 impl Adapter {
@@ -76,14 +79,23 @@ impl Adapter {
             Adapter::CargoMetadata => "cargo-metadata",
             Adapter::CargoDupes => "cargo-dupes",
             Adapter::RustqualCycles => "rustqual-cycles",
+            Adapter::FindDupDefs => "find-dup-defs",
         }
     }
 
+    /// Код выхода шага, который адаптер читает как отчёт, а не как отказ шага: `find-dup-defs`
+    /// выходит с 1, когда в выводе есть ERROR, и судит его адаптер. Нуль — успех всегда; иной
+    /// ненулевой код — отказ шага у каждого адаптера.
+    pub fn reports_code(self, code: i32) -> bool {
+        matches!((self, code), (Adapter::FindDupDefs, 1))
+    }
+
     /// Все адаптеры: по ним ищется слово и строится текст отказа.
-    const ALL: [Adapter; 3] = [
+    const ALL: [Adapter; 4] = [
         Adapter::CargoMetadata,
         Adapter::CargoDupes,
         Adapter::RustqualCycles,
+        Adapter::FindDupDefs,
     ];
 
     /// Адаптер по слову ключа; `None` — слово незнакомо.
@@ -132,6 +144,12 @@ impl ExtraStep {
             StepTier::Land => full && !nightly,
             StepTier::Commit => !nightly,
         }
+    }
+
+    /// Выход шага с кодом `code` — отчёт, который судит адаптер его базы, а не отказ шага.
+    pub fn reports_code(&self, code: i32) -> bool {
+        self.adapter
+            .is_some_and(|adapter| adapter.reports_code(code))
     }
 }
 
@@ -305,6 +323,17 @@ mod tests {
     }
 
     #[test]
+    fn only_the_find_dup_defs_adapter_reads_exit_code_one_as_a_report() {
+        for adapter in super::Adapter::ALL {
+            let report = adapter == super::Adapter::FindDupDefs;
+            assert_eq!(adapter.reports_code(1), report, "{}", adapter.word());
+            for code in [0, 2, 3, 101, -1] {
+                assert!(!adapter.reports_code(code), "{} {code}", adapter.word());
+            }
+        }
+    }
+
+    #[test]
     fn every_adapter_word_is_read_back_from_a_key() {
         for adapter in super::Adapter::ALL {
             let text = format!(
@@ -391,7 +420,7 @@ mod tests {
                 format!(
                     "extra_steps = \"a\"\n{ok}step_a_baseline = \"a.txt\"\nstep_a_adapter = \"json\"\n"
                 ),
-                "key `step_a_adapter` takes `cargo-metadata` or `cargo-dupes` or `rustqual-cycles`, not `json`",
+                "key `step_a_adapter` takes `cargo-metadata` or `cargo-dupes` or `rustqual-cycles` or `find-dup-defs`, not `json`",
             ),
             (
                 format!("extra_steps = \"a\"\n{ok}step_a_adapter = \"cargo-metadata\"\n"),

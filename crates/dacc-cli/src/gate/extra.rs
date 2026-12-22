@@ -101,14 +101,19 @@ impl Gate {
             (run_timed(&mut command, &log, step.timeout)?, None)
         };
         let (line, passed) = match ended {
-            Ended::Exited(status) if status.success() => (
-                format!(
-                    "extra step {}: ok in {:.1} s",
-                    step.name,
-                    started.elapsed().as_secs_f64()
-                ),
-                true,
-            ),
+            Ended::Exited(status)
+                if status.success()
+                    || status.code().is_some_and(|code| step.reports_code(code)) =>
+            {
+                (
+                    format!(
+                        "extra step {}: ok in {:.1} s",
+                        step.name,
+                        started.elapsed().as_secs_f64()
+                    ),
+                    true,
+                )
+            }
             Ended::Exited(status) => {
                 let code = status
                     .code()
