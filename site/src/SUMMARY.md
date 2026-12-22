@@ -87,6 +87,7 @@
   - [adr-2026-083 — Без CI на GitHub: компиляция, закрытие задачи и проверка до push; push ничем не тормозится](decisions/adr-2026-083.md)
   - [adr-2026-084 — Ярусы тестов и скорость проверки](decisions/adr-2026-084.md)
   - [adr-2026-085 — Удалённый шаг тестов калитки](decisions/adr-2026-085.md)
+  - [adr-2026-086 — Чистка каталогов сборки силами dacc по журналу использования](decisions/adr-2026-086.md)
 - [Specifications](specifications/README.md)
   - [rfc-2026-001 — Слой знания](specifications/rfc-2026-001.md)
   - [rfc-2026-002 — Слой работы](specifications/rfc-2026-002.md)
