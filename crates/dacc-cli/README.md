@@ -131,7 +131,9 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `resolve` is `null`), refuses the step. The
   comparison with the baseline file is the one above. A removed or changed adapter is a
   loosening (`extra step `a` adapter removed (cargo-metadata)`, `… adapter changed (<old> →
-  <new>)`), the key entered on a step is free.
+  <new>)`), the key entered on a step is free, except the adapter `find-dup-defs` (below), which
+  reads the exit code 1 of the step as a report: setting it on a step that had no adapter is the
+  loosening `extra step `a` adapter set (find-dup-defs: …)`.
   `step_<name>_adapter = "cargo-dupes"` (work `w-gate-dupes`) reads the output of
   `cargo dupes -p . --format json --min-lines 5` (two or three JSON documents in a row) and
   the stderr of the step: the gate passes the journal of the step, which holds stderr only,
@@ -192,21 +194,33 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   step. The output is one JSON document `{"groups": […], "summary": {"total": N}}`; the finding
   is a member of a cluster of `severity` ERROR (WARNING and INFO give no line; the threshold
   `--error-thickness` turns an ERROR of a thinner cluster into a WARNING). A line is
-  `<kind>|<name>|<file>` (the file from the root of the tree; when a file holds several members
-  of one kind and name, in one cluster or in several, the second by line order gets `|#2`, the
-  third `|#3`) with the description `also in <the other files of the cluster>`. The key holds no
-  line number and no member count, so moving a member or a new copy in another file does not
-  rename the known lines. The adapter refuses on: output that is not one JSON document; no
+  `<kind>|<member name>|<file>` (the file from the root of the tree; when a file holds several
+  members of one kind and name, in one cluster or in several, the second by line order gets
+  `|#2`, the third `|#3`) with the description `<cluster name>: also in <the other files of the
+  cluster>`. The tool gives no name of a member in its JSON, and the name of a cluster of the
+  passes cross-name and type-3 is made of the names of its members, so the adapter reads the
+  name of a member from the tree: the line `file:line` is the line of its definition (`fn`,
+  `const`, `static`, `struct`, `enum`, `type`, `trait`, `union` or `mod`, after the visibility and
+  the modifiers). A line that holds no definition refuses the step with `file:line`. The key
+  holds no line number, no name of the cluster and no member count: a member added to or
+  removed from a cluster leaves the keys of the other members as they were, and moving a member
+  does not rename the known lines. A new member is a new line (a refusal of the step); a member
+  that is renamed is a new line of its file, and the old line is deleted from the baseline in
+  the same commit. The adapter refuses on: output that is not one JSON document; no
   `groups` or `summary.total`; a `summary.total` that differs from the number of the groups or
   is 0 (a tree with code always has clusters, so an empty report means that no directory was
-  read); a `severity` other than ERROR, WARNING and INFO; a member without `file` or `line`;
-  and any line of stderr. The step needs `find-dup-defs 0.19.7` installed where the gate runs
+  read); a `severity` other than ERROR, WARNING and INFO; a member without `file` or `line`; a
+  definition line of a member of an ERROR cluster from which no name is read; and any line of
+  stderr. The step needs `find-dup-defs 0.19.7` installed where the gate runs
   (`step_<name>_version = "find-dup-defs 0.19.7"`). The tool reads no settings file of its own,
   but `-D @file` (`--directive`) suppresses findings, so a project that passes such a file
   lists it in `quality_files`, and an edit of the file is a loosening knob. The tool does not
   report a file it could not parse and does not refuse a directory that does not exist when
-  other directories are named: both give no clusters and no signal (limitation
-  `l-dup-defs-blind`, accepted; the build steps catch a syntax error). A severity near a
+  other directories are named: both give no clusters and no signal; and it skips, without a
+  word, a directory named `build`, `dist`, `target` or `node_modules` (a whole component of a
+  path, in 0.19.7: `src/build/x.rs` is not read, `src/build_x/x.rs` and `build.rs` are), and such a
+  file compiles, so the build does not catch it (limitation `l-dup-defs-blind`, accepted; the
+  build steps catch a syntax error only). A severity near a
   threshold (`min_sim` near 0.85, `thickness` near the `--error-thickness`) may change with an
   edit of a body unrelated to the line, and the step then asks to add or delete a line.
 - **Test tiers** (decision 84): `commit_test_profile = "fast"` in `dacc.toml` names a profile of

@@ -125,7 +125,8 @@ pub(super) fn knobs(sides: &Sides, old: &Config, new: &Config, changed: &[String
     }
     for path in changed {
         let (before, after) = (sides.before(path), sides.after(path));
-        // Базу шага судит настройка родителя: база, введённая вместе с ключом, — ужесточение.
+        // Базу шага судит настройка родителя: база, введённая вместе с ключом, — ужесточение (адаптер,
+        // что читает код шага как отчёт, вводится ручкой в `extra_steps`).
         if is_baseline(path, old) || is_baseline(path, new) || is_step_baseline(path, old) {
             if !only_deletions(
                 before.as_deref().unwrap_or_default(),

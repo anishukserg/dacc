@@ -200,7 +200,7 @@ impl Gate {
             None => stdout_lines(stdout),
             Some(Adapter::CargoMetadata) => metadata_lines(stdout),
             Some(Adapter::CargoDupes) => dupes_lines(stdout, journal, &self.tree),
-            Some(Adapter::FindDupDefs) => dup_defs_lines(stdout, journal),
+            Some(Adapter::FindDupDefs) => dup_defs_lines(stdout, journal, &self.tree),
             Some(Adapter::RustqualCycles) => self
                 .snapshot_members()
                 .and_then(|members| cycles_lines(stdout, journal, &members)),

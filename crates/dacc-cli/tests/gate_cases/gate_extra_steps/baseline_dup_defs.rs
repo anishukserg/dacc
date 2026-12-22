@@ -12,7 +12,7 @@ const ADAPTER: &str = "step_t_adapter = \"find-dup-defs\"\n";
 const TWIN: &str = "pub fn total(items: &[u32]) -> u32 {\n    let mut sum = 0;\n    for item in items {\n        if *item > 3 {\n            sum += item * 2;\n        } else {\n            sum += item;\n        }\n    }\n    sum\n}\n";
 
 const KNOWN_PAIR: &str =
-    "FUNCTION|total|fx/a.rs\talso in fx/b.rs\nFUNCTION|total|fx/b.rs\talso in fx/a.rs\n";
+    "FUNCTION|total|fx/a.rs\ttotal: also in fx/b.rs\nFUNCTION|total|fx/b.rs\ttotal: also in fx/a.rs\n";
 
 /// Сценарий с настоящим инструментом: шаг запускает `find-dup-defs` по каталогу `fx` с двумя копиями
 /// функции и выходит его кодом.
@@ -25,7 +25,8 @@ fn real(name: &str, base: &str) -> TempRepo {
     repo
 }
 
-/// Сценарий с готовым выводом: шаг печатает `stdout`, пишет `stderr` и выходит с `code`.
+/// Сценарий с готовым выводом: шаг печатает `stdout`, пишет `stderr` и выходит с `code`; в файлах
+/// `fx/a.rs` и `fx/b.rs` на каждой строке определена `fn total`.
 fn printing(name: &str, output: (&str, &str, i32), base: &str) -> TempRepo {
     with_adapter(name, output, base, ADAPTER)
 }
@@ -38,7 +39,12 @@ fn with_adapter(
     keys: &str,
 ) -> TempRepo {
     let body = format!("cat <<'JSON'\n{stdout}JSON\necho '{stderr}' >&2\nexit {code}");
-    scripted(name, &body, Some(base), keys)
+    let repo = scripted(name, &body, Some(base), keys);
+    // Адаптер читает имя члена со строки определения: на каждой из тридцати строк файла оно есть.
+    for file in ["fx/a.rs", "fx/b.rs"] {
+        repo.write(file, &"fn total() {}\n".repeat(30));
+    }
+    repo
 }
 
 /// Отчёт с одним ERROR-кластером из `fx/a.rs` и `fx/b.rs`.
@@ -47,9 +53,9 @@ const PAIR: &str = r#"{"groups": [{"kind": "FUNCTION", "name": "total", "severit
 
 /// Отчёт из трёх кластеров: ERROR из `a.rs` (строки 30 и 10), WARNING и ERROR из `a.rs` (строка 20) и `b.rs`.
 const NUMBERED: &str = r#"{"groups": [
-{"kind": "FUNCTION", "name": "f", "severity": "ERROR", "members": [{"file": "fx/a.rs", "line": 30}, {"file": "fx/a.rs", "line": 10}]},
+{"kind": "FUNCTION", "name": "total", "severity": "ERROR", "members": [{"file": "fx/a.rs", "line": 30}, {"file": "fx/a.rs", "line": 10}]},
 {"kind": "FUNCTION", "name": "w", "severity": "WARNING", "members": [{"file": "fx/a.rs", "line": 50}, {"file": "fx/b.rs", "line": 50}]},
-{"kind": "FUNCTION", "name": "f", "severity": "ERROR", "members": [{"file": "fx/a.rs", "line": 20}, {"file": "fx/b.rs", "line": 20}]}
+{"kind": "FUNCTION", "name": "total", "severity": "ERROR", "members": [{"file": "fx/a.rs", "line": 20}, {"file": "fx/b.rs", "line": 20}]}
 ], "summary": {"total": 3}}
 "#;
 
@@ -65,7 +71,7 @@ fn the_find_dup_defs_adapter_refuses_a_new_cluster_member_by_key() {
         let out = run.output();
         assert!(out.contains("baseline: 2 not in tools/base.txt: "), "{out}");
         assert!(
-            out.contains("FUNCTION|total|fx/a.rs\talso in fx/b.rs"),
+            out.contains("FUNCTION|total|fx/a.rs\ttotal: also in fx/b.rs"),
             "{out}"
         );
     }
@@ -105,9 +111,9 @@ fn only_error_clusters_give_lines_and_same_name_members_of_a_file_are_numbered()
     let out = gate(&repo, &[]).output();
     assert!(out.contains("baseline: 4 not in tools/base.txt: "), "{out}");
     for key in [
-        "FUNCTION|f|fx/a.rs\t",
-        "FUNCTION|f|fx/a.rs|#2\t",
-        "FUNCTION|f|fx/a.rs|#3\t",
+        "FUNCTION|total|fx/a.rs\t",
+        "FUNCTION|total|fx/a.rs|#2\t",
+        "FUNCTION|total|fx/a.rs|#3\t",
     ] {
         assert!(out.contains(key), "{key}: {out}");
     }

@@ -8,7 +8,8 @@
 //! ключей, комментарии `dacc.toml`), свободна. База шага (`step_<имя>_baseline`): снятая или
 //! другая — ручка, введённая у шага без базы — ужесточение; рост самого файла базы судит
 //! [`super::quality`]. Адаптер (`step_<имя>_adapter`, работа w-transitive-deps-baseline): снятый
-//! или другой — ручка, введённый — ужесточение.
+//! или другой — ручка, введённый — ужесточение, кроме адаптера, что читает ненулевой код шага как
+//! отчёт (`find-dup-defs`): его ввод у существующего шага — ручка.
 
 use crate::config::{Config, ExtraStep};
 
@@ -104,8 +105,17 @@ fn step_knobs(was: &ExtraStep, now: &ExtraStep, out: &mut Vec<String>) {
     }
     // Адаптер: снятый или другой — вывод шага разбирается иначе или читается построчно. Адаптер с
     // пустым выводом молча снимает проверку в ярусе коммита (исчезнувшая строка судится только
-    // при полном прогоне), так что смена — ослабление; введённый — ужесточение, ручки нет.
+    // при полном прогоне), так что смена — ослабление; введённый — ужесточение, ручки нет, кроме
+    // адаптера, что читает ненулевой код шага как отчёт (`find-dup-defs`): у шага, что был строже
+    // (любой код не 0 — отказ), он делает код 1 судом по базе, и тот же коммит может внести в
+    // базу новую находку.
     match (was.adapter, now.adapter) {
+        (None, Some(adapter)) if !adapter.report_codes().is_empty() => {
+            out.push(format!(
+                "extra step `{name}` adapter set ({}: it reads an exit code of the step as a report)",
+                adapter.word()
+            ));
+        }
         (Some(adapter), None) => {
             out.push(format!(
                 "extra step `{name}` adapter removed ({})",
@@ -137,6 +147,13 @@ mod tests {
             version: Some("tool 1".to_owned()),
             baseline: Some("base.txt".to_owned()),
             adapter: Some(Adapter::CargoMetadata),
+        }
+    }
+
+    fn step_with(adapter: Adapter) -> ExtraStep {
+        ExtraStep {
+            adapter: Some(adapter),
+            ..step("a")
         }
     }
 
@@ -253,6 +270,22 @@ mod tests {
         let mut bare = step("a");
         bare.adapter = None;
         assert!(knobs(&with(vec![bare]), &with(vec![step("a")])).is_empty());
+    }
+
+    #[test]
+    fn an_adapter_that_reads_an_exit_code_as_a_report_loosens_when_set_on_a_step() {
+        let mut bare = step("a");
+        bare.adapter = None;
+        assert_eq!(
+            knobs(&with(vec![bare.clone()]), &with(vec![step_with(Adapter::FindDupDefs)])),
+            ["extra step `a` adapter set (find-dup-defs: it reads an exit code of the step as a report)"]
+        );
+        // Ввод адаптера, что кода не читает, — ужесточение.
+        assert!(knobs(
+            &with(vec![bare]),
+            &with(vec![step_with(Adapter::CargoDupes)])
+        )
+        .is_empty());
     }
 
     #[test]

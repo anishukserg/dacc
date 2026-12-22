@@ -132,18 +132,28 @@
   A fourth adapter, `find-dup-defs` (decision 82, work `w-gate-dup-defs`), judges near copies:
   it reads the output of `find-dup-defs --only rs --json --error-thickness <N> <directories>`
   and the stderr of the step, takes the members of the clusters of severity ERROR, and a line
-  is `<kind>|<name>|<file>` (a second member of one kind and name in a file is `|#2`, a third
-  `|#3`) with the description `also in <the other files>`. The threshold and the directories
+  is `<kind>|<member name>|<file>` (a second member of one kind and name in a file is `|#2`, a
+  third `|#3`) with the description `<cluster name>: also in <the other files>`. The name of a
+  member is read from the tree, from the definition line `file:line` (the tool gives none, and
+  the name of a cluster of the passes cross-name and type-3 is made of the names of its
+  members): a cluster that gains or loses a member leaves the keys of the others as they were,
+  a renamed member is a new line of its file, and a line that holds no definition refuses the
+  step. The threshold and the directories
   stand in the command of the step in `dacc.toml`, a lever of the project: editing the command
   is the loosening `extra step `a` command changed`, and the baseline file grows only with
   `Dacc-Loosen`. The exit code 1 of the tool (an ERROR is in the output) is a report for this
-  adapter alone; any other non-zero code refuses the step, and the other adapters read every
+  adapter alone (so setting this adapter on a step that had none is the loosening `extra step
+  `a` adapter set (find-dup-defs: …)`); any other non-zero code refuses the step, and the other
+  adapters read every
   non-zero code as before. The adapter refuses on output that is not one JSON document, a
   missing `groups` or `summary.total`, a total that is not the number of groups or is 0, an
-  unknown severity, a member without `file` or `line`, and any line of stderr. The tool does not
-  say that it could not parse a file, and a directory that does not exist among others gives
-  nothing: neither is judged (limitation `l-dup-defs-blind`, accepted; a syntax error is caught
-  by the build steps). The step needs `find-dup-defs 0.19.7` (pin it with `step_<name>_version`).
+  unknown severity, a member without `file` or `line`, a member whose definition line gives no
+  name, and any line of stderr. The tool does not
+  say that it could not parse a file, a directory that does not exist among others gives
+  nothing, and it skips a directory named `build`, `dist`, `target` or `node_modules` (a whole
+  component of a path) without a word: none of the three is judged (limitation
+  `l-dup-defs-blind`, accepted; the build steps catch a syntax error only, a file in such a
+  directory compiles). The step needs `find-dup-defs 0.19.7` (pin it with `step_<name>_version`).
   A changed adapter is the loosening above; the key entered on a step is free.
 
 - Copies of working code are gone (work `w-gate-dupes`, decision D-010); the CLI answers are the

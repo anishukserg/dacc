@@ -1,34 +1,17 @@
 use super::super::baseline::keys;
 use super::*;
-use std::path::PathBuf;
 
-/// Каталог теста с файлами членов групп; вывод cargo-dupes строится по ним.
-struct Tree {
-    dir: PathBuf,
-}
+use super::super::baseline_test_tree::TestTree as Tree;
 
 impl Tree {
-    fn new(name: &str) -> Tree {
-        let dir = std::env::temp_dir().join(format!("dacc-dupes-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("каталог");
-        Tree { dir }
-    }
-
     /// Пишет файл и возвращает члена группы, занимающего его целиком.
     fn member(&self, file: &str, name: &str, text: &str) -> String {
-        fs::write(self.dir.join(file), text).expect("файл");
+        self.write(file, text);
         span(file, name, 1, text.lines().count())
     }
 
     fn lines(&self, stdout: &str) -> Result<Vec<Line>, String> {
         dupes_lines(stdout, "", &self.dir)
-    }
-}
-
-impl Drop for Tree {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 

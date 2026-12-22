@@ -83,11 +83,19 @@ impl Adapter {
         }
     }
 
-    /// Код выхода шага, который адаптер читает как отчёт, а не как отказ шага: `find-dup-defs`
+    /// Коды выхода шага, которые адаптер читает как отчёт, а не как отказ шага: `find-dup-defs`
     /// выходит с 1, когда в выводе есть ERROR, и судит его адаптер. Нуль — успех всегда; иной
-    /// ненулевой код — отказ шага у каждого адаптера.
+    /// ненулевой код — отказ шага у каждого адаптера, кроме названных здесь.
+    pub fn report_codes(self) -> &'static [i32] {
+        match self {
+            Adapter::FindDupDefs => &[1],
+            Adapter::CargoMetadata | Adapter::CargoDupes | Adapter::RustqualCycles => &[],
+        }
+    }
+
+    /// Код выхода `code` — отчёт адаптера.
     pub fn reports_code(self, code: i32) -> bool {
-        matches!((self, code), (Adapter::FindDupDefs, 1))
+        self.report_codes().contains(&code)
     }
 
     /// Все адаптеры: по ним ищется слово и строится текст отказа.

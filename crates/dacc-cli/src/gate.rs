@@ -174,6 +174,8 @@ mod baseline;
 mod baseline_cycles;
 mod baseline_dup_defs;
 mod baseline_dupes;
+#[cfg(test)]
+mod baseline_test_tree;
 mod build_lock;
 pub(crate) mod call_scan;
 mod cargo_steps;

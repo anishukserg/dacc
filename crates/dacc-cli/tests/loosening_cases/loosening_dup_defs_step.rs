@@ -54,3 +54,20 @@ fn the_baseline_of_the_step_grows_only_with_a_loosening() {
         &[(BASELINE_FILE, "a\n")],
     );
 }
+
+/// Шаг без адаптера был строже (код 1 — отказ): ввод адаптера, что читает код 1 как отчёт, — ручка,
+/// хотя база и адаптер вводятся по отдельности свободно у прочих адаптеров.
+#[test]
+fn setting_the_adapter_on_a_plain_step_is_a_loosening() {
+    let plain = format!(
+        "extra_steps = \"dup_defs\"\nstep_dup_defs_command = \"{COMMAND}\"\nstep_dup_defs_tier = \"commit\"\n"
+    );
+    let text = format!("{FLOOR}{}", keys(COMMAND));
+    loosens(
+        "dd-adapter-set",
+        &plain,
+        &[],
+        &[("dacc.toml", text.as_str()), (BASELINE_FILE, "")],
+        "extra step `dup_defs` adapter set (find-dup-defs",
+    );
+}
