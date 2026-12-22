@@ -85,6 +85,7 @@ printed: the output is numbers and classes.
 | `weeks` | by ISO week: for long subagents the navigation share of turns, calls and operations per navigation turn, KB per navigation turn; for all Bash calls the covered and uncovered chains and the heredoc, `$( )` and loop forms; the risky forms by class with the median wait for a result |
 | `expiry` | cache rewrites after a pause (a turn that writes over `--rewrite-min` tokens and more than it reads) by what the step before did, with the tool wait against `--ttl`; subagent writes priced as 5-minute against 1-hour entries |
 | `cargo` | cargo runs: verbs, filtered by a pipe, chained, redirected to a file, in the background; the cache read after them; their coverage by the rules |
+| `runner` | runs of `test`, `nextest`, `check` and `clippy` by class: the runner (`cargo dacc run <verb>`, known without a hint), a wrapper (`--hint 'build=REGEX'`, with the verb named in the line) or raw cargo; the share through the runner by verb and in all; the same runs chained or redirected to a file by hand, by class; one-off scripts that name a test or the gate and repeats of the same command text (second and later time in one log file), each per 100 runs with both numbers. `fmt`, `build`, `doc`, `xtask` and `cargo dacc` without `run <verb>` are not counted. It measures only: no verdict |
 | `batch` | consecutive navigation turns of long subagents whose next call names nothing from the previous step, so could have gone in the same message |
 
 `--allow` is a settings file with `permissions.allow` (repeat it for project,
@@ -112,3 +113,7 @@ the categories, the token arithmetic, the duplicate-record rule and the argument
 handling; `test_turn_measures.py` does the same for `turn_measures.py`. They are
 not part of the cargo gate, so the repository does not need Python to be built or
 checked.
+
+The `runner` section is held by the `Runner` tests: one synthetic transcript per
+measure (class by verb, chain and file, scripts, repeats within and across files,
+the subcommands that do not count).

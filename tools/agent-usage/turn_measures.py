@@ -9,7 +9,7 @@ Usage:
     python3 tools/agent-usage/turn_measures.py SECTION --project DIR --since DATE
         [--until DATE] [--allow SETTINGS.json ...] [--hint NAME=REGEX ...] ...
 
-SECTION is one of turns, targets, weeks, expiry, cargo, batch (see README.md).
+SECTION is one of turns, targets, weeks, expiry, cargo, runner, batch (see README.md).
 DIR holds the session `*.jsonl` files, subagent transcripts included (for
 Claude Code: ~/.claude/projects/<project>). DATE is an ISO date or date-time;
 `--since` is inclusive, `--until` exclusive. Only the standard library is used.
@@ -967,6 +967,9 @@ def sec_expiry(ctx):
 # --- section cargo ---------------------------------------------------------------
 
 CARGO_VERBS = r"cargo\s+(?:\+\S+\s+)?(?P<verb>test|nextest|clippy|build|check|doc|xtask|fmt)\b"
+# the runner, `cargo dacc run <verb>`: seen without a --hint, unlike a project's own wrapper
+RUNNER_VERBS = ("test", "nextest", "check", "clippy")
+RUNNER = r"cargo\s+dacc\s+run\s+(?P<runner>" + "|".join(RUNNER_VERBS) + r")\b"
 SCRIPT_RUN = re.compile(r"\.(?:sh|py)\b")
 NAMES_TEST = re.compile(r"\b(?:cargo|nextest|tests?|clippy|gate)\b")
 FILTER = re.compile(r"\|\s*(tail|head|grep|rg|sed|awk|cut)\b")
@@ -985,12 +988,23 @@ def bare_text(cmd):
     return text
 
 
+def run_regex(hint, with_runner=False):
+    """What counts as a cargo run in a command line; --hint build=... adds a wrapper (as an alternative)."""
+    head = f"(?:{RUNNER}|{CARGO_VERBS})" if with_runner else CARGO_VERBS
+    return re.compile(r"\b" + head + (("|" + hint.pattern) if hint else ""))
+
+
+def names_test_script(bare):
+    """A script that names a test or the gate (the line must have no cargo run of its own)."""
+    return bool(SCRIPT_RUN.search(bare) and NAMES_TEST.search(bare))
+
+
 def sec_cargo(ctx):
     allow = ctx.allow
     tot, verbs, via = collections.Counter(), collections.Counter(), collections.Counter()
     cover = collections.Counter()
     hint = ctx.pats.build_hint
-    run_rx = re.compile(r"\b" + CARGO_VERBS + (("|" + hint.pattern) if hint else ""))
+    run_rx = run_regex(hint)
     cost = all_c = 0
     for _, tr in ctx.transcripts():
         prev = False
@@ -1010,7 +1024,7 @@ def sec_cargo(ctx):
                 bare = bare_text(cmd)
                 m = run_rx.search(bare)
                 if not m:
-                    if SCRIPT_RUN.search(bare) and NAMES_TEST.search(bare):
+                    if names_test_script(bare):
                         via["a script that names a test or gate"] += 1
                     continue
                 prev = True
@@ -1047,6 +1061,79 @@ def sec_cargo(ctx):
     else:
         print("permission rules: " + NEEDS_ALLOW)
     print(f"cache read after turns that ran cargo: {pct(cost, all_c):.1f}% of {all_c} tokens")
+
+
+# --- section runner ---------------------------------------------------------------
+
+RUN_CLASSES = ("runner", "wrapper", "raw cargo")
+
+
+def run_class(bare, verb_rx, hint):
+    """(verb, class) of a command line that runs test, nextest, check or clippy; None if it does not.
+
+    The first run of the four verbs decides the verb. The class: the runner
+    `cargo dacc run <verb>`; a wrapper, when --hint build=... matches the line;
+    otherwise raw cargo. A line with only a wrapper and no verb is not a run here.
+    """
+    for m in verb_rx.finditer(bare):
+        verb = m.group("runner") or m.group("verb")
+        if verb in RUNNER_VERBS:
+            if m.group("runner"):
+                return verb, RUN_CLASSES[0]
+            return verb, RUN_CLASSES[1] if hint and hint.search(bare) else RUN_CLASSES[2]
+    return None
+
+
+def sec_runner(ctx):
+    hint = ctx.pats.build_hint
+    verb_rx = run_regex(None, True)
+    any_rx = run_regex(hint, True)
+    by_verb = {v: collections.Counter() for v in RUNNER_VERBS}
+    how = collections.Counter()           # measure -> runs with it
+    how_class = collections.defaultdict(collections.Counter)
+    scripts = repeats = 0
+    for _, tr in ctx.transcripts():
+        seen = set()
+        for t in tr.turns:
+            if t.get("compact"):
+                continue
+            for name, inp, uid in t["tools"]:
+                if name != "Bash":
+                    continue
+                cmd = inp.get("command") or ""
+                bare = bare_text(cmd)
+                found = run_class(bare, verb_rx, hint)
+                if not found:
+                    if not any_rx.search(bare) and names_test_script(bare):
+                        scripts += 1
+                    continue
+                verb, cls = found
+                by_verb[verb][cls] += 1
+                for key, hit in (("chained", operations(cmd) > 1), ("to a file", bool(TO_FILE.search(bare)))):
+                    if hit:
+                        how[key] += 1
+                        how_class[key][cls] += 1
+                text = cmd.strip()
+                if text in seen:
+                    repeats += 1
+                seen.add(text)
+    total = collections.Counter()
+    for c in by_verb.values():
+        total.update(c)
+    runs = sum(total.values())
+    print(f"runs of test, nextest, check, clippy: {runs}")
+    if not hint:
+        print("  wrapper: none counted, needs --hint 'build=REGEX': without it a run outside the runner is raw cargo")
+    print("through the runner (cargo dacc run), by verb:")
+    for verb, c in [*by_verb.items(), ("all", total)]:
+        n = sum(c.values())
+        print(f"  {verb}: {c['runner']} of {n} = {pct(c['runner'], n):.0f}%"
+              f"  (wrapper {c['wrapper']}, raw cargo {c['raw cargo']})")
+    for key, label in (("chained", "chained with && || ; or a newline"), ("to a file", "output redirected to a file by hand")):
+        split = ", ".join(f"{cls} {how_class[key][cls]} of {total[cls]}" for cls in RUN_CLASSES)
+        print(f"{label}: {how[key]} of {runs} = {pct(how[key], runs):.0f}%  ({split})")
+    for label, n in (("one-off scripts that name a test or gate", scripts), ("repeats of the same command in one log file", repeats)):
+        print(f"{label}: {n} of {runs} runs = {100 * n / runs if runs else 0.0:.1f} per 100 runs")
 
 
 # --- section batch ---------------------------------------------------------------
@@ -1115,6 +1202,7 @@ SECTIONS = {
     "weeks": sec_weeks,
     "expiry": sec_expiry,
     "cargo": sec_cargo,
+    "runner": sec_runner,
     "batch": sec_batch,
 }
 

@@ -373,6 +373,75 @@ class Cargo(unittest.TestCase):
         self.assertIn("cache read after turns that ran cargo: 95.0%", out)
 
 
+class Runner(unittest.TestCase):
+    def bash(self, *calls, rel="s.jsonl", p=None):
+        p = p or Project(self)
+        p.write(rel, session([{"cr": 5, "tools": [("Bash", {"command": c}) for c in calls]}, {"cr": 95}]))
+        return p
+
+    def test_share_through_the_runner_by_verb(self):
+        p = self.bash(
+            "cargo dacc run test -p x", "cargo dacc run nextest", "cargo dacc run clippy --workspace",
+            "cargo test", "cargo +nightly clippy", "run.sh slot HEAD -- cargo nextest run",
+            "cargo fmt", "cargo build", "cargo dacc run build", "cargo dacc run doc", "cargo xtask x",
+            "cargo dacc status", 'rg "cargo test" docs',          # not runs of the four verbs
+        )
+        out = ok(self, "runner", p, "--hint", r"build=run\.sh")
+        self.assertIn("runs of test, nextest, check, clippy: 6", out)
+        self.assertIn("  test: 1 of 2 = 50%  (wrapper 0, raw cargo 1)", out)
+        self.assertIn("  nextest: 1 of 2 = 50%  (wrapper 1, raw cargo 0)", out)
+        self.assertIn("  check: 0 of 0 = 0%  (wrapper 0, raw cargo 0)", out)
+        self.assertIn("  clippy: 1 of 2 = 50%  (wrapper 0, raw cargo 1)", out)
+        self.assertIn("  all: 3 of 6 = 50%  (wrapper 1, raw cargo 2)", out)
+        self.assertNotIn("needs --hint", out)
+
+    def test_without_a_hint_a_wrapper_is_raw_cargo(self):
+        p = self.bash("cargo dacc run check", "run.sh slot HEAD -- cargo nextest run")
+        out = ok(self, "runner", p)
+        self.assertIn("  all: 1 of 2 = 50%  (wrapper 0, raw cargo 1)", out)
+        self.assertIn("wrapper: none counted, needs --hint 'build=REGEX'", out)
+
+    def test_chains_and_output_to_a_file(self):
+        p = self.bash(
+            "cd x && cargo dacc run test",                  # chained, runner
+            "cargo test > out.log",                         # file, raw
+            "cargo nextest run 2>&1 | tail -5",             # neither: a pipe is not a chain, 2>&1 is not a file
+            "cargo dacc run check | tee check.log",         # file by tee, runner
+            "cargo clippy; cargo fmt > fmt.log",            # chained, file; one run, raw
+            "cargo fmt && cargo build",                     # not a run of the four verbs
+        )
+        out = ok(self, "runner", p)
+        self.assertIn("runs of test, nextest, check, clippy: 5", out)
+        self.assertIn("chained with && || ; or a newline: 2 of 5 = 40%  (runner 1 of 2, wrapper 0 of 0, raw cargo 1 of 3)", out)
+        self.assertIn("output redirected to a file by hand: 3 of 5 = 60%  (runner 1 of 2, wrapper 0 of 0, raw cargo 2 of 3)", out)
+
+    def test_one_off_scripts_per_hundred_runs(self):
+        p = self.bash(
+            "./tools/gate.sh", "python3 tests.py", "bash cleanup.sh",     # the first two name a test or the gate
+            "./gate.sh && cargo test",                                   # a run, not a script
+            "cargo dacc run nextest", "cargo dacc run clippy", "cargo test", "cargo check",
+        )
+        out = ok(self, "runner", p)
+        self.assertIn("one-off scripts that name a test or gate: 2 of 5 runs = 40.0 per 100 runs", out)
+
+    def test_repeats_count_in_one_file_and_not_across_files(self):
+        p = self.bash("cargo dacc run test", " cargo dacc run test ", "cargo dacc run  test", "cargo dacc run test",
+                      "cargo fmt", "cargo fmt", "cargo dacc run build", "cargo dacc run build")
+        self.bash("cargo dacc run test", "cargo dacc run check", rel="sess/subagents/agent-1.jsonl", p=p)
+        out = ok(self, "runner", p)
+        # first file: 4 runs of which the second and the fourth repeat the first; the other file has none
+        self.assertIn("repeats of the same command in one log file: 2 of 6 runs = 33.3 per 100 runs", out)
+
+    def test_nothing_to_count_and_no_command_text(self):
+        mark = "zq7mark"
+        p = self.bash(f"cargo fmt # {mark}", f"echo {mark}")
+        out = ok(self, "runner", p)
+        self.assertIn("runs of test, nextest, check, clippy: 0", out)
+        self.assertIn("  all: 0 of 0 = 0%", out)
+        self.assertIn("repeats of the same command in one log file: 0 of 0 runs = 0.0 per 100 runs", out)
+        self.assertNotIn(mark, out)
+
+
 class Targets(unittest.TestCase):
     def test_reads_and_searches_by_what_they_point_at(self):
         p = Project(self)
