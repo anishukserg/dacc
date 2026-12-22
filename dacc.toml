@@ -58,7 +58,7 @@ commit_test_profile = "fast"
 # собирают проект с нуля (756 с); ночью мутант, убитый только ими, считается пропущенным,
 # e2e идут на посадке в полной калитке. Расчёт шарда — в crates/dacc-cli/README.md.
 # Сборки мутантов идут не в каталог сборки калитки: обёртка снимает CARGO_TARGET_DIR.
-extra_steps = "cov mutants transitive dupes dupes_report"
+extra_steps = "cov mutants transitive dupes dupes_report cycles"
 step_cov_command = "tools/nightly/coverage"
 step_cov_tier = "nightly"
 step_cov_timeout = "1620"
@@ -91,6 +91,19 @@ step_dupes_report_command = "cargo dupes -p . --min-lines 5 report"
 step_dupes_report_tier = "nightly"
 step_dupes_report_timeout = "120"
 step_dupes_report_version = "cargo-dupes 0.2.1"
+# cycles — циклы модулей (работа w-gate-cycles): скрипт tools/gate/cycles запускает rustqual по каждому
+# члену снимка doc/workspace.tsv (с `--config /dev/null`: чужой rustqual.toml в предке не действует),
+# адаптер rustqual-cycles делает из его документов строки `крейт::модуль` (описание — состав цикла),
+# база tools/baseline/cycles.txt. Модуль, вошедший в цикл, — отказ шага; вышедший — база сокращается
+# (`gate --full`). Цикл — по связям `use crate::…` верхнего уровня файла: связь путём шаг не видит
+# (ограничение l-cycles-use-edges). Нужен установленный rustqual 1.8.3; скрипт — файл качества
+# (quality_files).
+step_cycles_command = "tools/gate/cycles"
+step_cycles_tier = "commit"
+step_cycles_timeout = "120"
+step_cycles_version = "rustqual 1.8.3"
+step_cycles_baseline = "tools/baseline/cycles.txt"
+step_cycles_adapter = "rustqual-cycles"
 
 # Файлы правил качества сверх умолчания (clippy.toml, .clippy.toml, deny.toml, rustqual.toml,
 # dupes.toml, .dupes-ignore.toml, .cargo/config.toml в любом каталоге и строки линтов каждого
@@ -98,4 +111,4 @@ step_dupes_report_version = "cargo-dupes 0.2.1"
 # «Четвёртое»; работа w-rules-protection), с трейлером Dacc-Loosen и правом loosen. Профили nextest
 # (решение 84), обёртки ночных шагов и перечень границы имён (решение 81). Ключи шагов выше защищены
 # так же.
-quality_files = ".config/nextest.toml tools/nightly/coverage tools/nightly/mutants doc/names-boundary.txt"
+quality_files = ".config/nextest.toml tools/nightly/coverage tools/nightly/mutants tools/gate/cycles doc/names-boundary.txt"
