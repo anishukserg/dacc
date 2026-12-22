@@ -113,6 +113,24 @@ fn an_identifier_next_to_other_characters_frees_the_name() {
 }
 
 #[test]
+fn a_name_at_the_very_edge_of_an_identifier_is_free() {
+    assert!(!judged(&["zzname"], "zzname-doc\n", "doc/zzname-doc.rs\n"));
+    assert!(!judged(
+        &["zzdoc"],
+        "zzname-zzdoc\n",
+        "doc/zzname-zzdoc.rs\n"
+    ));
+    assert!(!judged(&["w-zz"], "w-zz\n", "doc/w-zz.rs\n"));
+}
+
+#[test]
+fn overlapping_occurrences_of_a_name_are_all_judged() {
+    // `p.p` стоит в идентификаторе `q-p.p` (2..5) и перекрывается с вхождением
+    // за его краем (4..7): первое свободно, второе — нет.
+    assert!(judged(&["p.p"], "q-p.p.p\n", "doc/q-p.p.rs\n"));
+}
+
+#[test]
 fn the_name_is_found_in_the_text_without_any_listed_path() {
     assert!(judged(&["zzname"], "zzname\n", "doc/journal.toml\n"));
     assert!(!judged(&["zzname"], "ничего\n", "doc/journal.toml\n"));

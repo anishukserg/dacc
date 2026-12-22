@@ -154,12 +154,15 @@ pub fn lowercase_names(names: &[String]) -> Vec<String> {
 const BINARY_PROBE: usize = 8000;
 
 /// Вхождения `needle` в `text` как байтовые интервалы, в том числе
-/// перекрывающиеся. Один поиск вхождений и для имён, и для идентификаторов.
+/// перекрывающиеся: после найденного начала поиск идёт с соседнего символа.
+/// Один поиск вхождений и для имён, и для идентификаторов.
 fn occurrences<'a>(text: &'a str, needle: &'a str) -> impl Iterator<Item = Range<usize>> + 'a {
-    text.char_indices()
-        .map(|(start, _)| start)
-        .filter(move |&start| text[start..].starts_with(needle))
-        .map(move |start| start..start + needle.len())
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        let start = from + text.get(from..)?.find(needle)?;
+        from = start + text[start..].chars().next().map_or(1, char::len_utf8);
+        Some(start..start + needle.len())
+    })
 }
 
 /// Символ слага и идентификатора: ASCII `[a-z0-9_-]` (текст в нижнем регистре).
@@ -201,14 +204,22 @@ pub fn has_external_name(
             .filter(|line| is_not_path(line.trim()))
             .any(found),
         Scope::Identifiers => {
+            // Как в `Whole`: имена, которых в тексте нет, интервалов не требуют.
+            let present: Vec<&String> = lowered
+                .iter()
+                .filter(|name| text.contains(name.as_str()))
+                .collect();
+            if present.is_empty() {
+                return false;
+            }
             let counted: Vec<Range<usize>> = boundary
                 .identifiers
                 .iter()
                 .flat_map(|id| occurrences(&text, id))
                 .filter(|range| is_standalone(&text, range))
                 .collect();
-            lowered
-                .iter()
+            present
+                .into_iter()
                 .flat_map(|name| occurrences(&text, name))
                 .any(|name| {
                     !counted
