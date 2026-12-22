@@ -92,7 +92,8 @@ fn a_torn_message_after_a_heading_without_a_span_is_counted_once() {
     let torn =
         crate::access::digest::read(&format!("{heading}{BOOM}error\n: could not compile `b`\n"));
     // Хвост — вся строка «error: could not compile…»: строк две, и вторая показана сообщением,
-    // так что пропущена только строка заголовка.
+    // так что пропущена только строка предупреждения (правило: строка показана, если показана
+    // любая её часть).
     let merged =
         crate::access::digest::read(&format!("{heading}{BOOM}error: could not compile `b`\n"));
     for (digest, suppressed) in [(&torn, healthy.suppressed), (&merged, 1)] {
@@ -111,4 +112,64 @@ fn a_broken_tail_that_is_not_cargo_shaped_after_a_message_is_text() {
     let digest = parse(&format!("{BOOM}{{broken\n"));
     let heads: Vec<_> = digest.errors.iter().map(|msg| msg.head.as_str()).collect();
     assert_eq!(heads, ["boom"]);
+}
+
+/// Разобранный журнал: число ошибок с головами, «suppressed» и число строк.
+fn counted(log: &str) -> (Vec<String>, usize, usize) {
+    let digest = crate::access::digest::read(log);
+    let heads = digest.errors.iter().map(|msg| msg.head.clone()).collect();
+    (heads, digest.suppressed, digest.lines)
+}
+
+#[test]
+fn a_line_shown_by_its_message_is_not_counted_as_suppressed() {
+    let heads = |names: &[&str]| {
+        names
+            .iter()
+            .map(|&name| name.to_owned())
+            .collect::<Vec<_>>()
+    };
+    // (а) Вся строка — сообщение с хвостом, производным от него: показана, ни одной пропущенной.
+    let one = format!("{BOOM}error: could not compile `b`\n");
+    assert_eq!(counted(&one), (heads(&["boom"]), 0, 1));
+    // (б) Предупреждение, сообщение с хвостом-заголовком и строка спана: пропущено предупреждение.
+    // Целый журнал, где заголовок стоит строкой отдельно, — на одну строку длиннее.
+    let spanned = format!(
+        "warning: build failed, waiting for other jobs to finish...\n{BOOM}error[E0425]: cannot find value `x`\n --> src/lib.rs:1:1\n"
+    );
+    let whole = format!(
+        "warning: build failed, waiting for other jobs to finish...\n{BOOM}\nerror[E0425]: cannot find value `x`\n --> src/lib.rs:1:1\n"
+    );
+    let (torn, whole) = (counted(&spanned), counted(&whole));
+    assert_eq!(torn.0, whole.0);
+    assert_eq!((torn.1, torn.2, whole.1, whole.2), (1, 3, 1, 4));
+    // (в) Ошибка без спана, затем сообщение с хвостом-итогом: обе строки показаны.
+    let linking = format!(
+        "error: linking with `cc` failed: exit status: 1\n{BOOM}error: could not compile `b`\n"
+    );
+    assert_eq!(
+        counted(&linking),
+        (
+            heads(&["boom", "linking with `cc` failed: exit status: 1"]),
+            0,
+            2
+        )
+    );
+    // Итог без корня остаётся свидетельством провала: из хвоста он не пропадает.
+    let warning =
+        r#"{"reason":"compiler-message","message":{"level":"warning","message":"w","spans":[]}}"#;
+    let no_root = counted(&format!("{warning}error: could not compile `b`\n"));
+    assert_eq!(no_root.0, heads(&["could not compile `b`"]));
+}
+
+#[test]
+fn a_short_unicode_escape_names_its_cause_by_what_follows_it() {
+    let text = |input: &str| json_read::parse(input).expect_err("отказ");
+    // Вход кончился на цифрах — обрыв; иначе чужой знак там, где нужны цифры.
+    assert!(text(r#""\u0"#).contains("cut short"), "{}", text(r#""\u0"#));
+    assert!(
+        text(r#""\u0""#).contains("needs four hex digits"),
+        "{}",
+        text(r#""\u0""#)
+    );
 }

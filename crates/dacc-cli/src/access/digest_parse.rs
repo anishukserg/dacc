@@ -106,6 +106,9 @@ pub(crate) struct Digest {
     /// Производные ошибки (итог cargo, каскад) до решения, есть ли корень:
     /// [`Digest::settle`] сворачивает их при корне и поднимает в ошибки без него.
     cascade: Vec<Msg>,
+    /// Сколько из `cascade` дали хвосты строк cargo, разорванных stderr: строку целиком уже
+    /// показало сообщение, и при корне эта часть каскада в «suppressed» не идёт.
+    tail_cascade: usize,
     /// Прогоны libtest, не закрытые сводкой к концу журнала: слова cargo о них
     /// в этом файле нет, и «как умер» мог остаться в другом файле.
     unfinished: usize,
@@ -164,6 +167,7 @@ impl Digest {
         for msg in other.cascade {
             Self::merge(&mut self.cascade, msg);
         }
+        self.tail_cascade += other.tail_cascade;
         for msg in other.crashes {
             Self::merge(&mut self.crashes, msg);
         }
@@ -246,8 +250,14 @@ impl Digest {
         if self.errors.is_empty() && self.failed.is_empty() {
             self.errors = cascade;
         } else {
-            self.suppressed += cascade.iter().map(|msg| msg.count).sum::<usize>();
+            let derived: usize = cascade.iter().map(|msg| msg.count).sum();
+            self.suppressed += derived.saturating_sub(self.tail_cascade);
         }
+    }
+
+    /// Число производных ошибок, ждущих `settle`.
+    pub(super) fn cascade_count(&self) -> usize {
+        self.cascade.iter().map(|msg| msg.count).sum()
     }
 
     /// Складывает сообщение в список (см. [`Msg::merge_into`]).

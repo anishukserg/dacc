@@ -275,9 +275,10 @@ impl Reader<'_> {
         let rest = &self.bytes[self.at..];
         let Some(digits) = rest.get(..4) else {
             // Обрыв, только если вход кончился на цифрах; иначе здесь чужой знак.
-            if rest.iter().all(u8::is_ascii_hexdigit) {
-                self.at = self.bytes.len();
+            if !rest.iter().all(u8::is_ascii_hexdigit) {
+                return Err(self.error("a \\u escape needs four hex digits"));
             }
+            self.at = self.bytes.len();
             return Err(self.error("a \\u escape is cut short"));
         };
         let mut code = 0u32;

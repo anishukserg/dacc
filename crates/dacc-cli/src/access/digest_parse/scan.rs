@@ -44,6 +44,10 @@ pub(super) struct Scan {
     hide: bool,
     /// Состояние списка имён после «failures:».
     names: NameList,
+    /// Счёт на входе в хвост строки cargo: к нему возвращается откат (см. `cargo_message`).
+    mark: Option<(usize, usize)>,
+    /// Заголовок в `pending` оставлен хвостом строки cargo, а не отдельной строкой журнала.
+    pending_tail: bool,
 }
 
 /// Список имён после «failures:»: `listing` — следующие строки читаются как
@@ -159,16 +163,21 @@ impl Scan {
         // Номер строки у хвоста свой: его просьба «судить заново» (заголовок без спана перед ним
         // свернулся) повторяет суд над самим хвостом, а не отдаёт общему циклу всю строку —
         // сообщение в ней учлось бы второй раз.
-        let mut counted = self.digest.suppressed;
+        self.mark = Some(self.counts());
+        let before = self.pending.clone();
         let mut tail_at = *at;
         self.line(split.rest, lines, &mut tail_at, name);
         if tail_at < *at {
-            // Свёрнутый заголовок остаётся в счёте, а строку-хвост считает суд повтора.
-            counted = self.digest.suppressed;
             tail_at = *at;
             self.line(split.rest, lines, &mut tail_at, name);
         }
-        self.digest.suppressed = counted;
+        // Строка показана сообщением: счёт хвоста откатывается, а свёртка ждавшего заголовка
+        // (`remark`) остаётся; производная из хвоста при корне в «suppressed» не идёт.
+        let (suppressed, cascade) = self.mark.take().unwrap_or_default();
+        self.digest.tail_cascade += self.counts().1 - cascade;
+        self.digest.suppressed = suppressed;
+        // Заголовок, который хвост оставил ждать спана, тоже часть этой строки.
+        self.pending_tail = self.pending.is_some() && self.pending != before;
         true
     }
 
@@ -225,21 +234,45 @@ impl Scan {
 
     /// Прежний заголовок без спана сворачивается без места.
     fn fold_pending(&mut self) {
-        if let Some((is_error, code, head)) = self.pending.take() {
-            self.digest.fold(is_error, code, Span::default(), &head);
+        if let Some(entry) = self.pending.take() {
+            self.fold_entry(entry, Span::default());
+        }
+    }
+
+    /// Сворачивает заголовок, ждавший спана. Заголовок из хвоста строки cargo уже показан её
+    /// сообщением: его счёт «suppressed» и производная ошибка не прибавляют строку к пропущенным.
+    fn fold_entry(&mut self, (is_error, code, head): Pending, span: Span) {
+        let (suppressed, cascade) = self.counts();
+        self.digest.fold(is_error, code, span, &head);
+        if std::mem::take(&mut self.pending_tail) {
+            self.digest.suppressed = suppressed;
+            self.digest.tail_cascade += self.digest.cascade_count() - cascade;
+        }
+        self.remark();
+    }
+
+    /// Счёт строк, не показанных ничем: «suppressed» и число производных ошибок.
+    fn counts(&self) -> (usize, usize) {
+        (self.digest.suppressed, self.digest.cascade_count())
+    }
+
+    /// Свёртка заголовка, ждавшего перед хвостом строки, — не хвоста: откат счёта её не трогает.
+    fn remark(&mut self) {
+        if self.mark.is_some() {
+            self.mark = Some(self.counts());
         }
     }
 
     /// Строка после заголовка без спана: спан, если это он, иначе заголовок
     /// сворачивается без места, а строка судится на следующей итерации.
     fn span_after_heading(&mut self, trimmed: &str, at: &mut usize) -> bool {
-        let Some((is_error, code, head)) = self.pending.take() else {
+        let Some(entry) = self.pending.take() else {
             return false;
         };
         if let Some(span) = span_of(trimmed) {
-            self.digest.fold(is_error, code, span, &head);
+            self.fold_entry(entry, span);
         } else {
-            self.digest.fold(is_error, code, Span::default(), &head);
+            self.fold_entry(entry, Span::default());
             // Текущая строка — не спан; она судится на следующей итерации.
             *at -= 1;
         }
