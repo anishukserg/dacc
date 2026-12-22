@@ -3,7 +3,6 @@
 mod cases {
     use super::super::*;
     use crate::consistency::*;
-    use crate::optional::LimitationStatus;
     use dacc_core::WorkRef;
 
     dacc_core::declare_taxonomy! { Subsystem => [Core] }

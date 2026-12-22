@@ -40,7 +40,7 @@
 pub(crate) mod extra;
 mod values;
 
-use crate::{git, layout};
+use crate::{gitcmd, layout};
 use dacc_journal::format;
 pub use extra::ExtraStep;
 use std::fs;
@@ -231,7 +231,7 @@ impl Config {
     /// иначе ревизия. Нет файла в дереве — умолчания.
     pub fn read_tree(dir: &Path, tree: &str) -> Result<Config, String> {
         let spec = format!("{tree}:{}", layout::CONFIG);
-        match git::read(dir, &["show", &spec]) {
+        match gitcmd::read(dir, &["show", &spec]) {
             Some(text) => Config::parse(&text).map_err(|problem| named(&problem)),
             None => Ok(Config::default()),
         }

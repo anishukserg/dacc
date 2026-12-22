@@ -70,13 +70,13 @@ pub use rule::{debt_is_open, rule_discharges_live, DebtDischarge, Known, Rule};
 pub use third_party::{Rating, ThirdParty};
 
 pub use optional::{
-    limitation_status_class, AdmissionProfileOptional, ComponentOptional, ConformanceOptional,
-    LimitationOptional, LimitationStatus, LimitationStatusClass, ObligationOptional, SliceOptional,
-    ThirdPartyOptional, ThrustOptional, UpgradeAction, UpgradeOptional, WorkItemOptional,
+    AdmissionProfileOptional, ComponentOptional, ConformanceOptional, LimitationOptional,
+    LimitationStatus, LimitationStatusClass, ObligationOptional, SliceOptional, ThirdPartyOptional,
+    ThrustOptional, UpgradeAction, UpgradeOptional, WorkItemOptional,
 };
 pub use schema::{
-    AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome, Level, Limitation,
-    Obligation, Rights, Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
+    limitation_status_class, AdmissionProfile, Conformance, Discharge, Identity, InquiryOutcome,
+    Level, Limitation, Obligation, Rights, Slice, Thrust, Upgrade, WorkItem, WorkOrigin, WorkState,
 };
 
 /// Регистрация направления. Файл обязан называться по slug-идентификатору

@@ -1,8 +1,9 @@
 //! Разбор полей события из записи журнала: строгая проверка ключей и значений
 //! каждого вида (вынесено из `event`, чтобы файл не рос за предел формы).
 
-use crate::event::{Evidence, GateVerdict, Kind, Proof, Subject, SELF_COMMIT};
+use crate::event_kinds::{Evidence, GateVerdict, Kind, Subject, SELF_COMMIT};
 use crate::format::{is_full_object_id, Record};
+use crate::proof::Proof;
 use crate::time;
 
 /// Поля события из записи: (subject, at, kind). Имя файла не участвует — его

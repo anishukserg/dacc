@@ -3,9 +3,8 @@
 //! w-1-1-0-limitation-ratchet).
 
 use super::*;
-use crate::optional::{
-    limitation_status_class, LimitationOptional, LimitationStatusClass, WorkItemOptional,
-};
+use crate::optional::{LimitationOptional, LimitationStatusClass, WorkItemOptional};
+use crate::schema::limitation_status_class;
 use dacc_core::{AdrRef, LimitationRef, NonEmptyStr, RfcRef, SliceRef};
 
 dacc_core::declare_taxonomy! { Subsystem => [Core] }

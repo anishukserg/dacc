@@ -2,8 +2,9 @@
 //! реестров; правило, выразимое типом, валидатором не проверяется.
 
 use crate::optional::{
-    AdmissionProfileOptional, ConformanceOptional, LimitationOptional, ObligationOptional,
-    SliceOptional, ThrustOptional, UpgradeOptional, WorkItemOptional,
+    AdmissionProfileOptional, ConformanceOptional, LimitationOptional, LimitationStatus,
+    LimitationStatusClass, ObligationOptional, SliceOptional, ThrustOptional, UpgradeOptional,
+    WorkItemOptional,
 };
 use dacc_core::{
     axis::Subsystem, AdrRef, BlastRadius, IntakeRef, LimitationRef, NonEmpty, NonEmptyStr,
@@ -103,6 +104,20 @@ pub struct Limitation {
     pub violated: NonEmptyStr,
     /// Необязательные поля: умолчание, пока запись не пишет секцию после `;`.
     pub optional: LimitationOptional,
+}
+
+/// Класс статуса записи ограничения, как его видит компилятор. Функция `const`:
+/// скан порождает утверждение на каждое ограничение, что класс, прочитанный из
+/// текста записи, совпадает с этим (работа w-limitation-status-agreement), и
+/// расхождение — тип-тень `LimitationStatus` в файле записи или иное выражение —
+/// ошибка вычисления константы, называющая slug.
+#[must_use]
+pub const fn limitation_status_class(limitation: &Limitation) -> LimitationStatusClass {
+    match limitation.optional.status {
+        LimitationStatus::Live => LimitationStatusClass::Live,
+        LimitationStatus::Accepted(_) => LimitationStatusClass::Accepted,
+        LimitationStatus::Resolved(_) => LimitationStatusClass::Resolved,
+    }
 }
 
 /// Инструкция повышения версии: шаг, который потребитель обязан сделать при

@@ -87,6 +87,7 @@ mod executor;
 mod format;
 mod gate;
 mod git;
+mod gitcmd;
 mod hint;
 mod hook_verdict;
 mod hooks;
