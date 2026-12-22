@@ -25,6 +25,11 @@
 /// уровня в нём разбираются.
 pub(crate) const MAX_DEPTH: usize = 1024;
 
+/// Слова отказов, по которым вызывающий отличает класс: вход кончился, пока значению нужно было
+/// продолжение, и вложенность глубже [`MAX_DEPTH`]. Любой другой отказ — не JSON.
+pub(crate) const CUT: &str = "unexpected end of input";
+pub(crate) const TOO_DEEP: &str = "nesting is too deep";
+
 /// Значение JSON. Число хранится текстом: снимку нужны имена и пути, а не
 /// арифметика, и потери точности быть не должно.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +120,9 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     fn error(&self, what: &str) -> String {
+        if self.at >= self.bytes.len() {
+            return format!("invalid JSON at byte {}: {CUT} ({what})", self.at);
+        }
         format!("invalid JSON at byte {}: {what}", self.at)
     }
 
@@ -138,17 +146,22 @@ impl Reader<'_> {
     }
 
     fn literal(&mut self, word: &str, value: Value) -> Result<Value, String> {
-        if self.bytes[self.at..].starts_with(word.as_bytes()) {
+        let rest = &self.bytes[self.at..];
+        if rest.starts_with(word.as_bytes()) {
             self.at += word.len();
             Ok(value)
         } else {
+            // Слово, оборванное концом входа (`tru`), — обрыв, а не чужой текст.
+            if word.as_bytes().starts_with(rest) {
+                self.at = self.bytes.len();
+            }
             Err(self.error("unknown literal"))
         }
     }
 
     fn value(&mut self, depth: usize) -> Result<Value, String> {
         if depth > MAX_DEPTH {
-            return Err(self.error("nesting is too deep"));
+            return Err(self.error(TOO_DEEP));
         }
         match self.peek() {
             Some(b'{') => self.object(depth),
@@ -159,7 +172,7 @@ impl Reader<'_> {
             Some(b'n') => self.literal("null", Value::Null),
             Some(b'-' | b'0'..=b'9') => self.number(),
             Some(_) => Err(self.error("unexpected character")),
-            None => Err(self.error("unexpected end of input")),
+            None => Err(self.error("a value is expected")),
         }
     }
 
@@ -259,10 +272,10 @@ impl Reader<'_> {
 
     /// Четыре шестнадцатеричные цифры после `\u`.
     fn hex4(&mut self) -> Result<u32, String> {
-        let digits = self
-            .bytes
-            .get(self.at..self.at + 4)
-            .ok_or_else(|| self.error("a \\u escape is cut short"))?;
+        let Some(digits) = self.bytes.get(self.at..self.at + 4) else {
+            self.at = self.bytes.len();
+            return Err(self.error("a \\u escape is cut short"));
+        };
         let mut code = 0u32;
         for &byte in digits {
             let digit = char::from(byte)

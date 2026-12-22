@@ -3,7 +3,7 @@
 //! формы для неё не проверяются; порядок проверок в [`Scan::line`] — порядок
 //! разбора.
 
-use super::super::digest_json::{is_cargo_shaped, parse_line};
+use super::super::digest_json::{is_cargo_shaped, split_line};
 use super::super::digest_list;
 use super::super::digest_nextest::Nextest;
 use super::super::digest_run::{Block, Tests};
@@ -12,7 +12,6 @@ use super::super::digest_text::{
     span_of, squeeze, test_line, Span,
 };
 use super::{Digest, Fail, Msg};
-use crate::json_read::Value;
 
 /// Заголовок ошибки/предупреждения без спана: спан идёт следующей строкой.
 type Pending = (bool, Option<String>, String);
@@ -72,7 +71,7 @@ impl Scan {
         if self.in_nested_run(line, &lines[*at..]) {
             return;
         }
-        if self.cargo_message(line, name, *at) {
+        if self.cargo_message(line, lines, at, name) {
             return;
         }
         let trimmed = line.trim();
@@ -130,25 +129,37 @@ impl Scan {
         true
     }
 
-    /// Сообщение cargo: строка-объект JSON с полем reason.
-    fn cargo_message(&mut self, line: &str, name: &str, at: usize) -> bool {
+    /// Сообщение cargo: строка-объект JSON с полем reason. Текст за значением (stderr, лёгший
+    /// между строкой и её переводом строки) судится отдельной строкой: теми же проверками.
+    fn cargo_message(&mut self, line: &str, lines: &[&str], at: &mut usize, name: &str) -> bool {
         if !line.starts_with('{') {
             return false;
         }
-        match parse_line(line) {
-            Some(value) if value.get("reason").and_then(Value::as_str).is_some() => {
-                self.digest.cargo_line(&value);
-                true
-            }
-            // Строка в форме сообщения cargo, которую читатель отверг, не
-            // выпадает молча — вне прогона libtest; внутри него строка с
-            // таким началом — вывод теста (`--nocapture`), то есть текст.
-            None if !self.hide && is_cargo_shaped(line) => {
-                self.digest.unreadable_line(name, at);
-                true
-            }
-            _ => false,
+        let split = split_line(line);
+        for value in &split.messages {
+            self.digest.cargo_line(value);
         }
+        // Строка в форме сообщения cargo, которую читатель отверг, не
+        // выпадает молча — вне прогона libtest; внутри него строка с
+        // таким началом — вывод теста (`--nocapture`), то есть текст.
+        if let Some(refusal) = split.refusal {
+            if !self.hide && is_cargo_shaped(split.rest) {
+                self.digest.unreadable_line(name, *at, refusal);
+                return true;
+            }
+        }
+        if split.rest.is_empty() {
+            return !split.messages.is_empty();
+        }
+        if split.messages.is_empty() {
+            return false;
+        }
+        // Строка журнала одна, и её уже посчитало сообщение: хвост свою пропущенную строку не
+        // добавляет (иначе «suppressed 5 of 5 lines» при пяти строках и одной названной ошибке).
+        let counted = self.digest.suppressed;
+        self.line(split.rest, lines, at, name);
+        self.digest.suppressed = counted;
+        true
     }
 
     /// Заголовок ошибки или предупреждения; прежний заголовок без спана

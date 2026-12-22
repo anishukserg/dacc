@@ -289,7 +289,7 @@ const TAIL_ROOM: usize = 1024;
 /// Разделы после `source:` для ошибок без спана: причина, как её напечатал
 /// компилятор, и хвост журнала вне структурных сообщений. Пусто, когда у всех
 /// ошибок есть спан.
-fn extras(digest: &Digest, text: &str) -> String {
+pub(super) fn extras(digest: &Digest, text: &str) -> String {
     let mut out = String::new();
     if !digest.errors.iter().any(|msg| msg.file.is_empty()) {
         return out;

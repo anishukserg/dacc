@@ -215,6 +215,38 @@ fn a_cargo_line_deeper_than_the_reader_limit_is_not_read_as_clean() {
     );
 }
 
+/// Журнал шага nextest, снятый с упавшей калитки: nextest пишет пересланную строку JSON cargo и
+/// её перевод строки двумя записями, и «error» из stderr cargo легло между ними.
+const TORN_LINKER_LOG: &str = "\
+   Compiling probe v0.1.0 (/x/probe)\n\
+{\"reason\": \"compiler-message\", \"package_id\": \"path+file:///x/probe#0.1.0\", \"message\": {\"level\": \"error\", \"rendered\": \"error: linking with `cc` failed: exit status: 1\\n  |\\n  = note: rust-lld: error: unable to find library -ldacc_no_such_lib\\n\", \"spans\": [], \"code\": null, \"children\": [], \"message\": \"linking with `cc` failed: exit status: 1\"}}error\n\
+: could not compile `probe` (lib test) due to 1 previous error\n\
+{\"reason\":\"build-finished\",\"success\":false}\n\
+error: command `cargo test --no-run --message-format json --all-targets` exited with code 101\n";
+
+#[test]
+fn a_cargo_line_torn_by_stderr_still_names_its_message() {
+    let repo = TempRepo::new("digest-torn-line");
+    repo.write("torn.log", TORN_LINKER_LOG);
+    let run = repo.tool(&["digest", "torn.log"]);
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(
+        run.verdict().starts_with("DIGEST FAILED: 1 error"),
+        "{}",
+        run.output()
+    );
+    assert!(
+        run.stdout.contains("linking with `cc` failed"),
+        "{}",
+        run.output()
+    );
+    assert!(
+        !run.output().contains("unreadable cargo JSON line"),
+        "{}",
+        run.output()
+    );
+}
+
 #[test]
 fn an_unread_file_in_a_directory_is_never_folded_into_clean() {
     let repo = TempRepo::new("digest-unread-file");
