@@ -20,7 +20,10 @@
 //! Если в файле несколько членов одного вида и имени (в одном или в разных кластерах), второй по
 //! порядку строк получает ключ с `|#2`, третий — с `|#3`. Ключ не зависит от номеров строк, от
 //! состава кластера и от числа участников: состав меняется — ключи прочих членов прежние; член
-//! переименован — новая строка только его файла. Строки отсортированы по ключу. Сигнала «файл не
+//! переименован — новая строка только его файла. Ключ — голое имя, без пути `impl` или модуля:
+//! обмен копий между двумя `impl` одного файла с тем же видом и именем в одном коммите не виден.
+//! Строки идут по виду, имени и файлу (порядок кортежа, не порядок строки ключа); база сверяется
+//! множествами ключей (`gate::baseline`), порядок в ней не судится. Сигнала «файл не
 //! разобран» у инструмента нет: такой файл, каталог, которого нет среди других каталогов команды,
 //! и каталоги `build`, `dist`, `target`, `node_modules`, что инструмент пропускает сам, не
 //! судятся — граница, названная в ограничении.
@@ -126,10 +129,7 @@ pub(super) fn dup_defs_lines(stdout: &str, stderr: &str, tree: &Path) -> Result<
 fn member_name(text: &str, line: usize) -> Option<&str> {
     let mut rest = text.lines().nth(line.checked_sub(1)?)?.trim_start();
     loop {
-        let end = rest
-            .find(|c: char| !(c.is_alphanumeric() || c == '_'))
-            .unwrap_or(rest.len());
-        let (word, after) = rest.split_at(end);
+        let (word, after) = rest.split_at(word_len(rest));
         let after = after.trim_start();
         rest = match word {
             "pub" => after
@@ -144,21 +144,27 @@ fn member_name(text: &str, line: usize) -> Option<&str> {
             word if MODIFIERS.contains(&word) => after,
             word if DEFINERS.contains(&word) => {
                 let name = after.strip_prefix("mut ").unwrap_or(after).trim_start();
-                let end = name
-                    .find(|c: char| !(c.is_alphanumeric() || c == '_'))
-                    .unwrap_or(name.len());
-                return name.get(..end).filter(|name| !name.is_empty());
+                // `r#type`: имя целиком, с приставкой сырого идентификатора.
+                let raw = if name.starts_with("r#") { 2 } else { 0 };
+                let end = raw + word_len(&name[raw..]);
+                return name.get(..end).filter(|_| end > raw);
             }
             _ => return None,
         };
     }
 }
 
+/// Длина слова (буквы, цифры, `_`) в начале текста.
+fn word_len(text: &str) -> usize {
+    text.find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(text.len())
+}
+
 /// Текст начинается с одного из слов целиком.
 fn starts_with_word(text: &str, words: &[&str]) -> bool {
     words.iter().any(|word| {
         text.strip_prefix(word)
-            .is_some_and(|tail| !tail.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+            .is_some_and(|tail| word_len(tail) == 0)
     })
 }
 

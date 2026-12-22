@@ -201,12 +201,18 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   passes cross-name and type-3 is made of the names of its members, so the adapter reads the
   name of a member from the tree: the line `file:line` is the line of its definition (`fn`,
   `const`, `static`, `struct`, `enum`, `type`, `trait`, `union` or `mod`, after the visibility and
-  the modifiers). A line that holds no definition refuses the step with `file:line`. The key
+  the modifiers; a raw identifier is read whole: `r#type`). The definition line holds the
+  visibility, the modifiers, the word of the definition and the name together, as rustfmt writes
+  it; a line that holds no definition, an attribute on that line (`#[inline] pub fn a`) or a
+  `pub` on a line of its own refuses the step with `file:line`; for a one-line wrapper (`mod
+  inner { pub fn alpha() {} }`) the name of the wrapper is read. The key
   holds no line number, no name of the cluster and no member count: a member added to or
   removed from a cluster leaves the keys of the other members as they were, and moving a member
   does not rename the known lines. A new member is a new line (a refusal of the step); a member
   that is renamed is a new line of its file, and the old line is deleted from the baseline in
-  the same commit. The adapter refuses on: output that is not one JSON document; no
+  the same commit. The key is the bare name: the exchange of copies between two `impl` blocks
+  (or modules) of one file, a method of the same kind and name, in one commit is not seen by the
+  step. The adapter refuses on: output that is not one JSON document; no
   `groups` or `summary.total`; a `summary.total` that differs from the number of the groups or
   is 0 (a tree with code always has clusters, so an empty report means that no directory was
   read); a `severity` other than ERROR, WARNING and INFO; a member without `file` or `line`; a

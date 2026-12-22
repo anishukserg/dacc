@@ -4,12 +4,17 @@ use super::*;
 
 /// Кластер вида `FUNCTION` уровня `severity` из членов `(файл, строка)`.
 fn cluster(severity: &str, name: &str, members: &[(&str, usize)]) -> String {
+    kind_cluster("FUNCTION", severity, name, members)
+}
+
+/// Кластер вида `kind` уровня `severity` из членов `(файл, строка)`.
+fn kind_cluster(kind: &str, severity: &str, name: &str, members: &[(&str, usize)]) -> String {
     let members: Vec<String> = members
         .iter()
         .map(|(file, line)| format!(r#"{{"file": "{file}", "line": {line}}}"#))
         .collect();
     format!(
-        r#"{{"kind": "FUNCTION", "name": "{name}", "severity": "{severity}", "min_sim": 0.9, "members": [{}]}}"#,
+        r#"{{"kind": "{kind}", "name": "{name}", "severity": "{severity}", "min_sim": 0.9, "members": [{}]}}"#,
         members.join(", ")
     )
 }
@@ -191,6 +196,15 @@ fn the_name_is_read_after_visibility_and_modifiers() {
         ("pub(super) struct Form {", "Form"),
         ("enum Kind {", "Kind"),
         ("type Alias = u8;", "Alias"),
+        ("pub const unsafe fn raw() {", "raw"),
+        ("const extern \"C\" fn abi() {", "abi"),
+        ("default fn special() {", "special"),
+        ("pub trait Shape {", "Shape"),
+        ("union Bits {", "Bits"),
+        ("const fn_x: u8 = 1;", "fn_x"),
+        ("pub fn r#type() {", "r#type"),
+        ("const r#match: u8 = 1;", "r#match"),
+        ("fn r_hash() {", "r_hash"),
     ] {
         assert_eq!(member_name(line, 1), Some(name), "{line}");
     }
@@ -201,11 +215,48 @@ fn the_name_is_read_after_visibility_and_modifiers() {
         "fn",
         "fn (x)",
         "pub struct",
+        "fn r#",
+        "fn r#(x)",
+        "const fn",
     ] {
         assert_eq!(member_name(line, 1), None, "{line:?}");
     }
     assert_eq!(member_name("fn a() {}\n", 2), None);
     assert_eq!(member_name("fn a() {}\n", 0), None);
+}
+
+/// Форма, которую rustfmt разносит по строкам, — отказ с местом, а не чужое имя; однострочная
+/// обёртка читается по имени обёртки.
+#[test]
+fn a_line_that_holds_more_than_the_definition_is_refused_or_read_by_its_wrapper() {
+    assert_eq!(member_name("#[inline] pub fn a() {}", 1), None);
+    assert_eq!(member_name("pub", 1), None);
+    assert_eq!(
+        member_name("mod inner { pub fn alpha() {} }", 1),
+        Some("inner")
+    );
+    assert_eq!(member_name("trait T { fn m(&self) {} }", 1), Some("T"));
+}
+
+/// Два члена одного имени и файла разных видов — разные ключи, без `|#2`.
+#[test]
+fn members_of_one_name_and_file_of_different_kinds_get_different_keys() {
+    let tree = TestTree::new("dd-kinds");
+    tree.write("a.rs", "const a: u8 = 1;\nfn a() {}\n");
+    tree.write("b.rs", "const b: u8 = 1;\nfn b() {}\n");
+    let clusters = [
+        kind_cluster("CONSTANT", "ERROR", "a/b", &[("a.rs", 1), ("b.rs", 1)]),
+        cluster("ERROR", "a/b", &[("a.rs", 2), ("b.rs", 2)]),
+    ];
+    assert_eq!(
+        keys(&found_in(&tree, &clusters)),
+        [
+            "CONSTANT|a|a.rs",
+            "CONSTANT|b|b.rs",
+            "FUNCTION|a|a.rs",
+            "FUNCTION|b|b.rs"
+        ]
+    );
 }
 
 /// Строка определения, которая не читается, — отказ с местом, а не имя кластера вместо неё.
