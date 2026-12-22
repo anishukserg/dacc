@@ -99,7 +99,7 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   An edit that leaves the steps as they were (key order, comments, spaces) is free.
   `step_<name>_baseline` (a file of the tree, one path from the root) turns the step into a
   baseline step (work `w-gate-baseline`): the step prints lines `key<TAB>description` to
-  stdout (stderr is not read, except by the adapters `cargo-dupes` and `rustqual-cycles`; a blank line is skipped), and when the step itself passed, the
+  stdout (stderr is not read, except by the adapters `cargo-dupes`, `rustqual-cycles` and `find-dup-defs`; a blank line is skipped), and when the step itself passed, the
   gate compares the keys with the lines of the baseline file. A key that is not in the
   baseline refuses the step and is named with its description; a key that is in the baseline
   but not in the output refuses only a full run (`gate --full`, a landing): the same commit
@@ -176,6 +176,39 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   member; a stderr line that begins with `Warning:`. A new module in a cycle is a refusal of
   the step, one that left a cycle shortens the baseline (a refusal of a full run, until the
   line is removed). The project lists the script in `quality_files`, so an edit of it is a loosening knob.
+  `step_<name>_adapter = "find-dup-defs"` (work `w-gate-dup-defs`, from 1.2.0) reads the output of
+  `find-dup-defs --only rs --json --error-thickness <N> <directory>…` and the stderr of the step.
+  The threshold and the directories are the project's own lever and stand in the command of the
+  step; the adapter sets and reads neither, so editing the command (raising the threshold,
+  dropping a directory) is the loosening knob `extra step `a` command changed`, and the
+  baseline file grows only with `Dacc-Loosen`. A command to copy, with the pin and the
+  baseline:
+  `step_dup_defs_command = "find-dup-defs --only rs --json --error-thickness 0.3 crates"`,
+  `step_dup_defs_version = "find-dup-defs 0.19.7"`, `step_dup_defs_baseline =
+  "tools/baseline/dup-defs.txt"`, `step_dup_defs_adapter = "find-dup-defs"`; list there the
+  directories of every member of the workspace (`doc/workspace.tsv`), and no other. The tool
+  exits with 1 when its output holds an ERROR cluster: for this adapter, and only for it, code 1
+  is the report the adapter judges, any other code except 0 refuses the step as for every
+  step. The output is one JSON document `{"groups": […], "summary": {"total": N}}`; the finding
+  is a member of a cluster of `severity` ERROR (WARNING and INFO give no line; the threshold
+  `--error-thickness` turns an ERROR of a thinner cluster into a WARNING). A line is
+  `<kind>|<name>|<file>` (the file from the root of the tree; when a file holds several members
+  of one kind and name, in one cluster or in several, the second by line order gets `|#2`, the
+  third `|#3`) with the description `also in <the other files of the cluster>`. The key holds no
+  line number and no member count, so moving a member or a new copy in another file does not
+  rename the known lines. The adapter refuses on: output that is not one JSON document; no
+  `groups` or `summary.total`; a `summary.total` that differs from the number of the groups or
+  is 0 (a tree with code always has clusters, so an empty report means that no directory was
+  read); a `severity` other than ERROR, WARNING and INFO; a member without `file` or `line`;
+  and any line of stderr. The step needs `find-dup-defs 0.19.7` installed where the gate runs
+  (`step_<name>_version = "find-dup-defs 0.19.7"`). The tool reads no settings file of its own,
+  but `-D @file` (`--directive`) suppresses findings, so a project that passes such a file
+  lists it in `quality_files`, and an edit of the file is a loosening knob. The tool does not
+  report a file it could not parse and does not refuse a directory that does not exist when
+  other directories are named: both give no clusters and no signal (limitation
+  `l-dup-defs-blind`, accepted; the build steps catch a syntax error). A severity near a
+  threshold (`min_sim` near 0.85, `thickness` near the `--error-thickness`) may change with an
+  edit of a body unrelated to the line, and the step then asks to add or delete a line.
 - **Test tiers** (decision 84): `commit_test_profile = "fast"` in `dacc.toml` names a profile of
   nextest (letters, digits, `_` and `-`, not starting with `-`), and the commit tier of the gate
   runs the tests of that profile: `cargo nextest run … --profile fast`, with every other pinned
