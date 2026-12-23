@@ -427,3 +427,33 @@ fn a_fresh_done_judges_a_1_2_knob_whatever_the_lock_pins() {
         assert_refused_untouched(&repo, &run, &before, &journal);
     }
 }
+
+/// Предпроверка `work done -- <пути>` судит будущий коммит свежо, как хук commit-msg по индексу:
+/// ручка 1.2 без трейлера `Dacc-Loosen` отказывает раньше калитки (код 1, `WORK REFUSED`) и при
+/// закреплении dacc-work ниже 1.2.0; закрепление ручки не снимает.
+#[test]
+fn a_done_with_paths_pre_checks_a_1_2_knob_whatever_the_lock_pins() {
+    for pin in ["1.1.0", "1.2.0"] {
+        let repo = recheck_repo(&format!("range-precheck-pin-{pin}"), &[]);
+        recheck_support::pin(&repo, pin);
+        repo.write("clippy.toml", "too-many-lines-threshold = 200\n");
+        let run = repo.tool_env(
+            &[
+                "work",
+                "done",
+                "w-002",
+                "-m",
+                "[CHORE](cli): линты",
+                "--",
+                "clippy.toml",
+            ],
+            &[("DACC_EXECUTOR", "a-loosener")],
+        );
+        assert_refused(&run, "loosening-unstated");
+        assert!(
+            run.stdout.contains("quality file changed: clippy.toml"),
+            "pin {pin}: {}",
+            run.output()
+        );
+    }
+}

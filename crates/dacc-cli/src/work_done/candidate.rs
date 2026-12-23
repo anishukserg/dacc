@@ -1,6 +1,7 @@
 //! Кандидат приземления: дерево и висячий коммит будущего коммита работы и
 //! проверка его сообщения. Ссылки не двигаются, хуки не запускаются.
 
+use crate::loosening::Judgement;
 use crate::render::with_more;
 use crate::work::{refused, usage, Refusal};
 use crate::{cause, code, git, layout, message};
@@ -107,7 +108,7 @@ pub(super) fn candidate_commit(
 /// Проверка сообщения по дереву будущего коммита: форма темы, основание,
 /// допрос и ослабление храповика — всё, что хук commit-msg проверит по индексу.
 pub(super) fn check_message(root: &Path, commit: &str) -> Result<(), Refusal> {
-    let checked = message::check_commit(root, commit)
+    let checked = message::check_commit(root, commit, Judgement::Fresh)
         .map_err(|problem| usage(code::MESSAGE_CONFIG, problem))?;
     let Some(first) = checked.problems.first() else {
         return Ok(());

@@ -40,6 +40,7 @@
 use crate::code::{self, Code};
 use crate::config::Config;
 use crate::format::{self, Format};
+use crate::loosening::Judgement;
 use crate::message_rules::{problems, subsystem_scopes};
 use crate::outcome;
 use crate::{git, inquiry, layout, loosening};
@@ -188,7 +189,7 @@ fn run_range(range: &OsString, format: Format) -> u8 {
     let commits: Vec<&str> = listing.lines().filter(|line| !line.is_empty()).collect();
     let mut refused = 0;
     for &commit in &commits {
-        match check_commit(dir, commit) {
+        match check_commit(dir, commit, Judgement::History) {
             Ok(checked) if checked.problems.is_empty() => {}
             Ok(checked) => {
                 refused += 1;
@@ -274,7 +275,12 @@ pub fn check_in_index(
     form_only: bool,
     file: Option<&Path>,
 ) -> Result<Checked, String> {
-    check_against(dir, "", "in the index", text, form_only, file)
+    let target = Subject {
+        tree: "",
+        place: "in the index",
+        judgement: Judgement::Fresh,
+    };
+    check_against(dir, &target, text, form_only, file)
 }
 
 /// Проверяет сообщение по рабочему дереву в `dir`: правила и таксономия — из
@@ -307,30 +313,37 @@ pub fn check_dir(dir: &Path, text: &str, file: Option<&Path>) -> Result<Checked,
 }
 
 /// Проверяет сообщение коммита по дереву этого же коммита. Своего файла у
-/// такого сообщения нет: оно взято из git.
-pub fn check_commit(dir: &Path, commit: &str) -> Result<Checked, String> {
+/// такого сообщения нет: оно взято из git. `judgement` — чьё решение: `History` — коммит диапазона
+/// (`msg-check --range`, push-check), `Fresh` — коммит, который ещё создаётся (будущий коммит
+/// `work done -- <пути>`): его ручки 1.2 судятся без условия закрепления.
+pub fn check_commit(dir: &Path, commit: &str, judgement: Judgement) -> Result<Checked, String> {
     let text = git::read(dir, &["log", "-1", "--format=%B", commit])
         .ok_or_else(|| format!("message of commit {commit} cannot be read"))?;
-    check_against(
-        dir,
-        commit,
-        &format!("in the tree of {commit}"),
-        &text,
-        false,
-        None,
-    )
+    let target = Subject {
+        tree: commit,
+        place: &format!("in the tree of {commit}"),
+        judgement,
+    };
+    check_against(dir, &target, &text, false, None)
 }
 
-/// Проверка по дереву `tree`: пустая строка — индекс, иначе ревизия; `place`
-/// называет это дерево в тексте ошибки.
+/// Что проверяется: дерево `tree` (пустая строка — индекс, иначе ревизия), `place` называет это
+/// дерево в тексте ошибки, `judgement` — чьё решение судит ослабление.
+struct Subject<'a> {
+    tree: &'a str,
+    place: &'a str,
+    judgement: Judgement,
+}
+
+/// Проверка по дереву цели.
 fn check_against(
     dir: &Path,
-    tree: &str,
-    place: &str,
+    target: &Subject,
     text: &str,
     form_only: bool,
     file: Option<&Path>,
 ) -> Result<Checked, String> {
+    let (tree, place) = (target.tree, target.place);
     // Правила — из того же дерева, что и таксономия: иначе правка настройки в
     // рабочей копии меняла бы вердикт для чужого дерева (решение 20).
     let config = Config::read_tree(dir, tree)?;
@@ -357,7 +370,13 @@ fn check_against(
     found.extend(problems(text, &scopes, exists, &config));
     if !form_only {
         found.extend(inquiry::problem(dir, tree, &config, text)?);
-        found.extend(loosening::problem(dir, tree, &config, text)?);
+        found.extend(loosening::problem(
+            dir,
+            tree,
+            &config,
+            text,
+            target.judgement,
+        )?);
     }
     Ok(Checked {
         problems: found,

@@ -23,6 +23,7 @@ pub(crate) mod remote;
 pub(crate) mod verdicts;
 
 use crate::format::{self, Format};
+use crate::loosening::Judgement;
 use crate::{code, gate, git, layout, message, outcome, version};
 use std::ffi::OsString;
 use std::path::Path;
@@ -256,7 +257,7 @@ fn message_problems(repo: &git::Repo, commits: &[String]) -> Vec<String> {
     let mut found = Vec::new();
     for commit in commits {
         let short = commit.get(..12).unwrap_or(commit);
-        match message::check_commit(&repo.root, commit) {
+        match message::check_commit(&repo.root, commit, Judgement::History) {
             Ok(checked) if checked.problems.is_empty() => {}
             Ok(checked) => {
                 let subject = git::read(&repo.root, &["log", "-1", "--format=%s", commit])

@@ -127,7 +127,8 @@ const LOOSEN_TRAILER: &str = "Dacc-Loosen:";
 /// Отказ коммита, который ослабляет храповик без названной причины.
 ///
 /// `tree` — дерево проверки: пустая строка — индекс (коммит создаётся), иначе
-/// ревизия коммита диапазона. `Err` — состояния нечем прочитать: гарантия не
+/// ревизия коммита (диапазона или будущего коммита `work done`); `judgement` — чьё решение. `Err` —
+/// состояния нечем прочитать: гарантия не
 /// молчит там, где не может проверить.
 #[dacc_derive::governed_by("adr-2026-061")]
 pub fn problem(
@@ -135,8 +136,9 @@ pub fn problem(
     tree: &str,
     config: &Config,
     text: &str,
+    judgement: Judgement,
 ) -> Result<Option<Problem>, String> {
-    if !tree.is_empty()
+    if judgement == Judgement::History
         && crate::version::commit_pins_tool_below(dir, tree, crate::version::LOOSENING_SINCE)
     {
         return Ok(None);
@@ -149,11 +151,6 @@ pub fn problem(
     if reasons.iter().any(|reason| !reason.is_empty()) {
         return Ok(None);
     }
-    let judgement = if tree.is_empty() {
-        Judgement::Fresh
-    } else {
-        Judgement::History
-    };
     let knobs = judged(dir, tree, config, judgement)?;
     if knobs.is_empty() {
         return Ok(None);
