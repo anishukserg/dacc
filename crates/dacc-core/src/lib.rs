@@ -18,6 +18,10 @@ mod optional;
 pub mod radius;
 pub mod refs;
 pub mod taxonomy;
+/// Страж каталогов сценариев тестов рабочего пространства; не часть интерфейса.
+#[cfg(feature = "test-helpers")]
+#[doc(hidden)]
+pub mod test_helpers;
 
 pub use channel::Channel;
 pub use nonempty::{NonEmpty, NonEmptyStr};

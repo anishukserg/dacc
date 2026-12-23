@@ -14,3 +14,7 @@ categories = ["development-tools", "rust-patterns"]
 workspace = true
 
 [dependencies]
+
+# Страж каталогов сценариев тестов: одна реализация на весь состав (w-tests-temp-leak).
+[dev-dependencies]
+dacc-core = { workspace = true, features = ["test-helpers"] }

@@ -2,6 +2,7 @@
 
 mod cases {
     use super::super::*;
+    use dacc_core::test_helpers::ScenarioDir;
 
     const SRC: &str = r#"
 #[doc_anchor(id = "plan-ir", mode = "snippet")]
@@ -81,8 +82,7 @@ impl PlanIR {
     /// Точка входа разметки (решение 27): скан исходников и запись модуля.
     #[test]
     fn emit_anchors_writes_the_module() {
-        let root = std::env::temp_dir().join(format!("dacc-anchors-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+        let root = ScenarioDir::in_temp("anchors");
         fs::create_dir_all(root.join("src")).unwrap();
         fs::write(
             root.join("src/lib.rs"),
@@ -171,9 +171,7 @@ fn outer() {
     /// нечитаемо в порождённом файле.
     #[test]
     fn rejects_same_id_in_two_places() {
-        let dir = std::env::temp_dir().join(format!("dacc-anchors-dup-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let dir = ScenarioDir::in_temp("anchors-dup");
         fs::write(
             dir.join("a.rs"),
             "#[doc_anchor(id = \"hdr\")]\npub struct A;\n",

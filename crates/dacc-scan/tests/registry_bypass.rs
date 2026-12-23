@@ -2,27 +2,18 @@
 //! (работа w-registry-bypass): конструктор скана не должен попадать в крейт
 //! ни из ручного модуля, ни через `include!` или `#[path]` в файле записи.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
-#![expect(
-    clippy::let_underscore_must_use,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(
-    clippy::let_underscore_untyped,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
+use dacc_core::test_helpers::ScenarioDir;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const ACTIVE: &str = "dacc_knowledge::adr!(status: DocStatus::Active,);";
 const LIB: &str = "include!(concat!(env!(\"OUT_DIR\"), \"/adr.rs\"));\nmod taxonomy;\n";
 
 /// Каталог реестра с пустыми каталогами записей, одной записью решения и
 /// заданными ручными файлами: имя относительно корня реестра → содержимое.
-fn fixture(tag: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("dacc-bypass-{tag}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+fn fixture(tag: &str, files: &[(&str, &str)]) -> ScenarioDir {
+    let root = dacc_core::target_scenario_dir!(&format!("bypass-{tag}"));
     for dir in [
         "adr",
         "rfc",

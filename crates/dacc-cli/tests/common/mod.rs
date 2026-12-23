@@ -15,15 +15,6 @@
 #![allow(dead_code, reason = "общий модуль: часть бинарей использует не всё")]
 #![expect(clippy::doc_markdown, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 21 место на 2026-12-15")]
-#![expect(
-    clippy::let_underscore_must_use,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
-#![expect(
-    clippy::let_underscore_untyped,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
-#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 #![expect(unreachable_pub, reason = "LINT-DEBT: 40 мест на 2026-12-15")]
 
 pub mod extra_steps;
@@ -37,6 +28,7 @@ pub mod tier;
 pub mod tools;
 pub mod upgrade;
 
+use dacc_core::test_helpers::ScenarioDir;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -88,7 +80,7 @@ impl Run {
 /// Временный репозиторий сценария. Каталог сценария удаляется, если сценарий
 /// не упал; упавший остаётся для разбора.
 pub struct TempRepo {
-    case: PathBuf,
+    case: ScenarioDir,
     pub(crate) root: PathBuf,
     /// Профиль допуска детей по умолчанию; `None` — переменная снята.
     executor: Mutex<Option<String>>,
@@ -105,10 +97,10 @@ impl TempRepo {
     /// Репозиторий в подкаталоге `parent` каталога сценария: так проверяются
     /// фильтры путей, срабатывающие на имя родительского каталога.
     pub fn inside(name: &str, parent: &str) -> TempRepo {
-        let case = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join("dacc-cli")
-            .join(format!("{name}-{}", std::process::id()));
-        TempRepo::in_case(case, parent)
+        TempRepo::in_case(
+            dacc_core::target_scenario_dir!(&format!("cli-{name}")),
+            parent,
+        )
     }
 
     /// Репозиторий вне дерева репозитория тестов: в системном каталоге временных файлов. Каталог
@@ -116,12 +108,10 @@ impl TempRepo {
     /// `[workspace]` нашёл бы его и отказал: пакет, «считающий себя членом чужого пространства».
     /// Настоящий проект лежит вне него, и сценарий, которому нужен cargo в таком проекте, тоже.
     pub fn outside_the_workspace(name: &str) -> TempRepo {
-        let case = std::env::temp_dir().join(format!("dacc-cli-{name}-{}", std::process::id()));
-        TempRepo::in_case(case, "")
+        TempRepo::in_case(ScenarioDir::in_temp(&format!("cli-{name}")), "")
     }
 
-    fn in_case(case: PathBuf, parent: &str) -> TempRepo {
-        let _ = fs::remove_dir_all(&case);
+    fn in_case(case: ScenarioDir, parent: &str) -> TempRepo {
         let root = case.join(parent).join("repo");
         fs::create_dir_all(&root).expect("каталог сценария не создан");
         let repo = TempRepo {
@@ -367,14 +357,6 @@ impl TempRepo {
         let run = Run::from(&output);
         tools::refuse_if_missing("cargo-nextest", &run.output());
         run
-    }
-}
-
-impl Drop for TempRepo {
-    fn drop(&mut self) {
-        if !std::thread::panicking() {
-            let _ = fs::remove_dir_all(&self.case);
-        }
     }
 }
 

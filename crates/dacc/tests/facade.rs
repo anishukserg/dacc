@@ -305,9 +305,7 @@ fn facade_names_what_a_facade_only_registry_uses() {
 /// прежними именами. Различие между ними и есть выбор режима точкой входа.
 #[test]
 fn the_facade_entry_points_choose_the_facade_mode() {
-    let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("dacc-facade-entry-{}", std::process::id()));
-    std::fs::remove_dir_all(&base).unwrap_or_default();
+    let base = dacc_core::target_scenario_dir!("facade-entry");
     let registry = base.join("registry");
     for dir in [
         "adr",

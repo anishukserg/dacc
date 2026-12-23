@@ -134,22 +134,20 @@ pub(crate) fn record(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
+    use dacc_core::test_helpers::ScenarioDir;
     use std::process::Command;
 
-    fn repo(name: &str) -> git::Repo {
-        let root = std::env::temp_dir()
-            .join("dacc-cli")
-            .join(format!("verdicts-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
+    /// Репозиторий и страж его каталога: каталог живёт, пока жив страж.
+    fn repo(name: &str) -> (ScenarioDir, git::Repo) {
+        let root = ScenarioDir::in_temp(&format!("verdicts-{name}"));
         let status = Command::new("git")
             .args(["init", "-q"])
             .current_dir(&root)
             .status()
             .unwrap();
         assert!(status.success());
-        git::Repo::discover(Path::new(&root)).unwrap()
+        let repo = git::Repo::discover(&root).unwrap();
+        (root, repo)
     }
 
     /// Заголовок пишется тот, что передан, а не пересчитанный по списку имён
@@ -157,7 +155,7 @@ mod tests {
     /// и перестают действовать (гонка w-push-check).
     #[test]
     fn record_writes_the_header_it_is_given_not_a_fresh_one() {
-        let repo = repo("header");
+        let (_dir, repo) = repo("header");
         let judged = names_header(&repo);
         assert_eq!(judged, "# names none");
         let info = repo.common_dir.join("info");
@@ -171,6 +169,5 @@ mod tests {
         // Список теперь другой: вердикты не действуют.
         assert!(read(&repo, "1.0.0").stale);
         assert!(read_for(&repo, "1.0.0", &judged).commits.contains("abc"));
-        let _ = fs::remove_dir_all(&repo.root);
     }
 }

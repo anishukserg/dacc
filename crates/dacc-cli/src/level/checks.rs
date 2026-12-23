@@ -263,14 +263,11 @@ pub(super) fn flow_metrics(project: &Project, _: &str) -> Check {
 mod tests {
     use super::*;
     use crate::config::Config;
+    use dacc_core::test_helpers::ScenarioDir;
     use std::fs;
-    use std::path::PathBuf;
 
-    fn tree(case: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("dacc-level-{case}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("каталог");
-        dir
+    fn tree(case: &str) -> ScenarioDir {
+        ScenarioDir::in_temp(&format!("level-{case}"))
     }
 
     fn write(tree: &std::path::Path, path: &str, text: &str) {
@@ -307,7 +304,6 @@ mod tests {
         assert_eq!(components_complete(&project, "cli"), Check::Met);
         assert_eq!(components_complete(&project, "work"), Check::Met);
         assert!(reason(components_complete(&project, "scan")).contains("owns no component"));
-        fs::remove_dir_all(&root).expect("уборка");
     }
 
     #[test]
@@ -323,7 +319,6 @@ mod tests {
         );
         assert_eq!(taxonomy(&project, "cli"), Check::Met);
         assert!(matches!(taxonomy(&project, "scan"), Check::Unmet(_)));
-        fs::remove_dir_all(&root).expect("уборка");
     }
 
     #[test]
@@ -348,7 +343,6 @@ mod tests {
             verification_capacity(&Project::new(&root, &config), "cli"),
             Check::Met
         );
-        fs::remove_dir_all(&root).expect("уборка");
     }
 
     #[test]
@@ -365,7 +359,6 @@ mod tests {
         assert_eq!(intake_ttl(&project, "cli"), Check::Met);
         write(&root, "doc/intake/i-b.rs", "dacc_work::intake!(\"i-b\");\n");
         assert!(matches!(intake_ttl(&project, "cli"), Check::Unmet(_)));
-        fs::remove_dir_all(&root).expect("уборка");
     }
 
     const PROFILE: &str = "dacc_work::admission!(\"a-x\",\n    identity: Identity::Human { name: NonEmptyStr::new(\"Анна\") },\n);\n";
@@ -416,7 +409,6 @@ mod tests {
         ));
         write(&root, "doc/review/v-a.rs", REVIEW);
         assert_eq!(review_independence(&project, "cli"), Check::Met);
-        fs::remove_dir_all(&root).expect("уборка");
     }
 
     /// Журнал работы w-1: `started` — писать ли начало, `executor` — писать
@@ -462,6 +454,5 @@ mod tests {
         assert_eq!(judge(), "");
         write(&root, "doc/journal.toml", "[[events]]\nevent = \"bogus\"\n");
         assert!(judge().contains("unreadable"));
-        fs::remove_dir_all(&root).expect("уборка");
     }
 }

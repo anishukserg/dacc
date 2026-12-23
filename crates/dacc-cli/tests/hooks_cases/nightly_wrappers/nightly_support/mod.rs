@@ -1,6 +1,7 @@
 //! Общее для тестов обёрток ночного яруса: подставные `cargo` и `rustc`, каталог
 //! сценария, запуск обёртки в дереве.
 
+use dacc_core::test_helpers::ScenarioDir;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -82,15 +83,12 @@ echo \"$FAKE_SYSROOT\"
 
 /// Каталог сценария: подставные программы, дерево с rust-toolchain.toml, результат.
 pub struct Case {
-    pub dir: PathBuf,
+    pub dir: ScenarioDir,
 }
 
 impl Case {
     pub fn new(name: &str) -> Case {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join("dacc-cli")
-            .join(format!("nightly-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = dacc_core::target_scenario_dir!(&format!("cli-nightly-{name}"));
         for sub in ["bin", "tree", "sysroot"] {
             fs::create_dir_all(dir.join(sub)).expect("каталог сценария");
         }
@@ -164,7 +162,7 @@ impl Case {
             .env("PATH", path)
             .env("CARGO_TARGET_DIR", "/gate/target")
             .env("DACC_NIGHTLY_OUT", self.dir.join("out"))
-            .env("TMPDIR", &self.dir)
+            .env("TMPDIR", self.dir.path())
             .env("FAKE_SYSROOT", self.dir.join("sysroot"))
             .envs(env.iter().copied());
         command
@@ -180,14 +178,6 @@ impl Case {
             String::from_utf8_lossy(&output.stdout).into_owned(),
             String::from_utf8_lossy(&output.stderr).into_owned(),
         )
-    }
-}
-
-impl Drop for Case {
-    fn drop(&mut self) {
-        if !std::thread::panicking() {
-            let _ = fs::remove_dir_all(&self.dir);
-        }
     }
 }
 

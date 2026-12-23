@@ -37,3 +37,7 @@ dacc-derive = { workspace = true }
 # реестра (решение 60). Скан несёт разбор синтаксического дерева.
 dacc-rules = { workspace = true }
 dacc-scan = { workspace = true }
+
+# Страж каталогов сценариев тестов: одна реализация на весь состав (w-tests-temp-leak).
+[dev-dependencies]
+dacc-core = { workspace = true, features = ["test-helpers"] }

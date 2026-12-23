@@ -219,13 +219,10 @@ mod rule_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
 
-    fn repo_with_lock(name: &str, text: &str) -> std::path::PathBuf {
-        let root = std::env::temp_dir()
-            .join("dacc-cli")
-            .join(format!("version-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
+    fn repo_with_lock(name: &str, text: &str) -> ScenarioDir {
+        let root = ScenarioDir::in_temp(&format!("version-{name}"));
         fs::write(root.join("Cargo.lock"), text).unwrap();
         root
     }

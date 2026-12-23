@@ -103,28 +103,26 @@ pub(crate) fn write_atomic(file: &Path, text: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
 
     /// Замена файла оставляет новый текст и не оставляет временного файла.
     #[test]
     fn write_atomic_replaces_the_file_and_leaves_no_temp() {
-        let dir = std::env::temp_dir().join(format!("dacc-atomic-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = ScenarioDir::in_temp("atomic");
         let file = dir.join("journal.toml");
         fs::write(&file, "old").unwrap();
         write_atomic(&file, "new").unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "new");
         assert!(!temp_path(&file).exists());
-        let _ = fs::remove_dir_all(&dir);
     }
 
     /// Ошибка записи удаляет временный файл: целевой каталог — не файл.
     #[test]
     fn write_atomic_cleans_the_temp_on_failure() {
-        let dir = std::env::temp_dir().join(format!("dacc-atomic-fail-{}", std::process::id()));
+        let dir = ScenarioDir::in_temp("atomic-fail");
         let target = dir.join("journal.toml");
         fs::create_dir_all(&target).unwrap();
         assert!(write_atomic(&target, "new").is_err());
         assert!(!temp_path(&target).exists());
-        let _ = fs::remove_dir_all(&dir);
     }
 }

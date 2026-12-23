@@ -481,12 +481,11 @@ pub fn emit_limitation_lifecycle_checks(limitations: &[ScannedSlug]) -> String {
 mod tests {
     use super::*;
     use crate::Status;
+    use dacc_core::test_helpers::ScenarioDir;
     use std::fs;
 
-    fn registry(tag: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("dacc-plan-{tag}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+    fn registry(tag: &str, files: &[(&str, &str)]) -> ScenarioDir {
+        let dir = ScenarioDir::in_temp(&format!("plan-{tag}"));
         for (name, text) in files {
             fs::write(dir.join(name), text).unwrap();
         }

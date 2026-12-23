@@ -26,6 +26,7 @@ pub(crate) fn assert_no_swallowed_checks(name: &str, code: &str) {
 
 mod cases {
     use super::super::*;
+    use dacc_core::test_helpers::ScenarioDir;
     use std::fs;
 
     const SAMPLE: &str = r#"
@@ -160,10 +161,8 @@ mod cases {
     }
 
     /// Каталог реестра во временной папке: имя файла → содержимое.
-    fn registry(tag: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("dacc-scan-{tag}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+    fn registry(tag: &str, files: &[(&str, &str)]) -> ScenarioDir {
+        let dir = ScenarioDir::in_temp(&format!("scan-{tag}"));
         for (name, text) in files {
             fs::write(dir.join(name), text).unwrap();
         }
@@ -394,9 +393,7 @@ mod cases {
         assert!(err.to_string().contains("fix:"), "{err}");
 
         // Дубликат идентификатора: один id разметки в двух местах.
-        let dir = std::env::temp_dir().join(format!("dacc-neg-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let dir = ScenarioDir::in_temp("neg");
         fs::write(
             dir.join("a.rs"),
             "#[doc_anchor(id = \"hdr\")]\npub struct A;\n",
@@ -414,8 +411,7 @@ mod cases {
     /// Точка входа раскладки (решение 27): пишет все порождённые файлы реестра.
     #[test]
     fn emit_registry_writes_all_generated_files() {
-        let root = std::env::temp_dir().join(format!("dacc-registry-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+        let root = ScenarioDir::in_temp("registry");
         for dir in [
             "adr",
             "rfc",

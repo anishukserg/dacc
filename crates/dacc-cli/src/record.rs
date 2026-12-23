@@ -244,6 +244,7 @@ pub(crate) fn doc_status(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
 
     /// Значение читается из поля, а не из подстроки: комментарий с тем же
     /// текстом значения не подделывает.
@@ -421,7 +422,7 @@ mod tests {
     /// не читается (каталог с именем файла), причина отказа — разбор `a.rs`, а не чтение `b.rs`.
     #[test]
     fn a_directory_of_records_is_read_and_parsed_file_by_file() {
-        let root = std::env::temp_dir().join(format!("dacc-record-dir-{}", std::process::id()));
+        let root = ScenarioDir::in_temp("record-dir");
         let dir = root.join("doc").join("kind");
         fs::create_dir_all(dir.join("b.rs")).unwrap();
         fs::write(dir.join("a.rs"), "x").unwrap();
@@ -432,7 +433,6 @@ mod tests {
         fs::remove_file(dir.join("a.rs")).unwrap();
         let second = read_dir_parsed(&root, &config, "kind", parse);
         let none = read_dir_parsed(&root, &config, "absent", parse);
-        fs::remove_dir_all(&root).unwrap();
         assert_eq!(first, Err("parse a: x".to_owned()));
         assert!(second.unwrap_err().contains("b.rs"));
         assert_eq!(none, Ok(Vec::new()));

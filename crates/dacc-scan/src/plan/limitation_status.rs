@@ -46,6 +46,7 @@ pub(crate) fn emit_limitation_status_checks(limitations: &[ScannedSlug]) -> Stri
 mod tests {
     use super::*;
     use crate::Status;
+    use dacc_core::test_helpers::ScenarioDir;
 
     fn entry(slug: &str, file: &str) -> ScannedSlug {
         ScannedSlug {
@@ -69,8 +70,7 @@ mod tests {
     /// из текста и slug.
     #[test]
     fn an_unreadable_record_is_skipped_and_a_readable_one_is_named() {
-        let dir = std::env::temp_dir().join(format!("dacc-scan-status-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap_or_default();
+        let dir = ScenarioDir::in_temp("scan-status");
         let hidden = dir.join("l-hidden.rs");
         let accepted = dir.join("l-accepted.rs");
         fs::write(&hidden, "x!(\"l-hidden\", a: 1; status: HIDDEN);").unwrap_or_default();
@@ -83,7 +83,6 @@ mod tests {
             entry("l-hidden", &hidden.display().to_string()),
             entry("l-accepted", &accepted.display().to_string()),
         ]);
-        fs::remove_dir_all(&dir).unwrap_or_default();
         assert!(!out.contains("l_hidden"), "{out}");
         assert!(out.contains("l_accepted::LIMITATION"), "{out}");
         assert!(out.contains("LimitationStatusClass::Accepted)"), "{out}");

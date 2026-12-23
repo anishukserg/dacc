@@ -1,14 +1,5 @@
 //! Контракт ошибки скана для потребителя: это `std::error::Error`, и ошибка
 //! разбора называет путь файла, строку и столбец.
-#![expect(
-    clippy::let_underscore_must_use,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
-#![expect(
-    clippy::let_underscore_untyped,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
-#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
 use std::fs;
 
@@ -23,9 +14,7 @@ fn scan_error_is_a_std_error() {
 /// Синтаксическая ошибка записи сообщает путь файла, строку и столбец.
 #[test]
 fn parse_error_reports_path_line_and_column() {
-    let dir = std::env::temp_dir().join(format!("dacc-scan-error-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("каталог создан");
+    let dir = dacc_core::target_scenario_dir!("scan-error");
     // Ошибка на четвёртой строке: незакрытая скобка в сигнатуре.
     fs::write(
         dir.join("adr-broken.rs"),
@@ -47,5 +36,4 @@ fn parse_error_reports_path_line_and_column() {
     let column: usize = parts.next().and_then(|p| p.parse().ok()).expect(&text);
     assert!(line >= 4, "строка ошибки {line}: {text}");
     assert!(column >= 1, "столбец ошибки {column}: {text}");
-    let _ = fs::remove_dir_all(&dir);
 }

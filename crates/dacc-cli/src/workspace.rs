@@ -373,6 +373,7 @@ fn has_build_script(manifest: &str, dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
 
     #[test]
     fn lints_come_from_the_workspace_or_from_the_member() {
@@ -473,9 +474,7 @@ mod tests {
     /// идёт имя пакета, а повтор той же зависимости под другим именем — одна запись.
     #[test]
     fn a_renamed_dependency_is_recorded_under_its_package_name() {
-        let dir =
-            std::env::temp_dir().join(format!("dacc-workspace-rename-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = ScenarioDir::in_temp("workspace-rename");
         fs::write(dir.join("Cargo.toml"), "[package]\nname = \"a\"\n").unwrap();
         let metadata = json_read::parse(&format!(
             r#"{{"workspace_root": "{root}", "packages": [
@@ -488,9 +487,7 @@ mod tests {
             root = dir.display()
         ))
         .unwrap();
-        let found = members(&metadata);
-        fs::remove_dir_all(&dir).unwrap();
-        let found = found.unwrap();
+        let found = members(&metadata).unwrap();
         assert_eq!(
             deps_field(&found[0].ext),
             "serde:normal:registry,syn:build:registry"

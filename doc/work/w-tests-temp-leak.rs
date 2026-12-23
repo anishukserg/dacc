@@ -8,5 +8,5 @@ dacc_work::work!("w-tests-temp-leak",
     origin: WorkOrigin::Request(crate::intake::i_tests_temp_leak),
     taxon: taxon!(Subsystem, Cli),
     radius: BlastRadius::Contract,
-    outcome: NonEmptyStr::new("Один страж каталога сценария в dacc-core за признаком test-support (dev-зависимость dacc-cli, dacc-scan, dacc-rules; прежние стражи TempRepo, Fixture, Tree и TestTree переходят на него): на успехе каталог удаляется, на панике остаётся для разбора, при создании каталога dacc-<имя>-* убираются каталоги того же имени от мёртвых pid (Linux: /proc/<pid>, иначе пропуск). Интеграционные тесты кладут каталоги под CARGO_TARGET_TMPDIR, кроме тех, кому нужен путь вне рабочего пространства; юнит-тесты — temp_dir() со стражем. Код продукта не меняется."),
+    outcome: NonEmptyStr::new("Один страж каталога сценария в dacc-core за признаком test-helpers (dev-зависимость dacc-cli, dacc-scan, dacc-rules, dacc; прежние стражи TempRepo, Fixture, Tree и TestTree переходят на него): на успехе каталог удаляется, на панике остаётся для разбора, при создании каталога dacc-<имя>-* убираются каталоги того же имени от мёртвых pid (Linux: /proc/<pid>, иначе пропуск). Интеграционные тесты кладут каталоги под CARGO_TARGET_TMPDIR, кроме тех, кому нужен путь вне рабочего пространства; юнит-тесты — temp_dir() со стражем. Код продукта не меняется."),
 );

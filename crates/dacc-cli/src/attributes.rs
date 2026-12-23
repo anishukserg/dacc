@@ -79,12 +79,10 @@ pub fn ensure(repo: &Repo) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
 
-    fn dir(name: &str) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("dacc-attr-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).expect("каталог");
-        path
+    fn dir(name: &str) -> ScenarioDir {
+        ScenarioDir::in_temp(&format!("attr-{name}"))
     }
 
     #[test]
@@ -94,7 +92,6 @@ mod tests {
         assert!(!ensure_line(&root, "doc/journal.toml").expect("повтор"));
         let text = fs::read_to_string(root.join(".gitattributes")).expect("файл");
         assert_eq!(text, "doc/journal.toml merge=dacc-journal\n");
-        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
@@ -111,6 +108,5 @@ mod tests {
             text,
             "*.rs text eol=lf\n*.png binary\ndoc/journal.toml merge=dacc-journal\n"
         );
-        let _ = fs::remove_dir_all(root);
     }
 }

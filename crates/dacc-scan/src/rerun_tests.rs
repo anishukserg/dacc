@@ -2,13 +2,12 @@
 
 mod cases {
     use super::super::*;
+    use dacc_core::test_helpers::ScenarioDir;
     use std::fs;
 
     /// Каталог сценария в TMPDIR; GIT_* не утекают в дочерние git.
-    fn case_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("dacc-rerun-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+    fn case_dir(name: &str) -> ScenarioDir {
+        let dir = ScenarioDir::in_temp(&format!("rerun-{name}"));
         dir
     }
 
@@ -41,7 +40,7 @@ mod cases {
         assert!(paths.contains(&root.join("adr")), "{paths:?}");
         assert!(paths.contains(&root.join("thrust")), "{paths:?}");
         assert!(paths.contains(&root.join("journal.toml")), "{paths:?}");
-        assert!(paths.contains(&root), "{paths:?}");
+        assert!(paths.contains(&root.to_path_buf()), "{paths:?}");
         assert!(paths.contains(&src), "{paths:?}");
         for absent in ["rfc", "slice", "work", "journal"] {
             assert!(!paths.contains(&root.join(absent)), "{absent}: {paths:?}");

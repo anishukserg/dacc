@@ -174,13 +174,12 @@ fn raise(root: &Path, needed: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
 
     /// Закрепление называется по существующему файлу; нет файла — `rust-toolchain.toml`.
     #[test]
     fn the_pin_file_is_named_by_the_file_that_exists() {
-        let dir = std::env::temp_dir().join(format!("dacc-init-pin-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let dir = ScenarioDir::in_temp("init-pin");
         assert_eq!(pin_file(&dir), "rust-toolchain.toml");
         assert!(raise(&dir, "1.99.1").starts_with("pin the compiler: create rust-toolchain.toml"));
         fs::write(dir.join("rust-toolchain"), "1.80.0\n").unwrap();
@@ -191,7 +190,6 @@ mod tests {
         );
         fs::write(dir.join("rust-toolchain.toml"), "[toolchain]\n").unwrap();
         assert_eq!(pin_file(&dir), "rust-toolchain.toml");
-        let _ = fs::remove_dir_all(&dir);
     }
 
     /// Минимум — `rust-version` DACC; суффикс предварительной сборки не мешает сравнению.

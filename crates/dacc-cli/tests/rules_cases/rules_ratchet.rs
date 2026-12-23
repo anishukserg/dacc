@@ -2,20 +2,12 @@
 //! молчаливое уменьшение — одинаково ошибки, а погашенная запись убирается явно. Код
 //! вердикта один с макросом `check_crate!()` и шагом калитки `rules`.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
-#![expect(
-    clippy::let_underscore_must_use,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
-#![expect(
-    clippy::let_underscore_untyped,
-    reason = "LINT-DEBT: 2 места на 2026-12-15"
-)]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 2 места на 2026-12-15")]
-#![expect(let_underscore_drop, reason = "LINT-DEBT: 2 места на 2026-12-15")]
 
+use dacc_core::test_helpers::ScenarioDir;
 use dacc_rules::{check_crate, AllowEntry, MeasureBuf, Rule};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Предел файла в строках у правила фикстуры.
 const LIMIT: usize = 10;
@@ -23,15 +15,13 @@ const LIMIT: usize = 10;
 /// Замороженная мера файла-долга.
 const FROZEN: usize = 15;
 
-/// Крейт-фикстура с одним файлом из `lines` строк; каталог удаляется вместе с ней.
-struct Fixture(PathBuf);
+/// Крейт-фикстура с одним файлом из `lines` строк; каталог под стражем сценариев: удаляется вместе с ней,
+/// если тест не упал.
+struct Fixture(ScenarioDir);
 
 impl Fixture {
     fn new(name: &str, lines: usize) -> Self {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join("dacc-rules-ratchet")
-            .join(format!("{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = dacc_core::target_scenario_dir!(&format!("rules-ratchet-{name}"));
         fs::create_dir_all(dir.join("src")).expect("каталог фикстуры создан");
         fs::write(dir.join("src/lib.rs"), "").expect("корень записан");
         fs::write(dir.join("src/debt.rs"), "//\n".repeat(lines)).expect("файл долга записан");
@@ -57,12 +47,6 @@ impl Fixture {
             .into_iter()
             .collect();
         check_crate(&self.0, Path::new("src/lib.rs"), &rules, &allow).errors
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

@@ -2,6 +2,7 @@
 
 use super::record_id::check_record_id;
 use crate::ScanError;
+use dacc_core::test_helpers::ScenarioDir;
 
 const RECORD: &str = "dacc_work::work!(\"w-a\", title: NonEmptyStr::new(\"x\"),);";
 
@@ -29,8 +30,7 @@ fn a_non_literal_first_argument_is_refused() {
 /// Сквозной сценарий: `doc/work/w-a.rs` с литералом `w-b` не собирается.
 #[test]
 fn a_record_whose_id_differs_from_its_file_name_is_refused() {
-    let root = std::env::temp_dir().join(format!("dacc-idmismatch-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = ScenarioDir::in_temp("idmismatch");
     for dir in [
         "adr",
         "rfc",

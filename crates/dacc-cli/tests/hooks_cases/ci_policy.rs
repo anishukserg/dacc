@@ -45,8 +45,7 @@ fn workflows() -> Vec<(String, String)> {
 /// расширением прошёл бы мимо всех политик ниже.
 #[test]
 fn workflow_reader_sees_yaml_and_yml() {
-    let dir = std::env::temp_dir().join(format!("dacc-ci-policy-{}", std::process::id()));
-    fs::create_dir_all(&dir).expect("временный каталог");
+    let dir = dacc_core::target_scenario_dir!("ci-policy");
     for name in ["a.yml", "b.yaml", "c.txt"] {
         fs::write(dir.join(name), "name: x\n").expect("файл записан");
     }
@@ -54,7 +53,6 @@ fn workflow_reader_sees_yaml_and_yml() {
         .iter()
         .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
-    fs::remove_dir_all(&dir).expect("каталог убран");
     assert_eq!(names, ["a.yml", "b.yaml"]);
 }
 

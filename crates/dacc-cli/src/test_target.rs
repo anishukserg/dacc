@@ -351,6 +351,7 @@ pub(crate) fn outcome(path: &str, success: bool, stdout: &str) -> Ran {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
 
     #[test]
     fn modules_follow_the_file_path() {
@@ -386,8 +387,7 @@ mod tests {
     /// интеграционного теста; файл без владельца не разрешается.
     #[test]
     fn files_resolve_to_members_and_targets() {
-        let root = std::env::temp_dir().join(format!("dacc-target-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = ScenarioDir::in_temp("target");
         let write = |path: &str, text: &str| {
             let file = root.join(path);
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -468,7 +468,6 @@ mod tests {
         );
         subject("crates/lib/tests/helper/mod.rs")
             .expect_err("вспомогательный модуль принят за тест");
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Строка теста с точным путём — ровно одна; имя в чужом модуле и чужой тест не считаются;

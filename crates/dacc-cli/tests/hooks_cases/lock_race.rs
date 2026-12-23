@@ -11,13 +11,13 @@
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 #![expect(
     clippy::let_underscore_must_use,
-    reason = "LINT-DEBT: 6 мест на 2026-12-15"
+    reason = "LINT-DEBT: 5 мест на 2026-12-15"
 )]
 #![expect(
     clippy::let_underscore_untyped,
-    reason = "LINT-DEBT: 5 мест на 2026-12-15"
+    reason = "LINT-DEBT: 4 места на 2026-12-15"
 )]
-#![expect(let_underscore_drop, reason = "LINT-DEBT: 6 мест на 2026-12-15")]
+#![expect(let_underscore_drop, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
 
 #[expect(dead_code, reason = "модуль подключён целиком, тесту нужна часть")]
 #[path = "../../src/lock.rs"]
@@ -30,12 +30,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-/// Каталог сценария под целевым каталогом сборки.
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("dacc-lock-race-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("каталог сценария создан");
-    dir
+/// Каталог сценария под каталогом сборки тестов; страж убирает его, когда сценарий прошёл.
+fn scratch(name: &str) -> dacc_core::test_helpers::ScenarioDir {
+    dacc_core::target_scenario_dir!(&format!("lock-race-{name}"))
 }
 
 /// Номер завершённого и подобранного процесса: заведомо мёртвый держатель.

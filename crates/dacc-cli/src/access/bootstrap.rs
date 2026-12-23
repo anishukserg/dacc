@@ -96,6 +96,7 @@ pub(crate) fn records(repo: &Repo, commit: &str, parent: &str) -> Result<Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
     use std::process::Command;
 
     fn git(dir: &Path, args: &[&str]) {
@@ -108,9 +109,7 @@ mod tests {
     /// Ключ был и снят: дерево родителя его не содержит, судит история.
     #[test]
     fn the_bootstrap_stays_closed_under_a_textconv_driver() {
-        let dir = std::env::temp_dir().join(format!("dacc-bootstrap-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("каталог");
+        let dir = ScenarioDir::in_temp("bootstrap");
         git(&dir, &["init", "-q"]);
         for (key, value) in [("user.name", "t"), ("user.email", "t@t")] {
             git(&dir, &["config", key, value]);
@@ -131,6 +130,5 @@ mod tests {
             &["config", "diff.tx.textconv", script.to_str().expect("путь")],
         );
         assert_eq!(open(&dir, "HEAD"), Ok(false));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

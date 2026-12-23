@@ -185,6 +185,7 @@ pub(super) fn after_mark(log: &str, token: &str, kind: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
     use std::io::{BufRead, BufReader};
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
@@ -230,7 +231,7 @@ mod tests {
     fn the_run_on_the_machine_has_no_color_even_when_the_env_file_asks_for_it() {
         // Файл окружения машины подключается раньше окружения сборки: `always` из него не доходит
         // до cargo, журнал шага читают разборы калитки.
-        let root = std::env::temp_dir().join(format!("dacc-remote-color-{}", std::process::id()));
+        let root = ScenarioDir::in_temp("remote-color");
         let tree = root.join("tree");
         let bin = root.join("bin");
         std::fs::create_dir_all(&tree).expect("дерево");
@@ -277,7 +278,6 @@ mod tests {
             .env("PATH", &path)
             .output()
             .expect("сеанс");
-        std::fs::remove_dir_all(&root).expect("уборка");
         assert_eq!(
             String::from_utf8_lossy(&out.stdout),
             "color=never\n",

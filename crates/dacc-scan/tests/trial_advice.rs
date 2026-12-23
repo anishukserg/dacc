@@ -5,25 +5,16 @@
 //! Скан вызван той же функцией, что зовёт `build.rs` реестра (`emit_registry`); настоящую
 //! сборку реестра с этими отказами работа проверила вручную в копии дерева, см. отчёт.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 5 мест на 2026-12-15")]
-#![expect(
-    clippy::let_underscore_must_use,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(
-    clippy::let_underscore_untyped,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
+use dacc_core::test_helpers::ScenarioDir;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const ACTIVE: &str = "dacc_knowledge::adr!(status: DocStatus::Active,);";
 
 /// Каталог реестра с пустыми каталогами записей, одной записью решения и заданными файлами.
-fn fixture(tag: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("dacc-advice-{tag}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+fn fixture(tag: &str, files: &[(&str, &str)]) -> ScenarioDir {
+    let root = dacc_core::target_scenario_dir!(&format!("advice-{tag}"));
     for dir in [
         "adr",
         "rfc",

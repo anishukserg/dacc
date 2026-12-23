@@ -4,6 +4,7 @@
 use crate::{
     check_member, parse_rules, render_rules, Loosening, MeasureBuf, Rule, PROJECTION_HEADER,
 };
+use dacc_core::test_helpers::ScenarioDir;
 use std::path::Path;
 
 fn text(body: &str) -> String {
@@ -176,12 +177,11 @@ fn a_pattern_measure_takes_the_field_only_when_it_skips_test_code() {
 /// а не молчит и не судит по полю, которое мера не берёт.
 #[test]
 fn a_hand_built_rule_with_a_refused_field_fails_the_check() {
-    let dir = std::env::temp_dir().join(format!("dacc-test-paths-{}", std::process::id()));
+    let dir = ScenarioDir::in_temp("test-paths");
     std::fs::create_dir_all(dir.join("src")).expect("a temp dir");
     std::fs::write(dir.join("src/lib.rs"), "").expect("a file");
     let rules = [Rule::new("r-mod", MeasureBuf::NoModRs).with_tests(&["**/test_*.rs"])];
     let verdict = check_member(Some("core"), &dir, Path::new("src/lib.rs"), &rules, &[]);
-    std::fs::remove_dir_all(&dir).expect("the temp dir is removed");
     assert_eq!(verdict.errors.len(), 1, "{:?}", verdict.errors);
     assert!(
         verdict.errors[0]

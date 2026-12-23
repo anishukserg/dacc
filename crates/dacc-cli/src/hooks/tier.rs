@@ -244,15 +244,12 @@ fn events_at(root: &Path, config: &Config, rev: &str) -> Result<Vec<Event>, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
 
     fn config(text: &str) -> Config {
-        let dir =
-            std::env::temp_dir().join(format!("dacc-tier-{}-{}", std::process::id(), text.len()));
-        std::fs::create_dir_all(&dir).expect("каталог");
+        let dir = ScenarioDir::in_temp(&format!("tier-{}", text.len()));
         std::fs::write(dir.join("dacc.toml"), text).expect("настройка");
-        let config = Config::read_dir(&dir).expect("настройка читается");
-        let _ = std::fs::remove_dir_all(&dir);
-        config
+        Config::read_dir(&dir).expect("настройка читается")
     }
 
     fn paths(list: &[&str]) -> Vec<String> {

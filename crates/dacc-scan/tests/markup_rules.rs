@@ -1,22 +1,13 @@
 //! Атаки на контракты разметки кода (RFC-0001): применение к любому элементу
 //! и отказ на ошибке записи разметки.
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
-#![expect(
-    clippy::let_underscore_must_use,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(
-    clippy::let_underscore_untyped,
-    reason = "LINT-DEBT: 1 место на 2026-12-15"
-)]
-#![expect(let_underscore_drop, reason = "LINT-DEBT: 1 место на 2026-12-15")]
 
+use dacc_core::test_helpers::ScenarioDir;
 use std::fs;
 
 /// Каталог с файлами исходников и каталог порождения рядом.
-fn markup_case(name: &str, source: &str) -> std::path::PathBuf {
-    let root = std::env::temp_dir().join(format!("dacc-markup-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+fn markup_case(name: &str, source: &str) -> ScenarioDir {
+    let root = dacc_core::target_scenario_dir!(&format!("markup-{name}"));
     fs::create_dir_all(root.join("src")).expect("каталог сценария создан");
     fs::write(root.join("src/a.rs"), source).expect("исходник записан");
     fs::create_dir_all(root.join("out")).expect("каталог порождения создан");

@@ -227,16 +227,17 @@ pub(crate) fn record_and_commit(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
     use std::process::Command;
 
     const BASE: &str =
         "[[events]]\nevent = \"started\"\nwork = \"w-base\"\nat = \"2026-10-09T09:00:00Z\"\n";
     const EVENT: &str = "[[events]]\nevent = \"abandoned\"\nwork = \"w-001\"\nat = \"2026-10-09T10:00:00Z\"\nreason = \"x\"\n";
 
-    /// Репозиторий теста с журналом `BASE` в HEAD.
-    fn repo(name: &str) -> git::Repo {
-        let dir = std::env::temp_dir().join(format!("dacc-rollback-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+    /// Репозиторий теста с журналом `BASE` в HEAD и страж его каталога: каталог живёт, пока
+    /// жив страж.
+    fn repo(name: &str) -> (ScenarioDir, git::Repo) {
+        let dir = ScenarioDir::in_temp(&format!("rollback-{name}"));
         fs::create_dir_all(dir.join("doc")).unwrap();
         for args in [
             &["init", "-q"][..],
@@ -249,7 +250,8 @@ mod tests {
         fs::write(dir.join("doc/journal.toml"), BASE).unwrap();
         git_in(&dir, &["add", "-A"]);
         git_in(&dir, &["commit", "-q", "-m", "base"]);
-        git::Repo::discover(&dir).unwrap()
+        let repo = git::Repo::discover(&dir).unwrap();
+        (dir, repo)
     }
 
     fn git_in(dir: &Path, args: &[&str]) {
@@ -269,8 +271,7 @@ mod tests {
     /// не создаёт файла: дерево без журнала остаётся деревом без журнала.
     #[test]
     fn overlay_appends_to_the_journal_of_the_tree_and_never_creates_an_empty_one() {
-        let dir = std::env::temp_dir().join(format!("dacc-overlay-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = ScenarioDir::in_temp("overlay");
         let config = Config::default();
         let file = dir.join(config.journal_file());
         fs::create_dir_all(&dir).unwrap();
@@ -289,14 +290,13 @@ mod tests {
         assert!(text.starts_with(BASE), "{text}");
         assert!(text.contains("work = \"w-002\""), "{text}");
         assert_eq!(tree_events(&dir, &config).len(), 2, "{text}");
-        let _ = fs::remove_dir_all(&dir);
     }
 
     /// Событие этой команды уже в HEAD (чужой коммит подобрал запись), коммит команды вернул
     /// nothing-to-commit: откат оставляет файл равным HEAD, а не возвращает его к `previous`.
     #[test]
     fn rollback_keeps_an_event_that_is_already_in_head() {
-        let repo = repo("in-head");
+        let (_dir, repo) = repo("in-head");
         let written = format!("{BASE}{EVENT}");
         fs::write(repo.root.join("doc/journal.toml"), &written).unwrap();
         git_in(
@@ -318,7 +318,7 @@ mod tests {
     /// сбрасывает индекс журнала.
     #[test]
     fn rollback_leaves_a_file_changed_after_the_write() {
-        let repo = repo("foreign");
+        let (_dir, repo) = repo("foreign");
         let written = format!("{BASE}{EVENT}");
         let foreign = format!("{written}[[events]]\nevent = \"started\"\nwork = \"w-002\"\nat = \"2026-10-09T11:00:00Z\"\n");
         fs::write(repo.root.join("doc/journal.toml"), &foreign).unwrap();
@@ -335,7 +335,7 @@ mod tests {
     /// прежде: файл возвращается к `previous`, индекс вычищен.
     #[test]
     fn rollback_restores_the_previous_text_of_an_own_write() {
-        let repo = repo("own");
+        let (_dir, repo) = repo("own");
         let written = format!("{BASE}{EVENT}");
         fs::write(repo.root.join("doc/journal.toml"), &written).unwrap();
         git_in(&repo.root, &["add", "doc/journal.toml"]);
@@ -352,7 +352,7 @@ mod tests {
     /// записанному тексту, поэтому откат не пропускается (подстрока блока в HEAD не признак).
     #[test]
     fn rollback_is_not_skipped_for_a_block_equal_to_an_older_one_in_head() {
-        let repo = repo("older-twin");
+        let (_dir, repo) = repo("older-twin");
         let earlier = format!("{BASE}{EVENT}");
         fs::write(repo.root.join("doc/journal.toml"), &earlier).unwrap();
         git_in(&repo.root, &["commit", "-q", "-am", "the event, earlier"]);

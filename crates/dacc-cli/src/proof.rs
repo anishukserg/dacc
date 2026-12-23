@@ -348,16 +348,14 @@ fn run_with_input(root: &Path, args: &[&str], input: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
 
     fn is_test(text: &str) -> bool {
         fn_is_a_test(text, "probe")
     }
 
-    fn proofs(case: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("dacc-proof-{case}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("каталог доказательств");
-        dir
+    fn proofs(case: &str) -> ScenarioDir {
+        ScenarioDir::in_temp(&format!("proof-{case}"))
     }
 
     #[test]
@@ -372,7 +370,6 @@ mod tests {
         // Нет доказательства — нет и принятия ни в одном ярусе.
         assert_eq!(accepted(&dir, "absent", true), None);
         assert_eq!(accepted(&dir, "absent", false), None);
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -387,7 +384,6 @@ mod tests {
         let before = fs::read_to_string(path(&dir, "g")).unwrap();
         record_records(&dir, "g", "GATE OK (records tier: 1 of 1)", None).unwrap();
         assert_eq!(fs::read_to_string(path(&dir, "g")).unwrap(), before);
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -409,7 +405,6 @@ mod tests {
         // Прежнее доказательство из двух строк — тоже обычное.
         fs::write(path(&dir, "old"), "2026-10-10T10:00:00Z\nGATE OK (проба)\n").unwrap();
         assert!(accepted(&dir, "old", false).is_some());
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -423,7 +418,6 @@ mod tests {
                 Some("GATE OK (16 of 16; attacks 0)")
             );
         }
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -84,13 +84,12 @@ impl Repo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dacc_core::test_helpers::ScenarioDir;
     use std::process::Command;
 
     /// Каталог под репозиторий теста.
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("dacc-git-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("каталог");
+    fn scratch(name: &str) -> ScenarioDir {
+        let dir = ScenarioDir::in_temp(&format!("git-{name}"));
         plain(&dir, &["init", "-q"]);
         for (key, value) in [("user.name", "t"), ("user.email", "t@t")] {
             plain(&dir, &["config", key, value]);
@@ -144,7 +143,6 @@ mod tests {
             &["log", "--format=%H", "--full-history", "--", "f.txt"],
         );
         assert_eq!(listed.expect("log").lines().count(), 4);
-        let _ = fs::remove_dir_all(&dir);
     }
 
     /// `log.showSignature = true` добавляет в вывод `--format` строки проверки подписи.
@@ -173,7 +171,6 @@ mod tests {
         );
         let line = read(&dir, &["log", "-1", "--format=%H"]).expect("log");
         assert_eq!(line, sha, "{line}");
-        let _ = fs::remove_dir_all(&dir);
     }
 
     /// `status.showUntrackedFiles = no` прячет новый файл из `status --porcelain`:
@@ -187,7 +184,6 @@ mod tests {
         assert_eq!(plain(&dir, &["status", "--porcelain", "--", "new.txt"]), "");
         let status = read(&dir, &["status", "--porcelain", "--", "new.txt"]);
         assert_eq!(status.as_deref(), Some("?? new.txt"));
-        let _ = fs::remove_dir_all(&dir);
     }
 
     /// `log.showRoot = false` прячет патч корневого коммита из `git log -p` и `git show`.
@@ -206,6 +202,5 @@ mod tests {
         assert!(patch.contains("+a"), "{patch}");
         let shown = read(&dir, &["show", "--format=", "HEAD"]).expect("show");
         assert!(shown.contains("+a"), "{shown}");
-        let _ = fs::remove_dir_all(&dir);
     }
 }

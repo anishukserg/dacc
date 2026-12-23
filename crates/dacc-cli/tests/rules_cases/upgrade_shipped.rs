@@ -4,21 +4,12 @@
 //! находит поставляемую запись, когда в реестре дерева её нет; диапазон без слов идёт от
 //! закрепления дерева до инструмента; `--registry` читает собственные записи проекта.
 //! Настоящая команда на временных каталогах, а не вызов функций.
-#![expect(clippy::expect_used, reason = "LINT-DEBT: 1 место на 2026-12-15")]
-#![expect(
-    clippy::let_underscore_must_use,
-    reason = "LINT-DEBT: 4 места на 2026-12-15"
-)]
-#![expect(
-    clippy::let_underscore_untyped,
-    reason = "LINT-DEBT: 4 места на 2026-12-15"
-)]
-#![expect(let_underscore_drop, reason = "LINT-DEBT: 4 места на 2026-12-15")]
 
 use crate::common;
 
 use common::upgrade::{at, mixed, outcome_of, stdout};
 use common::{tool_at, TempRepo};
+use dacc_core::test_helpers::ScenarioDir;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -35,12 +26,10 @@ fn dacc_tree() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Каталог вне репозитория git: ни реестра, ни `dacc.toml`, ни журнала.
-fn plain_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("dacc-cli-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("каталог вне репозитория");
-    dir
+/// Каталог вне репозитория git: ни реестра, ни `dacc.toml`, ни журнала. Остаётся в системном
+/// каталоге временных файлов: каталог сборки лежит внутри репозитория DACC, и git нашёл бы его.
+fn plain_dir(name: &str) -> ScenarioDir {
+    ScenarioDir::in_temp(&format!("cli-{name}"))
 }
 
 /// `Cargo.lock`, в котором `dacc-work` закреплён на `version`.
@@ -105,7 +94,6 @@ fn the_same_outside_a_registry_and_outside_a_repository() {
     assert_eq!(data.get("source").text(), "shipped");
     assert_eq!(data.get("to").text(), "1.1.0");
     assert!(data.get("total").number().unwrap_or(0) > 30, "{data:?}");
-    let _ = fs::remove_dir_all(&dir);
 }
 
 /// Ни `dacc.toml`, ни журнал, ни сверка версии команде не мешают: остальные команды дерева с
@@ -246,7 +234,6 @@ fn show_works_outside_a_repository_for_a_shipped_step() {
         "{}",
         missing.output()
     );
-    let _ = fs::remove_dir_all(&dir);
 }
 
 /// Без слов диапазон идёт от закрепления дерева до инструмента: ответ тот же, что у
@@ -439,7 +426,6 @@ fn an_empty_registry_says_so_and_points_to_the_command_without_the_flag() {
         "{}",
         outside.output()
     );
-    let _ = fs::remove_dir_all(&dir);
 }
 
 /// Файл поставки входит в пакет крейта: без него `include_str!` не собрал бы крейт из

@@ -1,4 +1,5 @@
 use super::*;
+use dacc_core::test_helpers::ScenarioDir;
 
 fn input<'a>(author: &'a str, doc: &'a str) -> Inputs<'a> {
     Inputs {
@@ -103,8 +104,7 @@ fn lib_rs_is_one_include_line() {
 /// `dacc.toml` читается инструментом: каталог реестра, пол 0 и граница — ключи плоского TOML.
 #[test]
 fn dacc_toml_is_read_by_the_tool() {
-    let dir = std::env::temp_dir().join(format!("dacc-init-files-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = ScenarioDir::in_temp("init-files");
     std::fs::write(
         dir.join("dacc.toml"),
         dacc_toml(&input("Name", "tools/registry")),
@@ -118,7 +118,6 @@ fn dacc_toml_is_read_by_the_tool() {
         config.admission_approved_through.as_deref(),
         Some("0123456789abcdef0123456789abcdef01234567")
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Версия фасада точная в обоих разделах: ни `^`, ни голая версия. С `^` `cargo update` поднял бы

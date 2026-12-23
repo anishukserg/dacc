@@ -1,7 +1,7 @@
 use super::super::grants::introduced;
 use super::automatic::merge_tree;
 use super::*;
-use std::path::PathBuf;
+use dacc_core::test_helpers::ScenarioDir;
 use std::process::Command;
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -18,10 +18,8 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("dacc-reference-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("каталог");
+fn scratch(name: &str) -> ScenarioDir {
+    let dir = ScenarioDir::in_temp(&format!("reference-{name}"));
     git(&dir, &["init", "-q"]);
     for (key, value) in [("user.name", "t"), ("user.email", "t@t")] {
         git(&dir, &["config", key, value]);
@@ -38,7 +36,7 @@ fn commit(dir: &Path, files: &[(&str, &str)], message: &str) {
 }
 
 /// Корень с файлами `f` (три строки) и `g`, ветвь `side` и основная.
-fn forked(name: &str) -> (PathBuf, String) {
+fn forked(name: &str) -> (ScenarioDir, String) {
     let dir = scratch(name);
     commit(&dir, &[("f", "a\nb\nc\n"), ("g", "x\n")], "корень");
     let main = git(&dir, &["rev-parse", "--abbrev-ref", "HEAD"]);
@@ -107,7 +105,6 @@ fn a_clean_merge_has_no_difference_from_its_reference() {
         .compared(&dir, "HEAD")
         .expect("разность")
         .is_empty());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Конфликт: файл в конфликте судится против каждого родителя, прочие — против опорного дерева.
@@ -136,7 +133,6 @@ fn a_conflicting_file_is_compared_with_every_parent() {
     // Против опорного дерева — только `h` (файл `f` в конфликте), против родителей — только `f`.
     assert_eq!(names(&compared[0]), ["h"]);
     assert!(compared[1..].iter().all(|part| names(part) == ["f"]));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Октопус: опорное дерево — слияние родителей по очереди.
@@ -158,7 +154,6 @@ fn an_octopus_reference_folds_the_parents() {
         .expect("разность")
         .is_empty());
     assert_eq!(git(&dir, &["show", "HEAD:f"]), "A\nb\nC");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Родители без общей основы: `git merge-tree` слияния не даёт, судится каждый родитель.
@@ -186,7 +181,6 @@ fn parents_without_a_base_are_compared_one_by_one() {
         .is_some_and(|note| note.contains("merge-tree")));
     assert_eq!(reference.parts.len(), 2);
     assert!(merge_tree(&dir, "HEAD^", "nonexistent").is_none());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Граница одобренных выдач в слиянии: чистое слияние её не двигает; слияние, разрешившее
@@ -231,7 +225,6 @@ fn a_boundary_in_a_conflicting_merge_is_judged_against_each_parent() {
     let taken = resolved("bbbb222");
     assert_eq!(taken.len(), 1, "{taken:?}");
     assert!(taken[0].text().contains("aaaa111 → bbbb222"), "{taken:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Настройка слияния машины результат не меняет: переименование с правкой на другой стороне —
@@ -268,7 +261,6 @@ fn the_merge_settings_of_the_machine_do_not_change_the_reference() {
     git(&dir, &["config", "merge.renames", "false"]);
     let merged = merge_tree(&dir, "HEAD", "side").expect("слияние");
     assert!(merged.conflicts.is_empty(), "{:?}", merged.conflicts);
-    let _ = std::fs::remove_dir_all(&dir);
     attributes_leave_the_reference_alone();
 }
 
@@ -342,7 +334,6 @@ fn attributes_leave_the_reference_alone() {
         "{kinds:?}"
     );
     assert_eq!(kinds.len(), 3, "{kinds:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Драйвер с пустым именем находит `git config --get merge..driver`; другие драйверы настройки без
@@ -365,5 +356,4 @@ fn only_a_driver_with_an_empty_name_is_found_in_the_configuration() {
     assert_eq!(empty_named_driver(&dir), Some(false), "снят");
     std::fs::write(dir.join(".git/config"), "[core\n").expect("настройка");
     assert_eq!(empty_named_driver(&dir), None, "негодная настройка");
-    let _ = std::fs::remove_dir_all(&dir);
 }

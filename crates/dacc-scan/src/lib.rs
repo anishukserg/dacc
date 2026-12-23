@@ -21,20 +21,16 @@
 #![expect(clippy::expect_used, reason = "LINT-DEBT: 3 места на 2026-12-15")]
 #![expect(
     clippy::let_underscore_must_use,
-    reason = "LINT-DEBT: 68 мест на 2026-12-15"
+    reason = "LINT-DEBT: 61 место на 2026-12-15"
 )]
 #![expect(
     clippy::let_underscore_untyped,
-    reason = "LINT-DEBT: 9 мест на 2026-12-15"
+    reason = "LINT-DEBT: 1 место на 2026-12-15"
 )]
 #![expect(clippy::shadow_unrelated, reason = "LINT-DEBT: 13 мест на 2026-12-15")]
 #![expect(
     clippy::wildcard_enum_match_arm,
     reason = "LINT-DEBT: 26 мест на 2026-12-15"
-)]
-#![cfg_attr(
-    test,
-    expect(let_underscore_drop, reason = "LINT-DEBT: 8 мест на 2026-12-15")
 )]
 #![expect(
     clippy::case_sensitive_file_extension_comparisons,

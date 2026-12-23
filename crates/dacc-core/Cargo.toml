@@ -14,3 +14,12 @@ categories = ["development-tools", "rust-patterns"]
 workspace = true
 
 [dependencies]
+
+[features]
+# Страж каталогов сценариев тестов (модуль `test_helpers`, скрыт из документации). Не входит в
+# умолчание: его берут dev-зависимостью тесты рабочего пространства.
+test-helpers = []
+
+[[test]]
+name = "scenario_dir"
+required-features = ["test-helpers"]
