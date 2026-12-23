@@ -135,6 +135,6 @@ step_dup_defs_report_version = "find-dup-defs 0.19.7"
 # dupes.toml, .dupes-ignore.toml, .cargo/config.toml в любом каталоге и строки линтов каждого
 # Cargo.toml защищены без записи): любая правка названного — ослабление (решение 82, «Первое» и
 # «Четвёртое»; работа w-rules-protection), с трейлером Dacc-Loosen и правом loosen. Профили nextest
-# (решение 84), обёртки ночных шагов и перечень границы имён (решение 81). Ключи шагов выше защищены
-# так же.
-quality_files = ".config/nextest.toml tools/nightly/coverage tools/nightly/mutants tools/gate/cycles doc/names-boundary.txt"
+# (решение 84), настройка cargo-mutants, обёртки ночных шагов и перечень границы имён (решение 81).
+# Ключи шагов выше защищены так же.
+quality_files = ".config/nextest.toml tools/nightly/coverage tools/nightly/mutants tools/gate/cycles doc/names-boundary.txt .cargo/mutants.toml"
