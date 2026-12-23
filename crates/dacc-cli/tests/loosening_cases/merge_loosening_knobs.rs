@@ -10,7 +10,7 @@
 
 use crate::common;
 use crate::loosening_base::{
-    component, started, EXEMPT, FLOOR, WITHOUT_CALL, WITH_CALL, WORKSPACE_TSV,
+    component, started, EXEMPT, FLOOR, LOCK, WITHOUT_CALL, WITH_CALL, WORKSPACE_TSV,
 };
 
 use crate::merge::*;
@@ -130,11 +130,14 @@ fn a_merge_that_brings_back_a_tightened_value_is_judged_for_the_other_knobs() {
 
 /// Файл правил качества (работа w-rules-protection): стороны правят разные защищённые файлы с
 /// причиной, слияние без правки при разрешении ничего не даёт; конфликт в одном файле, разрешённый
-/// строкой, которой нет у родителя, — ручка слияния.
+/// строкой, которой нет у родителя, — ручка слияния. Коммиты закрепляют dacc-work 1.2.0: ручка введена
+/// в 1.2.0 и судит коммиты с закреплением не ниже (работа w-loosening-knob-since).
 #[test]
 fn a_merge_that_resolves_a_conflict_in_a_quality_file_is_judged() {
     for conflict in [false, true] {
         let repo = base(&format!("mlk-quality-{conflict}"));
+        repo.write("Cargo.lock", &LOCK.replace("1.0.0", "1.2.0"));
+        repo.set_tool_version("1.2.0");
         repo.write("clippy.toml", "a = 1\n");
         repo.write("deny.toml", "a = 1\n");
         commit(&repo, "[CHORE](cli): исходное", REASON);

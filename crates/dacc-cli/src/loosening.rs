@@ -74,7 +74,11 @@
 //! Правило не судит историю задним числом: в диапазоне оно применяется к
 //! коммиту, чей Cargo.lock закрепляет dacc-work версии не ниже версии ввода
 //! правила, 1.0.0 (`version::LOOSENING_SINCE`: она своя у правила и не растёт с
-//! выпусками). Нет Cargo.lock, записи или читаемой версии — правило
+//! выпусками). Ручки, введённые в 1.2.0 (долг линтов и корневые атрибуты, файлы правил качества,
+//! добавочные шаги, `tests_floor`, `harness_false_targets`, `commit_test_profile`), судят коммит
+//! с закреплением не ниже 1.2.0 (`version::LOOSENING_1_2_KNOBS_SINCE`) — на всех путях суда истории
+//! разом, потому что они судят через одну функцию (`judged`): диапазон сообщений, push-check,
+//! приземление и перепроверка журнала. Нет Cargo.lock, записи или читаемой версии — правило
 //! применяется. Коммит, который создаётся, судится без условий.
 
 mod admission;
@@ -220,6 +224,7 @@ fn knobs(
     reference: &Reference,
     config: &Config,
 ) -> Result<Vec<String>, String> {
+    let since_1_2 = judges_1_2_knobs(dir, tree);
     let mut out: Vec<String> = Vec::new();
     for compared in reference.compared(dir, tree)? {
         let sides = Sides {
@@ -227,7 +232,7 @@ fn knobs(
             now: tree,
             parent: &compared.before,
         };
-        for knob in knobs_in(&sides, config, &compared.changed)? {
+        for knob in knobs_in(&sides, config, &compared.changed, since_1_2)? {
             if !out.contains(&knob) {
                 out.push(knob);
             }
@@ -236,8 +241,26 @@ fn knobs(
     Ok(out)
 }
 
-/// Ручки одного сравнения: `changed` — изменённые пути.
-fn knobs_in(sides: &Sides, config: &Config, changed: &[String]) -> Result<Vec<String>, String> {
+/// Судятся ли у дерева `tree` ручки, введённые в 1.2.0 (`version::LOOSENING_1_2_KNOBS_SINCE`).
+/// Индекс (пустая строка) — коммит создаётся — судится без условий. Коммит, чей Cargo.lock
+/// закрепляет dacc-work ниже 1.2.0, сделан до этих ручек, и они его не судят. Одно место на все
+/// пути суда: хук, диапазонная проверка, приземление и перепроверка журнала судят через [`judged`].
+fn judges_1_2_knobs(dir: &Path, tree: &str) -> bool {
+    tree.is_empty()
+        || !crate::version::commit_pins_tool_below(
+            dir,
+            tree,
+            crate::version::LOOSENING_1_2_KNOBS_SINCE,
+        )
+}
+
+/// Ручки одного сравнения: `changed` — изменённые пути; `since_1_2` — судятся ли ручки 1.2.
+fn knobs_in(
+    sides: &Sides,
+    config: &Config,
+    changed: &[String],
+    since_1_2: bool,
+) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for path in changed {
         if path == RULES_FILE {
@@ -256,8 +279,10 @@ fn knobs_in(sides: &Sides, config: &Config, changed: &[String]) -> Result<Vec<St
     out.extend(intake::knobs(sides, config, changed));
     out.extend(level::knobs(sides, config, changed));
     out.extend(changelog::knobs(sides, changed));
-    out.extend(lint_debt::knobs(sides, &config.doc, changed)?);
-    out.extend(settings::knobs(sides, config, changed));
+    if since_1_2 {
+        out.extend(lint_debt::knobs(sides, &config.doc, changed)?);
+    }
+    out.extend(settings::knobs(sides, config, changed, since_1_2));
     Ok(out)
 }
 

@@ -13,10 +13,20 @@ use crate::config::Config;
 const UNREAD_PARENT: &str = "settings at the parent are not read (dacc.toml)";
 
 /// Ручки настройки и защищённых файлов: `changed` — изменённые пути, `config` — настройка дерева.
-pub(super) fn knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<String> {
+/// `since_1_2` — судятся ли ручки 1.2 (`tests_floor`, `commit_test_profile`, `harness_false_targets`,
+/// добавочные шаги, файлы правил качества): нет — только ручки 1.0 и 1.1 (`doctest_floor`, граница
+/// привязки ревью, `debt_capacity`, `derived_paths`).
+pub(super) fn knobs(
+    sides: &Sides,
+    config: &Config,
+    changed: &[String],
+    since_1_2: bool,
+) -> Vec<String> {
     let mut out = Vec::new();
     if !changed.iter().any(|path| path == crate::layout::CONFIG) {
-        out.extend(quality::knobs(sides, config, config, changed));
+        if since_1_2 {
+            out.extend(quality::knobs(sides, config, config, changed));
+        }
         return out;
     }
     // Пол родителя, не заданный явно, — умолчание, а не принятый предел:
@@ -36,16 +46,21 @@ pub(super) fn knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<S
     }
     out.extend(cutoff::knobs(sides.dir, &old, config));
     out.extend(review_through::knobs(sides.dir, &old, config));
-    out.extend(commit_test_profile::knobs(&old, config));
-    out.extend(tests_floor::knobs(&old, config));
-    out.extend(
-        limit::added(&old.harness_false_targets, &config.harness_false_targets).map(|name| {
-            format!("harness_false_targets widened: {name} is run by the test step without a --list check")
-        }),
-    );
+    // Порядок ручек — порядок отказа: ручки 1.2 стоят там, где стояли, и пропускаются целиком.
+    if since_1_2 {
+        out.extend(commit_test_profile::knobs(&old, config));
+        out.extend(tests_floor::knobs(&old, config));
+        out.extend(
+            limit::added(&old.harness_false_targets, &config.harness_false_targets).map(|name| {
+                format!("harness_false_targets widened: {name} is run by the test step without a --list check")
+            }),
+        );
+    }
     out.extend(debt_capacity::knobs(&old, config));
     out.extend(derived_paths::knobs(&old, config));
-    out.extend(extra_steps::knobs(&old, config));
-    out.extend(quality::knobs(sides, &old, config, changed));
+    if since_1_2 {
+        out.extend(extra_steps::knobs(&old, config));
+        out.extend(quality::knobs(sides, &old, config, changed));
+    }
     out
 }

@@ -6,7 +6,7 @@
 //! вне каталога реестра; записи реестра (`doc/`) не считаются.
 
 use crate::common;
-use crate::loosening_base::{tree, FLOOR};
+use crate::loosening_base::{tree, FLOOR, LOCK};
 
 use common::{Run, TempRepo};
 
@@ -197,7 +197,8 @@ fn registry_records_are_not_counted() {
     assert_eq!(run.code, 0, "{}", run.output());
 }
 
-/// Диапазонная проверка судит коммит по ревизии, а не по индексу.
+/// Диапазонная проверка судит коммит по ревизии, а не по индексу. Коммит закрепляет dacc-work 1.2.0:
+/// ручка введена в 1.2.0 и судит коммиты с закреплением не ниже (работа w-loosening-knob-since).
 #[test]
 fn a_range_check_judges_a_commit_by_its_revision() {
     for (name, trailer, code) in [
@@ -206,6 +207,8 @@ fn a_range_check_judges_a_commit_by_its_revision() {
     ] {
         let repo = base(name, &WS, &lib(1, true));
         repo.write("src/lib.rs", &lib(2, true));
+        repo.write("Cargo.lock", &LOCK.replace("1.0.0", "1.2.0"));
+        repo.set_tool_version("1.2.0");
         repo.git(&["add", "-A"]);
         let file = repo.outside("message.txt", &message(trailer));
         repo.git(&["commit", "-q", "-F", &file.to_string_lossy()]);

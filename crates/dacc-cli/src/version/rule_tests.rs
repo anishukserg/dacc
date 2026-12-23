@@ -11,8 +11,13 @@ type Release = (u64, u64, u64);
 /// выпуск, в котором правило введено. Строку дописывает тот, кто вводит правило, а у
 /// введённого её не правят: поднятая версия ввода снимает правило с деревьев, которые оно
 /// уже судило.
-const RULES: [(&str, Release, Release); 3] = [
+const RULES: [(&str, Release, Release); 4] = [
     ("LOOSENING_SINCE", LOOSENING_SINCE, (1, 0, 0)),
+    (
+        "LOOSENING_1_2_KNOBS_SINCE",
+        LOOSENING_1_2_KNOBS_SINCE,
+        (1, 2, 0),
+    ),
     ("INQUIRY_NO_CODE_SINCE", INQUIRY_NO_CODE_SINCE, (1, 0, 0)),
     ("JOURNAL_RANGE_SINCE", JOURNAL_RANGE_SINCE, (1, 0, 0)),
 ];
