@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 — unreleased
+## 1.2.0 — 2026-12-23
 
 - CI on GitHub is removed (decision 83): the checks run at compile time, the commit,
   `work land` and, before a push, `cargo dacc push-check`; the pre-push hook only reads
