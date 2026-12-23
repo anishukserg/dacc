@@ -40,6 +40,15 @@ pub fn probe(name: &str, manifest: &str, files: &[(&str, &str)], nextest: &str) 
     repo
 }
 
+/// Файл в рабочем дереве с временем изменения в начале эпохи: запись старше любого окна чистки
+/// (работа w-build-dir-sweep).
+pub fn ancient(repo: &TempRepo, relative: &str) {
+    repo.write(relative, "x");
+    fs::File::open(repo.path(relative))
+        .and_then(|file| file.set_modified(std::time::UNIX_EPOCH))
+        .expect("время не выставлено");
+}
+
 /// Слова отказов сверки целей `harness = false`, что стоит до запуска nextest (работа
 /// w-nextest-harness-silent): отказ тестов их не несёт.
 const TARGET_CHECK_WORDS: [&str; 3] = [

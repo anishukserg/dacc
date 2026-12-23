@@ -41,6 +41,7 @@ mod run_log;
 mod run_report;
 mod status;
 mod summary;
+mod sweep;
 mod third_party;
 mod tool_info;
 mod upgrade;
@@ -163,6 +164,25 @@ pub fn run_run(args: &[OsString]) -> u8 {
             print!(
                 "{}",
                 crate::render::Report::new("RUN REFUSED", refusal.code(), refusal.reason()).text()
+            );
+            refusal.exit_code()
+        }
+        outcome => finish_json(format, outcome),
+    }
+}
+
+/// `cargo dacc sweep [--dry-run] [--format json]` — чистка каталогов сборки проекта по журналу
+/// использования сейчас (работа w-build-dir-sweep, ADR-2026-086). Вердикт — `SWEEP OK` либо
+/// `SWEEP REFUSED`.
+pub fn run_sweep(args: &[OsString]) -> u8 {
+    let format = peek_format(args);
+    match sweep::run(args) {
+        Err(refusal) if format != Format::Json => {
+            crate::outcome::refused(refusal.code(), refusal.reason());
+            print!(
+                "{}",
+                crate::render::Report::new("SWEEP REFUSED", refusal.code(), refusal.reason())
+                    .text()
             );
             refusal.exit_code()
         }
@@ -318,6 +338,22 @@ pub(super) fn scan_args(args: &[OsString], accepted: &str) -> Result<Scan, Refus
         }
     }
     Ok(scan)
+}
+
+/// Разбор аргументов команды, у которой есть только `--format` (json или text): позиция, `--status`,
+/// `--file`, `--check` и xml — отказ с формой команды `accepted`.
+pub(super) fn scan_format(args: &[OsString], accepted: &str) -> Result<Format, Refusal> {
+    let scan = scan_args(args, accepted)?;
+    if scan.position.is_some() || scan.status.is_some() || scan.file.is_some() || scan.check {
+        return Err(usage(code::USAGE, accepted.to_owned()));
+    }
+    if scan.format == Format::Xml {
+        return Err(usage(
+            code::FORMAT_CHOICE,
+            "xml is supported by map and where",
+        ));
+    }
+    Ok(scan.format)
 }
 
 /// Закрытый набор имён видов записей реестра и их каталоги.

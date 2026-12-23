@@ -14,7 +14,7 @@
 //! (`RULES OK (N members checked)` или `RULES REFUSED: <причина> [<код>]`); с `--format json`
 //! последняя строка — `dacc-outcome`, а перечень лежит в его `data.rules` объектом `dacc-rules`.
 
-use super::scan_args;
+use super::scan_format;
 use crate::format::{self, Format};
 use crate::gate::rules::{judge_tree, Judgement, MemberLines, Ruling};
 use crate::gate::Fail;
@@ -30,16 +30,7 @@ const FORM: &str = "rules [--format json]";
 const GRAPH_MEASURES: &str = "BannedEdges, LintsInherited, Acyclic, BuildScripts";
 
 pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
-    let scan = scan_args(args, FORM)?;
-    if scan.position.is_some() || scan.status.is_some() || scan.file.is_some() || scan.check {
-        return Err(usage(code::USAGE, FORM));
-    }
-    if scan.format == Format::Xml {
-        return Err(usage(
-            code::FORMAT_CHOICE,
-            "xml is supported by map and where",
-        ));
-    }
+    let format = scan_format(args, FORM)?;
     let repo = git::Repo::discover(Path::new("."))
         .map_err(|problem| usage(problem.code, problem.reason))?;
     // Как калитка: вердикт инструмента не той версии, что закреплена в дереве, не вердикт.
@@ -51,7 +42,7 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
         }),
         None => judge_tree(&repo.root, &repo.config),
     };
-    let json = scan.format == Format::Json;
+    let json = format == Format::Json;
     Ok(match judged {
         Ok(Ruling::NotRun(line)) => not_run(&line, json),
         Ok(Ruling::Judged(judgement)) => judged_tree(&judgement, json),

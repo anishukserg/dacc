@@ -423,6 +423,14 @@ pub const ALL: &[(&str, &str)] = &[
         "run: the nextest verb needs cargo-nextest, which is not installed",
     ),
     (RUN_FAILED, "run: cargo ended with a failure"),
+    (
+        SWEEP_OFF,
+        "sweep: the key sweep_keep_days is not set in dacc.toml, so the build directory sweep is off",
+    ),
+    (
+        SWEEP_REFUSED,
+        "sweep: a build directory is refused (a symbolic link, the filesystem root, the home directory, the repository root or a directory without a profile)",
+    ),
     (STEP_FAILED, "gate: a step failed"),
     (
         JOURNAL_EXECUTOR,

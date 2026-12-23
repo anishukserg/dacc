@@ -198,6 +198,9 @@ pub(crate) const TABLE: &[(Code, Hint)] = &[
     (code::RUN_NO_CARGO_TREE, No("cargo metadata failed in the current directory; the reason carries its message — run inside a cargo tree or pass --manifest-path")),
     (code::RUN_NOT_STARTED, No("the log directory or file cannot be created, or cargo is not on PATH; the reason names which")),
     (code::RUN_FAILED, No("the digest above names the errors or failed tests; the log at source: holds the full output")),
+    // Команда sweep.
+    (code::SWEEP_OFF, Fix("set sweep_keep_days = \"<days>\" in dacc.toml (a number of days above zero); without the key the sweep is off")),
+    (code::SWEEP_REFUSED, No("the reason names the directory and why it is refused; a build directory is a real directory with a profile inside the repository, never a link, the filesystem root, the home directory or the repository root")),
     // Калитка.
     (code::STEP_FAILED, Derive(gate_step)),
     (code::JOURNAL_EXECUTOR, Fix("land the work with cargo dacc work land or work done under a declared profile (dacc.executor or DACC_EXECUTOR) that has doc/admission/<profile>.rs in the commit before")),

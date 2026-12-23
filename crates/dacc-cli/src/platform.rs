@@ -4,6 +4,14 @@
 
 use std::io;
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Миллисекунды Unix сейчас; часы до эпохи дают нуль.
+pub fn now_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis())
+}
 
 /// Делает файл исполняемым (`0o755`). Вне Unix признака исполнения нет.
 pub fn make_executable(path: &Path) -> io::Result<()> {

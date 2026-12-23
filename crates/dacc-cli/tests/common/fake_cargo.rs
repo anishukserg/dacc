@@ -157,6 +157,36 @@ impl FakeCargo {
             .expect("инструмент не запустился")
     }
 
+    /// Файл под каталогом сборки (каталоги созданы). `old` — время изменения в начале эпохи: запись
+    /// старше любого окна чистки (работа w-build-dir-sweep).
+    pub fn seed(&self, rel: &str, old: bool) -> PathBuf {
+        let path = self.target.join(rel);
+        fs::create_dir_all(path.parent().expect("у файла есть каталог")).expect("каталог файла");
+        fs::write(&path, "x").expect("файл не записан");
+        if old {
+            fs::File::open(&path)
+                .and_then(|file| file.set_modified(std::time::UNIX_EPOCH))
+                .expect("время не выставлено");
+        }
+        path
+    }
+
+    /// Каталог под каталогом сборки.
+    pub fn seed_dir(&self, rel: &str) {
+        fs::create_dir_all(self.target.join(rel)).expect("каталог не создан");
+    }
+
+    /// Снимает запись под каталогом сборки: файл или каталог со всем внутри.
+    pub fn remove(&self, rel: &str) {
+        let path = self.target.join(rel);
+        let _ = fs::remove_file(&path).or_else(|_| fs::remove_dir_all(&path));
+    }
+
+    /// Ссылка `rel` под каталогом сборки на `to`.
+    pub fn link(&self, rel: &str, to: &Path) {
+        std::os::unix::fs::symlink(to, self.target.join(rel)).expect("ссылка не создана");
+    }
+
     /// Строки записи последнего запуска cargo (не `metadata`): `arg=…`, `env …`,
     /// `cwd=…`.
     pub fn record(&self) -> Vec<String> {

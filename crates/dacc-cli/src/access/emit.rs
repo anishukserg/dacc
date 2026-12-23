@@ -329,6 +329,10 @@ pub(crate) fn directives(config: &Config) -> String {
          \x20 full log is kept in the build directory, and the answer is the digest and\n\
          \x20 the log path. Cargo decides the exit code: 0 on success, 1 on failure,\n\
          \x20 2 on refusal.\n\
+         - `cargo dacc sweep [--dry-run] [--format json]` — sweeps the build\n\
+         \x20 directories of the project by the usage journal of dacc\'s own builds:\n\
+         \x20 entries not used within `sweep_keep_days` days go, `--dry-run` only\n\
+         \x20 lists them; off without the key in dacc.toml (exit 2).\n\
          - A landable review names a commit of the history: commit the content,\n\
          \x20 have the `review!` name that commit as its `reviewed` commit (the tree\n\
          \x20 is the same), commit the record, then `cargo dacc work done <w-slug>\n\

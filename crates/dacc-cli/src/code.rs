@@ -149,6 +149,10 @@ pub const RUN_NOT_STARTED: Code = "run-not-started";
 pub const RUN_NEXTEST_MISSING: Code = "run-nextest-missing";
 pub const RUN_FAILED: Code = "run-failed";
 
+// Команда sweep (чистка каталогов сборки).
+pub const SWEEP_OFF: Code = "sweep-off";
+pub const SWEEP_REFUSED: Code = "sweep-refused";
+
 // Проверка сообщения.
 pub const SUBJECT_FORM: Code = "subject-form-invalid";
 pub const TYPE_NOT_IN_SET: Code = "type-not-in-set";

@@ -66,6 +66,10 @@ this file is fresh. Do not edit it by hand — the generator is the source.
   full log is kept in the build directory, and the answer is the digest and
   the log path. Cargo decides the exit code: 0 on success, 1 on failure,
   2 on refusal.
+- `cargo dacc sweep [--dry-run] [--format json]` — sweeps the build
+  directories of the project by the usage journal of dacc's own builds:
+  entries not used within `sweep_keep_days` days go, `--dry-run` only
+  lists them; off without the key in dacc.toml (exit 2).
 - A landable review names a commit of the history: commit the content,
   have the `review!` name that commit as its `reviewed` commit (the tree
   is the same), commit the record, then `cargo dacc work done <w-slug>

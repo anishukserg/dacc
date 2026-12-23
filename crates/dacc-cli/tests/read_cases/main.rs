@@ -39,6 +39,7 @@ mod run_live;
 mod run_logs;
 mod run_nextest;
 mod run_refusals;
+mod run_sweep;
 mod status_command;
 mod status_rules_note;
 mod tree_alias;

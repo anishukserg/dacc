@@ -33,6 +33,7 @@ mod gate_required_attr;
 mod gate_rule_scope;
 mod gate_rule_tests_field;
 mod gate_rules;
+mod gate_sweep;
 mod gate_target;
 mod gate_test_profile;
 mod gate_tests_floor;

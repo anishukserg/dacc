@@ -9,7 +9,6 @@ use crate::code;
 use crate::work::{usage, Refusal};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Сколько журналов прогонов хранит каталог.
 pub(super) const KEEP: usize = 20;
@@ -30,7 +29,7 @@ pub(super) fn new_log(target: &Path, verb: &str) -> Result<PathBuf, Refusal> {
     rotate(&dir);
     // Файл создаётся сразу и без перезаписи: имя занято, пока cargo ещё не
     // начал, и раннер может назвать путь до первой строки вывода.
-    let path = dir.join(name(verb, now_ms(), std::process::id()));
+    let path = dir.join(name(verb, crate::platform::now_ms(), std::process::id()));
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -47,12 +46,6 @@ pub(super) fn new_log(target: &Path, verb: &str) -> Result<PathBuf, Refusal> {
 /// Имя журнала: глагол, миллисекунды Unix и pid процесса.
 fn name(verb: &str, ms: u128, pid: u32) -> String {
     format!("{verb}-{ms}-{pid}.log")
-}
-
-fn now_ms() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis())
 }
 
 /// Время и pid из имени журнала формы `<глагол>-<мс>-<pid>.log`; всякое другое

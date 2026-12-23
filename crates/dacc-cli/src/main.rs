@@ -76,6 +76,7 @@ dacc_rules_macro::check_crate!();
 
 mod access;
 mod attributes;
+mod cargo_json;
 mod cause;
 mod changelog_emit;
 mod claims;
@@ -125,6 +126,7 @@ mod review_durable;
 mod review_snapshot;
 mod rights;
 mod rules_emit;
+mod sweep;
 mod test_target;
 mod upgrade_steps;
 mod version;

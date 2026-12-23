@@ -25,6 +25,10 @@
 //! `harness_false_targets` (работа w-nextest-harness-silent, с 1.2.0) называет цели
 //! `harness = false`, которым владелец дерева разрешил шаг тестов; без ключа такая цель отказывает.
 //!
+//! `sweep_keep_days` (работа w-build-dir-sweep, ADR-2026-086, с 1.2.0) — окно хранения чистки каталогов
+//! сборки в днях: без ключа чистка выключена, журнал использования пишется всегда. Ключ не ручка
+//! ослабления: на вердикт калитки он не влияет.
+//!
 //! `commit_test_profile` (ADR-2026-084) называет профиль nextest яруса коммита:
 //! калитка коммита гоняет тесты этого профиля, посадка и `gate --full` — все.
 //! Без ключа ярус коммита гоняет все тесты, как в 1.1.
@@ -55,7 +59,7 @@ use std::path::Path;
 pub(crate) use values::TARGET_KINDS;
 use values::{
     command, commit_ref, debt_capacity, directory, paths, profile_name, protected_paths,
-    target_names, template, tests_floor, types,
+    sweep_keep_days, target_names, template, tests_floor, types,
 };
 
 /// Настройка продукта; умолчания — соглашения DACC.
@@ -103,6 +107,10 @@ pub struct Config {
     /// `--list` цель как бинарь без тестов и не запускает её. Пусто — любая такая цель отказывает.
     /// Имя без такой цели тоже отказывает. Добавление имени — ручка ослабления.
     pub harness_false_targets: Vec<String>,
+    /// Окно хранения чистки каталогов сборки в днях (работа w-build-dir-sweep, ADR-2026-086, с
+    /// 1.2.0): записи сборки, не использованные дольше окна, чистка удаляет. `None` — чистка
+    /// выключена, как в 1.1; журнал использования пишется и тогда. Ключ вердикт не меняет.
+    pub sweep_keep_days: Option<u64>,
     /// Проверочная ёмкость (ADR-54): сколько работ может быть взято в работу
     /// одновременно; равна лимиту незавершённой работы напрямую.
     pub verification_capacity: usize,
@@ -181,6 +189,7 @@ impl Default for Config {
             doctest_floor_exact: false,
             tests_floor: None,
             harness_false_targets: Vec::new(),
+            sweep_keep_days: None,
             verification_capacity: 1,
             verification_capacity_set: false,
             loosen_requires_signature: false,
@@ -300,6 +309,7 @@ impl Config {
                 "harness_false_targets" => {
                     config.harness_false_targets = target_names(key, value)?;
                 }
+                "sweep_keep_days" => config.sweep_keep_days = Some(sweep_keep_days(key, value)?),
                 "verification_capacity" => {
                     config.verification_capacity = value.parse().map_err(|_| {
                         format!("key `{key}` takes a number of works in flight, not `{value}`; a valid entry is `1`")
@@ -678,6 +688,31 @@ mod tests {
         let empty = names("").expect_err("пустое значение");
         assert!(
             empty.contains("key `harness_false_targets` has an empty value"),
+            "{empty}"
+        );
+    }
+
+    /// Окно чистки — число дней не меньше одного; нет ключа — чистка выключена; нуль и нечисло — отказ с ключом.
+    #[test]
+    fn the_sweep_keep_days_is_a_positive_number_and_absent_means_off() {
+        let days = |text: &str| {
+            Config::parse(&format!("sweep_keep_days = \"{text}\"\n")).map(|c| c.sweep_keep_days)
+        };
+        assert_eq!(days("3"), Ok(Some(3)));
+        assert_eq!(days("365"), Ok(Some(365)));
+        assert_eq!(Config::default().sweep_keep_days, None);
+        let refusals: Vec<String> = ["0", "много", "-1", "1.5", "2 3"]
+            .iter()
+            .filter_map(|text| days(text).err())
+            .collect();
+        assert_eq!(refusals.len(), 5, "{refusals:?}");
+        assert!(refusals.iter().all(|problem| {
+            problem.contains("key `sweep_keep_days` takes a number of days above zero")
+                && problem.contains("a valid entry is `3`")
+        }));
+        let empty = days("").unwrap_err();
+        assert!(
+            empty.contains("key `sweep_keep_days` has an empty value"),
             "{empty}"
         );
     }

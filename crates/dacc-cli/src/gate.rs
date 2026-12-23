@@ -210,6 +210,7 @@ pub(crate) mod rules;
 mod runner;
 mod sequence;
 pub(crate) mod steps;
+mod sweep_hook;
 mod timed;
 mod tree;
 mod verdict;
@@ -265,7 +266,11 @@ pub fn run(args: &[OsString]) -> u8 {
 fn execute(args: &[OsString]) -> Result<Verdict, Fail> {
     let gate = Gate::open(&Args::parse(args)?)?;
     let _lock = build_lock::acquire(&gate.target)?;
-    gate.check()
+    let sweeper = gate.sweeper();
+    let verdict = gate.check();
+    // Чистка каталогов сборки при любом вердикте; её сбой вердикта не меняет (ADR-2026-086).
+    sweeper.finish();
+    verdict
 }
 
 /// Калитка с вердиктом: код возврата и последняя строка. Формат вывода — из
@@ -385,6 +390,7 @@ pub(crate) fn recheck_range(repo: &git::Repo, range: Vec<String>, tip: &str) -> 
         through: journal_through::Cached::default(),
         passed: 0,
         skipped: Vec::new(),
+        built: sweep_hook::Built::default(),
     };
     gate.journal_checks(&[]).lines()
 }
@@ -423,6 +429,8 @@ struct Gate {
     through: journal_through::Cached,
     passed: usize,
     skipped: Vec<&'static str>,
+    /// Каталоги сборки с JSON-сборкой dacc в этом прогоне; общая ячейка копий (`sweep_hook`).
+    built: sweep_hook::Built,
 }
 
 impl Gate {
@@ -486,6 +494,7 @@ impl Gate {
             through: journal_through::Cached::default(),
             passed: 0,
             skipped: Vec::new(),
+            built: sweep_hook::Built::default(),
         })
     }
 }

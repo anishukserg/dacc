@@ -1,77 +1,11 @@
-//! Строка-сообщение cargo (решение 71): разбор общим читателем `json_read`, без
-//! внешних зависимостей (решения 13 и 14). Хвост после значения не делает строку
-//! «не сообщением cargo»: журнал шага nextest — один файл на stdout и stderr, а
-//! nextest пишет пересланную строку cargo и её перевод строки двумя записями, и
-//! текст stderr (`error`) ложится между ними. Значение с полем `reason` — сообщение
-//! cargo, хвост судится как отдельная строка. Разрыв посреди значения — отказ с
-//! названным классом: ридер судит строку, а не падает.
+//! Строка-сообщение cargo в digest (решение 71): сообщение компилятора и `build-finished` сворачиваются
+//! в [`Digest`]. Само чтение строк — общий читатель [`crate::cargo_json`], тот же, что у журнала
+//! использования чистки.
 
 use super::digest_parse::Digest;
 use super::digest_text::{strip_ansi, strip_head, Span};
+pub(super) use crate::cargo_json::{is_cargo_shaped, split_line, Refusal};
 use crate::json_read::{self, Value};
-
-/// Почему читатель отверг строку: класс по тексту его отказа, без текста самой строки.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Refusal {
-    /// Вход кончился посреди значения: строка обрезана.
-    Cut,
-    /// Вложенность глубже [`json_read::MAX_DEPTH`] уровней.
-    TooDeep,
-    /// Не JSON: чужой знак там, где значение продолжается иначе.
-    NotJson,
-}
-
-/// Строка-объект cargo как значение JSON и хвост после него. Хвост не пуст, когда
-/// stderr лёг между строкой и её переводом строки (шапка модуля); судит его вызывающий.
-pub(super) fn parse_line(line: &str) -> Result<(Value, &str), Refusal> {
-    json_read::parse_prefix(line).map_err(|error| {
-        if error.contains(json_read::TOO_DEEP) {
-            Refusal::TooDeep
-        } else if error.contains(json_read::CUT) {
-            Refusal::Cut
-        } else {
-            Refusal::NotJson
-        }
-    })
-}
-
-/// Строка журнала, разобранная как сообщения cargo подряд: сообщения (значения с полем
-/// `reason`), остаток строки после них и отказ читателя, если остаток начинается со значения,
-/// которое читатель отверг. Остаток судит вызывающий, как отдельную строку.
-pub(super) struct Split<'a> {
-    pub(super) messages: Vec<Value>,
-    pub(super) rest: &'a str,
-    pub(super) refusal: Option<Refusal>,
-}
-
-pub(super) fn split_line(line: &str) -> Split<'_> {
-    let mut split = Split {
-        messages: Vec::new(),
-        rest: line,
-        refusal: None,
-    };
-    while split.rest.starts_with('{') {
-        match parse_line(split.rest) {
-            Ok((value, tail)) if value.get("reason").and_then(Value::as_str).is_some() => {
-                split.messages.push(value);
-                split.rest = tail;
-            }
-            Ok(_) => break,
-            Err(refusal) => {
-                split.refusal = Some(refusal);
-                break;
-            }
-        }
-    }
-    split
-}
-
-/// Строка в форме сообщения cargo: объект, чьё первое поле — `reason` (cargo
-/// пишет его первым). Нужна, чтобы отвергнутая читателем строка не пропадала
-/// молча (см. границу в документации `digest_parse`).
-pub(super) fn is_cargo_shaped(line: &str) -> bool {
-    line.starts_with("{\"reason\":")
-}
 
 /// Разбор строки-объекта cargo в digest: сообщение компилятора, `build-finished`
 /// либо свёрнутый артефакт.
@@ -201,6 +135,7 @@ mod torn_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cargo_json::parse_line;
 
     #[test]
     fn a_cargo_line_parses_with_its_tail_and_a_refusal_names_its_class() {

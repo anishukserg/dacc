@@ -125,7 +125,15 @@ impl Gate {
         command: &mut Command,
     ) -> Result<PathBuf, Fail> {
         let log = self.target.join(format!("{step}.log"));
+        // Общий замок каталога сборки — с запуска cargo до записи журнала; отпущен до чистки конца прогона.
+        // Шаг без JSON журнала не пишет и в чистку не попадает: замок и `dacc-sweep/` ему не нужны.
+        let digest = shows_digest(step);
+        let building = digest.then(|| Self::hold_build(command)).flatten();
         let status = run_logged(command, &log)?;
+        if digest {
+            self.note_build(command, &log);
+        }
+        drop(building);
         if !status.success() {
             show_failure(step, &log);
             let code = status

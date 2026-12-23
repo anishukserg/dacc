@@ -26,7 +26,7 @@ use super::{run_args, run_log, run_report};
 use crate::format::Format;
 use crate::json_read::{self, Value};
 use crate::work::{usage, Refusal};
-use crate::{code, gate};
+use crate::{code, gate, sweep};
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -65,8 +65,18 @@ pub(super) fn run(args: &[OsString]) -> Result<u8, Refusal> {
     command
         .args(run_args::leading(plan.verb))
         .args(&plan.cargo_args);
+    // Общий замок каталога сборки — с запуска cargo до записи журнала использования (w-build-dir-sweep,
+    // ADR-2026-086): чистка соседнего прогона не удалит то, что cargo собирает и запускает. Он отпущен
+    // до чистки этого же прогона: один процесс не держит общий замок, беря исключительный.
+    let building = sweep::hold_build(&target);
     let status = gate::run_logged(&mut command, &log)
         .map_err(|fail| usage(code::RUN_NOT_STARTED, format!("run: {}", fail.step)))?;
+    // Журнал использования каталога сборки и чистка: сбой даёт строку на stderr, а код выхода
+    // решает cargo, как и прежде.
+    let tree = sweep::Tree::open(&dir);
+    sweep::record_log(&target, &gate::read_lossy(&log), tree.keep_days);
+    drop(building);
+    sweep::finish(std::slice::from_ref(&target), &tree);
     Ok(run_report::report(
         plan.verb,
         status,
@@ -100,7 +110,7 @@ fn cargo(dir: &Path) -> Command {
 /// Каталог сборки дерева по `cargo metadata --no-deps`; манифест пользователя,
 /// если он назван, идёт и сюда. Назвать каталог нечем — отказ: журнала некуда
 /// положить.
-fn target_directory(dir: &Path, manifest: Option<&OsStr>) -> Result<PathBuf, Refusal> {
+pub(super) fn target_directory(dir: &Path, manifest: Option<&OsStr>) -> Result<PathBuf, Refusal> {
     let no_tree = |why: String| {
         usage(
             code::RUN_NO_CARGO_TREE,

@@ -171,6 +171,17 @@ pub(super) fn target_names(key: &str, value: &str) -> Result<Vec<String>, String
     Ok(words.into_iter().map(str::to_owned).collect())
 }
 
+/// Окно хранения чистки каталогов сборки (работа w-build-dir-sweep): число дней, не меньше одного.
+/// Нуль отказ: окно в нуль дней удалило бы всё, что сборка этой минуты не назвала.
+pub(super) fn sweep_keep_days(key: &str, value: &str) -> Result<u64, String> {
+    match value.parse::<u64>() {
+        Ok(days) if days >= 1 => Ok(days),
+        _ => Err(format!(
+            "key `{key}` takes a number of days above zero, not `{value}`; a valid entry is `3`"
+        )),
+    }
+}
+
 /// Имя профиля nextest: латинские буквы, цифры, `_` и `-`, первым не `-`. Имя уходит в командную
 /// строку `cargo nextest run --profile <имя>`, и всё прочее — пробел, `/`, `.` — не
 /// профиль, а ошибка, которую nextest назвал бы позже и хуже.
