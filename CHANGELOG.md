@@ -44,9 +44,9 @@
   in 1.1. The verdict of a full run names the number of passed tests (`tests passed N`, with
   `, floor F` when the key is set; `tests_passed` and `tests_floor` in JSON); the commit tier
   with a profile, the records tier and a project with `gate_command` do not compare the floor,
-  and the verdict says so; the step also pins `--success-output=never`, so the output of a
-  passing test cannot inflate the number
-  (`tests floor F not checked (commit test profile, records tier or gate_command)`). Lowering or removing the key is a loosening
+  and the verdict says so (`tests floor F not checked (commit test profile, records tier or
+  gate_command)`); the step also pins `--success-output=never`, so the output of a passing test
+  cannot inflate the number. Lowering or removing the key is a loosening
   (`Dacc-Loosen`), entering and raising it are not. What stays open (aliases of `fmt`, `clippy`
   and `deny`, a tree that prints a summary of its own, a floor lowered in a tree without
   history, the commit tier with a profile) is limitation `l-cargo-config-residual`, accepted.
@@ -68,6 +68,11 @@
   named target that stays silent is not run: the floor `tests_floor` catches it only if its tests
   were already in the number (limitation `l-harness-named-silent`, accepted). A tree of DACC has
   no such target.
+
+- Test scenario directories (work `w-tests-temp-leak`): the tests put their directories
+  `dacc-<name>-<pid>` in the system temp and never removed them. One guard now owns them: it
+  removes the directory on success, keeps it on a panic for inspection, and clears the
+  directories of dead pids. The product does not change.
 
 - Sweeping the build directories (work `w-build-dir-sweep`, ADR-2026-086): dacc keeps a usage
   journal `<build directory>/dacc-sweep/used.tsv` from the JSON of its own builds (the gate steps
@@ -239,7 +244,8 @@
   `clippy.<lint> = …`, `clippy = { … }`, `lints.clippy.<lint> = …`), a commit that grows the number
   of lines with `LINT-DEBT`, or of root `#![expect(`, `#![allow(` and `#![cfg_attr(` lines in
   `*.rs` outside the registry directory (counted by `git grep -c`), needs a `Dacc-Loosen` trailer
-  (`lint debt grew (N → M)`, `root lint attributes grew (N → M)`); a decrease is free.
+  (`lint debt grew (N → M)`, `root lint attributes grew (N → M)`); a decrease is free. `dacc-derive` and `dacc-rules-macro`
+  are brought to the same standard, with no change of behavior.
 
 - The tests step of the gate can run on a test machine of the clone (decision 85): the local
   git settings `dacc.testHost`, `dacc.testDir` and `dacc.testEnv` name an ssh destination, a

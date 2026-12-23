@@ -89,7 +89,9 @@ registry is raised: once the pin equals the tool, the range is empty. `cargo dac
 <from> <to>` names the range itself. A tool works with a tree of its own major that pins a version
 not older than 1.1.0 and not newer than the tool; `cargo dacc --version` says which of these holds.
 [doc/upgrade/GUIDE.md](doc/upgrade/GUIDE.md) is a route through the steps of the move from 0.6.0 to
-1.1.0; when it disagrees with the output of `cargo dacc upgrade`, the output wins.
+1.1.0; when it disagrees with the output of `cargo dacc upgrade`, the output wins. The move from 1.1.0 to
+1.2.0 is the steps of `cargo dacc upgrade 1.1.0 1.2.0` and the Upgrade notes of version 1.2.0 in the
+[CHANGELOG](CHANGELOG.md).
 
 ## Contributing
 
