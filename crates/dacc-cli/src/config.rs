@@ -22,6 +22,9 @@
 //! `tests_floor` (работа w-gate-tests-floor, с 1.2.0) — нижняя граница числа прошедших тестов:
 //! без ключа проверки нет.
 //!
+//! `harness_false_targets` (работа w-nextest-harness-silent, с 1.2.0) называет цели
+//! `harness = false`, которым владелец дерева разрешил шаг тестов; без ключа такая цель отказывает.
+//!
 //! `commit_test_profile` (ADR-2026-084) называет профиль nextest яруса коммита:
 //! калитка коммита гоняет тесты этого профиля, посадка и `gate --full` — все.
 //! Без ключа ярус коммита гоняет все тесты, как в 1.1.
@@ -49,9 +52,10 @@ pub use extra::ExtraStep;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
+pub(crate) use values::TARGET_KINDS;
 use values::{
-    command, commit_ref, debt_capacity, directory, paths, profile_name, protected_paths, template,
-    tests_floor, types,
+    command, commit_ref, debt_capacity, directory, paths, profile_name, protected_paths,
+    target_names, template, tests_floor, types,
 };
 
 /// Настройка продукта; умолчания — соглашения DACC.
@@ -93,6 +97,12 @@ pub struct Config {
     /// `commit_test_profile`; ярус с профилем, ярус записей и проект с `gate_command` пол не
     /// сверяют, и вердикт это называет. `None` — проверки нет, как в 1.1.
     pub tests_floor: Option<usize>,
+    /// Цели `harness = false`, которым владелец дерева разрешил шаг тестов (работа
+    /// w-nextest-harness-silent, с 1.2.0): имя цели или `член/цель`. Цель с `harness = false` в
+    /// манифесте члена, не названная здесь, отказывает шаг тестов калитки: nextest читает молчащую на
+    /// `--list` цель как бинарь без тестов и не запускает её. Пусто — любая такая цель отказывает.
+    /// Имя без такой цели тоже отказывает. Добавление имени — ручка ослабления.
+    pub harness_false_targets: Vec<String>,
     /// Проверочная ёмкость (ADR-54): сколько работ может быть взято в работу
     /// одновременно; равна лимиту незавершённой работы напрямую.
     pub verification_capacity: usize,
@@ -170,6 +180,7 @@ impl Default for Config {
             doctest_floor: 20,
             doctest_floor_exact: false,
             tests_floor: None,
+            harness_false_targets: Vec::new(),
             verification_capacity: 1,
             verification_capacity_set: false,
             loosen_requires_signature: false,
@@ -286,6 +297,9 @@ impl Config {
                     config.doctest_floor_exact = true;
                 }
                 "tests_floor" => config.tests_floor = Some(tests_floor(key, value)?),
+                "harness_false_targets" => {
+                    config.harness_false_targets = target_names(key, value)?;
+                }
                 "verification_capacity" => {
                     config.verification_capacity = value.parse().map_err(|_| {
                         format!("key `{key}` takes a number of works in flight, not `{value}`; a valid entry is `1`")
@@ -624,6 +638,46 @@ mod tests {
         let empty = floor("").expect_err("пустое значение");
         assert!(
             empty.contains("key `tests_floor` has an empty value"),
+            "{empty}"
+        );
+    }
+
+    /// Цели `harness = false` — имена через пробел, `цель`, `член/цель` или `член/вид/цель`; нет ключа — список пуст.
+    #[test]
+    fn the_harness_false_targets_are_names_of_targets() {
+        let names = |text: &str| Config::parse(&format!("harness_false_targets = \"{text}\"\n"));
+        assert_eq!(
+            names("engine-wal db/bench.x db/test/t.x")
+                .expect("имена")
+                .harness_false_targets,
+            ["engine-wal", "db/bench.x", "db/test/t.x"]
+        );
+        assert!(Config::default().harness_false_targets.is_empty());
+        for text in [
+            "a/x/t",
+            "a/lib/",
+            "a//t",
+            "a/test/",
+            "/test/t",
+            "a/test/t/u",
+            "/a",
+            "a/",
+            "a b/",
+            "a$",
+        ] {
+            let problem = names(text).expect_err(text);
+            assert!(
+                problem.contains("key `harness_false_targets` takes target names"),
+                "{text}: {problem}"
+            );
+            assert!(
+                problem.contains("a valid entry is `engine-wal`"),
+                "{problem}"
+            );
+        }
+        let empty = names("").expect_err("пустое значение");
+        assert!(
+            empty.contains("key `harness_false_targets` has an empty value"),
             "{empty}"
         );
     }

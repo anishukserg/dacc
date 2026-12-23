@@ -303,23 +303,38 @@ pub(crate) fn code_part(line: &str) -> &str {
     line
 }
 
-/// Пары «таблица, ключ, значение» манифеста; у ключа вне таблиц таблица пуста.
-fn entries(manifest: &str) -> Vec<(String, String, String)> {
-    let mut section = String::new();
+/// Таблицы манифеста по порядку: каждый заголовок открывает новую, и две таблицы `[[test]]` — две
+/// записи. Ключи до первого заголовка и после заголовка без закрывающей скобки — в таблице с пустым
+/// именем; пары — «ключ, значение», ключ без пробелов, значение обрезано.
+pub(crate) fn tables(manifest: &str) -> Vec<(String, Vec<(String, String)>)> {
     let mut out = Vec::new();
+    let mut current = (String::new(), Vec::new());
     for raw in manifest.lines() {
         let line = code_part(raw).trim();
         if let Some(name) = header(line) {
-            section = name;
+            out.push(std::mem::replace(&mut current, (name, Vec::new())));
         } else if let Some((key, value)) = line.split_once('=') {
             let key: String = key.chars().filter(|c| !c.is_whitespace()).collect();
-            out.push((section.clone(), key, value.trim().to_owned()));
+            current.1.push((key, value.trim().to_owned()));
         } else if line.starts_with('[') {
             // Заголовок без закрывающей скобки: таблица неизвестна.
-            section = String::new();
+            out.push(std::mem::take(&mut current));
         }
     }
+    out.push(current);
     out
+}
+
+/// Пары «таблица, ключ, значение» манифеста; у ключа вне таблиц таблица пуста.
+fn entries(manifest: &str) -> Vec<(String, String, String)> {
+    tables(manifest)
+        .into_iter()
+        .flat_map(|(section, pairs)| {
+            pairs
+                .into_iter()
+                .map(move |(key, value)| (section.clone(), key, value))
+        })
+        .collect()
 }
 
 /// Откуда члену линты: `workspace` — `[lints] workspace = true`; `own` —

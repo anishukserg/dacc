@@ -189,6 +189,7 @@ mod export_lock;
 mod extra;
 mod floor;
 pub(crate) mod freshness;
+mod harness;
 pub(crate) mod intake;
 mod journal;
 mod journal_bootstrap;

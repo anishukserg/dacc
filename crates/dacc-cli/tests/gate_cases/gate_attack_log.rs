@@ -16,9 +16,9 @@
 
 use crate::common;
 
+use common::gate_probe::fake_cargo;
 use common::TempRepo;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread;
@@ -88,9 +88,7 @@ fn gate_repo(name: &str, floor: usize) -> (TempRepo, String) {
     repo.git(&["commit", "-q", "-m", "[CHORE](cli): база"]);
     let bin = repo.beside("bin");
     fs::create_dir_all(&bin).expect("каталог подмены");
-    let cargo = bin.join("cargo");
-    fs::write(&cargo, FAKE_CARGO).expect("скрипт подмены");
-    fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755)).expect("права подмены");
+    fake_cargo(&bin.join("cargo"), FAKE_CARGO);
     let path = repo.path_with(&bin);
     (repo, path)
 }

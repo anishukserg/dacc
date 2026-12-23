@@ -13,6 +13,7 @@ mod commit_test_profile_loosening;
 mod debt_capacity_loosening;
 mod derived_loosening;
 mod derived_paths_loosening;
+mod harness_false_targets_loosening;
 mod level_loosening;
 mod lint_debt_loosening;
 mod loosen_right;

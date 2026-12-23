@@ -5,6 +5,7 @@
 //! `Dacc-Loosen` с правом loosen нужен, чтобы замаскировать код порождённым
 //! каталогом. Снятие пути ужесточает.
 
+use super::limit;
 use crate::config::Config;
 
 /// Ключ в `dacc.toml`; ручки названы им.
@@ -13,9 +14,7 @@ const KEY: &str = "derived_paths";
 /// Ручки между двумя настройками: пути, которых прежде не было в списке. Пустой
 /// прежний список — все пути новые, в том числе первое объявление ключа.
 pub(super) fn knobs(old: &Config, new: &Config) -> Vec<String> {
-    new.derived_paths
-        .iter()
-        .filter(|path| !old.derived_paths.contains(path))
+    limit::added(&old.derived_paths, &new.derived_paths)
         .map(|path| format!("{KEY} widened: {path} no longer makes a review stale"))
         .collect()
 }

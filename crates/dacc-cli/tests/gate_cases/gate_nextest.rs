@@ -9,7 +9,9 @@
 
 use crate::common;
 
-use common::gate_probe::{probe, probe_real, refused_at_the_test_step, script, FAKE_NEXTEST, TWO};
+use common::gate_probe::{
+    fake_cargo, probe, probe_real, refused_at_the_test_step, script, FAKE_NEXTEST, TWO,
+};
 use std::fs;
 
 /// Тест, падающий при первой попытке и проходящий при любой следующей: след
@@ -170,7 +172,7 @@ fn a_colored_log_is_still_read_by_the_digest() {
     let repo = probe("gate-nextest-color", "", &[], "");
     let bin = repo.beside("bin");
     fs::create_dir_all(&bin).expect("каталог подмены");
-    script(&bin.join("cargo"), FAKE_CARGO_COLORED);
+    fake_cargo(&bin.join("cargo"), FAKE_CARGO_COLORED);
     script(&bin.join("cargo-nextest"), FAKE_NEXTEST);
     let path = repo.path_with(&bin);
     let run = repo.tool_env(&["gate"], &[("PATH", &path)]);

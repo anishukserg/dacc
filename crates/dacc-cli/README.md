@@ -268,6 +268,32 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `tests_floor` in JSON, added fields); the tier that does not compare writes `tests floor 1200 not
   checked (commit test profile, records tier or gate_command)`. Lowering or removing the key is a loosening (`Dacc-Loosen`); entering it
   and raising it are not. What the floor does not catch is limitation `l-cargo-config-residual`.
+- **Targets with `harness = false`** (from 1.2.0): nextest asks every test binary `--list
+  --format terse` and reads a target with a `main` of its own that answers nothing as a binary
+  without tests: it does not run it, and a target that would fail as a test gave a green step with
+  0 tests. The test step now refuses before it starts nextest when a manifest of a workspace
+  member declares `harness = false` (in `[lib]`, `[[bin]]`, `[[test]]`, `[[bench]]` or
+  `[[example]]`) for a target that the optional `dacc.toml` key `harness_false_targets` does not
+  name. The key is a list of names separated by spaces, each a bare target name (`wal`),
+  `member/target` (`engine/wal`) or `member/kind/target` (`engine/test/wal`; the kind is `lib`,
+  `bin`, `test`, `bench` or `example`). Every name must match exactly one target with
+  `harness = false` in the whole workspace, in any of the three forms: a name that matches two or
+  more refuses, naming the name, the number and the targets, and advises the narrowest form that
+  tells them apart (`member/target` for targets of different members, `member/kind/target` for
+  targets of different kinds that share a name in one member (a `[[test]]` and a `[[bench]]`,
+  `[lib]` and a `[[bin]]`), which cargo allows); for `[lib]` the
+  name is the package name; without the key every such target refuses. The refusal names the target and the
+  two ways out: teach the target to answer `--list` (libtest-mimic and criterion do) and name it
+  in the key, or set `gate_command` (the project command replaces the test step, and this
+  check is not run). The same check runs for the local step and the step on the test machine. A
+  name in the key with no such target also refuses, so a name left behind cannot allow a target
+  that comes back without a word; a manifest that mentions `harness = false` outside those
+  tables (a dotted key, an inline table) refuses too, as the check does not read that form.
+  Adding a name to the key is a loosening (`Dacc-Loosen`); removing one is not. A target that has
+  no table in the manifest (found in `tests/` or `benches/`) has the default harness and is
+  not looked at. What stays open: a named target that stays silent on `--list` is not run, and
+  only `tests_floor` catches it, and only when its tests were already in the number (limitation
+  `l-harness-named-silent`, accepted).
 - **The nightly tier of this repository**: `dacc.toml` of DACC itself names these nightly
   steps: `cov`, `mutants`, `mutdiff` and the reports `dupes_report` and `dup_defs_report`;
   they run by `cargo dacc gate --nightly` by hand or from the scheduler of the machine

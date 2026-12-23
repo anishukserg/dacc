@@ -2,6 +2,9 @@
 //! числа тестов (`tests_floor`, нижняя граница). Ввод ключа там, где его не было, и сдвиг в
 //! сторону строгости ужесточают; сдвиг в сторону простора и снятие ключа — ручки ослабления.
 //! Одна функция на оба ключа: правила у них одни, различается только сторона.
+//!
+//! Там же — список имён, где ослабляет только добавленное имя ([`added`]): `derived_paths` и
+//! `harness_false_targets`.
 
 /// С какой стороны предел ослабляется.
 #[derive(Clone, Copy)]
@@ -31,6 +34,12 @@ pub(super) fn knobs(key: &str, side: Side, old: Option<usize>, new: Option<usize
     vec![format!("{key} {word} ({was} → {now})")]
 }
 
+/// Имена списка `new`, которых не было в списке `old`. Пустой прежний список — все имена новые, в
+/// том числе первое объявление ключа; снятое имя в результат не входит.
+pub(super) fn added<'a>(old: &'a [String], new: &'a [String]) -> impl Iterator<Item = &'a String> {
+    new.iter().filter(|name| !old.contains(name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -51,5 +60,16 @@ mod tests {
         assert!(floor(None, Some(5)).is_empty(), "ввод ужесточает");
         assert!(ceiling(Some(5), Some(5)).is_empty());
         assert!(floor(None, None).is_empty());
+    }
+
+    #[test]
+    fn only_a_new_name_is_added() {
+        let names = |words: &[&str]| words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+        let added = |from: &[&str], to: &[&str]| {
+            added(&names(from), &names(to)).cloned().collect::<Vec<_>>()
+        };
+        assert_eq!(added(&["a"], &["a", "b"]), ["b"]);
+        assert_eq!(added(&[], &["a"]), ["a"]);
+        assert!(added(&["a", "b"], &["b"]).is_empty());
     }
 }

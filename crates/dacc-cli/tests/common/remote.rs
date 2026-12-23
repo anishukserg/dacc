@@ -4,7 +4,7 @@
 //! репозиторием. Подмены лежат в `beside("bin")`, а не в каталоге подставных инструментов: он в PATH
 //! всех детей `TempRepo`, и ssh там ломал бы чужие сценарии.
 
-use super::gate_probe::{probe, script, FAKE_NEXTEST};
+use super::gate_probe::{fake_cargo, probe, script, FAKE_NEXTEST};
 use super::tools::which;
 use super::{Run, TempRepo};
 use std::fs;
@@ -59,7 +59,7 @@ impl Fixture {
         symlink("src/lib.rs", repo.path("lib-link")).expect("ссылка");
         let bin = repo.beside("bin");
         fs::create_dir_all(&bin).expect("каталог подмены");
-        script(&bin.join("cargo"), FAKE_CARGO);
+        fake_cargo(&bin.join("cargo"), FAKE_CARGO);
         script(&bin.join("cargo-nextest"), FAKE_NEXTEST);
         script(&bin.join("rustc"), "#!/bin/sh\necho 'rustc 1.0.0-fake'\n");
         script(&bin.join("ssh"), FAKE_SSH);

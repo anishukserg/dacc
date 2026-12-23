@@ -136,6 +136,41 @@ pub(super) fn tests_floor(key: &str, value: &str) -> Result<usize, String> {
     plain_number(key, value, "passed tests", "1200")
 }
 
+/// Виды цели cargo — таблицы манифеста `[lib]`, `[[bin]]`, `[[test]]`, `[[bench]]`, `[[example]]`, как
+/// в отказе шага тестов; вид стоит в середине ключа `член/вид/цель`.
+pub(crate) const TARGET_KINDS: [&str; 5] = ["lib", "bin", "test", "bench", "example"];
+
+/// Имена целей через пробел (работа w-nextest-harness-silent): `цель`, `член/цель` или
+/// `член/вид/цель`, вид — один из [`TARGET_KINDS`]; имя — латинские буквы, цифры, `_`, `-` и `.`,
+/// как у цели cargo. Другая запись не совпала бы ни с одной целью, и ключ молча ничего не разрешил бы.
+pub(super) fn target_names(key: &str, value: &str) -> Result<Vec<String>, String> {
+    let name = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+    };
+    let words: Vec<&str> = value.split_whitespace().collect();
+    if words.is_empty() {
+        return Err(format!("key `{key}` has an empty value"));
+    }
+    let valid = |word: &str| {
+        let parts: Vec<&str> = word.split('/').collect();
+        match parts.as_slice() {
+            [target] => name(target),
+            [member, target] => name(member) && name(target),
+            [member, kind, target] => name(member) && TARGET_KINDS.contains(kind) && name(target),
+            _ => false,
+        }
+    };
+    if let Some(word) = words.iter().find(|word| !valid(word)) {
+        return Err(format!(
+            "key `{key}` takes target names, `target`, `member/target` or `member/kind/target` (kind is one of lib, bin, test, bench, example), separated by spaces, not `{word}`; a valid entry is `engine-wal`"
+        ));
+    }
+    Ok(words.into_iter().map(str::to_owned).collect())
+}
+
 /// Имя профиля nextest: латинские буквы, цифры, `_` и `-`, первым не `-`. Имя уходит в командную
 /// строку `cargo nextest run --profile <имя>`, и всё прочее — пробел, `/`, `.` — не
 /// профиль, а ошибка, которую nextest назвал бы позже и хуже.

@@ -6,7 +6,9 @@
 
 use crate::common;
 
-use common::gate_probe::{probe, probe_real, refused_at_the_test_step, script, FAKE_NEXTEST, TWO};
+use common::gate_probe::{
+    fake_cargo, probe, probe_real, refused_at_the_test_step, script, FAKE_NEXTEST, TWO,
+};
 use common::tools::which;
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -29,7 +31,7 @@ fn the_step_gets_exactly_the_pinned_arguments_and_no_nextest_environment() {
     let repo = probe("gate-nextest-argv", "", &[], "");
     let bin = repo.beside("bin");
     fs::create_dir_all(&bin).expect("каталог подмены");
-    script(&bin.join("cargo"), FAKE_CARGO);
+    fake_cargo(&bin.join("cargo"), FAKE_CARGO);
     script(&bin.join("cargo-nextest"), FAKE_NEXTEST);
     let calls = repo.outside("calls.log", "");
     let env_log = repo.outside("env.log", "");
@@ -178,7 +180,7 @@ fn a_nextest_that_does_not_know_a_flag_refuses_loudly_and_the_digest_names_it() 
     let repo = probe("gate-nextest-old", "", &[], "");
     let bin = repo.beside("bin");
     fs::create_dir_all(&bin).expect("каталог подмены");
-    script(
+    fake_cargo(
         &bin.join("cargo"),
         "#!/bin/sh\nif [ \"$1\" = nextest ]; then\n    cat \"$CLAP_TEXT\" >&2\n    exit 2\nfi\nexit 0\n",
     );

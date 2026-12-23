@@ -5,6 +5,7 @@
 //! этим местом (`--workspace` или пары `-p <пакет>`), остальное одно.
 
 use super::floor::check_count;
+use super::harness;
 use super::runner::{show_failure, without_nextest_env};
 use super::{fail, Fail, Gate, TestsCount, TestsProfile};
 use std::ffi::{OsStr, OsString};
@@ -164,6 +165,11 @@ impl Gate {
         scope: &Scope<'_>,
     ) -> Result<TestsOutcome, Fail> {
         let label = scope.label("cargo nextest run --all-targets");
+        // Цель `harness = false`, не названная в ключе, отказывает до запуска: молчащую на `--list`
+        // цель nextest не запустил бы, а шаг остался бы зелёным (w-nextest-harness-silent). Сверка
+        // общая для местного и удалённого прогона; команда проекта шаг тестов не исполняет вовсе.
+        harness::check(&self.tree, &self.config.harness_false_targets)
+            .map_err(|text| fail(format!("{label} ({text})")))?;
         let profile = self.tier_profile(scope);
         // Шаг идёт на назначенной тестовой машине, если клон её назначил (решение 85,
         // работа w-remote-tests); без назначения или с недоступной машиной — здесь.

@@ -1,9 +1,10 @@
 //! Ручки настройки `dacc.toml` и защищённых файлов правил качества: сравнение настройки родителя с
-//! настройкой дерева коммита. Ключи, которые судятся, — в модулях рядом, по одному на ключ;
-//! защищённые файлы — [`super::quality`].
+//! настройкой дерева коммита. Ключи, которые судятся, — в модулях рядом, по одному на ключ (список
+//! `harness_false_targets` судит общая функция списков [`super::limit::added`]); защищённые файлы —
+//! [`super::quality`].
 
 use super::{
-    commit_test_profile, cutoff, debt_capacity, derived_paths, extra_steps, quality,
+    commit_test_profile, cutoff, debt_capacity, derived_paths, extra_steps, limit, quality,
     review_through, tests_floor, Sides,
 };
 use crate::config::Config;
@@ -37,6 +38,11 @@ pub(super) fn knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<S
     out.extend(review_through::knobs(sides.dir, &old, config));
     out.extend(commit_test_profile::knobs(&old, config));
     out.extend(tests_floor::knobs(&old, config));
+    out.extend(
+        limit::added(&old.harness_false_targets, &config.harness_false_targets).map(|name| {
+            format!("harness_false_targets widened: {name} is run by the test step without a --list check")
+        }),
+    );
     out.extend(debt_capacity::knobs(&old, config));
     out.extend(derived_paths::knobs(&old, config));
     out.extend(extra_steps::knobs(&old, config));

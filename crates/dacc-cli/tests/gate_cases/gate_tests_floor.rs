@@ -5,7 +5,7 @@
 
 use crate::common;
 
-use common::gate_probe::{json_verdict, probe_real, refused_at_the_test_step};
+use common::gate_probe::{json_verdict, probe_with_config, refused_at_the_test_step};
 use common::tier::tiered_workspace;
 use common::TempRepo;
 use std::fs;
@@ -18,9 +18,7 @@ const RUNNER_TRUE: &str = "[target.'cfg(all())']\nrunner = \"true\"\n";
 
 /// Дерево с одним проходящим тестом и настройкой `dacc.toml` (пол атак — нуль, как у пробы).
 fn tree(name: &str, config: &str) -> TempRepo {
-    let repo = probe_real(name, "", &[("tests/one.rs", ONE_TEST)], "");
-    repo.write("dacc.toml", &format!("doctest_floor = \"0\"\n{config}"));
-    repo
+    probe_with_config(name, "", &[("tests/one.rs", ONE_TEST)], config)
 }
 
 #[test]

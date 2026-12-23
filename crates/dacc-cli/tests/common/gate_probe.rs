@@ -40,8 +40,41 @@ pub fn probe(name: &str, manifest: &str, files: &[(&str, &str)], nextest: &str) 
     repo
 }
 
-/// Калитка отказала на шаге тестов.
+/// Слова отказов сверки целей `harness = false`, что стоит до запуска nextest (работа
+/// w-nextest-harness-silent): отказ тестов их не несёт.
+const TARGET_CHECK_WORDS: [&str; 3] = [
+    "harness_false_targets",
+    "harness = false",
+    "workspace is unreadable",
+];
+
+/// Калитка отказала на шаге тестов самим nextest: вердикт не от сверки целей `harness = false`.
+/// Отказ сверки этот помощник не принимает: тест, что ждёт его, зовёт
+/// [`refused_by_the_target_check`].
 pub fn refused_at_the_test_step(run: &Run) {
+    refused_at_the_step(run);
+    for word in TARGET_CHECK_WORDS {
+        assert!(
+            !run.verdict().contains(word),
+            "отказ сверки целей, не тестов ({word}): {}",
+            run.output()
+        );
+    }
+}
+
+/// Калитка отказала на шаге тестов сверкой целей `harness = false` до запуска nextest.
+pub fn refused_by_the_target_check(run: &Run) {
+    refused_at_the_step(run);
+    assert!(
+        TARGET_CHECK_WORDS
+            .iter()
+            .any(|word| run.verdict().contains(word)),
+        "{}",
+        run.output()
+    );
+}
+
+fn refused_at_the_step(run: &Run) {
     assert_eq!(run.code, 1, "{}", run.output());
     assert!(
         run.verdict()
@@ -51,8 +84,34 @@ pub fn refused_at_the_test_step(run: &Run) {
     );
 }
 
+/// Пробный крейт на настоящем `cargo-nextest` с `dacc.toml` из `config` (пол атак — нуль, как у
+/// пробы): общий вид дерева сценариев `gate_nextest_targets` и `gate_tests_floor`.
+pub fn probe_with_config(
+    name: &str,
+    manifest: &str,
+    files: &[(&str, &str)],
+    config: &str,
+) -> TempRepo {
+    let repo = probe_real(name, manifest, files, "");
+    repo.write("dacc.toml", &format!("doctest_floor = \"0\"\n{config}"));
+    repo
+}
+
 /// Подставной `cargo-nextest` отвечает на `--version`, как установленный.
 pub const FAKE_NEXTEST: &str = "#!/bin/sh\necho 'cargo-nextest 0.0.0'\n";
+
+/// Подставной `cargo` для калитки: `text` с ответом на `cargo metadata` перед ним. Шаг тестов
+/// читает метаданные рабочего пространства (цели `harness = false`, работа
+/// w-nextest-harness-silent) и отказывает, когда `cargo metadata` ответил не JSON.
+pub fn fake_cargo(path: &Path, text: &str) {
+    let body = text.strip_prefix("#!/bin/sh\n").unwrap_or(text);
+    script(
+        path,
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = metadata ]; then\n    echo '{{\"packages\":[]}}'\n    exit 0\nfi\n{body}"
+        ),
+    );
+}
 
 pub fn script(path: &Path, text: &str) {
     fs::write(path, text).expect("скрипт подмены");
@@ -84,7 +143,7 @@ pub fn gate_nextest_words(name: &str, config: &str, args: &[&str]) -> Vec<String
     repo.write("dacc.toml", config);
     let bin = repo.beside("bin");
     fs::create_dir_all(&bin).expect("каталог подмены");
-    script(&bin.join("cargo"), FAKE_CARGO_LOGGING_NEXTEST);
+    fake_cargo(&bin.join("cargo"), FAKE_CARGO_LOGGING_NEXTEST);
     script(&bin.join("cargo-nextest"), FAKE_NEXTEST);
     let calls = repo.outside("calls.log", "");
     let path = repo.path_with(&bin);
