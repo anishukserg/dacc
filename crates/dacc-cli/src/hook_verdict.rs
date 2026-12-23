@@ -49,7 +49,7 @@ fn json_string(json: &str, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::prose_from_json;
-    use crate::gate::{TestsProfile, Verdict};
+    use crate::gate::{TestsCount, TestsProfile, Verdict};
 
     /// Вердикт без частей: тест называет только то, что ему нужно.
     fn bare() -> Verdict {
@@ -65,6 +65,7 @@ mod tests {
             extra: None,
             nightly: None,
             tests_profile: None,
+            tests_count: None,
         }
     }
 
@@ -89,6 +90,30 @@ mod tests {
             prose_from_json(&verdict.json()),
             "GATE OK (16 of 16; attacks 20; tests: profile fast, skipped tests 3, binaries 20)"
         );
+    }
+
+    /// Число и пол тестов проходят круг `json` → `from_json` → `text` во всех формах.
+    #[test]
+    fn the_prose_keeps_the_tests_count_and_the_floor() {
+        for (passed, floor, prose) in [
+            (Some(1234), Some(1200), "tests passed 1234, floor 1200"),
+            (Some(1234), None, "tests passed 1234"),
+            (
+                None,
+                Some(1200),
+                "tests floor 1200 not checked (commit test profile, records tier or gate_command)",
+            ),
+        ] {
+            let verdict = Verdict {
+                attacks: Some(20),
+                tests_count: Some(TestsCount { passed, floor }),
+                ..bare()
+            };
+            assert_eq!(
+                prose_from_json(&verdict.json()),
+                format!("GATE OK (16 of 16; attacks 20; {prose})")
+            );
+        }
     }
 
     #[test]

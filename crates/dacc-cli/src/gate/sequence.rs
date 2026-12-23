@@ -4,8 +4,8 @@
 use super::cargo_steps::{Scope, JSON, NEXTEST};
 use super::runner::{installed, no_color, tree_command};
 use super::{
-    attacks, fail, start_fail, Fail, Gate, Verdict, DACC_TOTAL, DELEGATED_STEPS, FULL_TIER_STEPS,
-    JOURNAL_ONLY_TOTAL,
+    attacks, fail, start_fail, Fail, Gate, TestsCount, Verdict, DACC_TOTAL, DELEGATED_STEPS,
+    FULL_TIER_STEPS, JOURNAL_ONLY_TOTAL,
 };
 use crate::config::Config;
 use crate::layout;
@@ -94,10 +94,18 @@ impl Gate {
         // Форматирование, clippy и тесты (решения 28, 71, 74) — общие шаги
         // обоих ярусов (`cargo_steps`); команда проекта заменяет их.
         let mut tests_profile = None;
+        // Команда проекта заменяет шаг тестов: число не из чего взять, и заданный пол вердикт называет
+        // несверенным, а не молчит о нём.
+        let mut tests_count = self.config.tests_floor.map(|floor| TestsCount {
+            passed: None,
+            floor: Some(floor),
+        });
         if !delegated {
             self.fmt_step(&manifest)?;
             self.clippy_step(&manifest, &Scope::Workspace)?;
-            tests_profile = self.tests_step(&manifest, &Scope::Workspace)?;
+            let tests = self.tests_step(&manifest, &Scope::Workspace)?;
+            tests_profile = tests.profile;
+            tests_count = tests.count;
         }
 
         // rustdoc сверяет коды compile_fail только в nightly-режиме; на stable его
@@ -149,6 +157,7 @@ impl Gate {
             records_tier: None,
             extra: (!extra.is_empty()).then_some((extra_passed, extra.len())),
             tests_profile,
+            tests_count,
             nightly: None,
         })
     }
@@ -248,6 +257,7 @@ impl Gate {
             records_tier: None,
             extra: None,
             tests_profile: None,
+            tests_count: None,
             nightly: Some(steps.into_iter().map(|step| step.name).collect()),
         })
     }
@@ -280,6 +290,7 @@ impl Gate {
             records_tier: None,
             extra: None,
             tests_profile: None,
+            tests_count: None,
             nightly: None,
         })
     }

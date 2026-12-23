@@ -60,6 +60,11 @@ count must be the same on the development toolchain and on the minimum supported
 version. When you add or remove an attack, set `doctest_floor` to the number the gate
 reports. A project that does not set the key gets a default lower bound of 20.
 
+`tests_floor` is a lower bound on the number of passed tests of a full run (a landing,
+`gate --full`): a runner or an alias that runs no test falls below it and the step refuses.
+Adding tests needs no edit; if you remove tests on purpose, lower the key with a
+`Dacc-Loosen` trailer.
+
 ## Fast builds and a small `target/`
 
 Builds are sped up by [sccache](https://github.com/mozilla/sccache) and stale

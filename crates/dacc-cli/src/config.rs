@@ -19,6 +19,9 @@
 //! проекту: DACC запускает её и считает её вердикт своим. `regen_command`
 //! делегирует проекту перепорождение его собственных порождённых файлов.
 //!
+//! `tests_floor` (работа w-gate-tests-floor, с 1.2.0) — нижняя граница числа прошедших тестов:
+//! без ключа проверки нет.
+//!
 //! `commit_test_profile` (ADR-2026-084) называет профиль nextest яруса коммита:
 //! калитка коммита гоняет тесты этого профиля, посадка и `gate --full` — все.
 //! Без ключа ярус коммита гоняет все тесты, как в 1.1.
@@ -48,7 +51,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 use values::{
     command, commit_ref, debt_capacity, directory, paths, profile_name, protected_paths, template,
-    types,
+    tests_floor, types,
 };
 
 /// Настройка продукта; умолчания — соглашения DACC.
@@ -85,6 +88,11 @@ pub struct Config {
     /// Пол задан в настройке явно: тогда он точный — прошедших атак ровно
     /// столько, сколько записано. Не задан — нижняя граница по умолчанию.
     pub doctest_floor_exact: bool,
+    /// Нижняя граница числа прошедших тестов полного прогона (работа w-gate-tests-floor, с 1.2.0):
+    /// калитка сверяет с ней число из итога nextest на посадке, `gate --full` и дереве без
+    /// `commit_test_profile`; ярус с профилем, ярус записей и проект с `gate_command` пол не
+    /// сверяют, и вердикт это называет. `None` — проверки нет, как в 1.1.
+    pub tests_floor: Option<usize>,
     /// Проверочная ёмкость (ADR-54): сколько работ может быть взято в работу
     /// одновременно; равна лимиту незавершённой работы напрямую.
     pub verification_capacity: usize,
@@ -161,6 +169,7 @@ impl Default for Config {
             subject_voided: "[PLAN]({scope}): journal repaired by void".to_owned(),
             doctest_floor: 20,
             doctest_floor_exact: false,
+            tests_floor: None,
             verification_capacity: 1,
             verification_capacity_set: false,
             loosen_requires_signature: false,
@@ -276,6 +285,7 @@ impl Config {
                     })?;
                     config.doctest_floor_exact = true;
                 }
+                "tests_floor" => config.tests_floor = Some(tests_floor(key, value)?),
                 "verification_capacity" => {
                     config.verification_capacity = value.parse().map_err(|_| {
                         format!("key `{key}` takes a number of works in flight, not `{value}`; a valid entry is `1`")
@@ -593,6 +603,29 @@ mod tests {
                 "{text}: {problem}"
             );
         }
+    }
+
+    /// Пол числа тестов — неотрицательное число; нет ключа — проверки нет; нечисловое — отказ с ключом.
+    #[test]
+    fn the_tests_floor_is_a_number_and_absent_means_no_check() {
+        let floor = |text: &str| Config::parse(&format!("tests_floor = \"{text}\"\n"));
+        for (text, number) in [("1200", 1200), ("0", 0)] {
+            assert_eq!(floor(text).expect(text).tests_floor, Some(number));
+        }
+        assert_eq!(Config::default().tests_floor, None);
+        for text in ["много", "-1", "1.5", "12 3"] {
+            let problem = floor(text).expect_err(text);
+            assert!(
+                problem.contains("key `tests_floor` takes a number of passed tests"),
+                "{text}: {problem}"
+            );
+            assert!(problem.contains("a valid entry is `1200`"), "{problem}");
+        }
+        let empty = floor("").expect_err("пустое значение");
+        assert!(
+            empty.contains("key `tests_floor` has an empty value"),
+            "{empty}"
+        );
     }
 
     /// Файлы правил качества и базы — списки путей; ключ дополняет умолчание, а не заменяет.

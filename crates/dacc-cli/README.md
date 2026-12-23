@@ -251,6 +251,23 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   grants and review scenarios, the scan builds), and the profile `default` starts them first
   with `priority`; the key is set in `dacc.toml` of this repository (profile `fast`); a landing and `gate --full`
   run every test.
+- **A floor on the number of passed tests** (from 1.2.0): the optional `dacc.toml` key
+  `tests_floor = "1200"` is a lower bound on the number of tests the gate saw pass, taken from the
+  Summary line of nextest (the same reading as the digest, `passed`). Below it the test step
+  refuses and names both numbers (`tests passed 0 at floor 1200 — tests were not run or were
+  removed`): a `runner` in `.cargo/config.toml` of the tree that exits with 0 and runs nothing,
+  or an alias, gives a number below the floor and no longer a green step. Without the key
+  there is no check, as in 1.1; the floor is a lower bound, not an exact number, so adding a test
+  does not touch `dacc.toml`. It is compared on a full run of the workspace without a commit test
+  profile: a landing, `gate --full` and a tree without `commit_test_profile`, on the test machine
+  too (one log). The commit tier with the profile, the records tier and a project with
+  `gate_command` (the project command replaces the test step, so there is no number) do not
+  compare it, and the verdict says so. The step pins `--success-output=never`, so the output of a
+  passing test (a line that looks like a nextest Summary) cannot inflate the number. The verdict of a full run names the number of passed tests, with the floor when it
+  is set: `GATE OK (…; attacks 20; tests passed 1234, floor 1200)` (`tests_passed` and
+  `tests_floor` in JSON, added fields); the tier that does not compare writes `tests floor 1200 not
+  checked (commit test profile, records tier or gate_command)`. Lowering or removing the key is a loosening (`Dacc-Loosen`); entering it
+  and raising it are not. What the floor does not catch is limitation `l-cargo-config-residual`.
 - **The nightly tier of this repository**: `dacc.toml` of DACC itself names two nightly
   steps, run by `cargo dacc gate --nightly` by hand or from the scheduler of the machine
   (nothing on the server). Both are POSIX `sh` wrappers in `tools/nightly/`, which answer

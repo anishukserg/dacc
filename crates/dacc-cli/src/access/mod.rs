@@ -52,7 +52,7 @@ use crate::work::{refused, usage, Context, Refusal};
 use std::ffi::OsString;
 use std::fs;
 
-pub(crate) use digest::{nextest_summary_seen, show_log};
+pub(crate) use digest::{nextest_passed, show_log};
 pub(crate) use emit::directives;
 pub(crate) use form::error_json;
 pub(crate) use locate::members;

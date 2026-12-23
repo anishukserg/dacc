@@ -35,6 +35,7 @@ mod gate_rule_tests_field;
 mod gate_rules;
 mod gate_target;
 mod gate_test_profile;
+mod gate_tests_floor;
 mod gate_tree;
 mod gate_walk_targets;
 mod records_tier_commit;

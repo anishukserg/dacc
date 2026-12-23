@@ -4,8 +4,9 @@
 //! крейтов, зависящих от него; командная строка шага от охвата зависит только
 //! этим местом (`--workspace` или пары `-p <пакет>`), остальное одно.
 
+use super::floor::check_count;
 use super::runner::{show_failure, without_nextest_env};
-use super::{fail, Fail, Gate, TestsProfile};
+use super::{fail, Fail, Gate, TestsCount, TestsProfile};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
@@ -30,10 +31,14 @@ pub(super) const NEXTEST: &str = "cargo-nextest";
 /// `--no-tests=pass` — дерево без тестов проходит, как у `cargo test`;
 /// `--status-level fail` и `--failure-output immediate` — журнал остаётся
 /// договором с digest: при `status-level = "none"` или `failure-output =
-/// "never"` упавший тест назван без места паники. Профиль закреплён не флагом, а
+/// "never"` упавший тест назван без места паники; `--success-output=never` — вывод прошедшего теста в
+/// журнал не попадает: при `success-output = "final"` с `final-status-level = "all"` вывод
+/// прошедшего теста идёт после итога прогона, и строки, похожие на `Starting` и `Summary`, открывают
+/// в разборе второй прогон и раздувают число прошедших, с которым калитка сверяет `tests_floor`
+/// (при `immediate` вывод ложится внутрь прогона, до строки `Summary`, и число не растёт). Профиль закреплён не флагом, а
 /// очисткой окружения (`without_nextest_env`). `--cargo-message-format=json` —
 /// у nextest `--message-format` значит формат результатов тестов.
-pub(super) const NEXTEST_FLAGS: [&str; 9] = [
+pub(super) const NEXTEST_FLAGS: [&str; 10] = [
     "--all-targets",
     "--no-fail-fast",
     "--locked",
@@ -43,6 +48,7 @@ pub(super) const NEXTEST_FLAGS: [&str; 9] = [
     "--ignore-default-filter",
     "--status-level=fail",
     "--failure-output=immediate",
+    "--success-output=never",
 ];
 
 /// Аргументы `cargo nextest run`: подкоманда, манифест, охват и флаги шага. Одно место на локальный
@@ -107,6 +113,12 @@ impl Scope<'_> {
     }
 }
 
+/// Что шаг тестов добавляет к вердикту: профиль яруса коммита и число тестов с полом.
+pub(super) struct TestsOutcome {
+    pub(super) profile: Option<TestsProfile>,
+    pub(super) count: Option<TestsCount>,
+}
+
 impl Gate {
     /// Форматирование: `cargo fmt --check` по всему рабочему пространству; шаг
     /// дешёвый и у обоих ярусов один.
@@ -140,12 +152,17 @@ impl Gate {
     ///
     /// Ярус коммита с `commit_test_profile` (ADR-2026-084) гоняет тесты профиля и возвращает
     /// профиль и не запущенное им (`nextest_skips`); посадка,
-    /// `--full`, ярус записей и дерево без ключа гоняют все тесты и возвращают `None`.
+    /// `--full`, ярус записей и дерево без ключа гоняют все тесты и профиля не возвращают.
+    ///
+    /// Пол `tests_floor` (работа w-gate-tests-floor) сверяется с числом прошедших тестов из итога
+    /// nextest только на полном прогоне рабочего пространства без профиля: с профилем и по пакетам
+    /// реестра тестов меньше, и число не мерило. Вердикт называет число прошедших тестов и пол — или то, что
+    /// пол этим ярусом не сверен.
     pub(super) fn tests_step(
         &mut self,
         manifest: &Path,
         scope: &Scope<'_>,
-    ) -> Result<Option<TestsProfile>, Fail> {
+    ) -> Result<TestsOutcome, Fail> {
         let label = scope.label("cargo nextest run --all-targets");
         let profile = self.tier_profile(scope);
         // Шаг идёт на назначенной тестовой машине, если клон её назначил (решение 85,
@@ -168,22 +185,43 @@ impl Gate {
         // командой, и та выходит с нулём, не запустив ни одного теста.
         // Свидетельство прогона — строка итога nextest в журнале шага, число из
         // журнала, как у атак; `0 tests run` свидетельство: дерево без тестов
-        // проходит. Дерево, что печатает итог своей программой, этим не ловится
-        // (l-cargo-config-substitutes).
-        if !crate::access::nextest_summary_seen(&log) {
+        // проходит. Раннер дерева, не запускающий тесты, даёт число ниже пола;
+        // дерево, что печатает итог своей программой, этим не ловится
+        // (l-cargo-config-residual).
+        let Some(passed) = crate::access::nextest_passed(&log) else {
             show_failure("test", &log);
             return Err(fail(format!(
                 "{label} (the log has no nextest summary, so the tests did not run; an alias nextest in .cargo/config.toml of the tree can replace the subcommand)"
             )));
-        }
-        Ok(profile.map(|name| {
+        };
+        let floor = self.config.tests_floor;
+        let count = if matches!(scope, Scope::Workspace) && profile.is_none() {
+            if let Some(floor) = floor {
+                check_count("tests", passed, floor, None, "").map_err(|text| {
+                    fail(format!(
+                        "{label} ({text}; a runner or an alias in .cargo/config.toml of the tree can replace the run)"
+                    ))
+                })?;
+            }
+            Some(TestsCount {
+                passed: Some(passed),
+                floor,
+            })
+        } else {
+            floor.map(|floor| TestsCount {
+                passed: None,
+                floor: Some(floor),
+            })
+        };
+        let profile = profile.map(|name| {
             let skips = crate::access::nextest_skips(&log);
             TestsProfile {
                 name,
                 skipped_tests: skips.map_or(0, |skips| skips.tests),
                 skipped_binaries: skips.map_or(0, |skips| skips.binaries),
             }
-        }))
+        });
+        Ok(TestsOutcome { profile, count })
     }
 
     /// Профиль яруса коммита: ключ `commit_test_profile` действует только на ярусе коммита —

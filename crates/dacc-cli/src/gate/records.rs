@@ -78,7 +78,7 @@ impl Gate {
         let scope = Scope::Packages(&packages);
         self.fmt_step(&manifest)?;
         self.clippy_step(&manifest, &scope)?;
-        self.tests_step(&manifest, &scope)?;
+        let tests = self.tests_step(&manifest, &scope)?;
         self.doc_step(&manifest, &scope)?;
         Ok(Verdict {
             passed: self.passed,
@@ -91,6 +91,7 @@ impl Gate {
             records_tier: Some(packages),
             extra: None,
             tests_profile: None,
+            tests_count: tests.count,
             nightly: None,
         })
     }

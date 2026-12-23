@@ -4,7 +4,7 @@
 
 use super::{
     commit_test_profile, cutoff, debt_capacity, derived_paths, extra_steps, quality,
-    review_through, Sides,
+    review_through, tests_floor, Sides,
 };
 use crate::config::Config;
 
@@ -36,6 +36,7 @@ pub(super) fn knobs(sides: &Sides, config: &Config, changed: &[String]) -> Vec<S
     out.extend(cutoff::knobs(sides.dir, &old, config));
     out.extend(review_through::knobs(sides.dir, &old, config));
     out.extend(commit_test_profile::knobs(&old, config));
+    out.extend(tests_floor::knobs(&old, config));
     out.extend(debt_capacity::knobs(&old, config));
     out.extend(derived_paths::knobs(&old, config));
     out.extend(extra_steps::knobs(&old, config));

@@ -149,3 +149,43 @@ pub fn tightens(name: &str, from: &str, change: &Change) {
     let run = commit(&repo, None, &[path]);
     assert_eq!(run.code, 0, "{}", run.output());
 }
+
+/// `dacc.toml` базовых репозиториев: пол атак и, если `value` задан, ключ `key`.
+pub fn toml_with(key: &str, value: Option<&str>) -> String {
+    match value {
+        Some(value) => format!("{FLOOR}{key} = \"{value}\"\n"),
+        None => FLOOR.to_owned(),
+    }
+}
+
+/// Коммит одного `dacc.toml` с настройкой `to` поверх базы с настройкой `from`: ослабление
+/// отказывается без трейлера и принимается с причиной, ручка видна в отказе.
+pub fn toml_loosens(name: &str, from: &str, to: &str, knob: &str) {
+    let attempt = |suffix: &str, trailer| {
+        let repo = started(&format!("{name}-{suffix}"), &[("dacc.toml", from)]);
+        repo.write("dacc.toml", to);
+        commit(&repo, trailer, &["dacc.toml"])
+    };
+    let bare = attempt("bare", None);
+    assert_eq!(bare.code, 4, "{}", bare.output());
+    assert!(
+        bare.output().contains("loosening-unstated"),
+        "{}",
+        bare.output()
+    );
+    assert!(
+        bare.output().contains(knob),
+        "нет «{knob}»: {}",
+        bare.output()
+    );
+    let stated = attempt("stated", Some("Dacc-Loosen: осознанное решение"));
+    assert_eq!(stated.code, 0, "{}", stated.output());
+}
+
+/// Коммит одного `dacc.toml` с настройкой `to` поверх базы с настройкой `from` без трейлера: принят.
+pub fn toml_tightens(name: &str, from: &str, to: &str) {
+    let repo = started(name, &[("dacc.toml", from)]);
+    repo.write("dacc.toml", to);
+    let run = commit(&repo, None, &["dacc.toml"]);
+    assert_eq!(run.code, 0, "{}", run.output());
+}

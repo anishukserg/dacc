@@ -81,6 +81,7 @@ fn the_step_gets_exactly_the_pinned_arguments_and_no_nextest_environment() {
             "--ignore-default-filter",
             "--status-level=fail",
             "--failure-output=immediate",
+            "--success-output=never",
         ],
         "{line}"
     );

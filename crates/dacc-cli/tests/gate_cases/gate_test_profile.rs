@@ -9,8 +9,8 @@ use crate::common;
 use common::gate_probe::{gate_nextest_words, json_verdict, refused_at_the_test_step};
 use common::tier::{tiered_workspace, FAILING_TEST};
 
-/// Охват и девять флагов шага, как их закрепило решение 74.
-const PINNED: [&str; 10] = [
+/// Охват и десять флагов шага, как их закрепило решение 74.
+const PINNED: [&str; 11] = [
     "--workspace",
     "--all-targets",
     "--no-fail-fast",
@@ -21,6 +21,7 @@ const PINNED: [&str; 10] = [
     "--ignore-default-filter",
     "--status-level=fail",
     "--failure-output=immediate",
+    "--success-output=never",
 ];
 
 #[test]
@@ -42,7 +43,7 @@ fn the_commit_tier_with_the_key_runs_the_profile_without_ignoring_its_filter() {
 }
 
 #[test]
-fn the_full_gate_with_the_key_keeps_the_ten_pinned_words() {
+fn the_full_gate_with_the_key_keeps_the_pinned_words() {
     let words = gate_nextest_words(
         "tier-profile-full",
         "commit_test_profile = \"fast\"\n",
@@ -52,7 +53,7 @@ fn the_full_gate_with_the_key_keeps_the_ten_pinned_words() {
 }
 
 #[test]
-fn the_tree_without_the_key_keeps_the_ten_pinned_words() {
+fn the_tree_without_the_key_keeps_the_pinned_words() {
     let words = gate_nextest_words("tier-profile-none", "doctest_floor = \"0\"\n", &["gate"]);
     assert_eq!(words, PINNED);
 }

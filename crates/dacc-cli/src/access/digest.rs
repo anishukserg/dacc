@@ -212,16 +212,17 @@ pub(crate) fn show_log(log: &Path) -> bool {
     true
 }
 
-/// Есть ли в журнале шага итог прогона nextest — строка `Summary [ … ] N tests
-/// run: …` (решение 74, w-gate-nextest). Нулевой итог (`0 tests run`) тоже
-/// свидетельство: дерево без тестов проходит. Код выхода команды шага о прогоне
-/// ничего не говорит: псевдоним `nextest` в `.cargo/config.toml` дерева заменяет
-/// внешнюю подкоманду другой командой, и та выходит с нулём, не запустив ни
-/// одного теста. Число берётся из журнала, как у `count_attacks`; тот же разбор,
-/// что у digest, а не второй поиск строки.
-pub(crate) fn nextest_summary_seen(log: &Path) -> bool {
-    fs::read(log)
-        .is_ok_and(|bytes| digest_parse::parse(&String::from_utf8_lossy(&bytes)).summaries > 0)
+/// Число прошедших тестов по итогу прогона nextest в журнале шага — строке `Summary [ … ] N tests
+/// run: …` (решение 74, w-gate-nextest); `None` — журнала или итога нет. Нулевой итог (`0 tests
+/// run`) тоже свидетельство прогона: дерево без тестов проходит, и число тогда нуль. Код выхода
+/// команды шага о прогоне ничего не говорит: псевдоним `nextest` в `.cargo/config.toml` дерева
+/// заменяет внешнюю подкоманду другой командой, и та выходит с нулём, не запустив ни одного
+/// теста. Число берётся из журнала, как у `count_attacks`; тот же разбор, что у digest
+/// (`Digest::passed`), а не второй поиск строки (работа w-gate-tests-floor).
+pub(crate) fn nextest_passed(log: &Path) -> Option<usize> {
+    let bytes = fs::read(log).ok()?;
+    let digest = digest_parse::parse(&String::from_utf8_lossy(&bytes));
+    (digest.summaries > 0).then_some(digest.passed)
 }
 
 /// Digest журнала, если ему есть что сказать об отказе: журнал cargo с ошибкой

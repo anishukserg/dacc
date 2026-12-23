@@ -119,12 +119,21 @@ pub(super) fn commit_ref(key: &str, value: &str) -> Result<String, String> {
     Ok(value.to_owned())
 }
 
-/// Ёмкость долга: неотрицательное целое, число записей известного долга.
-/// Нуль допустим — долга нет совсем.
-pub(super) fn debt_capacity(key: &str, value: &str) -> Result<usize, String> {
+/// Неотрицательное целое значение ключа; отказ называет, что число значит (`what`), и годную запись.
+fn plain_number(key: &str, value: &str, what: &str, valid: &str) -> Result<usize, String> {
     value.parse().map_err(|_| {
-        format!("key `{key}` takes a number of known debt entries, not `{value}`; a valid entry is `20`")
+        format!("key `{key}` takes a number of {what}, not `{value}`; a valid entry is `{valid}`")
     })
+}
+
+/// Ёмкость долга: число записей известного долга. Нуль допустим — долга нет совсем.
+pub(super) fn debt_capacity(key: &str, value: &str) -> Result<usize, String> {
+    plain_number(key, value, "known debt entries", "20")
+}
+
+/// Пол числа прошедших тестов (работа w-gate-tests-floor). Нуль допустим и ничего не требует.
+pub(super) fn tests_floor(key: &str, value: &str) -> Result<usize, String> {
+    plain_number(key, value, "passed tests", "1200")
 }
 
 /// Имя профиля nextest: латинские буквы, цифры, `_` и `-`, первым не `-`. Имя уходит в командную

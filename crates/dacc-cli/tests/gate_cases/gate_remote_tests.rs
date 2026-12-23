@@ -10,8 +10,8 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
-/// Слова шага после пути манифеста, как их закрепило решение 74: охват и девять флагов.
-const WORDS: [&str; 10] = [
+/// Слова шага после пути манифеста, как их закрепило решение 74: охват и десять флагов.
+const WORDS: [&str; 11] = [
     "--workspace",
     "--all-targets",
     "--no-fail-fast",
@@ -22,6 +22,7 @@ const WORDS: [&str; 10] = [
     "--ignore-default-filter",
     "--status-level=fail",
     "--failure-output=immediate",
+    "--success-output=never",
 ];
 
 /// Единственная строка запуска `cargo nextest run`, не считая версий.
@@ -367,4 +368,61 @@ fn the_machine_name_and_directory_are_nowhere_in_the_records_or_the_output() {
             "{secret} найден в записях клона"
         );
     }
+}
+
+/// Пол числа тестов (работа w-gate-tests-floor) сверяется и у удалённого прогона: журнал один, и
+/// число идёт из того же итога nextest, что пришёл с машины.
+#[test]
+fn the_floor_is_checked_on_the_log_that_came_from_the_machine() {
+    let fixture = Fixture::new("remote-floor");
+    fixture.write_export("dacc.toml", "tests_floor = \"5\"\n");
+    fixture.assign();
+    let summary = |passed: u32| {
+        format!(
+            "    Starting {passed} tests across 1 binary\n     Summary [   0.1s] {passed} tests run: {passed} passed, 0 skipped"
+        )
+    };
+    let below = fixture.gate(&[("SUMMARY", &summary(3))]);
+    refused_at_the_test_step(&below);
+    assert!(
+        below.verdict().contains("tests passed 3 at floor 5"),
+        "{}",
+        below.output()
+    );
+    assert!(!fixture.lines("ssh ").is_empty(), "{}", fixture.calls());
+    // Пол выполнен: отказ, если он есть, приходит не от шага тестов, а там, где вывод доходит до
+    // вердикта, в нём названо число.
+    let met = fixture.gate(&[("SUMMARY", &summary(5))]);
+    assert!(
+        !met.verdict()
+            .starts_with("GATE FAIL: cargo nextest run --all-targets"),
+        "{}",
+        met.output()
+    );
+    assert!(!met.output().contains("at floor"), "{}", met.output());
+    assert!(
+        met.output().contains("tests passed 5") || !met.verdict().starts_with("GATE OK"),
+        "{}",
+        met.output()
+    );
+}
+
+/// Посадка с профилем коммита в настройке: на машине идут все тесты, и пол сверяется.
+#[test]
+fn the_full_gate_on_the_machine_checks_the_floor_despite_the_commit_profile() {
+    let fixture = Fixture::new("remote-floor-full");
+    fixture.write_export(
+        "dacc.toml",
+        "tests_floor = \"5\"\ncommit_test_profile = \"fast\"\n",
+    );
+    fixture.assign();
+    let summary = "    Starting 3 tests across 1 binary\n     Summary [   0.1s] 3 tests run: 3 passed, 0 skipped";
+    let run = fixture.gate_full(&[("SUMMARY", summary)]);
+    refused_at_the_test_step(&run);
+    assert!(
+        run.verdict().contains("tests passed 3 at floor 5"),
+        "{}",
+        run.output()
+    );
+    assert!(!fixture.lines("ssh ").is_empty(), "{}", fixture.calls());
 }

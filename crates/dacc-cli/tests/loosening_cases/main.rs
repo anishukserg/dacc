@@ -37,3 +37,4 @@ mod merge_loosening_knobs;
 mod merge_loosening_records;
 mod quality_files_loosening;
 mod scope_knob_direction;
+mod tests_floor_loosening;

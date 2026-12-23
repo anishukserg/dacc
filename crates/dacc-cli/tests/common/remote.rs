@@ -26,7 +26,8 @@ exec sh -c "$*"
 "#;
 
 /// Подставной `cargo`: на `nextest run` пишет каталог сборки, каталог запуска и слова, окружение
-/// nextest — в `ENV_LOG`, и отказывает, чтобы калитка остановилась сразу за шагом тестов.
+/// nextest — в `ENV_LOG`, и отказывает, чтобы калитка остановилась сразу за шагом тестов; с `SUMMARY`
+/// печатает эту строку итога и выходит с нулём.
 const FAKE_CARGO: &str = r#"#!/bin/sh
 case "$1" in
 --version) echo "cargo 0.0.0-fake"; exit 0;;
@@ -35,6 +36,7 @@ nextest)
     if [ -n "$FORGE" ]; then echo "dacc-remote:forged:tree"; exit 97; fi
     printf 'cargo %s|%s|%s\n' "$CARGO_TARGET_DIR" "$(pwd)" "$*" >> "$CALL_LOG"
     env | grep -E '^(__)?NEXTEST' | sort > "$ENV_LOG"
+    if [ -n "$SUMMARY" ]; then echo "$SUMMARY"; exit 0; fi
     exit 1;;
 esac
 exit 0
@@ -133,6 +135,15 @@ impl Fixture {
     pub(crate) fn gate(&self, env: &[(&str, &str)]) -> Run {
         let export = self.export.to_str().expect("путь");
         self.run(&["gate", "--content-hash", "0123abcd", export], env)
+    }
+
+    /// Полная калитка (`--full`: посадка) над выгрузкой с хешем содержимого.
+    pub(crate) fn gate_full(&self, env: &[(&str, &str)]) -> Run {
+        let export = self.export.to_str().expect("путь");
+        self.run(
+            &["gate", "--full", "--content-hash", "0123abcd", export],
+            env,
+        )
     }
 
     /// Калитка над рабочим деревом: без хеша содержимого.

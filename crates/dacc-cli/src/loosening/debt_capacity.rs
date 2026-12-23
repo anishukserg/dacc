@@ -4,6 +4,7 @@
 //! «без предела» в предел и ужесточает; снижение ужесточает. Рост ёмкости и
 //! снятие ключа возвращают долгу простор — это ручки ослабления.
 
+use super::limit::{self, Side};
 use crate::config::Config;
 
 /// Ключ ёмкости в `dacc.toml`; ручки названы им.
@@ -12,14 +13,7 @@ const KEY: &str = "debt_capacity";
 /// Ручка изменения ёмкости между двумя настройками; пусто — ёмкость не
 /// ослаблена (добавлена, снижена или не менялась).
 pub(super) fn knobs(old: &Config, new: &Config) -> Vec<String> {
-    let Some(was) = old.debt_capacity else {
-        return Vec::new();
-    };
-    match new.debt_capacity {
-        Some(now) if now > was => vec![format!("{KEY} raised ({was} → {now})")],
-        None => vec![format!("{KEY} removed ({was} → none)")],
-        Some(_) => Vec::new(),
-    }
+    limit::knobs(KEY, Side::Ceiling, old.debt_capacity, new.debt_capacity)
 }
 
 #[cfg(test)]

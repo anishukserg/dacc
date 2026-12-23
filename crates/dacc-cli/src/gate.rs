@@ -87,7 +87,12 @@
 //!     `commit_test_profile` (решение 84) сужает ярус коммита до профиля nextest:
 //!     `--profile <имя>` вместо `--ignore-default-filter`, и вердикт называет
 //!     не запущенное; `--full`, посадка, ярус записей и `gate_command` ключ не
-//!     читают. Без
+//!     читают. Ключ `tests_floor` (с 1.2.0) — нижняя граница числа прошедших тестов из итога
+//!     nextest: ниже неё шаг отказывает, и раннер или псевдоним в `.cargo/config.toml` дерева,
+//!     не запускающий тесты, не проходит; пол сверяется на посадке, `gate --full` и в дереве без
+//!     профиля; на ярусе коммита с профилем, на ярусе записей и при `gate_command` (шаг тестов
+//!     заменён командой проекта, числа нет) он не сверяется, и вердикт это говорит.
+//!     Без
 //!     cargo-nextest калитка отказывает до первого шага cargo, на `cargo test`
 //!     не откатывается. Клон может назначить тестовую машину (`dacc.testHost`,
 //!     `dacc.testDir`, `dacc.testEnv` в локальной настройке git, решение 85): калитка
@@ -182,6 +187,7 @@ mod cargo_steps;
 pub(crate) mod debt_capacity;
 mod export_lock;
 mod extra;
+mod floor;
 pub(crate) mod freshness;
 pub(crate) mod intake;
 mod journal;
@@ -228,7 +234,7 @@ pub use self::tree::{
     Scope,
 };
 pub(crate) use self::verdict::Fail;
-pub use self::verdict::{TestsProfile, Verdict};
+pub use self::verdict::{TestsCount, TestsProfile, Verdict};
 pub(crate) use self::verdict_json::counts_from_json;
 
 /// Число шагов полной калитки — длина таблицы предметов (решение 28, 59).

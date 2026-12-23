@@ -18,6 +18,8 @@
 //! - вызов `check_crate!(` пропал из корня члена рабочего пространства;
 //! - компонент переведён с `RulesEntry::Macro` на `RulesEntry::Exempt`;
 //! - `doctest_floor` в `dacc.toml` снижен;
+//! - `tests_floor` в `dacc.toml` снижен или снят (ввод и подъём — ужесточение, работа
+//!   w-gate-tests-floor);
 //! - `debt_capacity` в `dacc.toml` вырос или снят (добавление — ужесточение);
 //! - `commit_test_profile` в `dacc.toml` введён или сменён (ярус коммита гоняет тесты профиля, а не
 //!   все; снятие ключа — ужесточение, ADR-2026-084);
@@ -83,11 +85,13 @@ mod extra_steps;
 mod grants;
 mod intake;
 mod level;
+mod limit;
 mod lint_debt;
 mod quality;
 mod reference;
 mod review_through;
 mod settings;
+mod tests_floor;
 
 pub(crate) use cutoff::resolve as resolve_cutoff;
 pub(crate) use cutoff::KEY as CUTOFF_KEY;

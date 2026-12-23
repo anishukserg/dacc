@@ -7,27 +7,16 @@
 //! требует обновить запись.
 
 use super::attacks_log::passed_attacks;
+use super::floor::check_count;
 use super::{fail, read_lossy, Fail};
 use crate::config::Config;
-use crate::layout;
 use std::path::Path;
 
 /// Пол числа атак. `on` — приставка текста отказа для другого тулчейна
-/// (`on 1.83.0 `) или пустая строка.
+/// (`on 1.83.0 `) или пустая строка. Сверка — общая с полом тестов (`floor::check_count`).
 pub(super) fn check_floor(config: &Config, attacks: usize, on: &str) -> Result<(), Fail> {
-    let floor = config.doctest_floor;
-    if attacks < floor {
-        return Err(fail(format!(
-            "{on}attacks passed {attacks} at floor {floor} — attacks were not run or were removed"
-        )));
-    }
-    if config.doctest_floor_exact && attacks > floor {
-        return Err(fail(format!(
-            "{on}attacks passed {attacks} above the exact floor {floor} — update the floor: set doctest_floor = \"{attacks}\" in {}",
-            layout::CONFIG
-        )));
-    }
-    Ok(())
+    let exact = config.doctest_floor_exact.then_some("doctest_floor");
+    check_count("attacks", attacks, config.doctest_floor, exact, on).map_err(fail)
 }
 
 /// Число прошедших атакующих doctest в журнале cargo test: только doctest,

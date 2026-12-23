@@ -5,7 +5,7 @@
 //! чтобы поле, добавленное в одну сторону, не потерялось в другой, а круг
 //! `json` → `from_json` → `text` держит тест хука.
 
-use super::{TestsProfile, Verdict};
+use super::{TestsCount, TestsProfile, Verdict};
 use crate::json_read::{self, Value};
 
 /// Счёт `(passed, total)` из строки `Verdict::json`, когда прочие части её не
@@ -20,7 +20,7 @@ pub(crate) fn counts_from_json(json: &str) -> Option<(usize, usize)> {
 impl Verdict {
     /// Вердикт успеха из строки `Verdict::json`. `None` для отказа, для не-JSON и
     /// для строки без `passed` и `total`. Часть, которую не прочесть (`tests_profile` без
-    /// счёта, `tier` без `packages` или `steps`), портит весь разбор, а не
+    /// счёта, нечисловые `tests_passed` и `tests_floor`, `tier` без `packages` или `steps`), портит весь разбор, а не
     /// додумывается нулями; счёт тогда даёт [`counts_from_json`].
     pub(crate) fn from_json(json: &str) -> Option<Verdict> {
         let value = json_read::parse(json).ok()?;
@@ -44,6 +44,16 @@ impl Verdict {
                 skipped_binaries: number("binaries_skipped")?,
             }),
         };
+        // Поле числа или пола есть, но не число, — разбор портится, как у профиля.
+        let optional = |key: &str| -> Option<Option<usize>> {
+            match value.get(key) {
+                None => Some(None),
+                Some(found) => Some(Some(found.as_usize()?)),
+            }
+        };
+        let (passed, floor) = (optional("tests_passed")?, optional("tests_floor")?);
+        let tests_count =
+            (passed.is_some() || floor.is_some()).then_some(TestsCount { passed, floor });
         let (nightly, records_tier) = match value.get("tier").and_then(Value::as_str) {
             Some("nightly") => (Some(names("steps")?), None),
             Some("records") => (None, Some(names("packages")?)),
@@ -61,6 +71,7 @@ impl Verdict {
             extra: number("extra_passed").zip(number("extra_total")),
             nightly,
             tests_profile,
+            tests_count,
         })
     }
 }

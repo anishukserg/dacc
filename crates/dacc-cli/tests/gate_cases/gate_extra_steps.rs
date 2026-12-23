@@ -27,7 +27,7 @@ fn a_passing_step_is_named_in_the_verdict_and_the_old_line_is_unchanged() {
     // называет; без шагов проекта строка — прежняя.
     let old = plain.verdict().to_owned();
     assert!(
-        old.starts_with("GATE OK (6 of 16, 10 not run; attacks 0; not run: "),
+        old.starts_with("GATE OK (6 of 16, 10 not run; attacks 0; tests passed 0; not run: "),
         "{old}"
     );
 

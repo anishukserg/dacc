@@ -62,6 +62,20 @@ pub struct Verdict {
     /// Ярус коммита с `commit_test_profile` (ADR-2026-084): профиль nextest и то, что
     /// прогон не запустил. У прочих ярусов и без ключа поля нет.
     pub tests_profile: Option<TestsProfile>,
+    /// Число прошедших тестов (с 1.2.0): полный прогон рабочего пространства без профиля
+    /// называет число и, если в `dacc.toml` задан `tests_floor`, пол; ярус с профилем и ярус
+    /// записей называют только пол и что он не сверен. Без прогона тестов (команда проекта) и
+    /// без ключа на этих ярусах поля нет.
+    pub tests_count: Option<TestsCount>,
+}
+
+/// Число прошедших тестов и пол в вердикте.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestsCount {
+    /// Число прошедших тестов из итога nextest; `None` — ярус число не называет (его тесты — часть).
+    pub passed: Option<usize>,
+    /// Пол из настройки дерева; `None` — ключ не задан.
+    pub floor: Option<usize>,
 }
 
 /// Профиль яруса коммита и не запущенное им, из журнала шага тестов.
@@ -73,6 +87,18 @@ pub struct TestsProfile {
     pub skipped_tests: usize,
     /// Бинари, исключённые профилем целиком: их тесты nextest не считает.
     pub skipped_binaries: usize,
+}
+
+impl TestsCount {
+    /// Часть строки вердикта: число и пол, либо пол и слова «не сверен» (ярус число не называет).
+    fn text(&self) -> String {
+        match (self.passed, self.floor) {
+            (Some(passed), Some(floor)) => format!("; tests passed {passed}, floor {floor}"),
+            (Some(passed), None) => format!("; tests passed {passed}"),
+            (None, Some(floor)) => format!("; tests floor {floor} not checked (commit test profile, records tier or gate_command)"),
+            (None, None) => String::new(),
+        }
+    }
 }
 
 impl Verdict {
@@ -125,6 +151,9 @@ impl Verdict {
                 tests.name, tests.skipped_tests, tests.skipped_binaries
             ));
         }
+        if let Some(tests) = &self.tests_count {
+            verdict.push_str(&tests.text());
+        }
         if !self.skipped.is_empty() {
             verdict.push_str("; not run: ");
             verdict.push_str(&self.skipped.join(", "));
@@ -172,6 +201,14 @@ impl Verdict {
                 tests.skipped_tests,
                 tests.skipped_binaries
             ));
+        }
+        if let Some(tests) = &self.tests_count {
+            if let Some(passed) = tests.passed {
+                verdict.push_str(&format!(",\"tests_passed\":{passed}"));
+            }
+            if let Some(floor) = tests.floor {
+                verdict.push_str(&format!(",\"tests_floor\":{floor}"));
+            }
         }
         if let Some((passed, total)) = self.extra {
             verdict.push_str(&format!(
@@ -233,6 +270,7 @@ mod tests {
             records_tier: None,
             extra: None,
             tests_profile: None,
+            tests_count: None,
             nightly: None,
         };
         // Число шагов — длина таблицы: новый шаг не ломает снимок формы.
@@ -261,6 +299,7 @@ mod tests {
             records_tier: None,
             extra: None,
             tests_profile: None,
+            tests_count: None,
             nightly: None,
         };
         let total = DACC_TOTAL - FULL_TIER_STEPS;
@@ -289,6 +328,7 @@ mod tests {
             records_tier: None,
             extra: None,
             tests_profile: None,
+            tests_count: None,
             nightly: None,
         };
         assert_eq!(
@@ -315,6 +355,7 @@ mod tests {
             records_tier: Some(vec!["app".to_owned(), "reg".to_owned()]),
             extra: None,
             tests_profile: None,
+            tests_count: None,
             nightly: None,
         };
         assert_eq!(
@@ -352,6 +393,7 @@ mod tests {
             records_tier: None,
             extra: Some((1, 1)),
             tests_profile: None,
+            tests_count: None,
             nightly: None,
         };
         assert_eq!(
@@ -385,6 +427,54 @@ mod tests {
         );
     }
 
+    /// Число тестов (с 1.2.0): с полом — число и пол; без ключа — одно число; ярус без числа — пол
+    /// и слова «не сверен»; без прогона тестов поля нет, и вердикт прежний.
+    #[test]
+    fn the_tests_count_names_the_number_and_the_floor_or_that_it_was_not_checked() {
+        let with = |tests_count| Verdict {
+            passed: 16,
+            total: 16,
+            skipped: vec![],
+            attacks: Some(20),
+            msrv: None,
+            msrv_attacks: None,
+            journal_only: false,
+            records_tier: None,
+            extra: None,
+            tests_profile: None,
+            tests_count,
+            nightly: None,
+        };
+        let count = |passed, floor| with(Some(TestsCount { passed, floor }));
+        assert_eq!(with(None).text(), "GATE OK (16 of 16; attacks 20)");
+        for (verdict, prose, json) in [
+            (
+                count(Some(1234), Some(1200)),
+                "tests passed 1234, floor 1200",
+                ",\"tests_passed\":1234,\"tests_floor\":1200",
+            ),
+            (
+                count(Some(1234), None),
+                "tests passed 1234",
+                ",\"tests_passed\":1234",
+            ),
+            (
+                count(None, Some(1200)),
+                "tests floor 1200 not checked (commit test profile, records tier or gate_command)",
+                ",\"tests_floor\":1200",
+            ),
+        ] {
+            assert_eq!(
+                verdict.text(),
+                format!("GATE OK (16 of 16; attacks 20; {prose})")
+            );
+            assert_eq!(
+                verdict.json(),
+                format!("{{\"ok\":true,\"passed\":16,\"total\":16,\"attacks\":20{json}}}")
+            );
+        }
+    }
+
     /// Ночной прогон называет ярус и шаги; встроенных шагов и атак в нём нет.
     #[test]
     fn the_nightly_verdict_names_the_tier_and_the_steps() {
@@ -399,6 +489,7 @@ mod tests {
             records_tier: None,
             extra: None,
             tests_profile: None,
+            tests_count: None,
             nightly: Some(vec!["cov".to_owned(), "mutants".to_owned()]),
         };
         assert_eq!(
