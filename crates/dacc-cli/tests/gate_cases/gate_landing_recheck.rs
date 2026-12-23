@@ -66,6 +66,33 @@ fn a_hand_appended_loosening_landing_without_the_loosen_right_is_refused() {
     assert_passes(&gate(&repo));
 }
 
+/// Перепроверка приземления в журнале судит задним числом (работа w-loosening-knob-since): коммит,
+/// чьё дерево закрепляет dacc-work ниже 1.2.0, сделан до ручек 1.2, и профиль без права loosen,
+/// приземливший правку файла правил качества, проходит перепроверку; при закреплении 1.2.0 тот же
+/// коммит отвергается.
+#[test]
+fn a_recheck_judges_a_1_2_knob_by_the_lock_of_the_landed_commit() {
+    for (version, refused) in [("1.1.0", false), ("1.2.0", true)] {
+        let repo = recheck_repo(&format!("recheck-knob-{version}"), &[]);
+        pin(&repo, version);
+        repo.write("clippy.toml", "too-many-lines-threshold = 200\n");
+        repo.git(&["add", "-A"]);
+        let trailers = "Dacc-Work: w-002\nDacc-Loosen: осознанное решение";
+        repo.git(&["commit", "-q", "-m", "[CHORE](cli): линты", "-m", trailers]);
+        let (commit, tree) = (head(&repo), tree_of(&repo, "HEAD"));
+        forge(
+            &repo,
+            &events("w-002", "a-plain", &commit, &tree, Some("a-plain")),
+        );
+        let run = gate(&repo);
+        if refused {
+            assert_rechecked(&run, "loosen-denied");
+        } else {
+            assert_passes(&run);
+        }
+    }
+}
+
 /// Работа радиуса Crate без независимой проверки в дереве родителя не
 /// приземляется руками; автор берётся из события started в журнале.
 #[test]

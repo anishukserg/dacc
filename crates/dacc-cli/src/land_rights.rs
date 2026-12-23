@@ -57,7 +57,7 @@ use crate::access::bootstrap;
 use crate::code;
 use crate::git::{self, Repo};
 use crate::landings::Rights;
-use crate::loosening;
+use crate::loosening::{self, Judgement};
 use crate::message_rules::work_line;
 use crate::render::head_and_count;
 use crate::work::{refused, short, usage, Refusal};
@@ -78,7 +78,9 @@ pub(crate) struct Landing {
     pub(crate) bootstrap: bool,
 }
 
-/// Права на приземление коммита `commit` работы `id`; первый же отказ — итог.
+/// Права на приземление коммита `commit` работы `id`; первый же отказ — итог. Свежее приземление
+/// (`work land`, `work done`) — новое решение инструмента: ручки судятся все, какое бы закрепление
+/// ни стояло в дереве ([`Judgement::Fresh`]).
 /// Профиль непуст — незаявленный профиль права не получает.
 ///
 /// Права берутся из дерева родителя. Если так приземлить нельзя из-за самих прав
@@ -87,21 +89,36 @@ pub(crate) struct Landing {
 /// коммита; отказ по родителю остаётся итогом, если и там права не хватает.
 pub(crate) fn check(repo: &Repo, id: &str, commit: &str) -> Result<Landing, Refusal> {
     let profile = crate::executor::profile(&repo.root.join(&repo.config.doc));
-    check_as(repo, id, commit, profile.as_deref())
+    check_as(repo, id, commit, profile.as_deref(), Judgement::Fresh)
 }
 
 /// То же для исполнителя `profile`: профиль, записанный в событии журнала,
 /// а не объявленный процессом. Так калитка перепроверяет приземление теми же
-/// проверками, что команда (работа w-gate-landing-recheck).
+/// проверками, что команда (работа w-gate-landing-recheck), но по закреплению дерева каждого коммита:
+/// `judgement` = [`Judgement::History`] не судит ручками, введёнными позже закрепления
+/// (работа w-loosening-knob-since).
 pub(crate) fn check_as(
     repo: &Repo,
     id: &str,
     commit: &str,
     profile: Option<&str>,
+    judgement: Judgement,
 ) -> Result<Landing, Refusal> {
     let parent = parent_of(repo, commit)?;
-    let normal = crate::landings::rights_for_landing(repo, commit, id, profile)
-        .and_then(|before| verify(repo, id, commit, profile, &before, true));
+    let normal =
+        crate::landings::rights_for_landing(repo, commit, id, profile).and_then(|before| {
+            verify(
+                repo,
+                id,
+                commit,
+                profile,
+                &before,
+                Judged {
+                    work_commits: true,
+                    judgement,
+                },
+            )
+        });
     let refusal = match normal {
         Ok(executor) => {
             return Ok(Landing {
@@ -115,7 +132,17 @@ pub(crate) fn check_as(
     let Some(own) = bootstrap::records(repo, commit, &parent)? else {
         return Err(refusal);
     };
-    match verify(repo, id, commit, profile, &Rights::single(own), false) {
+    match verify(
+        repo,
+        id,
+        commit,
+        profile,
+        &Rights::single(own),
+        Judged {
+            work_commits: false,
+            judgement,
+        },
+    ) {
         Ok(executor) => Ok(Landing {
             executor,
             bootstrap: true,
@@ -137,17 +164,26 @@ fn opens_bootstrap(refusal: &str) -> bool {
     .contains(&refusal)
 }
 
+/// Что судит приземление: коммиты работы до приземляемого (начальное приземление их не судит) и чьим
+/// решением ([`Judgement`]): `work land` и `work done` судят свежо, перепроверка журнала в калитке — по
+/// закреплению дерева.
+#[derive(Clone, Copy)]
+struct Judged {
+    work_commits: bool,
+    judgement: Judgement,
+}
+
 /// Проверка прав профиля по записям `before`: приземление, а для ослабляющего
-/// коммита — loosen и подпись, если настройка её требует. `work_commits` — судить и
-/// коммиты работы до приземляемого; начальное приземление их не судит: выдачи,
-/// которые оно утверждает, лежат именно там.
+/// коммита — loosen и подпись, если настройка её требует. `judged` — судить ли и
+/// коммиты работы до приземляемого (начальное приземление их не судит: выдачи,
+/// которые оно утверждает, лежат именно там) и чьим решением.
 fn verify(
     repo: &Repo,
     id: &str,
     commit: &str,
     executor: Option<&str>,
     before: &Rights,
-    work_commits: bool,
+    judged: Judged,
 ) -> Result<String, Refusal> {
     let landing = before.right(executor, "landing");
     if !landing.allowed {
@@ -160,7 +196,7 @@ fn verify(
             ),
         ));
     }
-    let loosening = loosening_commits(repo, id, commit, work_commits)?;
+    let loosening = loosening_commits(repo, id, commit, judged)?;
     if loosening.is_empty() {
         return Ok(landing.profile);
     }
@@ -208,24 +244,25 @@ fn loosening_commits(
     repo: &Repo,
     id: &str,
     commit: &str,
-    work_commits: bool,
+    judged: Judged,
 ) -> Result<Vec<(String, Vec<String>)>, Refusal> {
     let mut found = Vec::new();
-    let earlier = if work_commits {
+    let earlier = if judged.work_commits {
         crate::work_range::with_merges(repo, commit, id)
     } else {
         Vec::new()
     };
     for at in std::iter::once(commit.to_owned()).chain(earlier) {
-        let knobs = loosening::commit_knobs(&repo.root, &at).map_err(|error| {
-            usage(
-                code::TREE_NOT_READ,
-                format!(
-                    "the loosening of commit {} cannot be computed: {error}",
-                    short(&at)
-                ),
-            )
-        })?;
+        let knobs =
+            loosening::commit_knobs(&repo.root, &at, judged.judgement).map_err(|error| {
+                usage(
+                    code::TREE_NOT_READ,
+                    format!(
+                        "the loosening of commit {} cannot be computed: {error}",
+                        short(&at)
+                    ),
+                )
+            })?;
         if !knobs.is_empty() {
             found.push((at, knobs));
         }

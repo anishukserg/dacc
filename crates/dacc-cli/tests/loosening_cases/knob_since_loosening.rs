@@ -39,6 +39,18 @@ fn knobs_of_1_2() -> Vec<Case> {
             knob: "tests_floor lowered (900 → 800)",
         },
         Case {
+            name: "harness-false-targets",
+            files: vec![("dacc.toml", toml("harness_false_targets = \"bench\"\n"))],
+            edits: vec![("dacc.toml", toml("harness_false_targets = \"bench wal\"\n"))],
+            knob: "harness_false_targets widened: wal",
+        },
+        Case {
+            name: "commit-test-profile",
+            files: vec![("dacc.toml", toml(""))],
+            edits: vec![("dacc.toml", toml("commit_test_profile = \"fast\"\n"))],
+            knob: "commit_test_profile entered (none → fast)",
+        },
+        Case {
             name: "extra-step",
             files: vec![("dacc.toml", toml(""))],
             edits: vec![(
@@ -95,7 +107,8 @@ fn changed(case: &Case, suffix: &str, pin: &str) -> (TempRepo, String) {
     repo.commit_work("[CHORE](cli): база", "w-dec");
     let base = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
     repo.write("Cargo.lock", &LOCK.replace("1.0.0", pin));
-    repo.set_tool_version(pin);
+    // Инструмент 1.2.0 над деревом, закрепившим 1.1.0: окно перехода между выпусками.
+    repo.set_tool_version("1.2.0");
     for (path, text) in &case.edits {
         repo.write(path, text);
     }

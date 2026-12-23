@@ -76,10 +76,11 @@
 //! правила, 1.0.0 (`version::LOOSENING_SINCE`: она своя у правила и не растёт с
 //! выпусками). Ручки, введённые в 1.2.0 (долг линтов и корневые атрибуты, файлы правил качества,
 //! добавочные шаги, `tests_floor`, `harness_false_targets`, `commit_test_profile`), судят коммит
-//! с закреплением не ниже 1.2.0 (`version::LOOSENING_1_2_KNOBS_SINCE`) — на всех путях суда истории
-//! разом, потому что они судят через одну функцию (`judged`): диапазон сообщений, push-check,
-//! приземление и перепроверка журнала. Нет Cargo.lock, записи или читаемой версии — правило
-//! применяется. Коммит, который создаётся, судится без условий.
+//! с закреплением не ниже 1.2.0 (`version::LOOSENING_1_2_KNOBS_SINCE`) там, где коммит судят задним
+//! числом: диапазон сообщений, push-check и перепроверка журнала в калитке ([`Judgement::History`]).
+//! Свежий суд ([`Judgement::Fresh`]) — коммит, который создаётся (индекс), и свежее приземление
+//! (`work land`, `work done`): это новое решение инструмента, и оно судит все ручки без условия
+//! закрепления. Нет Cargo.lock, записи или читаемой версии — правило применяется.
 
 mod admission;
 mod changelog;
@@ -148,7 +149,12 @@ pub fn problem(
     if reasons.iter().any(|reason| !reason.is_empty()) {
         return Ok(None);
     }
-    let knobs = judged(dir, tree, config)?;
+    let judgement = if tree.is_empty() {
+        Judgement::Fresh
+    } else {
+        Judgement::History
+    };
+    let knobs = judged(dir, tree, config, judgement)?;
     if knobs.is_empty() {
         return Ok(None);
     }
@@ -170,24 +176,33 @@ pub fn problem(
 /// профиля. Обычный коммит сравнивается с родителем, слияние — с автоматическим слиянием родителей
 /// ([`self::reference`]). Пусто — коммит ничего не ослабляет или сравнивать не с чем (корневой коммит).
 /// Дерево коммита читается вместе с его настройкой.
-pub fn commit_knobs(dir: &Path, commit: &str) -> Result<Vec<String>, String> {
+pub(crate) fn commit_knobs(
+    dir: &Path,
+    commit: &str,
+    judgement: Judgement,
+) -> Result<Vec<String>, String> {
     if git::parents(dir, commit).is_empty() {
         return Ok(Vec::new());
     }
-    judged(dir, commit, &Config::read_tree(dir, commit)?)
+    judged(dir, commit, &Config::read_tree(dir, commit)?, judgement)
 }
 
 /// Ручки дерева `tree` (пустая строка — индекс) против опорного состояния ([`self::reference`]). Единая
 /// функция суда: по ней судят хук, диапазонная проверка и приземление; выдачи прав и граница для
 /// покрытия приземлением (`grants::introduced`) считаются по тому же состоянию и тем же ручкам.
-fn judged(dir: &Path, tree: &str, config: &Config) -> Result<Vec<String>, String> {
+fn judged(
+    dir: &Path,
+    tree: &str,
+    config: &Config,
+    judgement: Judgement,
+) -> Result<Vec<String>, String> {
     let scope = Scope::All(config);
     let reference = if tree.is_empty() {
         reference::of_index(dir, &scope)?
     } else {
         reference::of_commit(dir, tree, &scope)?
     };
-    let mut out = knobs(dir, tree, &reference, config)?;
+    let mut out = knobs(dir, tree, &reference, config, judgement)?;
     // Приписка одна и у первой ручки: отказ называет первые ручки, и она не потеряется.
     if let (Some(note), Some(first)) = (reference.note(), out.first_mut()) {
         first.push_str(note);
@@ -223,8 +238,9 @@ fn knobs(
     tree: &str,
     reference: &Reference,
     config: &Config,
+    judgement: Judgement,
 ) -> Result<Vec<String>, String> {
-    let since_1_2 = judges_1_2_knobs(dir, tree);
+    let since_1_2 = judges_1_2_knobs(dir, tree, judgement);
     let mut out: Vec<String> = Vec::new();
     for compared in reference.compared(dir, tree)? {
         let sides = Sides {
@@ -241,12 +257,22 @@ fn knobs(
     Ok(out)
 }
 
+/// Чьё решение судит коммит. Свежее: коммит создаётся (индекс) или приземляется сейчас (`work land`,
+/// `work done`) — это новое решение инструмента, и он судит все ручки, какое бы закрепление ни
+/// стояло в дереве. Историческое: коммит диапазона судят задним числом (`msg-check --range`,
+/// push-check, перепроверка журнала в калитке), и ручки, введённые позже закрепления его дерева, его
+/// не судят.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Judgement {
+    Fresh,
+    History,
+}
+
 /// Судятся ли у дерева `tree` ручки, введённые в 1.2.0 (`version::LOOSENING_1_2_KNOBS_SINCE`).
-/// Индекс (пустая строка) — коммит создаётся — судится без условий. Коммит, чей Cargo.lock
-/// закрепляет dacc-work ниже 1.2.0, сделан до этих ручек, и они его не судят. Одно место на все
-/// пути суда: хук, диапазонная проверка, приземление и перепроверка журнала судят через [`judged`].
-fn judges_1_2_knobs(dir: &Path, tree: &str) -> bool {
-    tree.is_empty()
+/// Свежий суд судит всегда. Исторический не судит коммит, чей Cargo.lock закрепляет dacc-work ниже
+/// 1.2.0: он сделан до этих ручек.
+fn judges_1_2_knobs(dir: &Path, tree: &str, judgement: Judgement) -> bool {
+    judgement == Judgement::Fresh
         || !crate::version::commit_pins_tool_below(
             dir,
             tree,

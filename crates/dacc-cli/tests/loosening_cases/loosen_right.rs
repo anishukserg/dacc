@@ -434,3 +434,49 @@ fn an_unresolvable_cutoff_is_refused_with_its_own_code() {
         run.output()
     );
 }
+
+/// Репозиторий, чей Cargo.lock закрепляет dacc-work `pin`.
+fn pinned(name: &str, pin: &str) -> TempRepo {
+    let repo = repo(name);
+    repo.write(
+        "Cargo.lock",
+        &format!("version = 4\n\n[[package]]\nname = \"dacc-work\"\nversion = \"{pin}\"\n\n[[package]]\nname = \"probe\"\nversion = \"0.1.0\"\n"),
+    );
+    repo.commit_work("[CHORE](cli): закрепление", "w-001");
+    repo
+}
+
+/// Свежее приземление — новое решение инструмента, а не суд истории (работа w-loosening-knob-since):
+/// правка файла правил качества, ручка 1.2, требует право loosen и при закреплении dacc-work ниже
+/// 1.2.0 в дереве; закрепление ручки не снимает.
+#[test]
+fn a_fresh_land_judges_a_1_2_knob_whatever_the_lock_pins() {
+    for pin in ["1.1.0", "1.2.0"] {
+        let repo = pinned(&format!("loosen-fresh-pin-{pin}"), pin);
+        quality_commit(&repo, "w-002");
+        let run = land(&repo, "w-002", "a-plain");
+        assert_eq!(run.code, 1, "pin {pin}: {}", run.output());
+        assert!(
+            run.stdout.contains("loosen-denied"),
+            "pin {pin}: {}",
+            run.output()
+        );
+        assert!(
+            run.stdout.contains("quality file changed: clippy.toml"),
+            "pin {pin}: {}",
+            run.output()
+        );
+    }
+}
+
+/// Подпись ослабления свежее приземление требует так же: настройка `loosen_requires_signature` и
+/// ручка 1.2 при закреплении ниже 1.2.0 — неподписанный коммит отказывает и профилю с правом.
+#[test]
+fn a_fresh_land_requires_the_signature_of_a_1_2_knob_whatever_the_lock_pins() {
+    let repo = pinned("loosen-fresh-unsigned", "1.1.0");
+    require_signature(&repo);
+    quality_commit(&repo, "w-002");
+    let run = land(&repo, "w-002", "a-loosener");
+    assert_eq!(run.code, 1, "{}", run.output());
+    assert!(run.stdout.contains("loosen-unsigned"), "{}", run.output());
+}

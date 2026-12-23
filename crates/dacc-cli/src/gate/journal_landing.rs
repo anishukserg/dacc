@@ -90,6 +90,7 @@ use crate::config::Config;
 use crate::git::{self, Repo};
 use crate::land_independence::{self, Author, Binding};
 use crate::land_rights;
+use crate::loosening::Judgement;
 use dacc_journal::{entry_number, Event, Evidence, Journal, Kind, SELF_COMMIT};
 use std::collections::HashSet;
 use std::path::Path;
@@ -271,8 +272,9 @@ impl Gate {
             // Коммита нет в репозитории: об этом говорит сверка с историей.
             return Ok(());
         };
-        let landing = land_rights::check_as(repo, id, &commit, executor.as_deref())
-            .map_err(|failed| refusal(&failed))?;
+        let landing =
+            land_rights::check_as(repo, id, &commit, executor.as_deref(), Judgement::History)
+                .map_err(|failed| refusal(&failed))?;
         let author = Author::of(journal, id, journal.stage(id));
         let check = |binding| {
             land_independence::check_with(repo, id, &commit, &landing.executor, &author, binding)

@@ -403,3 +403,27 @@ fn a_same_named_test_of_another_binary_is_not_the_proof_test() {
     );
     assert_refused_untouched_code(&repo, &before, &journal);
 }
+
+/// `work done` — свежее приземление: ручка 1.2 (правка файла правил качества) в коммите содержимого
+/// требует право loosen и при закреплении dacc-work ниже 1.2.0; закрепление ручки не снимает.
+#[test]
+fn a_fresh_done_judges_a_1_2_knob_whatever_the_lock_pins() {
+    for pin in ["1.1.0", "1.2.0"] {
+        let repo = recheck_repo(&format!("range-fresh-pin-{pin}"), &[]);
+        recheck_support::pin(&repo, pin);
+        repo.write("clippy.toml", "too-many-lines-threshold = 200\n");
+        repo.git(&["add", "-A"]);
+        let trailers = "Dacc-Work: w-002\nDacc-Loosen: осознанное решение";
+        repo.git(&["commit", "-q", "-m", "[CHORE](cli): линты", "-m", trailers]);
+        let (before, journal) = (head(&repo), journal_at_head(&repo));
+
+        let run = done_as(&repo, "a-plain", "w-002");
+        assert_refused(&run, "loosen-denied");
+        assert!(
+            run.stdout.contains("quality file changed: clippy.toml"),
+            "pin {pin}: {}",
+            run.output()
+        );
+        assert_refused_untouched(&repo, &run, &before, &journal);
+    }
+}
