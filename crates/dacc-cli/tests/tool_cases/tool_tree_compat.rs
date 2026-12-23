@@ -24,11 +24,12 @@ use regen_support::*;
 const PINNED_CODE: &str = "generated-by-pin";
 
 /// Контроль: те же файлы под инструментом версии дерева устарели. Без него тесты ниже
-/// проверяли бы дерево, которому порождение и так нечего менять.
+/// проверяли бы дерево, которому порождение и так нечего менять. Версия инструмента задана
+/// явно (`PIN`), а не версией сборки: выпуск не должен менять смысл контроля.
 #[test]
 fn the_same_files_are_stale_under_a_tool_of_the_pin() {
     let repo = pinned_repo("compat-control");
-    let status = repo.tool(&["status"]);
+    let status = repo.tool_env(&["status"], &[("DACC_TEST_TOOL_VERSION", PIN)]);
     assert_eq!(status.code, 0, "{}", status.output());
     for path in [
         "AGENTS.md",
@@ -43,7 +44,10 @@ fn the_same_files_are_stale_under_a_tool_of_the_pin() {
         "{}",
         status.output()
     );
-    let check = repo.tool(&["emit", "all", "--check"]);
+    let check = repo.tool_env(
+        &["emit", "all", "--check"],
+        &[("DACC_TEST_TOOL_VERSION", PIN)],
+    );
     assert_eq!(check.code, 1, "{}", check.output());
 }
 
