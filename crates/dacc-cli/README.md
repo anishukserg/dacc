@@ -268,9 +268,10 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   `tests_floor` in JSON, added fields); the tier that does not compare writes `tests floor 1200 not
   checked (commit test profile, records tier or gate_command)`. Lowering or removing the key is a loosening (`Dacc-Loosen`); entering it
   and raising it are not. What the floor does not catch is limitation `l-cargo-config-residual`.
-- **The nightly tier of this repository**: `dacc.toml` of DACC itself names two nightly
-  steps, run by `cargo dacc gate --nightly` by hand or from the scheduler of the machine
-  (nothing on the server). Both are POSIX `sh` wrappers in `tools/nightly/`, which answer
+- **The nightly tier of this repository**: `dacc.toml` of DACC itself names these nightly
+  steps: `cov`, `mutants`, `mutdiff` and the reports `dupes_report` and `dup_defs_report`;
+  they run by `cargo dacc gate --nightly` by hand or from the scheduler of the machine
+  (nothing on the server). The first three are POSIX `sh` wrappers in `tools/nightly/`, which answer
   `--version` with the version of the tool behind them, so the pins are
   `cargo-llvm-cov 0.9.1` and `cargo-mutants 27.1.0`. There are no thresholds until a
   measurement: the steps name numbers and judge none.
@@ -312,6 +313,7 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
     in one line. The last line names the shard: `caught, missed, timeout, unviable`.
     cargo-mutants exit 0, 2 (missed mutants) and 3 (timeouts) are a measurement and the
     step passes; 1, 4 (the unmutated tree fails its tests) and any other code fail it.
+    `tools/nightly/mutants diff <max>` is the other mode of the wrapper (the step `mutdiff`, below).
   - **The nextest profile `mutants`.** cargo-mutants runs every test of the package of the
     mutant, 1750 tests for `dacc-cli` (68% of the mutants), and three of them are e2e
     binaries that build a temporary project from scratch with a real cargo
@@ -325,26 +327,74 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
     a mutant that only these e2e tests kill counts as missed.** The e2e tests run at the
     landing, in the full gate, so no change goes in unchecked by them; the nightly number
     of missed mutants is an upper bound of the real one.
-  - **Time of the shard.** Measured on this machine at a load average of 39-52 (12 cores,
-    another mutation run alongside), three `dacc-cli` mutants with the profile `mutants`:
-    the unmutated baseline took 322 s (73 s of build, 250 s of tests; 508 s before the
-    profile at load average 42-47), a caught mutant 21, 38 and 49 s (11-17 s of build, the
-    run stops at the first failed test), a missed one costs a build plus the whole suite,
-    about 265 s, a mutant that loops costs up to the automatic timeout of cargo-mutants
-    (1255 s with this baseline), a mutant of the small crates 1-2 s (the earlier
-    measurement; `dacc-scan` with 5 of them has slower tests, taken as 150 s each).
-    Shard 0 of 130 (`cargo mutants --list --workspace --sharding round-robin --shard
-    0/130`) holds 71 mutants: 49 in `dacc-cli`, 11 in `dacc-rules`, 5 in `dacc-scan`, 2 in
-    `dacc-journal`, 2 in `dacc-work`, 1 in `dacc` and 1 in `dacc-core`. At the first
-    numbers of the shard 0/4000 (caught 2, missed 1) a third are missed: 49 x (2/3 x 36 s +
-    1/3 x 265 s) + 322 s + 5 x 150 s of `dacc-scan` + 22 small is about 6 600 s (1.8 h).
-    The worst case, every `dacc-cli` mutant missed, is 49 x 265 s + 322 s + 750 s + 20 s =
-    14 100 s (3.9 h); with 5 of the 49 looping to the timeout and 44 missed it is
-    6 275 s + 11 660 s + 1 100 s = about 19 000 s (5.3 h). The timeout of the step is
-    21 600 s (6 h) and holds in both cases. This replaces the first estimate of 251 s per
-    mutant (load average 22-30) and the 458 s per mutant that the gate measured before the
-    profile (shard 0/4000 at load average 42-47), which gave about 22 600 s for 130 shards
-    and was above the timeout.
+  - **Time of the shard.** Measured on this machine after the test binaries of `dacc-cli`
+    were merged into 24 (work `w-test-binaries-consolidate`; load average 20-33, 12 cores),
+    one `dacc-cli` mutant with the profile `mutants`: the unmutated baseline took 204 s (27 s
+    of build, 177 s of tests; 326 s before the merge), a caught mutant 98 s (4.5 s of build,
+    93 s of tests, the run stops at the first failed test; 133 s before), a missed one costs a
+    build plus the whole suite, about 182 s (a count, not a measurement), a mutant that
+    loops costs up to the automatic timeout of cargo-mutants (885 s with this baseline, five
+    times its tests; 1255 s with the old one), a mutant of the small crates 1-2 s (the earlier
+    measurement; `dacc-scan` has slower tests, taken as 150 s each). Shard 0 of 130 (`cargo mutants --list --workspace --sharding
+    round-robin --shard 0/130`) holds 71 mutants: 49 in `dacc-cli`, 11 in `dacc-rules`, 5 in
+    `dacc-scan`, 2 in `dacc-journal`, 2 in `dacc-work`, 1 in `dacc` and 1 in `dacc-core`. At
+    the first numbers of the shard 0/4000 (caught 2, missed 1) a third are missed, so a
+    `dacc-cli` mutant costs 2/3 x 98 s + 1/3 x 182 s, about 126 s: 49 x 126 s + 204 s + 5 x
+    150 s of `dacc-scan` + 22 small is about 7 200 s (2.0 h). The worst case, every
+    `dacc-cli` mutant missed, is 49 x 182 s + 204 s + 750 s + 20 s = 9 900 s (2.8 h); with 5
+    of the 49 looping to the timeout and 44 missed it is 5 x 885 s + 44 x 182 s + 204 s + 750 s
+    + 20 s = 13 400 s (3.7 h). The timeout
+    of the step is 21 600 s (6 h) and holds in all three cases. This replaces the earlier
+    estimate of 6 600 s for the shard (a baseline of 322 s and 265 s per missed mutant) and
+    the 458 s per mutant that the gate measured before the profile (shard 0/4000 at load
+    average 42-47), which gave about 22 600 s for 130 shards and was above the timeout.
+  - **`mutdiff`: the mutants of the diff of the day.** The step `mutdiff`
+    (`tools/nightly/mutants diff 80`; work `w-mutants-in-diff`, from 1.2.0) is added to the
+    shard, not put in its place: the shard checks the whole tree over 130 nights, the diff
+    checks the lines of the day on the night of the day. The base is the last commit of the
+    first-parent line of `HEAD` older than 24 h (`git rev-list -1 --first-parent --before="24
+    hours ago" HEAD`; a history younger than that has no such commit, and the base is the
+    empty tree: everything is the change of the day); the diff `git diff <base> HEAD --
+    '*.rs'` is kept as `diff-of-the-day.diff` and `cargo mutants
+    --workspace --list --in-diff <the diff>` counts its mutants (the list stays as
+    `diff-of-the-day.mutants`, and the list of the last night is removed first). An empty diff is exit 0 and
+    the line `mutants: diff of the day is empty`; a diff without mutants (only tests,
+    comments, other files) is exit 0 and `diff of the day has no mutants`. More mutants than
+    `<max>` are cut to the round-robin shard `0/ceil(count/max)`, which is the same mutants
+    on every run of one diff and at most `<max>`; fewer run whole. The environment, the
+    profile `mutants` and the exit codes 0, 2 and 3 are the shard's. The result goes to the
+    directory `diff` of the result directory: cargo-mutants moves a `mutants.out` that exists
+    to `mutants.out.old`, so with one directory the diff would push the result of the shard
+    of the same night out; the shard's `mutants.out` stays in the result directory itself.
+    The last line is the shard's too: the mutants of the diff, the number taken, then `caught, missed,
+    timeout, unviable`. `<max>` is a decimal number without a leading zero, above zero;
+    anything else is refused with 64 and the usage line before git and cargo run. The step
+    needs the tree to be a git tree with its history (the gate runs it in the tree it
+    checks); a night that did not run (the machine was off) does not mutate its day: the
+    next night takes the last 24 h only. `<max>` is 80 by this count: the diffs of the last
+    five nights of the history hold 243, 289 and 449 mutants (231 of the first in
+    `dacc-cli`, 281 of the 449 in `dacc-scan`; the other two nights had no change in
+    `*.rs`), and 80 mutants cost 80 x 126 s + 204 s = 10 300 s (2.9 h) in `dacc-cli`, 80 x
+    150 s + 204 s = 12 200 s (3.4 h) in `dacc-scan`, and 11 500 s (3.2 h) in the mix of the
+    449. The ceiling is the 6 h timeout (21 600 s). With every `dacc-cli` mutant missed the
+    step costs 80 x 182 s + 204 s = 14 800 s; each looping mutant costs 885 s instead of
+    182 s (703 s more), so 8 of 80 looping (10%, as in the model of the shard) cost 8 x 885 s
+    + 72 x 182 s + 204 s = 20 400 s and still fit, and **10 or more of 80 looping (21 800 s)
+    kill the step on the timeout**, with no numbers of the night. An explicit `--timeout`
+    of cargo-mutants is not set: the automatic one (five times the tests of the baseline) is
+    the one the model uses. The ladder `land` was measured and refused (ADR-2026-084): 55 to 305
+    mutants in the diff of a work are 1.6-12 h per landing against the 151 s of the full gate.
+  - **The night as a whole.** The extra steps of the nightly tier run one after another,
+    in the order of `extra_steps` of `dacc.toml` filtered by the tier (`cov`, `mutants`,
+    `dupes_report`, `dup_defs_report`, `mutdiff`; the reports are short, not measured here),
+    and the first step that fails stops the gate, so the steps after it do not run that night.
+    The night is the sum of the steps: `cov` 809 s (measured at load average 42-48)
+    + the shard about 7 200 s + `mutdiff` 10 300-12 200 s is 18 300-20 200 s (5.1-5.6 h) on
+    an ordinary night. The worst night before the timeouts take effect is `cov` 1 620 s +
+    the shard with loops 13 400 s + `mutdiff` with 8 loops 20 400 s = 35 400 s (9.8 h), and
+    the sum of the three timeouts, 1 620 + 21 600 + 21 600 s, is 44 800 s (12.4 h). The
+    project fixes no window of the night: the scheduler of the machine does, and it has to
+    be at least the sum of an ordinary night.
   - **The mutants never build into the build directory of the gate.** The gate sets
     `CARGO_TARGET_DIR` to its own directory; the wrapper unsets it, so cargo-mutants builds
     each mutant in its own copy of the tree, under `TMPDIR`. Probed with a one-shard run

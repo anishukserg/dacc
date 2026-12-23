@@ -12,6 +12,15 @@
   in a runner of its own, `cargo dacc gate --full`,
   `cargo dacc msg-check --range <before>..<after>` and
   `cargo dacc gate --journal-only --base <before> --at <after>`.
+- The nightly tier gets the step `mutdiff` (work `w-mutants-in-diff`, ADR-2026-084):
+  `tools/nightly/mutants diff <max>` runs the mutants of the lines changed since the last
+  commit of the first-parent line older than 24 h (`cargo mutants --in-diff`), at most
+  `<max>` of them (a deterministic round-robin sample when the diff holds more), with the
+  environment, the nextest profile `mutants` and the exit codes of the shard; an empty diff
+  is exit 0. It is added to the shard of the whole tree, not put in its place. The project
+  of this repository takes 80 mutants a night, about 3 h. A step on the `land` tier was
+  measured and refused: 1.6-12 h a landing. Nothing changes for a project that does not
+  list the step.
 - `cargo dacc hook pre-push` only reads the verdicts of `cargo dacc push-check` now:
   run `push-check` before every push.
 
