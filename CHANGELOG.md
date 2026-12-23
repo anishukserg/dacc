@@ -69,10 +69,13 @@
   were already in the number (limitation `l-harness-named-silent`, accepted). A tree of DACC has
   no such target.
 
-- Test scenario directories (work `w-tests-temp-leak`): the tests put their directories
-  `dacc-<name>-<pid>` in the system temp and never removed them. One guard now owns them: it
-  removes the directory on success, keeps it on a panic for inspection, and clears the
-  directories of dead pids. The product does not change.
+- Test scenario directories (work `w-tests-temp-leak`): directories of failed and killed test
+  runs piled up in the system temp, and some tests never removed theirs. One guard now owns every
+  scenario directory `dacc-<name>-<pid>`: it removes the directory when the test passes, keeps it
+  after a panic for inspection, and, on Linux, removes the directories of the same name left by
+  dead pids when it makes a new one; integration tests put theirs under the build directory
+  (`CARGO_TARGET_TMPDIR`). The tool does not change; `dacc-core` gains a hidden, non-default
+  feature `test-helpers` used only by the tests of the workspace.
 
 - Sweeping the build directories (work `w-build-dir-sweep`, ADR-2026-086): dacc keeps a usage
   journal `<build directory>/dacc-sweep/used.tsv` from the JSON of its own builds (the gate steps
@@ -244,8 +247,9 @@
   `clippy.<lint> = …`, `clippy = { … }`, `lints.clippy.<lint> = …`), a commit that grows the number
   of lines with `LINT-DEBT`, or of root `#![expect(`, `#![allow(` and `#![cfg_attr(` lines in
   `*.rs` outside the registry directory (counted by `git grep -c`), needs a `Dacc-Loosen` trailer
-  (`lint debt grew (N → M)`, `root lint attributes grew (N → M)`); a decrease is free. `dacc-derive` and `dacc-rules-macro`
-  are brought to the same standard, with no change of behavior.
+  (`lint debt grew (N → M)`, `root lint attributes grew (N → M)`); a decrease is free.
+  `dacc-derive` and `dacc-rules-macro` are brought to the same standard, with no change of
+  behavior.
 
 - The tests step of the gate can run on a test machine of the clone (decision 85): the local
   git settings `dacc.testHost`, `dacc.testDir` and `dacc.testEnv` name an ssh destination, a
