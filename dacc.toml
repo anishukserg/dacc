@@ -59,7 +59,7 @@ commit_test_profile = "fast"
 # собирают проект с нуля (756 с); ночью мутант, убитый только ими, считается пропущенным,
 # e2e идут на посадке в полной калитке. Расчёт шарда — в crates/dacc-cli/README.md.
 # Сборки мутантов идут не в каталог сборки калитки: обёртка снимает CARGO_TARGET_DIR.
-extra_steps = "cov mutants transitive dupes dupes_report cycles dup_defs dup_defs_report"
+extra_steps = "cov mutants transitive dupes dupes_report cycles dup_defs dup_defs_report mutdiff"
 step_cov_command = "tools/nightly/coverage"
 step_cov_tier = "nightly"
 step_cov_timeout = "1620"
@@ -68,6 +68,14 @@ step_mutants_command = "tools/nightly/mutants 130"
 step_mutants_tier = "nightly"
 step_mutants_timeout = "21600"
 step_mutants_version = "cargo-mutants 27.1.0"
+# mutdiff — мутации по строкам дня (ADR-2026-084, работа w-mutants-in-diff): дифф от последнего
+# коммита старше 24 ч, не больше 80 мутантов (выборка по кругу), тот же профиль nextest и коды,
+# что у шарда. Это добавка к шарду, не замена: 80 мутантов — около 2,9-3,4 ч (126 с на мутант
+# dacc-cli, 150 с dacc-scan, расчёт в crates/dacc-cli/README.md), шаг идёт в ту же ночь, тайм-аут 6 ч.
+step_mutdiff_command = "tools/nightly/mutants diff 80"
+step_mutdiff_tier = "nightly"
+step_mutdiff_timeout = "21600"
+step_mutdiff_version = "cargo-mutants 27.1.0"
 # transitive — транзитивные сторонние зависимости (работа w-transitive-deps-baseline): шаг печатает
 # граф cargo metadata, адаптер cargo-metadata делает из него строки `имя:источник<TAB>transitive`,
 # и калитка сверяет их с базой tools/baseline/transitive.txt. Источник входит в ключ: новая

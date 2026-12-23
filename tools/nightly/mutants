@@ -2,6 +2,8 @@
 # Nightly tier, mutations (ADR-2026-083, work w-nightly-quality): POSIX sh.
 #
 #   tools/nightly/mutants <n> [<k>]   one shard of n: cargo mutants --shard k/n (round-robin)
+#   tools/nightly/mutants diff <max>  the diff of the day: only the lines changed since the
+#                                     last commit older than 24 h (cargo mutants --in-diff)
 #   tools/nightly/mutants --version   the version of cargo-mutants (the pin check)
 #
 # The whole workspace is far too many mutants for one night, so a night takes
@@ -24,6 +26,17 @@
 # night; the landing runs them in the full gate. The words after `--` reach
 # `cargo nextest run` (probed with a fake cargo-nextest).
 #
+# The diff of the day (ADR-2026-084, work w-mutants-in-diff) is an addition to the shard,
+# not its replacement: the base is the last commit of the first-parent line of HEAD older
+# than 24 h (a history younger than that has no such commit: the base is the empty tree,
+# the whole tree is the change of the day), the diff `git diff <base> HEAD -- '*.rs'` is
+# kept in the directory `diff` of the result directory (the shard's mutants.out stays
+# where it is). No diff is exit 0 and the line "diff of the day is empty";
+# a diff without mutants is exit 0 too. More than <max> mutants in the diff are cut to a
+# deterministic round-robin sample (shard 0 of ceil(count/max)), so that the step fits
+# the night beside the shard. The environment, the nextest profile and the exit codes are
+# the shard's.
+#
 # The result goes to $DACC_NIGHTLY_OUT (default $CARGO_TARGET_DIR/nightly-mutants,
 # or target/nightly-mutants without it).
 set -u
@@ -33,64 +46,34 @@ if [ "${1:-}" = --version ]; then
 fi
 
 usage() {
-    echo "usage: tools/nightly/mutants <n> [<k>]  (n and k are decimal numbers without a leading zero, n > 0, k < n)" >&2
+    echo "usage: tools/nightly/mutants <n> [<k>] | diff <max>  (n, k and max are decimal numbers without a leading zero, n and max > 0, k < n)" >&2
     exit 64
 }
 
-# A shard number is digits only and has no leading zero: the arithmetic of the
-# shell reads 010 as octal, and cargo-mutants reads it as ten.
-case ${1:-} in
-'' | *[!0-9]* | 0*) usage ;;
-esac
-n=$1
-if [ -n "${2:-}" ]; then
-    k=$2
-else
-    # date +%s is not POSIX (GNU, BSD and busybox have it): a date that does not
-    # print a number is refused, the shard can be given as the second argument.
-    now=$(date +%s 2>/dev/null)
-    case $now in
-    '' | *[!0-9]* | 0?*)
-        echo "mutants: date +%s did not print a number ('$now'); give the shard k as the second argument" >&2
-        exit 64
-        ;;
+# A count argument is digits only and has no leading zero: the arithmetic of the shell
+# reads 010 as octal, and cargo-mutants reads it as ten. Empty and zero are refused too:
+# n and max are counts.
+positive() {
+    case $1 in
+    '' | *[!0-9]* | 0*) usage ;;
     esac
-    k=$((now / 86400 % n))
-fi
-case $k in
-'' | *[!0-9]* | 0?*) usage ;;
-esac
-if [ "$k" -ge "$n" ]; then
-    echo "mutants: shard k=$k is not below n=$n" >&2
-    usage
-fi
+}
 
-# The default result directory is in the build directory of the gate, taken
-# before the variable is unset (the gate gives one tree one directory, so two
-# trees do not share a result, and nobody else's directory is reused); without
-# the variable it is target/ of the tree.
-out=${DACC_NIGHTLY_OUT:-${CARGO_TARGET_DIR:-target}/nightly-mutants}
-mkdir -p "$out" || exit 1
-unset CARGO_TARGET_DIR
+# The result directory is taken before CARGO_TARGET_DIR is unset (the gate gives one
+# tree one directory, so two trees do not share a result, and nobody else's directory
+# is reused); without the variable it is target/ of the tree. $out is set here; the
+# environment of cargo-mutants is the same in both modes.
+prepare() {
+    out=${DACC_NIGHTLY_OUT:-${CARGO_TARGET_DIR:-target}/nightly-mutants}
+    mkdir -p "$out" || exit 1
+    unset CARGO_TARGET_DIR
 
-# cargo-mutants copies the tree with .cargo/config.toml, and the clippy-driver
-# wrapper of the tree would turn the mutants that leave parameters unused into
-# build errors (pedantic is deny): unviable, not missed. The empty value
-# overrides the file and keeps the build as it was before the wrapper.
-export RUSTC_WORKSPACE_WRAPPER=
-
-echo "mutants: shard $k/$n, result in $out/mutants.out"
-cargo mutants --workspace --test-tool nextest --sharding round-robin \
-    --shard "$k/$n" --output "$out" -- --profile mutants
-code=$?
-
-case $code in
-0 | 2 | 3) ;;
-*)
-    echo "mutants: FAILED, cargo-mutants exit $code (shard $k/$n)"
-    exit "$code"
-    ;;
-esac
+    # cargo-mutants copies the tree with .cargo/config.toml, and the clippy-driver
+    # wrapper of the tree would turn the mutants that leave parameters unused into
+    # build errors (pedantic is deny): unviable, not missed. The empty value
+    # overrides the file and keeps the build as it was before the wrapper.
+    export RUSTC_WORKSPACE_WRAPPER=
+}
 
 # One count per kind: a missing file is zero.
 count() {
@@ -100,6 +83,119 @@ count() {
         echo 0
     fi
 }
-echo "mutants: shard $k/$n: caught $(count caught), missed $(count missed)," \
-    "timeout $(count timeout), unviable $(count unviable) (cargo-mutants exit $code)"
-exit 0
+
+# cargo mutants over the workspace in the nextest profile of the mutants, then the
+# verdict of the step. <label> names the run in the lines (`shard 3/5`); the words after
+# it (a shard, a diff) go before the `--` that hands the profile to `cargo nextest run`.
+run() {
+    label=$1
+    shift
+    cargo mutants --workspace --test-tool nextest "$@" --output "$out" -- --profile mutants
+    code=$?
+    case $code in
+    0 | 2 | 3) ;;
+    *)
+        echo "mutants: FAILED, cargo-mutants exit $code ($label)"
+        exit "$code"
+        ;;
+    esac
+    echo "mutants: $label: caught $(count caught), missed $(count missed)," \
+        "timeout $(count timeout), unviable $(count unviable) (cargo-mutants exit $code)"
+    exit 0
+}
+
+shard() {
+    positive "${1:-}"
+    n=$1
+    if [ -n "${2:-}" ]; then
+        k=$2
+    else
+        # date +%s is not POSIX (GNU, BSD and busybox have it): a date that does not
+        # print a number is refused, the shard can be given as the second argument.
+        now=$(date +%s 2>/dev/null)
+        case $now in
+        '' | *[!0-9]* | 0?*)
+            echo "mutants: date +%s did not print a number ('$now'); give the shard k as the second argument" >&2
+            exit 64
+            ;;
+        esac
+        k=$((now / 86400 % n))
+    fi
+    case $k in
+    '' | *[!0-9]* | 0?*) usage ;;
+    esac
+    if [ "$k" -ge "$n" ]; then
+        echo "mutants: shard k=$k is not below n=$n" >&2
+        usage
+    fi
+    prepare
+    echo "mutants: shard $k/$n, result in $out/mutants.out"
+    run "shard $k/$n" --sharding round-robin --shard "$k/$n"
+}
+
+diff_of_the_day() {
+    [ $# -eq 1 ] || usage
+    positive "$1"
+    max=$1
+    prepare
+    # The diff has its own directory: cargo-mutants moves a mutants.out that exists to
+    # mutants.out.old, so the shard and the diff of one night would push each other out.
+    out="$out/diff"
+    mkdir -p "$out" || exit 1
+    # The last commit of the first-parent line older than 24 h; none (a young history)
+    # is the empty tree: everything is the change of the day.
+    base=$(git rev-list -1 --first-parent --before="24 hours ago" HEAD) || {
+        echo "mutants: FAILED, git rev-list did not run" >&2
+        exit 1
+    }
+    if [ -z "$base" ]; then
+        base=$(git hash-object -t tree /dev/null) || exit 1
+        echo "mutants: no commit older than 24 h on the first-parent line, the base is the empty tree"
+    fi
+    diff="$out/diff-of-the-day.diff"
+    list="$out/diff-of-the-day.mutants"
+    # What the last night left is not this night's: the list, and the result of its run
+    # (an empty diff or a diff without mutants makes no run to replace it).
+    rm -f "$list"
+    rm -rf "$out/mutants.out"
+    # The prefixes are fixed: diff.noprefix of the user would change the paths cargo-mutants reads.
+    git diff --no-ext-diff --no-color --src-prefix=a/ --dst-prefix=b/ "$base" HEAD -- '*.rs' >"$diff" || {
+        echo "mutants: FAILED, git diff did not run" >&2
+        exit 1
+    }
+    if [ ! -s "$diff" ]; then
+        echo "mutants: diff of the day is empty"
+        exit 0
+    fi
+    cargo mutants --workspace --list --in-diff "$diff" >"$list"
+    code=$?
+    if [ "$code" -ne 0 ]; then
+        echo "mutants: FAILED, cargo-mutants --list exit $code (diff of the day)"
+        exit "$code"
+    fi
+    total=$(wc -l <"$list" | tr -d ' ')
+    if [ "$total" -eq 0 ]; then
+        echo "mutants: diff of the day has no mutants"
+        exit 0
+    fi
+    if [ "$total" -le "$max" ]; then
+        taken=$total
+        shards=1
+    else
+        # Shard 0 of s takes ceil(total/s) mutants, and that is at most max.
+        shards=$(((total + max - 1) / max))
+        taken=$(((total + shards - 1) / shards))
+    fi
+    label="diff of the day, $total mutants, $taken taken"
+    echo "mutants: diff of the day from $base: $total mutants, taking $taken, result in $out/mutants.out"
+    if [ "$shards" -gt 1 ]; then
+        run "$label" --in-diff "$diff" --sharding round-robin --shard "0/$shards"
+    else
+        run "$label" --in-diff "$diff"
+    fi
+}
+
+case ${1:-} in
+diff) shift && diff_of_the_day "$@" ;;
+*) shard "$@" ;;
+esac

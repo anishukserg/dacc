@@ -1,7 +1,7 @@
 //! Обёртки ночного яруса (решение 83, работа w-nightly-quality): `tools/nightly/mutants`
-//! и `tools/nightly/coverage` — POSIX sh. Сценарии идут с поддельным `cargo` и `rustc` в
-//! PATH, поэтому проходят на машине без cargo-mutants, cargo-llvm-cov и компонента
-//! llvm-tools-preview: выбор шарда, разбор кодов выхода cargo-mutants, снятие
+//! и `tools/nightly/coverage` — POSIX sh (режим `diff` мутаций — в `nightly_diff`). Сценарии
+//! идут с поддельным `cargo` и `rustc` в PATH, поэтому проходят на машине без cargo-mutants,
+//! cargo-llvm-cov и компонента llvm-tools-preview: выбор шарда, разбор кодов выхода cargo-mutants, снятие
 //! CARGO_TARGET_DIR, каталог результата, отказ покрытия без компонента (обёртка
 //! покрытия — в `nightly_coverage`).
 #![expect(clippy::doc_markdown, reason = "LINT-DEBT: 8 мест на 2026-12-15")]
@@ -11,24 +11,20 @@
 #![expect(unreachable_pub, reason = "LINT-DEBT: 12 мест на 2026-12-15")]
 
 mod nightly_coverage;
+mod nightly_diff;
 mod nightly_support;
 
 use nightly_support::{
-    last_line, package_name, test_binaries, workspace_members, Case, COVERAGE, MUTANTS,
+    last_line, now_secs, package_name, test_binaries, workspace_members, Case, COVERAGE, MUTANTS,
 };
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const DACC_TOML: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../dacc.toml");
 
 fn days_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("часы")
-        .as_secs()
-        / 86_400
+    now_secs() / 86_400
 }
 
 #[test]
@@ -457,5 +453,5 @@ fn project_steps_name_wrappers_that_exist_and_run() {
         assert!(head.starts_with("#!/bin/sh\n"), "{program}: не POSIX sh");
         seen += 1;
     }
-    assert_eq!(seen, 2, "ожидались шаги cov и mutants");
+    assert_eq!(seen, 3, "ожидались шаги cov, mutants и mutdiff");
 }

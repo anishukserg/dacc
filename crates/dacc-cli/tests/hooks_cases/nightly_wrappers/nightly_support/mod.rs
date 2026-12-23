@@ -6,12 +6,14 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const MUTANTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/nightly/mutants");
 pub const COVERAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/nightly/coverage");
 
 /// Подставной `cargo`: записывает argv, CARGO_TARGET_DIR и RUSTC_WORKSPACE_WRAPPER (`wrapper`;
 /// `unset`, если переменной нет) в файлы рядом с собой,
+/// на `--list` (вызов `mutants-list`) печатает FAKE_LIST строк и выходит с кодом FAKE_LIST_CODE,
 /// кладёт в каталог `--output` файлы исходов (число строк — из FAKE_CAUGHT,
 /// FAKE_MISSED, FAKE_TIMEOUT, FAKE_UNVIABLE) и выходит с кодом FAKE_CODE; прогон
 /// покрытия печатает FAKE_NEXTEST_OUT, ждёт файл FAKE_GO (до 5 с) и называет, дождался ли, спит FAKE_HANG секунд, отчёт — таблицу
@@ -26,6 +28,9 @@ if [ "$1" = --version ]; then
 fi
 call=$sub
 [ "$sub" = llvm-cov ] && call=$sub-$1
+for word in "$@"; do
+    [ "$word" = --list ] && call=$sub-list
+done
 printf '%s\n' "$sub" "$@" > "$here/argv-$call"
 echo "${CARGO_TARGET_DIR-unset}" > "$here/target"
 echo "${RUSTC_WORKSPACE_WRAPPER-unset}" > "$here/wrapper"
@@ -36,6 +41,10 @@ lines() {
         i=$((i + 1))
     done
 }
+if [ "$call" = mutants-list ]; then
+    lines "${FAKE_LIST:-0}"
+    exit "${FAKE_LIST_CODE:-0}"
+fi
 case $sub in
 mutants)
     while [ $# -gt 0 ]; do
@@ -165,6 +174,10 @@ impl Case {
             .env("TMPDIR", self.dir.path())
             .env("FAKE_SYSROOT", self.dir.join("sysroot"))
             .envs(env.iter().copied());
+        // Хук коммита зовёт тесты с этими переменными: они увели бы git сценария в чужое дерево.
+        for var in ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"] {
+            command.env_remove(var);
+        }
         command
     }
 
@@ -179,6 +192,14 @@ impl Case {
             String::from_utf8_lossy(&output.stderr).into_owned(),
         )
     }
+}
+
+/// Секунды с начала эпохи по часам машины.
+pub fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("часы")
+        .as_secs()
 }
 
 pub fn last_line(text: &str) -> &str {
