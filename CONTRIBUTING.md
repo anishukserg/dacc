@@ -97,6 +97,12 @@ cargo sweep --installed   # remove artifacts of toolchains no longer installed
 cargo sweep --dry-run     # show what would be removed without deleting
 ```
 
+In this repository the build directories that dacc builds in are swept by dacc itself:
+`dacc.toml` sets `sweep_keep_days = "3"`, and the gate, `cargo dacc run` and
+`cargo dacc sweep [--dry-run]` remove what no build of dacc used within three days (see the
+README of `dacc-cli`). Do not use `cargo sweep --time` on those directories: it judges by
+`atime`, which a `noatime` mount never updates, so it removes units a build still needs.
+
 Dependency debug info is reduced in dev builds (`[profile.dev.package."*"]`
 `debug = 1` in [Cargo.toml](Cargo.toml)); a rebuild after `cargo clean` therefore
 produces a markedly smaller `target/`. `cargo-sweep` removes artifacts by age

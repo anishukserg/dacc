@@ -1057,6 +1057,21 @@ dacc_work::upgrade!("u-1-1-0-walk-all-targets",
     );
     action: UpgradeAction::Required,
 );
+//// dacc-upgrade-step: u-1-2-0-build-dir-sweep.rs
+use dacc_core::NonEmptyStr;
+use dacc_work::UpgradeAction;
+
+dacc_work::upgrade!("u-1-2-0-build-dir-sweep",
+    from: NonEmptyStr::new("1.1.0"),
+    to: NonEmptyStr::new("1.2.0"),
+    subject: NonEmptyStr::new(
+        "from 1.2.0 dacc keeps a usage journal of its own builds and can sweep the build directories by it: the gate steps that build with --message-format=json (clippy, tests, doc, msrv-check, journal-check) and `cargo dacc run` append the hashes cargo names in its JSON (compiler-artifact, fresh ones too, and build-script-executed) to `<build directory>/dacc-sweep/used.tsv`, always, whatever the key says. The new optional dacc.toml key sweep_keep_days = \"<days>\" (a whole number of days, at least 1) turns the sweep on: at the end of `cargo dacc gate` (any tier, any verdict) and of `cargo dacc run`, at most once an hour per directory, the entries of each profile (.fingerprint, deps, build, examples of the form <name>-<16 hex>) whose hash was not used within the window are removed; an entry goes only when neither the journal nor the file times name a use within the window (the newest file time inside the entry counts, so a unit rebuilt by cargo by hand, an IDE or the `cargo dacc` alias stays whatever the journal says); the hashes of binaries and examples are taken from the hard-linked neighbour in deps/ or examples/ or from the .fingerprint of the package and target; incremental/<crate>-<13 base36> goes by the newest time inside. A profile whose cargo lock (.cargo-lock, .cargo-build-lock, .cargo-artifact-lock) is held is skipped and named, and so is a whole directory in which another dacc run is building now (`dacc-sweep/use.lock`, the reason is dacc build in progress; a build that meets a sweep in that directory says so on stderr and waits for it); a link is never removed or followed; a directory that is the filesystem root, the home directory, the repository root or holds no profile is refused. The new command `cargo dacc sweep [--dry-run] [--format json]` sweeps the build directories of the project that have a journal now (`--dry-run` only lists; without the key it is refused with `sweep-off`). A failure of the sweep prints one line on stderr and changes neither the verdict nor the exit code. Not swept: the directories whose builds dacc does not see in JSON (attacks, probe, msrv-attacks, msrv-probe, coverage, mutants, tool, tmp) and the directories of the test machine (limitation l-build-dir-sweep-scope). The key is not a loosening knob: it does not touch a verdict (work w-build-dir-sweep)"
+    ),
+    how: NonEmptyStr::new(
+        "nothing to change: without sweep_keep_days nothing is removed, as in 1.1; the only visible change is the directory dacc-sweep/ in each build directory the gate or the runner built in. To sweep, set sweep_keep_days = \"3\" (or another number of days) in dacc.toml and look first at `cargo dacc sweep --dry-run`; a dacc.toml with the key is not read by a tool older than 1.2.0 (unknown key): upgrade first. A sweep removes only what dacc's own builds did not use for the window, so a build that follows it starts from what the last builds named and from what has been rebuilt within the window, not from scratch (what the sweep does not see is named in the limitation: dylib and cdylib of path packages, doc entries, the builds of the `cargo dacc` alias in the DACC tree itself)"
+    );
+    action: UpgradeAction::None,
+);
 //// dacc-upgrade-step: u-1-2-0-digest-torn-line.rs
 use dacc_core::NonEmptyStr;
 use dacc_work::UpgradeAction;

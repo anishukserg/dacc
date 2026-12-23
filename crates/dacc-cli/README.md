@@ -17,6 +17,7 @@ cargo dacc brief [--full] [--format json]
 cargo dacc where --file <path> [--full] [--format json|xml]
 cargo dacc digest <file|directory> [--full] [--format json]
 cargo dacc run <test|clippy|check|build|doc|nextest> [cargo args] [--format json]
+cargo dacc sweep [--dry-run] [--format json]
 cargo dacc push-check [<remote|url>] [--tip <rev>] [--format json]
 cargo dacc hook pre-commit | commit-msg <message> | pre-push <remote> <url>
 cargo dacc hooks install [--force]
@@ -294,6 +295,64 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   not looked at. What stays open: a named target that stays silent on `--list` is not run, and
   only `tests_floor` catches it, and only when its tests were already in the number (limitation
   `l-harness-named-silent`, accepted).
+- **Sweeping the build directories** (from 1.2.0): `target/` grows without a bound, and the age of
+  a file cannot be read from `atime` (the build directories are mounted `noatime`, and with `relatime`
+  a second read within a day does not move it), so dacc keeps the record itself. After every build
+  of its own that has JSON in a build directory — the gate steps clippy, tests, doc, msrv-check and
+  journal-check (not the tests that run on the test machine) and `cargo dacc run` — it appends the
+  hashes cargo names (`compiler-artifact`, the fresh units too, and `build-script-executed`) to
+  `<build directory>/dacc-sweep/used.tsv` (`hash<TAB>time`), read by the same reader as the digest.
+  The journal is written whatever the key says, so turning the sweep on does not start from an empty
+  journal; records older than two windows are dropped (sixty days without the key). The optional
+  `dacc.toml` key `sweep_keep_days = "3"` (days, a whole number from 1) turns the sweep on: at the end of
+  `cargo dacc gate` (any tier, any verdict) and of `cargo dacc run`, at most once an hour per
+  directory (the mark `dacc-sweep/swept`), every profile of the directories built in that
+  command (a subdirectory with `.fingerprint`) loses the entries of `.fingerprint`, `deps`, `build`
+  and `examples` named `<name>-<16 hex>[.<ext>]` whose hash was not used within the window; a hash
+  the journal does not know goes only when the entry itself is older than the window, and a fresh
+  file saves an entry whatever the journal says: the time of a unit is the later of the journal time
+  and the newest file time inside the entry (for the directories `.fingerprint/<pkg>-<hash>` and
+  `build/<pkg>-<hash>` the newest time inside, not the time of the directory, which cargo does not
+  update), because cargo does not touch a fresh unit and a new time means a build by cargo by hand,
+  an IDE or the `cargo dacc` alias, which dacc does not see; `incremental/<crate>-<13 base36>`
+  goes when the newest entry inside is older than the window. cargo lays a binary and an example
+  out without a hash (`debug/<name>`, `debug/examples/<name>`), so their hash is taken from the
+  neighbour in `deps/` (`examples/`) that is the same file (a hard link), or, for a copy, from every
+  `.fingerprint/<package>-<hash>/bin-<target>` (`example-<target>`) of the package and target the
+  message names. Files of the profile root (the built binaries, the three cargo lock files), `dacc-run/`,
+  `dacc-sweep/`, the step logs and the other directories are never touched. Before a profile is
+  swept dacc takes a non-blocking exclusive lock on each of `.cargo-lock`, `.cargo-build-lock` and
+  `.cargo-artifact-lock`: a held one skips the profile and the report names it. cargo holds its
+  locks only while it builds, and the test binaries run after, before the journal is written, so
+  dacc keeps its own lock, `<build directory>/dacc-sweep/use.lock` (flock): a gate step that builds
+  in the directory (only the steps with JSON, the ones that write the journal; the others never
+  create `dacc-sweep/`) and `cargo dacc run` hold it shared from the start of cargo until the journal is
+  written, and the sweep takes it exclusively without waiting; a build that finds the sweep holding it
+  says `dacc: waiting for a sweep of <dir> to finish` on stderr and waits; a directory in which another dacc
+  run is building is skipped (`sweep: <dir>: skipped (dacc build in progress)`, no hour mark, so the
+  next run tries again). A link is neither
+  removed nor followed; the directory must be a real directory, canonical, and not the filesystem
+  root, the home directory, the repository root (or a parent of them) or a directory with no profile
+  (refused with the reason). Without the key nothing is removed, as in 1.1. The report is one line on
+  stderr, `sweep: <dir>: removed N entries, X MB; skipped <profile> (<reason>)` or `sweep: <dir>:
+  refused: <reason>`; a refused directory sets the hour mark too, so its line comes once an hour, not
+  in every run, and `cargo dacc sweep` names the refusal (exit 1) instead of answering `0 directories`.
+  A build directory that is a symbolic link (a `target` linked to another disk) is not swept, by
+  decision (ADR-2026-086, the sixth item): the line comes once an hour. A failure of the sweep (the journal not written, an entry not removed)
+  changes neither the verdict nor the exit code. `cargo dacc sweep [--dry-run] [--format json]`
+  sweeps now, without the hour mark, every build directory of the project that has a journal
+  (`target`, the one `cargo metadata` names, and the direct children such as `target/gate`);
+  `--dry-run` only lists what would go; without the key it is refused (`sweep-off`, exit 2), and
+  a refused directory gives exit 1. The key is no loosening knob: it never touches a verdict.
+  Not swept — limitation `l-build-dir-sweep-scope`, accepted: the directories whose builds dacc
+  does not see in JSON (the attacks, the probe, `msrv-attacks`, `msrv-probe`, `cov`, `mutants`,
+  `tool`, `gate-tool`, `semver-checks`, `tmp`, the builds of `gate_command`) and the directories
+  of the test machine; «used» means only the builds of dacc. Not seen even in a swept directory:
+  dylib and cdylib of path packages (no hash in the file name), the `doc` entries and the units
+  the `cargo dacc` alias builds without JSON in the DACC tree itself (`target/debug`): they are
+  judged by the newest file time inside the entry. A build by cargo by hand, an IDE or the alias
+  does not take the dacc lock, so a test binary it has built and not yet run is protected only by
+  its file time. The differences from ADR-2026-086 (accepted, not rewritten) are named in the limitation.
 - **The nightly tier of this repository**: `dacc.toml` of DACC itself names these nightly
   steps: `cov`, `mutants`, `mutdiff` and the reports `dupes_report` and `dup_defs_report`;
   they run by `cargo dacc gate --nightly` by hand or from the scheduler of the machine
@@ -647,6 +706,11 @@ cargo dacc journal hash [<revision>] | import --work <w-slug> [--close-finished-
   tree; and inside the DACC tree itself the alias builds the tool first, so a compile error
   in `dacc-cli` or its dependencies is answered by that build — raw rustc output, code 101,
   no log and no digest. A project that has the tool installed does not have this boundary.
+  (From 1.2.0) After the build a run appends the hashes cargo named to the usage journal of its
+  build directory and, with the key `sweep_keep_days`, sweeps that directory at most once an
+  hour (see the sweep below): a failure of the sweep is a line on stderr, the exit code stays
+  cargo's. With `--manifest-path` of another project the run sweeps the build directory of
+  that project, by the window of the `dacc.toml` of the current tree.
 - **The work log**: the `work` and `slice` commands record events and commit them. A
   commit that only changes the log reuses the gate result for the same tree. The proof
   of a records-tier commit is kept in its own file (`dacc-proofs/records/<hash>`, beside
